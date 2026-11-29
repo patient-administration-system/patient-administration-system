@@ -70,11 +70,11 @@ rust-db-fresh:
     podman exec "${PG_CONTAINER:-podman-postgres-1}" psql -U "${PGUSER:-pas}" -d postgres -c "DROP DATABASE IF EXISTS pas_fresh" -c "CREATE DATABASE pas_fresh"
     DATABASE_URL="${DATABASE_URL%/*}/pas_fresh" just rust-db
 
-# The `rust-db` job as CI runs it: the database and unit tests in one run under coverage (cargo-tarpaulin, its
-# LLVM engine), written to lcov.info (QUAL-17). One thread, because the database tests share one database; up to
+# The `rust-db` job as CI runs it: the database and unit tests in one run under coverage (cargo-llvm-cov, LLVM
+# source-based coverage), written to lcov.info (QUAL-17). One thread, because the database tests share one database; up to
 # 15 minutes a test binary, because some database suites take over a minute under coverage.
 rust-db-coverage: migrate
-    DB_URL="${DB_URL:-$DATABASE_URL}" cargo tarpaulin --workspace --engine llvm --skip-clean --timeout 900 --out Lcov --output-dir . --exclude-files 'patient-administration-system-with-rust/fuzz/*' -- --include-ignored --test-threads=1
+    DB_URL="${DB_URL:-$DATABASE_URL}" cargo llvm-cov --workspace --lcov --output-path lcov.info --ignore-filename-regex 'patient-administration-system-with-rust/fuzz/' -- --include-ignored --test-threads=1
 
 # The line coverage of the last `rust-db-coverage`, per crate, from lcov.info.
 coverage-summary:

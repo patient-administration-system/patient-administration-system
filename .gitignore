@@ -5,7 +5,7 @@
 .claude
 .dev-auth
 
-# Coverage output (`just rust-db-coverage`, cargo-tarpaulin; QUAL-17).
+# Coverage output (`just rust-db-coverage`, cargo-llvm-cov; QUAL-17).
 /lcov.info
-/tarpaulin-report.*
+/llvm-cov-report/
 *.profraw

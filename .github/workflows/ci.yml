@@ -57,18 +57,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal && rustup default "$RUST_TOOLCHAIN"
+      - run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component llvm-tools && rustup default "$RUST_TOOLCHAIN"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
         with:
-          tool: cargo-tarpaulin,just
+          tool: cargo-llvm-cov,just
       # `--include-ignored` runs the tests marked #[ignore] (they fail, not skip, without a database) and the
-      # unit tests in one run under cargo-tarpaulin, so CI publishes one line-coverage report (QUAL-17).
+      # unit tests in one run under cargo-llvm-cov, so CI publishes one line-coverage report (QUAL-17).
       - run: just rust-db-coverage
       - name: Coverage report
         run: |
           {
-            echo '### Rust line coverage (unit and database tests, cargo-tarpaulin)'
+            echo '### Rust line coverage (unit and database tests, cargo-llvm-cov)'
             just coverage-summary
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

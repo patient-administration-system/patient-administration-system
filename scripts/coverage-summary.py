@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Print line coverage per crate from an LCOV file (QUAL-17, written by `just rust-db-coverage`).
 
-`cargo tarpaulin` writes `lcov.info`; this reads its `SF:` (source file), `LH:` (lines hit) and `LF:` (lines
+`cargo llvm-cov --lcov` writes `lcov.info`; this reads its `SF:` (source file), `LH:` (lines hit) and `LF:` (lines
 found) records, groups the files by crate, and prints a Markdown table with the total, so the CI run page
 shows the same summary on every run.
 
