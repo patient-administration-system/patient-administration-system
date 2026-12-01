@@ -106,6 +106,8 @@ const NL = [
   "subtype.generic-diabetes-type.type_1",
   "subtype.generic-diabetes-type.type_2",
 ];
+// Sarcoma is written the same in Vietnamese.
+const VI = [...PROPER, "subtype.wales-primary-cancer-site.05"];
 const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "bn-001": PROPER,
   "bn-bd": PROPER,
@@ -169,6 +171,8 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "sv-se": SV,
   "sw-001": SW,
   "sw-tz": SW,
+  "vi-001": VI,
+  "vi-vn": VI,
   "zh-001": PROPER,
   "zh-cn": PROPER,
   "zh-tw": PROPER,
