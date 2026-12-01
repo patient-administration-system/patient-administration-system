@@ -20,17 +20,20 @@ const PROPER = [
   "calendar.exportCsv",
   "calendar.exportExcel",
 ];
+const CY = [
+  "condition.dementia",
+  "condition.diabetes",
+  "subtype.wales-primary-cancer-site.05",
+  ...PROPER,
+  "calendar.agenda",
+  "tol.col.ward",
+  "tol.scope.ward",
+  "adjustment.braille",
+];
 const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
-  "cy-001": [
-    "condition.dementia",
-    "condition.diabetes",
-    "subtype.wales-primary-cancer-site.05",
-    ...PROPER,
-    "calendar.agenda",
-    "tol.col.ward",
-    "tol.scope.ward",
-    "adjustment.braille",
-  ],
+  "cy-001": CY,
+  "cy-ar": CY,
+  "cy-gb": CY,
   "de-001": [
     // Normal is the German word too.
     "work.priority.2",
