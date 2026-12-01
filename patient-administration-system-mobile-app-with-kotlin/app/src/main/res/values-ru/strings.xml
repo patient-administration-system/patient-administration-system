@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Русский. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Names without "mobile_" reuse the web UI Русский (ru-001.json); the "mobile_" names, status_other and modality_* are new drafts. -->
+<resources>
+    <string name="app_name">Система управления пациентами</string>
+    <string name="myAppointments_title">Мои приёмы</string>
+    <string name="myAppointments_empty">У вас нет приёмов.</string>
+    <string name="mobile_upcoming">Предстоящие</string>
+    <string name="mobile_past">Прошедшие</string>
+    <string name="mobile_when">Когда</string>
+    <string name="mobile_how">Как</string>
+    <string name="mobile_status">Статус</string>
+    <string name="mobile_loading">Загрузка ваших приёмов</string>
+    <string name="mobile_retry">Повторить</string>
+    <string name="mobile_demoNotice">Это примеры приёмов, а не ваши. Эта версия приложения ещё не подключена к NHS.</string>
+    <string name="mobile_error_title">Возникла проблема</string>
+    <string name="mobile_error_unreachable">Не удалось связаться со службой приёмов. Проверьте подключение и повторите попытку.</string>
+    <string name="error_401">Чтобы продолжить, пожалуйста, войдите в систему.</string>
+    <string name="error_403">У вас нет доступа к этой странице.</string>
+    <string name="error_502">Служба, от которой зависит эта страница, недоступна.</string>
+    <string name="status_proposed">Предложен</string>
+    <string name="status_booked">Записан</string>
+    <string name="status_arrived">Пациент прибыл</string>
+    <string name="status_fulfilled">Завершён</string>
+    <string name="status_cancelled">Отменён</string>
+    <string name="status_no_show">Пациент не явился</string>
+    <string name="status_other">Другое</string>
+    <string name="modality_in_person">Очно</string>
+    <string name="modality_video">Видео</string>
+    <string name="modality_phone">По телефону</string>
+    <string name="modality_other">Другое</string>
+</resources>
