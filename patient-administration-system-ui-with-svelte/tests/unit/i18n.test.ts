@@ -108,6 +108,15 @@ const NL = [
 ];
 // Sarcoma is written the same in Vietnamese.
 const VI = [...PROPER, "subtype.wales-primary-cancer-site.05"];
+// Diabetes, Braille, Agenda, Sarcoma and Normal are Portuguese words too.
+const PT = [
+  ...PROPER,
+  "condition.diabetes",
+  "adjustment.braille",
+  "calendar.agenda",
+  "subtype.wales-primary-cancer-site.05",
+  "work.priority.2",
+];
 const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "bn-001": PROPER,
   "bn-bd": PROPER,
@@ -178,6 +187,9 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "ko-kr": PROPER,
   "nl-001": NL,
   "nl-nl": NL,
+  "pt-001": PT,
+  "pt-br": PT,
+  "pt-pt": PT,
   "ru-001": PROPER,
   "ru-by": PROPER,
   "ru-ru": PROPER,
