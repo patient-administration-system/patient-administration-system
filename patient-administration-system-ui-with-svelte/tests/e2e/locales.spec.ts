@@ -58,12 +58,13 @@ test("every language shows the sign-in page in that language", async ({ page }) 
     "hi-001",
     "zh-001",
     "zh-cn",
+    "zh-tw",
   ]) {
     await page.goto(`/${code}/signin`);
     const heading = (await page.getByRole("heading", { level: 1 }).textContent()) ?? "";
     expect(heading.trim().length, code).toBeGreaterThan(0);
     seen.add(heading.trim());
   }
-  // Twelve locales, six distinct words for "Sign in" at least (de-001/de-de and zh-001/zh-cn are identical).
+  // Thirteen locales, six distinct words for "Sign in" at least (de-001/de-de and zh-001/zh-cn are identical).
   expect(seen.size).toBeGreaterThanOrEqual(6);
 });

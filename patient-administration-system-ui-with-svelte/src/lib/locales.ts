@@ -30,6 +30,7 @@ export const LOCALES = [
   "hi-001",
   "zh-001",
   "zh-cn",
+  "zh-tw",
 ] as const;
 
 /** A supported locale code (one of {@link LOCALES}). */
@@ -56,6 +57,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
   "hi-001": "हिन्दी",
   "zh-001": "中文",
   "zh-cn": "中文 - 中国",
+  "zh-tw": "中文 - 台灣",
 };
 
 /**

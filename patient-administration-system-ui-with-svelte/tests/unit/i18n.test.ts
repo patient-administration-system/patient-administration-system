@@ -94,6 +94,7 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "hi-001": PROPER,
   "zh-001": PROPER,
   "zh-cn": PROPER,
+  "zh-tw": PROPER,
 };
 
 describe("catalogues (NFR-5)", () => {
