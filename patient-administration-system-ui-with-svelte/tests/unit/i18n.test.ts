@@ -89,6 +89,23 @@ const SV = [
   "waits.col.patient",
   "tol.window",
 ];
+// Privacy, Routine, Week, Bed, Status, Normal, Diabetes, Braille, Agenda and Type 1/2 are the Dutch words too.
+const NL = [
+  ...PROPER,
+  "col.status",
+  "tol.col.status",
+  "work.priority.2",
+  "condition.diabetes",
+  "adjustment.braille",
+  "calendar.agenda",
+  "app.privacy",
+  "privacy.title",
+  "priority.routine",
+  "calendar.week",
+  "ward.col.bed",
+  "subtype.generic-diabetes-type.type_1",
+  "subtype.generic-diabetes-type.type_2",
+];
 const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "bn-001": PROPER,
   "bn-bd": PROPER,
@@ -143,6 +160,8 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "ja-jp": PROPER,
   "ko-001": PROPER,
   "ko-kr": PROPER,
+  "nl-001": NL,
+  "nl-nl": NL,
   "ru-001": PROPER,
   "ru-by": PROPER,
   "ru-ru": PROPER,
