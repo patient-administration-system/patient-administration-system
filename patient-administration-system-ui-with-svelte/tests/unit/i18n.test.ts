@@ -117,6 +117,21 @@ const PT = [
   "subtype.wales-primary-cancer-site.05",
   "work.priority.2",
 ];
+// Status, Normal, Diabetes, Braille, Patient, Mine, Booking and Type 1/2 are the Danish words too.
+const DA = [
+  ...PROPER,
+  "col.status",
+  "tol.col.status",
+  "work.priority.2",
+  "condition.diabetes",
+  "adjustment.braille",
+  "waitlist.patient",
+  "waits.col.patient",
+  "work.view.mine",
+  "work.queue.booking",
+  "subtype.generic-diabetes-type.type_1",
+  "subtype.generic-diabetes-type.type_2",
+];
 const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "bn-001": PROPER,
   "bn-bd": PROPER,
@@ -124,6 +139,7 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "cy-001": CY,
   "cy-ar": CY,
   "cy-gb": CY,
+  "da-001": DA,
   "de-001": [
     // Normal is the German word too.
     "work.priority.2",
