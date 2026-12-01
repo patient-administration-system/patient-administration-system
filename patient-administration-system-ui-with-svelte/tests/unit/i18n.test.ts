@@ -77,6 +77,18 @@ const ID = [
 ];
 // Braille is written the same in Swahili.
 const SW = [...PROPER, "adjustment.braille"];
+// Status, Normal, Diabetes, Cancer, Patient and Period are the Swedish words too.
+const SV = [
+  ...PROPER,
+  "col.status",
+  "tol.col.status",
+  "work.priority.2",
+  "condition.diabetes",
+  "condition.cancer",
+  "waitlist.patient",
+  "waits.col.patient",
+  "tol.window",
+];
 const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "bn-001": PROPER,
   "bn-bd": PROPER,
@@ -134,6 +146,8 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "ru-001": PROPER,
   "ru-by": PROPER,
   "ru-ru": PROPER,
+  "sv-001": SV,
+  "sv-se": SV,
   "sw-001": SW,
   "sw-tz": SW,
   "zh-001": PROPER,
