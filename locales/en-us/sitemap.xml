@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://patient-administration-system.github.io/en-us/communications/</loc>
+    <xhtml:link rel="alternate" hreflang="en-us" href="https://patient-administration-system.github.io/en-us/communications/"/>
+    <xhtml:link rel="alternate" hreflang="en-001" href="https://patient-administration-system.github.io/en-001/communications/"/>
+    <xhtml:link rel="alternate" hreflang="en-gb" href="https://patient-administration-system.github.io/en-gb/communications/"/>
+  </url>
+  <url>
+    <loc>https://patient-administration-system.github.io/en-us/communications/github-discussions/</loc>
+    <xhtml:link rel="alternate" hreflang="en-us" href="https://patient-administration-system.github.io/en-us/communications/github-discussions/"/>
+    <xhtml:link rel="alternate" hreflang="en-001" href="https://patient-administration-system.github.io/en-001/communications/github-discussions/"/>
+    <xhtml:link rel="alternate" hreflang="en-gb" href="https://patient-administration-system.github.io/en-gb/communications/github-discussions/"/>
+  </url>
+</urlset>
