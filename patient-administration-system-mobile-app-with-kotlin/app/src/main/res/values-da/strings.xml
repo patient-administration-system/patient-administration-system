@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dansk. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Names without "mobile_" reuse the web UI Dansk (da-001.json); the "mobile_" names, status_other and modality_* are new drafts. -->
+<resources>
+    <string name="app_name">Patientadministrationssystem</string>
+    <string name="myAppointments_title">Mine aftaler</string>
+    <string name="myAppointments_empty">De har ingen aftaler.</string>
+    <string name="mobile_upcoming">Kommende aftaler</string>
+    <string name="mobile_past">Tidligere aftaler</string>
+    <string name="mobile_when">Hvornår</string>
+    <string name="mobile_how">Hvordan</string>
+    <string name="mobile_status">Status</string>
+    <string name="mobile_loading">Indlæser dine aftaler</string>
+    <string name="mobile_retry">Prøv igen</string>
+    <string name="mobile_demoNotice">Dette er eksempelaftaler, ikke dine egne. Denne version af appen er ikke tilsluttet NHS.</string>
+    <string name="mobile_error_title">Noget gik galt</string>
+    <string name="mobile_error_unreachable">Aftaletjenesten kunne ikke nås. Kontrollér din forbindelse, og prøv igen.</string>
+    <string name="error_401">Log venligst ind for at fortsætte.</string>
+    <string name="error_403">De har ikke adgang til denne side.</string>
+    <string name="error_502">En tjeneste, som denne side afhænger af, er ikke tilgængelig.</string>
+    <string name="status_proposed">Foreslået</string>
+    <string name="status_booked">Booket</string>
+    <string name="status_arrived">Ankommet</string>
+    <string name="status_fulfilled">Gennemført</string>
+    <string name="status_cancelled">Aflyst</string>
+    <string name="status_no_show">Mødte ikke op</string>
+    <string name="status_other">Andet</string>
+    <string name="modality_in_person">Personligt fremmøde</string>
+    <string name="modality_video">Video</string>
+    <string name="modality_phone">Telefon</string>
+    <string name="modality_other">Andet</string>
+</resources>
