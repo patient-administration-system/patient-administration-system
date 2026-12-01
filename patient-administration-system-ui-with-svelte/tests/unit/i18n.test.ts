@@ -75,6 +75,8 @@ const ID = [
   "adjustment.braille",
   ...PROPER,
 ];
+// Braille is written the same in Swahili.
+const SW = [...PROPER, "adjustment.braille"];
 const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "bn-001": PROPER,
   "bn-bd": PROPER,
@@ -132,6 +134,8 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "ru-001": PROPER,
   "ru-by": PROPER,
   "ru-ru": PROPER,
+  "sw-001": SW,
+  "sw-tz": SW,
   "zh-001": PROPER,
   "zh-cn": PROPER,
   "zh-tw": PROPER,
