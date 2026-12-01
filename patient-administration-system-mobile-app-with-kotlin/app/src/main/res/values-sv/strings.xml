@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Svenska. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Names without "mobile_" reuse the web UI Svenska (sv-001.json); the "mobile_" names, status_other and modality_* are new drafts. -->
+<resources>
+    <string name="app_name">Patientadministrationssystem</string>
+    <string name="myAppointments_title">Mina tider</string>
+    <string name="myAppointments_empty">Du har inga tider.</string>
+    <string name="mobile_upcoming">Kommande bokningar</string>
+    <string name="mobile_past">Tidigare bokningar</string>
+    <string name="mobile_when">När</string>
+    <string name="mobile_how">Hur</string>
+    <string name="mobile_status">Status</string>
+    <string name="mobile_loading">Läser in dina bokningar</string>
+    <string name="mobile_retry">Försök igen</string>
+    <string name="mobile_demoNotice">Det här är exempelbokningar, inte dina egna. Den här versionen av appen är ännu inte ansluten till NHS.</string>
+    <string name="mobile_error_title">Något gick fel</string>
+    <string name="mobile_error_unreachable">Vi kunde inte nå bokningstjänsten. Kontrollera din anslutning och försök igen.</string>
+    <string name="error_401">Logga in för att fortsätta.</string>
+    <string name="error_403">Du har inte behörighet till den här sidan.</string>
+    <string name="error_502">En tjänst som den här sidan är beroende av är inte tillgänglig.</string>
+    <string name="status_proposed">Föreslagen</string>
+    <string name="status_booked">Bokad</string>
+    <string name="status_arrived">Anländ</string>
+    <string name="status_fulfilled">Genomförd</string>
+    <string name="status_cancelled">Avbokad</string>
+    <string name="status_no_show">Kom inte</string>
+    <string name="status_other">Övrigt</string>
+    <string name="modality_in_person">På plats</string>
+    <string name="modality_video">Video</string>
+    <string name="modality_phone">Telefon</string>
+    <string name="modality_other">Övrigt</string>
+</resources>
