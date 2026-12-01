@@ -92,6 +92,8 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   ],
   "ar-001": PROPER,
   "hi-001": PROPER,
+  "hi-in": PROPER,
+  "hi-np": PROPER,
   "zh-001": PROPER,
   "zh-cn": PROPER,
   "zh-tw": PROPER,
