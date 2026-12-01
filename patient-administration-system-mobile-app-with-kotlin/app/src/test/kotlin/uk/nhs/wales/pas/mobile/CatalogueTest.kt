@@ -24,7 +24,7 @@ class CatalogueTest {
     fun everyLocaleHasExactlyTheEnglishKeys() {
         val english = strings("values")
         assertTrue(english.size > 20)
-        for (dir in listOf("values-cy", "values-ar", "values-bn", "values-de", "values-es", "values-fr", "values-hi", "values-id", "values-ja", "values-ko", "values-ru", "values-zh")) {
+        for (dir in listOf("values-cy", "values-ar", "values-bn", "values-de", "values-es", "values-fr", "values-hi", "values-id", "values-ja", "values-ko", "values-ru", "values-sw", "values-zh")) {
             val catalogue = strings(dir)
             assertEquals(dir, english.keys, catalogue.keys)
             assertTrue(dir, catalogue.values.all { it.isNotBlank() })
@@ -49,7 +49,7 @@ class CatalogueTest {
         val line = Regex("^\"([^\"]+)\" = \"(.*)\";$")
         // A language is compared with the iOS app's once the iOS app has it (the Swift catalogue is added after this one).
         for ((dir, webFile, lproj) in listOf(Triple("values", "en-001.json", "en"), Triple("values-cy", "cy-001.json", "cy")) +
-            listOf("ar", "bn", "de", "es", "fr", "hi", "id", "ja", "ko", "ru", "zh").map { Triple("values-$it", "$it-001.json", it) }) {
+            listOf("ar", "bn", "de", "es", "fr", "hi", "id", "ja", "ko", "ru", "sw", "zh").map { Triple("values-$it", "$it-001.json", it) }) {
             if (!File(ios, "$lproj.lproj").exists()) continue
             val android = strings(dir)
             val iosStrings = File(ios, "$lproj.lproj/Localizable.strings").readLines()
