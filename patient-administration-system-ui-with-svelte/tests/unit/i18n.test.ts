@@ -132,6 +132,17 @@ const DA = [
   "subtype.generic-diabetes-type.type_1",
   "subtype.generic-diabetes-type.type_2",
 ];
+// Privacy, Home, Braille, Sarcoma and Agenda are Italian words too.
+const IT = [
+  ...PROPER,
+  "app.privacy",
+  "privacy.title",
+  "nav.home",
+  "home.title",
+  "adjustment.braille",
+  "subtype.wales-primary-cancer-site.05",
+  "calendar.agenda",
+];
 const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "bn-001": PROPER,
   "bn-bd": PROPER,
@@ -197,6 +208,8 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "id-001": ID,
   "id-id": ID,
   "id-my": ID,
+  "it-001": IT,
+  "it-it": IT,
   "ja-001": PROPER,
   "ja-jp": PROPER,
   "ko-001": PROPER,
