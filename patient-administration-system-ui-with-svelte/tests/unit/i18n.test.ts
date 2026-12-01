@@ -129,6 +129,20 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
     "tol.col.status",
     "adjustment.braille",
   ],
+  "de-at": [
+    // Normal is the German word too.
+    "work.priority.2",
+    "condition.diabetes",
+    ...PROPER,
+    "col.status",
+    "col.name",
+    "waitlist.patient",
+    "priority.routine",
+    "calendar.agenda",
+    "waits.col.patient",
+    "tol.col.status",
+    "adjustment.braille",
+  ],
   "de-de": [
     // Normal is the German word too.
     "work.priority.2",

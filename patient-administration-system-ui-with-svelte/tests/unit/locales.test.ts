@@ -19,7 +19,8 @@ describe("normalizeLocale", () => {
   it("maps a region or legacy code to the supported locale of that language", () => {
     expect(normalizeLocale("es-MX")).toBe("es-mx");
     expect(normalizeLocale("en")).toBe("en-001");
-    expect(normalizeLocale("de-AT")).toBe("de-001");
+    expect(normalizeLocale("de-AT")).toBe("de-at");
+    expect(normalizeLocale("de-CH")).toBe("de-001");
   });
   it("refuses what it does not know", () => {
     expect(normalizeLocale("xx")).toBeNull();
