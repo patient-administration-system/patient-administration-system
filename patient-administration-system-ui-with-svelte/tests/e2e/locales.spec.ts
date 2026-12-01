@@ -66,6 +66,9 @@ test("every language shows the sign-in page in that language", async ({ page }) 
     "hi-001",
     "hi-in",
     "hi-np",
+    "ru-001",
+    "ru-by",
+    "ru-ru",
     "zh-001",
     "zh-cn",
     "zh-tw",
@@ -75,6 +78,6 @@ test("every language shows the sign-in page in that language", async ({ page }) 
     expect(heading.trim().length, code).toBeGreaterThan(0);
     seen.add(heading.trim());
   }
-  // Twenty-three locales, six distinct words for "Sign in" at least (de-001/de-de and zh-001/zh-cn are identical).
+  // Twenty-six locales, six distinct words for "Sign in" at least (de-001/de-de and zh-001/zh-cn are identical).
   expect(seen.size).toBeGreaterThanOrEqual(6);
 });
