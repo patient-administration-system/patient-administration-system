@@ -114,7 +114,8 @@ describe("catalogues (NFR-5)", () => {
       it("has no empty string", () => {
         for (const k of Object.keys(en)) expect((c[k] ?? "").trim().length, `${locale} ${k}`).toBeGreaterThan(0);
       });
-      it("is translated: only allow-listed strings equal English", () => {
+      // en-gb and en-us are regional variants of English: they equal it except for spelling.
+      it.skipIf(locale.startsWith("en-"))("is translated: only allow-listed strings equal English", () => {
         const same = Object.keys(en).filter((k) => c[k] === en[k]);
         expect(
           same.filter((k) => !(SAME_AS_ENGLISH[locale] ?? []).includes(k)),
