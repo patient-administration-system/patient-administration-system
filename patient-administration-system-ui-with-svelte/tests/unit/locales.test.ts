@@ -66,7 +66,7 @@ describe("Accept-Language", () => {
 
 describe("direction and defaults", () => {
   it("only Arabic is right-to-left", () => {
-    expect(LOCALES.filter((l) => isRtl(l))).toEqual(["ar-001"]);
+    expect(LOCALES.filter((l) => isRtl(l))).toEqual(["ar-001", "ar-dz", "ar-eg"]);
   });
   it("the default locale is supported", () => {
     expect(LOCALES).toContain(DEFAULT_LOCALE);

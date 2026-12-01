@@ -19,6 +19,8 @@
  */
 export const LOCALES = [
   "ar-001",
+  "ar-dz",
+  "ar-eg",
   "cy-001",
   "cy-ar",
   "cy-gb",
@@ -50,6 +52,8 @@ export const DEFAULT_LOCALE: Locale = "en-001";
  */
 export const LOCALE_LABELS: Record<Locale, string> = {
   "ar-001": "العربية",
+  "ar-dz": "العربية - الجزائر",
+  "ar-eg": "العربية - مصر",
   "cy-001": "Cymraeg",
   "cy-ar": "Cymraeg - Ariannin",
   "cy-gb": "Cymraeg - Prydain Fawr",
@@ -72,7 +76,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
  * Right-to-left locales. The layout mirrors `<html dir>` to `rtl` for
  * these (and `ltr` for everyone else) via {@link isRtl}.
  */
-export const RTL_LOCALES = ["ar-001"] as const satisfies readonly Locale[];
+export const RTL_LOCALES = ["ar-001", "ar-dz", "ar-eg"] as const satisfies readonly Locale[];
 
 /**
  * Normalize raw input to a supported locale, or null if unsupported.

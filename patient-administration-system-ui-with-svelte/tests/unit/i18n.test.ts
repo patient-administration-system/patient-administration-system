@@ -94,6 +94,8 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
     "adjustment.braille",
   ],
   "ar-001": PROPER,
+  "ar-dz": PROPER,
+  "ar-eg": PROPER,
   "hi-001": PROPER,
   "hi-in": PROPER,
   "hi-np": PROPER,
@@ -177,6 +179,6 @@ describe("direction", () => {
   it("Arabic is right-to-left and nothing else is", () => {
     expect(isRtl("ar-001")).toBe(true);
     expect(isRtl("cy-001")).toBe(false);
-    expect(LOCALES.filter(isRtl)).toEqual(["ar-001"]);
+    expect(LOCALES.filter(isRtl)).toEqual(["ar-001", "ar-dz", "ar-eg"]);
   });
 });
