@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tiếng Việt. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Names without "mobile_" reuse the web UI Tiếng Việt (vi-001.json); the "mobile_" names, status_other and modality_* are new drafts. -->
+<resources>
+    <string name="app_name">Hệ thống quản lý bệnh nhân</string>
+    <string name="myAppointments_title">Lịch hẹn của tôi</string>
+    <string name="myAppointments_empty">Quý vị không có lịch hẹn nào.</string>
+    <string name="mobile_upcoming">Lịch hẹn sắp tới</string>
+    <string name="mobile_past">Lịch hẹn đã qua</string>
+    <string name="mobile_when">Khi nào</string>
+    <string name="mobile_how">Hình thức</string>
+    <string name="mobile_status">Trạng thái</string>
+    <string name="mobile_loading">Đang tải lịch hẹn của quý vị</string>
+    <string name="mobile_retry">Thử lại</string>
+    <string name="mobile_demoNotice">Đây là các lịch hẹn mẫu, không phải lịch hẹn của quý vị. Phiên bản ứng dụng này chưa được kết nối với NHS.</string>
+    <string name="mobile_error_title">Đã xảy ra sự cố</string>
+    <string name="mobile_error_unreachable">Chúng tôi không thể kết nối với dịch vụ lịch hẹn. Vui lòng kiểm tra kết nối của quý vị và thử lại.</string>
+    <string name="error_401">Vui lòng đăng nhập để tiếp tục.</string>
+    <string name="error_403">Quý vị không có quyền truy cập trang này.</string>
+    <string name="error_502">Một dịch vụ mà trang này phụ thuộc vào hiện không khả dụng.</string>
+    <string name="status_proposed">Đề xuất</string>
+    <string name="status_booked">Đã đặt</string>
+    <string name="status_arrived">Đã đến</string>
+    <string name="status_fulfilled">Đã hoàn thành</string>
+    <string name="status_cancelled">Đã hủy</string>
+    <string name="status_no_show">Không đến khám</string>
+    <string name="status_other">Khác</string>
+    <string name="modality_in_person">Trực tiếp</string>
+    <string name="modality_video">Video</string>
+    <string name="modality_phone">Điện thoại</string>
+    <string name="modality_other">Khác</string>
+</resources>

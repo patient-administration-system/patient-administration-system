@@ -17,7 +17,7 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    androidResources { localeFilters += listOf("en", "cy", "ar", "bn", "de", "es", "fr", "hi", "id", "ja", "ko", "nl", "ru", "sv", "sw", "zh") }
+    androidResources { localeFilters += listOf("en", "cy", "ar", "bn", "de", "es", "fr", "hi", "id", "ja", "ko", "nl", "ru", "sv", "sw", "vi", "zh") }
     testOptions { unitTests { isIncludeAndroidResources = true } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
