@@ -30,6 +30,16 @@ const CY = [
   "tol.scope.ward",
   "adjustment.braille",
 ];
+// Normal is the Spanish word too.
+const ES = [
+  "work.priority.2",
+  "condition.diabetes",
+  "subtype.wales-primary-cancer-site.05",
+  ...PROPER,
+  "error.title",
+  "calendar.agenda",
+  "adjustment.braille",
+];
 const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "cy-001": CY,
   "cy-ar": CY,
@@ -62,16 +72,9 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
     "tol.col.status",
     "adjustment.braille",
   ],
-  "es-001": [
-    // Normal is the Spanish word too.
-    "work.priority.2",
-    "condition.diabetes",
-    "subtype.wales-primary-cancer-site.05",
-    ...PROPER,
-    "error.title",
-    "calendar.agenda",
-    "adjustment.braille",
-  ],
+  "es-001": ES,
+  "es-es": ES,
+  "es-mx": ES,
   "fr-001": [
     // Action is the French word too.
     "work.col.action",

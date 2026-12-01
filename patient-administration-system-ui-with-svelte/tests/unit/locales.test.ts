@@ -17,7 +17,7 @@ describe("normalizeLocale", () => {
     expect(normalizeLocale("zh_cn")).toBe("zh-cn");
   });
   it("maps a region or legacy code to the supported locale of that language", () => {
-    expect(normalizeLocale("es-MX")).toBe("es-001");
+    expect(normalizeLocale("es-MX")).toBe("es-mx");
     expect(normalizeLocale("en")).toBe("en-001");
     expect(normalizeLocale("de-AT")).toBe("de-001");
   });
@@ -55,7 +55,7 @@ describe("Accept-Language", () => {
   it("prefers higher q and the nearest supported language", () => {
     expect(localeFromAcceptLanguage("de-DE,de;q=0.9,en;q=0.8")).toBe("de-de");
     expect(localeFromAcceptLanguage("fr;q=0.5, cy;q=0.9")).toBe("cy-001");
-    expect(localeFromAcceptLanguage("xx, es-MX")).toBe("es-001");
+    expect(localeFromAcceptLanguage("xx, es-MX")).toBe("es-mx");
   });
   it("refuses q=0 and nothing", () => {
     expect(localeFromAcceptLanguage("cy;q=0")).toBeNull();
