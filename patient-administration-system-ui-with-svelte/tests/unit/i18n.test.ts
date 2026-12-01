@@ -197,6 +197,7 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "sv-se": SV,
   "sw-001": SW,
   "sw-tz": SW,
+  "ur-001": PROPER,
   "vi-001": VI,
   "vi-vn": VI,
   "zh-001": PROPER,
@@ -276,9 +277,9 @@ describe("labels for configured codes (WPAS-8)", () => {
 });
 
 describe("direction", () => {
-  it("Arabic is right-to-left and nothing else is", () => {
+  it("Arabic and Urdu are right-to-left and nothing else is", () => {
     expect(isRtl("ar-001")).toBe(true);
     expect(isRtl("cy-001")).toBe(false);
-    expect(LOCALES.filter(isRtl)).toEqual(["ar-001", "ar-dz", "ar-eg"]);
+    expect(LOCALES.filter(isRtl)).toEqual(["ar-001", "ar-dz", "ar-eg", "ur-001"]);
   });
 });

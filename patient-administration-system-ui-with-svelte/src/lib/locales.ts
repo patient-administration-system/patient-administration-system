@@ -61,6 +61,7 @@ export const LOCALES = [
   "sv-se",
   "sw-001",
   "sw-tz",
+  "ur-001",
   "vi-001",
   "vi-vn",
   "zh-001",
@@ -123,6 +124,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
   "sv-se": "Svenska - Sverige",
   "sw-001": "Kiswahili",
   "sw-tz": "Kiswahili - Tanzania",
+  "ur-001": "اردو",
   "vi-001": "Tiếng Việt",
   "vi-vn": "Tiếng Việt - Việt Nam",
   "zh-001": "中文",
@@ -134,7 +136,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
  * Right-to-left locales. The layout mirrors `<html dir>` to `rtl` for
  * these (and `ltr` for everyone else) via {@link isRtl}.
  */
-export const RTL_LOCALES = ["ar-001", "ar-dz", "ar-eg"] as const satisfies readonly Locale[];
+export const RTL_LOCALES = ["ar-001", "ar-dz", "ar-eg", "ur-001"] as const satisfies readonly Locale[];
 
 /**
  * Normalize raw input to a supported locale, or null if unsupported.
