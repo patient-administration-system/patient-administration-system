@@ -125,6 +125,8 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "id-001": ID,
   "id-id": ID,
   "id-my": ID,
+  "ja-001": PROPER,
+  "ja-jp": PROPER,
   "ru-001": PROPER,
   "ru-by": PROPER,
   "ru-ru": PROPER,
