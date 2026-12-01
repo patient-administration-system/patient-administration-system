@@ -64,6 +64,9 @@ const FR = [
 // Canadian French says "Courriel" and "Texto".
 const FR_CA = FR.filter((k) => k !== "channel.sms");
 const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
+  "bn-001": PROPER,
+  "bn-bd": PROPER,
+  "bn-in": PROPER,
   "cy-001": CY,
   "cy-ar": CY,
   "cy-gb": CY,
