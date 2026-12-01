@@ -63,6 +63,18 @@ const FR = [
 ];
 // Canadian French says "Courriel" and "Texto".
 const FR_CA = FR.filter((k) => k !== "channel.sms");
+// Diabetes, Status, Target, Agenda, Normal and Braille are the Indonesian words too.
+const ID = [
+  "condition.diabetes",
+  "col.status",
+  "tol.col.status",
+  "tol.col.target",
+  "suspicions.col.target",
+  "calendar.agenda",
+  "work.priority.2",
+  "adjustment.braille",
+  ...PROPER,
+];
 const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "bn-001": PROPER,
   "bn-bd": PROPER,
@@ -110,6 +122,9 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
   "hi-001": PROPER,
   "hi-in": PROPER,
   "hi-np": PROPER,
+  "id-001": ID,
+  "id-id": ID,
+  "id-my": ID,
   "ru-001": PROPER,
   "ru-by": PROPER,
   "ru-ru": PROPER,
