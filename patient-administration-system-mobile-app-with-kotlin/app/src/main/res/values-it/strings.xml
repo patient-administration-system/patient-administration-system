@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Italiano. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Names without "mobile_" reuse the web UI Italiano (it-001.json); the "mobile_" names, status_other and modality_* are new drafts. -->
+<resources>
+    <string name="app_name">Sistema di gestione dei pazienti</string>
+    <string name="myAppointments_title">I miei appuntamenti</string>
+    <string name="myAppointments_empty">Non ha appuntamenti.</string>
+    <string name="mobile_upcoming">Appuntamenti futuri</string>
+    <string name="mobile_past">Appuntamenti passati</string>
+    <string name="mobile_when">Quando</string>
+    <string name="mobile_how">Come</string>
+    <string name="mobile_status">Stato</string>
+    <string name="mobile_loading">Caricamento dei suoi appuntamenti</string>
+    <string name="mobile_retry">Riprovi</string>
+    <string name="mobile_demoNotice">Questi sono appuntamenti di esempio, non i suoi. Questa versione dell\'app non è collegata al NHS.</string>
+    <string name="mobile_error_title">Qualcosa è andato storto</string>
+    <string name="mobile_error_unreachable">Impossibile raggiungere il servizio appuntamenti. Controlli la connessione e riprovi.</string>
+    <string name="error_401">Acceda per continuare.</string>
+    <string name="error_403">Non ha accesso a questa pagina.</string>
+    <string name="error_502">Un servizio da cui dipende questa pagina non è disponibile.</string>
+    <string name="status_proposed">Proposto</string>
+    <string name="status_booked">Prenotato</string>
+    <string name="status_arrived">Arrivato</string>
+    <string name="status_fulfilled">Completato</string>
+    <string name="status_cancelled">Annullato</string>
+    <string name="status_no_show">Non presentato</string>
+    <string name="status_other">Altro</string>
+    <string name="modality_in_person">Di persona</string>
+    <string name="modality_video">Video</string>
+    <string name="modality_phone">Telefono</string>
+    <string name="modality_other">Altro</string>
+</resources>
