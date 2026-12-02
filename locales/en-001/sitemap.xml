@@ -5,6 +5,9 @@
     <xhtml:link rel="alternate" hreflang="en-001" href="https://patient-administration-system.github.io/en-001/communications/"/>
     <xhtml:link rel="alternate" hreflang="en-gb" href="https://patient-administration-system.github.io/en-gb/communications/"/>
     <xhtml:link rel="alternate" hreflang="en-us" href="https://patient-administration-system.github.io/en-us/communications/"/>
+    <xhtml:link rel="alternate" hreflang="hi-001" href="https://patient-administration-system.github.io/hi-001/%E0%A4%B8%E0%A4%82%E0%A4%9A%E0%A4%BE%E0%A4%B0/"/>
+    <xhtml:link rel="alternate" hreflang="hi-in" href="https://patient-administration-system.github.io/hi-in/%E0%A4%B8%E0%A4%82%E0%A4%9A%E0%A4%BE%E0%A4%B0/"/>
+    <xhtml:link rel="alternate" hreflang="hi-np" href="https://patient-administration-system.github.io/hi-np/%E0%A4%B8%E0%A4%82%E0%A4%9A%E0%A4%BE%E0%A4%B0/"/>
     <xhtml:link rel="alternate" hreflang="zh-001" href="https://patient-administration-system.github.io/zh-001/%E6%B2%9F%E9%80%9A/"/>
     <xhtml:link rel="alternate" hreflang="zh-cn" href="https://patient-administration-system.github.io/zh-cn/%E6%B2%9F%E9%80%9A/"/>
     <xhtml:link rel="alternate" hreflang="zh-tw" href="https://patient-administration-system.github.io/zh-tw/%E6%BA%9D%E9%80%9A/"/>
@@ -14,6 +17,9 @@
     <xhtml:link rel="alternate" hreflang="en-001" href="https://patient-administration-system.github.io/en-001/communications/github-discussions/"/>
     <xhtml:link rel="alternate" hreflang="en-gb" href="https://patient-administration-system.github.io/en-gb/communications/github-discussions/"/>
     <xhtml:link rel="alternate" hreflang="en-us" href="https://patient-administration-system.github.io/en-us/communications/github-discussions/"/>
+    <xhtml:link rel="alternate" hreflang="hi-001" href="https://patient-administration-system.github.io/hi-001/%E0%A4%B8%E0%A4%82%E0%A4%9A%E0%A4%BE%E0%A4%B0/github-%E0%A4%9A%E0%A4%B0%E0%A5%8D%E0%A4%9A%E0%A4%BE%E0%A4%8F%E0%A4%81/"/>
+    <xhtml:link rel="alternate" hreflang="hi-in" href="https://patient-administration-system.github.io/hi-in/%E0%A4%B8%E0%A4%82%E0%A4%9A%E0%A4%BE%E0%A4%B0/github-%E0%A4%9A%E0%A4%B0%E0%A5%8D%E0%A4%9A%E0%A4%BE%E0%A4%8F%E0%A4%81/"/>
+    <xhtml:link rel="alternate" hreflang="hi-np" href="https://patient-administration-system.github.io/hi-np/%E0%A4%B8%E0%A4%82%E0%A4%9A%E0%A4%BE%E0%A4%B0/github-%E0%A4%9A%E0%A4%B0%E0%A5%8D%E0%A4%9A%E0%A4%BE%E0%A4%8F%E0%A4%81/"/>
     <xhtml:link rel="alternate" hreflang="zh-001" href="https://patient-administration-system.github.io/zh-001/%E6%B2%9F%E9%80%9A/github-%E8%AE%A8%E8%AE%BA%E5%8C%BA/"/>
     <xhtml:link rel="alternate" hreflang="zh-cn" href="https://patient-administration-system.github.io/zh-cn/%E6%B2%9F%E9%80%9A/github-%E8%AE%A8%E8%AE%BA%E5%8C%BA/"/>
     <xhtml:link rel="alternate" hreflang="zh-tw" href="https://patient-administration-system.github.io/zh-tw/%E6%BA%9D%E9%80%9A/github-%E8%A8%8E%E8%AB%96%E5%8D%80/"/>
