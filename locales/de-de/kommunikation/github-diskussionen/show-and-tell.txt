@@ -1,0 +1,44 @@
+Vorgestellt: Was haben Sie mit dem Patient Administration System gebaut oder ausprobiert?
+
+Diese Rubrik ist dafür da, zu zeigen, was Sie mit dem Projekt gemacht haben: eine Testbereitstellung mit Beispieldaten, eine Anbindung, ein Skript, einen Bericht, eine Übersetzung oder etwas, das Sie dabei gelernt haben. Unten finden Sie eine Vorlage und mein eigenes Beispiel.
+
+## Vorlage
+
+Kopieren Sie sie in eine neue Diskussion.
+
+```
+## Was es ist
+[Ein Satz.]
+
+## Warum Sie es gebaut haben
+[Zwei oder drei Sätze.]
+
+## Zeigen
+[Ein Screenshot, ein kurzer Codeausschnitt oder ein Link.]
+
+## So probieren Sie es aus
+[Ein paar Schritte.]
+
+## Was schwierig oder überraschend war
+[Eine Sache.]
+
+## Was Sie sich wünschen
+[Rückmeldungen, Beiträge oder dass andere es verwenden.]
+```
+
+Verwenden Sie nur Beispieldaten. Teilen Sie niemals Daten echter Patientinnen und Patienten, auch nicht in Screenshots.
+
+## Mein Beispiel: der Weg in den Betrieb, mit einem Regler pro Punkt
+
+**Was es ist.** Eine Liste von allem, was das System noch braucht, bevor es für echte Patientinnen und Patienten verwendet werden kann, mit einer Schätzung des Fortschritts von 0 % bis 100 % für jeden Punkt.
+
+**Warum ich es gebaut habe.** „Noch nicht betriebsbereit“ sagt der Leserin oder dem Leser weder, was fehlt, noch wie weit es ist. Eine Liste mit ehrlichen Zahlen je Punkt erklärt beides und zeigt zugleich, dass der größte Teil der verbleibenden Arbeit Menschen erfordert, nicht Code: eine oder einen klinischen Sicherheitsbeauftragten, eine Datenschutzfreigabe, einen unabhängigen Penetrationstest und Usability-Tests.
+
+**Zeigen.** Die Liste und die Grundlage jeder Zahl.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**So probieren Sie es aus.** Öffnen Sie den Link, wählen Sie einen Punkt, den Sie gut kennen, und beurteilen Sie, ob die Zahl stimmt.
+
+**Was schwierig oder überraschend war.** Beim Schreiben der Liste stellte ich fest, dass die alte Liste der Wirklichkeit hinterherhinkte: Fünf erledigte Punkte waren noch nicht als erledigt markiert.
+
+**Was ich mir wünsche.** Sagen Sie mir, welche Schätzung Ihnen falsch erscheint und warum; zeigen Sie danach in einer neuen Diskussion unten, was Sie gebaut haben.

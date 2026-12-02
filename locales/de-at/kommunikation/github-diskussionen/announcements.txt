@@ -1,0 +1,31 @@
+Willkommen in den Diskussionen zum Patient Administration System
+
+Wir haben die Diskussionen für das Patient Administration System geöffnet. Es ist ein quelloffenes Verwaltungssystem (kein klinisches System) für Krankenhäuser und Ordinationen, das Termine, Erinnerungen und Antworten, Wartelisten, Überweisungen, Verlegungen und Videosprechstunden abdeckt. Hier können Sie Fragen stellen, Änderungen vorschlagen und zeigen, was Sie damit gebaut haben.
+
+## Was Sie hier tun können
+
+- Fragen stellen, ohne ein Issue zu eröffnen.
+- Ideen vorschlagen und Rückmeldungen erhalten, bevor Code geschrieben wird.
+- Ankündigungen der Betreuenden des Projekts lesen, etwa zu neuen Versionen und Richtungsänderungen.
+
+## Wo das Projekt steht
+
+Das System ist gebaut und getestet, wird aber **noch nicht für echte Patientinnen und Patienten verwendet**. Der größte Teil der verbleibenden Arbeit erfordert Menschen oder externe Stellen: die Benennung einer oder eines klinischen Sicherheitsbeauftragten, die Freigabe der Datenschutz-Folgenabschätzung, die Anbindung an echte Nachrichtendienste, einen unabhängigen Penetrationstest, Usability-Tests mit Patientinnen, Patienten und Personal sowie die Prüfung der Übersetzungen durch Muttersprachlerinnen und Muttersprachler. Der Weg in den Betrieb listet jeden Punkt mit einer Schätzung des Fortschritts auf.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+## Wohin womit
+
+- **Fragen** zum Betrieb oder zur Nutzung: Fragen und Antworten
+- **Vorschläge** für Funktionen oder Änderungen: Ideen
+- **Entscheidungen**, bei denen wir Ihre Meinung brauchen: Umfragen
+- **Was Sie gebaut oder ausprobiert haben**: Vorgestellt
+- **Allgemeines Gespräch**, Vorstellungsrunden und alles Übrige: Allgemein
+- **Fehler**: Bitte eröffnen Sie ein Issue unter https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Sicherheitsprobleme**: Bitte nicht hier posten; folgen Sie der Sicherheitsrichtlinie unter https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+
+Bevor Sie Code beisteuern, lesen Sie bitte die Hinweise zum Mitwirken.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/CONTRIBUTING.md
+
+## Nächster Schritt
+
+Stellen Sie sich gern in Allgemein vor: Wer sind Sie, und wie sind Sie auf das Projekt gestoßen? Sie können auch auf diesen Beitrag antworten; wenn an den Diskussionen etwas unklar ist, fragen Sie einfach in den Kommentaren.
