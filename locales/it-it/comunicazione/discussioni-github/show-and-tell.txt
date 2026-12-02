@@ -1,0 +1,44 @@
+Mostra e racconta: cosa ha realizzato o provato con Patient Administration System?
+
+Questa categoria serve a condividere ciò che ha fatto con il progetto: un'installazione di prova con dati inventati, un'integrazione, uno script, un report, una traduzione o qualcosa che ha imparato strada facendo. Qui sotto trova un modello e il mio esempio.
+
+## Modello
+
+Lo copi in una nuova discussione.
+
+```
+## Di cosa si tratta
+[Una frase.]
+
+## Perché lo ha realizzato
+[Due o tre frasi.]
+
+## Ce lo mostri
+[Schermate, un breve esempio di codice o un collegamento.]
+
+## Come provarlo
+[Pochi passaggi.]
+
+## Cosa è stato difficile o sorprendente
+[Una cosa.]
+
+## Cosa desidera
+[Pareri, contributi o utilizzo da parte di altri.]
+```
+
+Usi solo dati inventati. Non condivida mai informazioni su un paziente reale, nemmeno in una schermata.
+
+## Il mio esempio: il percorso verso la produzione, con un cursore per ogni voce
+
+**Di cosa si tratta.** Un elenco di tutto ciò che al sistema manca ancora prima di poter essere usato con pazienti reali, con una stima da 0 % a 100 % dello stato di avanzamento di ciascuna voce.
+
+**Perché l'ho realizzato.** "Non pronto per la produzione" non dice al lettore cosa manca né quanta strada resti. Un elenco con un numero onesto per ogni voce spiega entrambe le cose e mostra anche che la maggior parte di ciò che manca richiede persone, non codice: un responsabile della sicurezza clinica, l'approvazione della protezione dei dati, un test di penetrazione esterno e prove di usabilità.
+
+**Ce lo mostro.** L'elenco e le ragioni di ciascun numero.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Come provarlo.** Apra il collegamento, scelga una voce che conosce bene e valuti se il numero è giusto.
+
+**Cosa è stato difficile o sorprendente.** Scrivendolo ho scoperto che il vecchio elenco era in ritardo sulla realtà: cinque voci già realizzate non erano ancora contrassegnate come completate.
+
+**Cosa desidero.** Mi dica quali stime ritiene sbagliate e perché; poi condivida ciò che ha realizzato in una nuova discussione qui sotto.

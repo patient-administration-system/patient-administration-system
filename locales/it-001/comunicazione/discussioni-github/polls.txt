@@ -1,0 +1,26 @@
+Quale canale di comunicazione con i pazienti dovrebbe essere collegato per primo?
+
+## Descrizione
+
+**Contesto.** Patient Administration System può preparare promemoria e altri messaggi per i pazienti, ma non ha ancora inviato nulla tramite un fornitore reale. Tutti i fornitori si collegano dietro la stessa interfaccia, quindi decidere quale venga prima è una questione di ordine, non di struttura. La piattaforma nazionale di messaggistica del servizio sanitario potrebbe sostituire gli accordi con i singoli fornitori, ma ogni canale richiede un collegamento con l'organizzazione che lo gestisce. Lo stato attuale è nel percorso verso la produzione.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Cosa va deciso.** Quale canale collegare e collaudare per primo.
+
+**Come verrà usato il risultato.** Il responsabile legge il numero di voti e soprattutto i commenti, insieme a ciò che richiede ciascuna alternativa (accordo, collegamento, ambiente di prova). Il risultato è indicativo; non è vincolante.
+
+**Scadenza.** Il sondaggio si chiude il [indicare la data].
+
+Il sondaggio mostra *cosa*; i commenti spiegano *perché*. Ci dica pure a cosa Le serve il canale.
+
+## Domanda del sondaggio
+
+Quale canale di comunicazione con i pazienti dovrebbe essere collegato per primo?
+
+## Opzioni
+
+1. E-mail
+2. SMS tramite un fornitore commerciale
+3. WhatsApp Business
+4. La piattaforma nazionale di messaggistica del servizio sanitario
+5. Altro (lo descriva in un commento)

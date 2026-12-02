@@ -1,0 +1,17 @@
+Ci saluti e ci racconti cosa L'ha portata a Patient Administration System
+
+Benvenuti! Questo è lo spazio per le conversazioni che non trovano posto altrove: presentazioni, casi d'uso, opinioni e chiacchiere su Patient Administration System, un sistema amministrativo a codice aperto per ospedali e ambulatori.
+
+Comincio presentandomi. Sono il responsabile del progetto e sono qui per rispondere alle domande e sapere come userebbe il sistema. Buona parte del lavoro finora è stata scritta con un assistente di intelligenza artificiale sotto la mia direzione, e la dichiarazione sull'IA spiega come.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/AI_STATEMENT.md
+
+**Una domanda per Lei.** Come è arrivato/a qui? Forse lavora in un ambulatorio o in un'autorità sanitaria, sviluppa app per la salute, si interessa al modo in cui i pazienti prenotano le visite, oppure è semplicemente curioso/a. Basta una frase o due.
+
+## Dove rivolgersi per altro
+
+- **Domande** sull'esecuzione o sull'uso del sistema: Domande e risposte
+- **Proposte** di funzionalità o modifiche: Idee
+- **Errori**: apra una segnalazione (issue) su https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Questioni di sicurezza**: la politica di sicurezza è su https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+La preghiamo di essere costruttivo/a. Grazie di essere passato/a di qui. Rispondo personalmente al primo commento di ciascuno.
