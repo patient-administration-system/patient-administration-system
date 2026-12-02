@@ -1,0 +1,44 @@
+Trình diễn: quý vị đã xây dựng hoặc thử nghiệm điều gì với Patient Administration System?
+
+Mục này dành để chia sẻ những gì quý vị đã làm với dự án: một triển khai thử nghiệm với dữ liệu giả, một kết nối, một đoạn mã, một báo cáo, một bản dịch hoặc điều quý vị đã học được trong quá trình thực hiện. Dưới đây là một mẫu và ví dụ của chính tôi.
+
+## Mẫu
+
+Sao chép vào một cuộc thảo luận mới.
+
+```
+## Đó là gì
+[Một câu.]
+
+## Vì sao quý vị xây dựng nó
+[Hai hoặc ba câu.]
+
+## Cho xem
+[Ảnh chụp màn hình, một đoạn mã ngắn hoặc một liên kết.]
+
+## Cách dùng thử
+[Vài bước.]
+
+## Điều gì khó hoặc bất ngờ
+[Một điều.]
+
+## Quý vị mong muốn điều gì
+[Phản hồi, đóng góp hoặc việc người khác sử dụng.]
+```
+
+Chỉ dùng dữ liệu giả. Tuyệt đối không chia sẻ dữ liệu của bệnh nhân thật, kể cả trong ảnh chụp màn hình.
+
+## Ví dụ của tôi: lộ trình đưa vào vận hành, với một thanh trượt cho từng hạng mục
+
+**Đó là gì.** Một danh sách mọi thứ hệ thống còn cần trước khi có thể dùng cho bệnh nhân thật, kèm ước tính từ 0 % đến 100 % về mức độ hoàn thành của từng hạng mục.
+
+**Vì sao tôi xây dựng nó.** "Chưa sẵn sàng cho vận hành" không cho người đọc biết còn thiếu gì hay còn bao xa. Một danh sách với con số trung thực cho từng hạng mục giải thích được cả hai, đồng thời cho thấy phần lớn việc còn lại cần đến con người chứ không phải mã: một cán bộ an toàn lâm sàng, phê duyệt về bảo vệ dữ liệu, kiểm thử xâm nhập độc lập và kiểm thử khả năng sử dụng.
+
+**Cho xem.** Danh sách và cơ sở của từng con số.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Cách dùng thử.** Mở liên kết, chọn một hạng mục mà quý vị biết rõ và đánh giá xem con số có đúng không.
+
+**Điều gì khó hoặc bất ngờ.** Khi viết danh sách, tôi phát hiện danh sách cũ đã lạc hậu so với thực tế: năm hạng mục đã hoàn thành vẫn chưa được đánh dấu là xong.
+
+**Tôi mong muốn điều gì.** Xin cho biết ước tính nào quý vị thấy chưa đúng và vì sao; sau đó hãy chia sẻ những gì quý vị đã xây dựng trong một cuộc thảo luận mới bên dưới.
