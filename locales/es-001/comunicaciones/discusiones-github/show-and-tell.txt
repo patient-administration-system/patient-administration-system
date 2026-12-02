@@ -1,0 +1,44 @@
+Muestra y cuenta: ¿qué ha construido o probado con el Sistema de Administración de Pacientes?
+
+Esta categoría es para compartir lo que ha hecho con el proyecto: un despliegue con datos de prueba, una integración, un script, un informe, una traducción o algo que aprendió en el camino. Aquí tiene una plantilla y mi propio ejemplo para empezar.
+
+## Plantilla
+
+Copie esto en una discusión nueva:
+
+```
+## Qué es
+[Una frase.]
+
+## Por qué lo hice
+[Dos o tres frases.]
+
+## Muéstrelo
+[Una captura de pantalla, un fragmento de código breve o un enlace.]
+
+## Cómo probarlo
+[Unos pasos.]
+
+## Qué fue difícil o sorprendente
+[Una cosa.]
+
+## Qué me gustaría
+[Comentarios, colaboradores o ejemplos de otras personas.]
+```
+
+Use únicamente datos inventados. Nunca comparta datos reales de pacientes, ni siquiera en una captura de pantalla.
+
+## Mi ejemplo: un camino a producción, con un control deslizante por punto
+
+**Qué es.** Una lista de todo lo que el sistema aún necesita antes de poder usarse con pacientes reales, con una estimación de 0 % a 100 % de cuánto se ha avanzado en cada punto.
+
+**Por qué lo hice.** «No está listo para producción» no le decía nada al lector sobre qué faltaba ni qué tan lejos estaba. Una lista con una cifra honesta por punto dice ambas cosas, y muestra que la mayor parte del trabajo restante requiere personas, no código: un responsable de seguridad clínica, la aprobación en protección de datos, una prueba de penetración externa y pruebas de usabilidad.
+
+**Muéstrelo.** La lista, con el motivo de cada cifra:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Cómo probarlo.** Abra el enlace, elija un punto sobre el que sepa algo y verifique si la cifra es justa.
+
+**Qué fue difícil o sorprendente.** Al redactarla se vio que la lista de verificación anterior se había quedado atrás: cinco puntos que ya estaban construidos seguían sin marcar.
+
+**Qué me gustaría.** Dígame qué estimación cree que es incorrecta y por qué. Después comparta su propio trabajo en una discusión nueva más abajo.

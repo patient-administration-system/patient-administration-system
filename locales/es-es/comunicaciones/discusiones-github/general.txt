@@ -1,0 +1,17 @@
+Salude y cuéntenos qué lo trajo al Sistema de Administración de Pacientes
+
+¡Bienvenido! Este es el espacio para las conversaciones que no caben en otra parte: presentaciones, casos de uso, opiniones y charla general sobre el Sistema de Administración de Pacientes, un sistema administrativo de código abierto para hospitales y clínicas.
+
+Para comenzar, me presento: mantengo el proyecto y estoy aquí para responder preguntas y escuchar cómo lo usaría usted. Gran parte del trabajo hasta ahora se escribió con un asistente de inteligencia artificial bajo mi dirección, y la declaración sobre IA explica cómo:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/AI_STATEMENT.md
+
+**Una pregunta para usted:** ¿qué lo trajo aquí? Por ejemplo, tal vez trabaje en una clínica o en un servicio de salud, desarrolle software de salud, le importe cómo los pacientes obtienen sus citas, o simplemente sienta curiosidad. Con una o dos frases basta.
+
+## Dónde van los demás temas
+
+- **Preguntas** sobre cómo ejecutar o usar el sistema: Preguntas y respuestas (Q&A)
+- **Sugerencias** de funciones o cambios: Ideas
+- **Errores**: Issues, en https://github.com/patient-administration-system/patient-administration-system/issues
+- **Problemas de seguridad**: la política de seguridad, en https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+Le pedimos mantener un trato amable y constructivo. Gracias por visitarnos. Responderé yo mismo a los primeros comentarios.
