@@ -1,0 +1,32 @@
+Sådan stiller De et spørgsmål, der hurtigt får svar
+
+Denne kategori er til spørgsmål om at installere, køre og bruge Patient Administration System. Et konkret spørgsmål får hurtigere svar, så tag oplysningerne nedenfor med. Ét spørgsmål pr. diskussion.
+
+## Før De spørger
+
+- Søg i Spørgsmål og svar; nogen kan allerede have spurgt.
+- Læs installationsvejledningen: https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- Hvis De driftsætter i alvor, så læs driftsætningsvejledningen: https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## Tjekliste til spørgsmålet
+
+- **Overskrift:** beskriv problemet præcist. Ikke "Hjælp", men for eksempel "Hvordan indstiller jeg stille timer for påmindelser?"
+- **Mål:** hvad De forsøger at gøre, i én sætning.
+- **Hvad De har prøvet:** trinnene i rækkefølge.
+- **Hvad De forventede:** hvad De troede ville ske.
+- **Hvad der skete:** hvad der faktisk skete. Indsæt fejlmeddelelsen ordret i en kodeblok.
+- **Miljø:** version eller commit, operativsystem og hvordan De kører det (Podman, cargo, containerbillede).
+- **Minimalt eksempel:** den korteste liste af trin eller kommandoer, der stadig viser problemet.
+
+## For en sikkerheds skyld
+
+- **Indsæt aldrig rigtige patientoplysninger**, patientidentiteter eller andre oplysninger, der kan identificere en person.
+- Fjern tokens, adgangskoder og nøgler, før De indsætter logfiler eller konfiguration.
+
+## Hvor De ellers skal henvende Dem
+
+- **Noget er i stykker**, og De kan vise det: opret en sag (issue) på https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Sikkerhedsspørgsmål**: skriv det ikke her; følg sikkerhedspolitikken på https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+- **Forslag** i stedet for spørgsmål: Idéer
+
+Hvis et svar løser Deres problem, så markér det som svaret, så den næste let kan finde det.

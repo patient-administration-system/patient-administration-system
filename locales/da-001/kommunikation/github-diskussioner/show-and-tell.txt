@@ -1,0 +1,44 @@
+Vis frem: hvad har De bygget eller afprøvet med Patient Administration System?
+
+Denne kategori er til at dele det, De har gjort med projektet: en prøvedriftsætning med opdigtede data, en integration, et script, en rapport, en oversættelse eller noget, De lærte undervejs. Nedenfor er en skabelon og mit eget eksempel.
+
+## Skabelon
+
+Kopiér til en ny diskussion.
+
+```
+## Hvad det er
+[Én sætning.]
+
+## Hvorfor De byggede det
+[To eller tre sætninger.]
+
+## Vis os
+[Skærmbilleder, et kort kodeeksempel eller et link.]
+
+## Sådan prøver De det
+[Nogle få trin.]
+
+## Hvad der var svært eller overraskende
+[Én ting.]
+
+## Hvad De ønsker Dem
+[Tilbagemeldinger, bidrag eller brug fra andre.]
+```
+
+Brug kun opdigtede data. Del aldrig oplysninger om en rigtig patient, heller ikke på et skærmbillede.
+
+## Mit eksempel: vejen til produktion, med en skyder for hvert punkt
+
+**Hvad det er.** En oversigt over alt, hvad systemet endnu mangler, før det kan bruges til rigtige patienter, med et skøn fra 0 % til 100 % over, hvor langt hvert punkt er nået.
+
+**Hvorfor jeg byggede det.** "Ikke klar til produktion" fortæller ikke læseren, hvad der mangler, eller hvor langt der er igen. En oversigt med et ærligt tal for hvert punkt forklarer begge dele og viser desuden, at det meste af det, der mangler, kræver mennesker, ikke kode: en klinisk sikkerhedsansvarlig, godkendelse af databeskyttelsen, en ekstern penetrationstest og brugbarhedstest.
+
+**Vis os.** Oversigten og grundlaget for hvert tal.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Sådan prøver De det.** Åbn linket, vælg et punkt, De kender godt, og vurder, om tallet er rigtigt.
+
+**Hvad der var svært eller overraskende.** Da jeg skrev den, opdagede jeg, at den gamle oversigt var bagud i forhold til virkeligheden: fem punkter, der allerede var bygget, var stadig ikke markeret som færdige.
+
+**Hvad jeg ønsker mig.** Fortæl, hvilke skøn De mener er forkerte, og hvorfor; del derefter det, De har bygget, i en ny diskussion nedenfor.

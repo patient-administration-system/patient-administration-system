@@ -1,0 +1,26 @@
+Hvilken kommunikationskanal til patienter skal tilsluttes først?
+
+## Beskrivelse
+
+**Baggrund.** Patient Administration System kan forberede påmindelser og andre beskeder til patienter, men har endnu ikke sendt noget via en rigtig leverandør. Alle leverandører tilsluttes bag den samme grænseflade, så valget af, hvilken der kommer først, handler om rækkefølge, ikke om opbygning. Sundhedsvæsenets nationale beskedplatform kan erstatte aftaler med enkelte leverandører, men hver kanal kræver tilslutning til den organisation, der driver den. Den aktuelle status findes i vejen til produktion.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Hvad der skal afgøres.** Hvilken kanal der skal tilsluttes og afprøves først.
+
+**Hvordan resultatet bruges.** Vedligeholderen læser antallet af stemmer og især kommentarerne sammen med, hvad hvert alternativ kræver (aftale, tilslutning, testmiljø). Resultatet er vejledende; det er ikke bindende.
+
+**Sidste frist.** Afstemningen lukker den [angiv dato].
+
+Afstemningen viser *hvad*; kommentarerne forklarer *hvorfor*. Fortæl gerne, hvad De skal bruge kanalen til.
+
+## Spørgsmål i afstemningen
+
+Hvilken kommunikationskanal til patienter skal tilsluttes først?
+
+## Valgmuligheder
+
+1. E-mail
+2. SMS via en kommerciel leverandør
+3. WhatsApp Business
+4. Sundhedsvæsenets nationale beskedplatform
+5. Andet (beskriv i en kommentar)

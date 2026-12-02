@@ -1,0 +1,37 @@
+Sådan foreslår De en idé til Patient Administration System
+
+Denne kategori er til at foreslå ændringer eller funktioner, før der skrives kode. En idé er nemmest at vurdere, hvis den tager udgangspunkt i det problem, den løser, så brug skabelonen nedenfor. Kopiér den til en ny diskussion, og skriv én idé pr. diskussion.
+
+## Sådan foreslår De en idé
+
+Kopiér teksten, og erstat hver linje i kantede parenteser.
+
+```
+## Problem
+[Hvad der går galt eller mangler i dag. For hvem, og i hvilken situation.]
+
+## Forslag
+[Hvad De ønsker skal ske. Med enkle ord; en kort punktopstilling er fint.]
+
+## Alternativer
+[Andre måder at løse problemet på, den midlertidige løsning, De bruger nu, og hvad der sker, hvis vi ikke gør noget.]
+
+## Omkostninger og risici
+[Hvad der kan blive sværere: kompleksitet, kompatibilitet, privatliv, sikkerhed, vedligeholdelse.]
+
+## Åbne spørgsmål
+[Ting, De er usikker på, og gerne vil have andre til at se på.]
+```
+
+## Før De offentliggør
+
+- **Søg først.** Nogen kan allerede have foreslået det; tilføj i så fald Deres situation i den tråd.
+- **Kontrollér, hvad der ligger uden for omfanget.** Systemet er administrativt, ikke klinisk: det gemmer ikke diagnoser, ordinationer eller vitale tegn. Patienters identitet og personaleoplysninger findes i to andre tjenester, ikke her.
+- **Tænk på patientsikkerhed og privatliv.** Hvis idéen ændrer, hvad en patient får at vide, hvornår patienten kontaktes, eller hvilke oplysninger der gemmes, så anfør det under "Omkostninger og risici".
+
+## Hvad der sker derefter
+
+Vedligeholderen læser idéen og svarer med spørgsmål. Idéer, som vedligeholderen går med til at arbejde på, føjes til arbejdslisten, `tasks.md`, sammen med en test, der viser, at de er færdige.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/tasks.md
+
+At offentliggøre en idé betyder ikke, at den gennemføres; nogle gange er svaret nej, med en begrundelse. Det, der hjælper mest, når De svarer på en idé, er at sige, om den løser Deres situation, og hvorfor.
