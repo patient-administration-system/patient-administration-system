@@ -1,0 +1,17 @@
+打个招呼，告诉我们是什么让您关注患者管理系统
+
+欢迎！这里用于讨论不适合放在其他地方的话题：自我介绍、使用场景、观点，以及关于患者管理系统（一个面向医院和诊所的开源行政系统）的一般交流。
+
+先从我开始：我是该项目的维护者，在这里回答问题，并了解您打算如何使用它。到目前为止，大部分工作是在我的指导下借助 AI 助手编写的，AI 声明说明了具体做法：
+https://github.com/patient-administration-system/patient-administration-system/blob/main/AI_STATEMENT.md
+
+**请回答一个问题：**是什么让您来到这里？例如，您可能在诊所或卫生局工作，开发健康类软件，关心患者如何获得预约，或者只是好奇。一两句话就足够了。
+
+## 其他话题该去哪里
+
+- **问题**，关于运行或使用：问答
+- **建议**，关于功能或修改：创意
+- **缺陷**：议题（Issues），网址为 https://github.com/patient-administration-system/patient-administration-system/issues
+- **安全问题**：请参阅安全政策：https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+请保持友善和建设性。感谢您的光临。我会亲自回复最初的几条评论。
