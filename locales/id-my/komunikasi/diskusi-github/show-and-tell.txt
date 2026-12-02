@@ -1,0 +1,44 @@
+Tunjukkan dan ceritakan: apa yang telah Anda bangun atau coba dengan Sistem Administrasi Pasien?
+
+Kategori ini untuk membagikan apa yang Anda buat dengan proyek ini: penerapan pada data uji, integrasi, skrip, laporan, terjemahan, atau sesuatu yang Anda pelajari di sepanjang jalan. Berikut templat, dan contoh saya sendiri untuk memulai.
+
+## Templat
+
+Salin ini ke diskusi baru:
+
+```
+## Apa itu
+[Satu kalimat.]
+
+## Mengapa saya membuatnya
+[Dua atau tiga kalimat.]
+
+## Perlihatkan
+[Tangkapan layar, contoh kode singkat, atau tautan.]
+
+## Cara mencobanya
+[Beberapa langkah.]
+
+## Apa yang sulit atau mengejutkan
+[Satu hal.]
+
+## Yang saya harapkan
+[Tanggapan, kontributor, atau contoh dari orang lain.]
+```
+
+Mohon gunakan data rekaan saja. Jangan pernah membagikan rincian pasien yang nyata, bahkan dalam tangkapan layar.
+
+## Contoh saya: jalur menuju produksi, dengan penggeser untuk setiap butir
+
+**Apa itu.** Daftar semua yang masih dibutuhkan sistem sebelum dapat digunakan pada pasien sesungguhnya, setiap butir disertai perkiraan dari 0% hingga 100% tentang sejauh mana kemajuannya.
+
+**Mengapa saya membuatnya.** "Belum siap produksi" tidak memberi tahu pembaca apa yang kurang atau seberapa jauh lagi. Daftar dengan angka yang jujur per butir menyampaikan keduanya, dan memperlihatkan bahwa sebagian besar pekerjaan yang tersisa membutuhkan orang, bukan kode: seorang Petugas Keselamatan Klinis, pengesahan pelindungan data, uji penetrasi eksternal, dan uji kegunaan.
+
+**Perlihatkan.** Daftarnya, beserta alasan untuk setiap angka:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Cara mencobanya.** Buka tautan, pilih butir yang Anda ketahui, dan periksa apakah angkanya wajar.
+
+**Apa yang sulit atau mengejutkan.** Menulisnya menunjukkan bahwa daftar periksa lama sudah tertinggal: lima butir yang sebenarnya sudah dibangun masih belum dicentang.
+
+**Yang saya harapkan.** Beri tahu saya perkiraan mana yang menurut Anda keliru, dan mengapa. Lalu bagikan karya Anda sendiri dalam diskusi baru di bawah.

@@ -1,0 +1,17 @@
+Sapalah kami, dan ceritakan apa yang membawa Anda ke Sistem Administrasi Pasien
+
+Selamat datang! Ini adalah ruang untuk percakapan yang tidak cocok di tempat lain: perkenalan, kasus penggunaan, pendapat, dan obrolan umum tentang Sistem Administrasi Pasien, sistem administratif sumber terbuka untuk rumah sakit dan klinik.
+
+Untuk memulai, saya sendiri: saya mengelola proyek ini, dan saya di sini untuk menjawab pertanyaan serta mendengar bagaimana Anda akan menggunakannya. Sebagian besar pekerjaan sejauh ini ditulis dengan bantuan asisten AI atas arahan saya, dan pernyataan AI menjelaskan caranya:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/AI_STATEMENT.md
+
+**Satu pertanyaan untuk Anda:** apa yang membawa Anda ke sini? Misalnya, Anda bekerja di klinik atau dinas kesehatan, membuat perangkat lunak kesehatan, peduli tentang cara pasien mendapatkan janji temu, atau sekadar penasaran. Satu atau dua kalimat sudah cukup.
+
+## Tempat topik lain
+
+- **Pertanyaan** tentang menjalankan atau menggunakannya: Tanya Jawab
+- **Usulan** fitur atau perubahan: Gagasan
+- **Bug**: Isu, di https://github.com/patient-administration-system/patient-administration-system/issues
+- **Masalah keamanan**: kebijakan keamanan, di https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+Mohon tetap ramah dan membangun. Terima kasih sudah mampir. Saya sendiri yang akan membalas komentar-komentar pertama.

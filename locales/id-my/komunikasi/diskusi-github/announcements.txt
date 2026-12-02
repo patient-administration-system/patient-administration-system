@@ -1,0 +1,31 @@
+Selamat datang di Diskusi Sistem Administrasi Pasien
+
+Diskusi kini dibuka untuk Sistem Administrasi Pasien (Patient Administration System): sistem administratif (bukan klinis) sumber terbuka untuk rumah sakit dan klinik yang menangani janji temu, pengingat dan balasannya, daftar tunggu, rujukan, serta permintaan transportasi dan kunjungan virtual. Di sinilah Anda dapat mengajukan pertanyaan, mengusulkan perubahan, dan membagikan apa yang Anda bangun dengannya.
+
+## Apa artinya bagi Anda
+
+- Anda dapat mengajukan pertanyaan tanpa membuka isu (issue).
+- Anda dapat mengusulkan gagasan dan mendapat tanggapan sebelum ada yang menulis kode.
+- Para pengelola akan memasang kabar di sini, seperti rilis dan perubahan arah.
+
+## Posisi kami saat ini
+
+Sistem ini sudah dibangun dan diuji, tetapi **belum digunakan pada pasien sesungguhnya**. Sebagian besar yang tersisa membutuhkan orang atau pihak luar: seorang Petugas Keselamatan Klinis, pengesahan penilaian dampak pelindungan data, operator pesan yang nyata, uji penetrasi eksternal, uji kegunaan bersama pasien dan staf, serta peninjauan terjemahan oleh penutur asli. Jalur menuju produksi mencantumkan setiap butir beserta perkiraan kemajuannya:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+## Ke mana untuk apa
+
+- **Pertanyaan** tentang menjalankan atau menggunakannya: Tanya Jawab
+- **Usulan** fitur atau perubahan: Gagasan
+- **Pilihan** yang suaranya kami minta: Jajak Pendapat
+- **Sesuatu yang Anda bangun** atau coba dengannya: Tunjukkan dan Ceritakan
+- **Hal lainnya**, termasuk perkenalan diri: Umum
+- **Bug**: Isu, di https://github.com/patient-administration-system/patient-administration-system/issues
+- **Masalah keamanan**: jangan di sini. Ikuti kebijakan keamanan di https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+Sebelum Anda menyumbangkan kode, mohon baca panduan kontribusi:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/CONTRIBUTING.md
+
+## Langkah berikutnya
+
+Kunjungi Umum dan perkenalkan diri Anda: beri tahu kami siapa Anda dan apa yang membawa Anda ke proyek ini. Komentar pada kiriman ini juga terbuka, jadi balaslah di sini jika ada yang kurang jelas tentang cara kerja Diskusi.
