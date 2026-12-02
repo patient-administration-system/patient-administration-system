@@ -1,0 +1,17 @@
+Dywedwch helo, a dywedwch wrthym beth a'ch denodd at y System Gweinyddu Cleifion
+
+Croeso! Dyma'r lle ar gyfer sgyrsiau nad ydynt yn ffitio mewn man arall: cyflwyniadau, achosion defnydd, barn, a thrafodaeth gyffredinol am y System Gweinyddu Cleifion, system weinyddu ffynhonnell agored ar gyfer ysbytai a chlinigau.
+
+I ddechrau, dyma fi'n cyflwyno fy hun: fi yw cynhaliwr y prosiect, ac rwyf yma i ateb cwestiynau ac i glywed sut y byddech yn ei ddefnyddio. Ysgrifennwyd y rhan fwyaf o'r gwaith hyd yma gyda chynorthwyydd deallusrwydd artiffisial dan fy nghyfarwyddyd, ac mae'r datganiad deallusrwydd artiffisial yn esbonio sut:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/AI_STATEMENT.md
+
+**Cwestiwn i chi:** sut daethoch chi yma? Er enghraifft, efallai eich bod yn gweithio mewn clinig neu fwrdd iechyd, yn adeiladu meddalwedd iechyd, yn poeni am sut mae cleifion yn cael apwyntiadau, neu'n chwilfrydig yn unig. Mae brawddeg neu ddwy yn ddigon.
+
+## Ble mae pynciau eraill yn perthyn
+
+- **Cwestiynau** am redeg neu ddefnyddio'r system: Holi ac Ateb
+- **Awgrymiadau** ar gyfer nodweddion neu newidiadau: Syniadau
+- **Namau**: Materion (Issues), yn https://github.com/patient-administration-system/patient-administration-system/issues
+- **Problemau diogelwch**: y polisi diogelwch, yn https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+Cadwch y naws yn gyfeillgar ac yn adeiladol. Diolch am ddod. Byddaf yn ateb y sylwadau cyntaf fy hun.

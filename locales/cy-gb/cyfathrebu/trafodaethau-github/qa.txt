@@ -1,0 +1,32 @@
+Sut i ofyn cwestiwn a gaiff ateb yn gyflym
+
+Mae'r categori hwn ar gyfer cwestiynau am osod, rhedeg neu ddefnyddio'r System Gweinyddu Cleifion. Mae cwestiynau penodol yn cael atebion cyflym, felly rhowch y manylion isod. Cadwch at un cwestiwn ym mhob trafodaeth.
+
+## Cyn gofyn
+
+- Chwiliwch yn Holi ac Ateb, efallai fod rhywun wedi gofyn eisoes.
+- Darllenwch y canllaw gosod: https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- I'w redeg go iawn, darllenwch y canllaw defnyddio (deployment): https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## Rhestr wirio ar gyfer eich cwestiwn
+
+- **Teitl:** enwch y broblem, er enghraifft "Sut mae gosod oriau tawel nodiadau atgoffa?", nid "Help".
+- **Nod:** yr hyn rydych yn ceisio ei wneud, mewn un frawddeg.
+- **Beth rwyf wedi'i roi ar brawf:** y camau, yn eu trefn.
+- **Disgwyliedig:** beth roeddech yn disgwyl iddo ddigwydd.
+- **Gwirioneddol:** beth ddigwyddodd, gan gludo unrhyw neges gwall air am air mewn bloc cod.
+- **Amgylchedd:** y fersiwn neu'r ymrwymiad (commit), eich system weithredu, a sut rydych yn ei redeg (Podman, cargo, neu ddelwedd cynhwysydd).
+- **Enghraifft leiaf:** y set leiaf o gamau neu orchmynion sy'n dal i ddangos y broblem.
+
+## Cadwch hi'n ddiogel
+
+- **Peidiwch byth â gludo data cleifion go iawn, dynodwyr cleifion, nac unrhyw beth a allai adnabod unigolyn.**
+- Tynnwch docynnau, cyfrineiriau ac allweddi o logiau a chyfluniad cyn eu gludo.
+
+## I ble arall i fynd
+
+- **Mae rhywbeth wedi torri**, a gallwch ei ddangos: agorwch fater (issue) yn https://github.com/patient-administration-system/patient-administration-system/issues
+- **Problem diogelwch**: peidiwch â'i phostio yma. Dilynwch y polisi diogelwch yn https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+- **Awgrym** yn hytrach na chwestiwn: Syniadau
+
+Pan fydd ateb yn datrys eich problem, marciwch ef fel yr ateb, fel y gall y person nesaf ddod o hyd iddo.
