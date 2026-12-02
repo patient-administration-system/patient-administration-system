@@ -1,0 +1,37 @@
+Como propor uma ideia para o Patient Administration System
+
+Esta categoria é para propostas de mudança e de novos recursos, antes de se escrever qualquer código. Uma ideia é mais fácil de avaliar quando começa pelo problema que resolve; por isso, use o modelo abaixo. Copie-o para uma nova discussão e trate apenas uma ideia por discussão.
+
+## Como fazer
+
+Copie o texto e substitua cada linha entre colchetes.
+
+```
+## Problema
+[O que está quebrado ou faltando. Para quem e em que situação.]
+
+## Proposta
+[O que você acha que deve acontecer. Em linguagem simples; uma lista curta basta.]
+
+## Alternativas
+[Outras maneiras de resolver o problema, o paliativo que você usa hoje e o que acontece se não fizermos nada.]
+
+## Custos e riscos
+[O que pode ficar mais difícil: complexidade, compatibilidade, privacidade, segurança, manutenção.]
+
+## Perguntas em aberto
+[O que você não sabe ao certo e gostaria que outras pessoas conferissem.]
+```
+
+## Antes de publicar
+
+- **Pesquise primeiro.** Alguém pode já ter proposto a mesma coisa; nesse caso, acrescente o seu caso a essa discussão.
+- **Confira o que fica de fora.** O sistema é administrativo, não clínico: ele não guarda diagnósticos, prescrições nem sinais vitais. A identidade dos pacientes e os cadastros de pessoal ficam em dois outros serviços, não aqui.
+- **Pense na segurança do paciente e na privacidade.** Se a ideia muda o que os pacientes são informados, quando são contatados ou quais dados são guardados, diga isso em "Custos e riscos".
+
+## O que acontece depois
+
+Os mantenedores leem a ideia e respondem com perguntas. As ideias que pretendem realizar entram na lista de tarefas `tasks.md`, junto com um teste que mostra que o trabalho foi concluído.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/tasks.md
+
+Quem publica uma ideia não recebe a promessa de que ela será implementada; às vezes a resposta é não, com uma explicação. O que mais ajuda é dizer se a ideia resolve a sua situação e por quê.

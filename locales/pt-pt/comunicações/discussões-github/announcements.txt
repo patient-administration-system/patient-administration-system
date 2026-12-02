@@ -1,0 +1,31 @@
+Boas-vindas às Discussões do Patient Administration System
+
+Abrimos as Discussões do Patient Administration System. Ele é um sistema administrativo de código aberto (não clínico) para hospitais e consultórios, que cobre consultas, lembretes e respostas, listas de espera, encaminhamentos, transferências e consultas por vídeo. Aqui o utilizador pode fazer perguntas, propor mudanças e mostrar o que construiu com ele.
+
+## O que o utilizador pode fazer aqui
+
+- Fazer perguntas sem abrir uma issue.
+- Propor ideias e receber comentários antes de se escrever qualquer código.
+- Ler os anúncios dos responsáveis pela manutenção do projeto, como novas versões e mudanças de rumo.
+
+## Em que ponto o projeto está
+
+O sistema está construído e testado, mas **ainda não é usado com pacientes reais**. A maior parte do trabalho que falta depende de pessoas ou de entidades externas: nomear um responsável pela segurança clínica, aprovar a avaliação de impacto sobre a proteção de dados, ligar serviços de mensagens reais, fazer um teste de intrusão independente, realizar testes de usabilidade com pacientes e equipas e pedir a falantes nativos que revisem as traduções. O Caminho para a produção lista cada item com uma estimativa de progresso.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+## Onde publicar cada assunto
+
+- **Perguntas** sobre como instalar ou usar: Perguntas e respostas
+- **Sugestões** de funcionalidades ou mudanças: Ideias
+- **Decisões** em que precisamos da sua opinião: Sondagens
+- **O que o utilizador construiu ou experimentou**: Mostrar e contar
+- **Conversa geral**, apresentações e todo o resto: Geral
+- **Erros**: abra uma issue em https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Problemas de segurança**: não os publique aqui; siga a política de segurança em https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+
+Antes de contribuir com código, leia o guia de contribuição.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/CONTRIBUTING.md
+
+## Próximo passo
+
+Apresente-se em Geral: quem é o utilizador e como chegou ao projeto? O utilizador também pode responder a esta publicação; se algo nas Discussões não estiver claro, pergunte nos comentários.
