@@ -1,0 +1,37 @@
+Comment proposer une idée pour le Système d'administration des patients
+
+Cette catégorie sert à proposer des changements et des fonctionnalités avant que quiconque n'écrive du code. Les idées sont plus faciles à évaluer lorsqu'elles partent du problème qu'elles résolvent ; utilisez donc le modèle ci-dessous. Copiez-le dans une nouvelle discussion, une idée par discussion.
+
+## Comment proposer une idée
+
+Copiez ceci et remplacez chaque ligne entre crochets :
+
+```
+## Problème
+[Ce qui ne fonctionne pas ou manque aujourd'hui, pour qui et quand.]
+
+## Proposition
+[Ce que vous aimeriez voir se produire, en termes simples. Une courte liste suffit.]
+
+## Alternatives
+[D'autres façons de le résoudre, les palliatifs que vous utilisez actuellement et ce qui se passe si nous ne faisons rien.]
+
+## Coûts et compromis
+[Ce que cela pourrait rendre plus difficile : complexité, compatibilité, confidentialité, sécurité ou maintenance.]
+
+## Questions ouvertes
+[Ce dont vous n'êtes pas sûr ou ce sur quoi vous souhaitez l'avis des autres.]
+```
+
+## Avant de publier
+
+- **Cherchez d'abord.** Quelqu'un l'a peut-être déjà suggéré. Ajoutez votre cas au sien.
+- **Vérifiez ce qui est hors périmètre.** Le système est administratif, non clinique : il n'enregistre ni diagnostics, ni prescriptions, ni constantes vitales. L'identité des patients et les dossiers du personnel résident dans deux autres services, pas ici.
+- **Gardez à l'esprit la sécurité et la confidentialité des patients.** Si une idée change ce qui est proposé à un patient, le moment où on le contacte ou les données conservées, dites-le dans « Coûts et compromis ».
+
+## Ce qui se passe ensuite
+
+Les mainteneurs lisent les idées et répondent par des questions. Une idée que les mainteneurs acceptent de prendre en charge est ajoutée à la liste de tâches, `tasks.md`, avec un test qui montre quand elle est terminée :
+https://github.com/patient-administration-system/patient-administration-system/blob/main/tasks.md
+
+Publier une idée n'est pas une promesse qu'elle sera réalisée, et certaines seront refusées, avec leur motif. Lorsque vous répondez à une idée, le plus utile est de dire si elle résoudrait votre cas et pourquoi.

@@ -14,6 +14,9 @@
     <xhtml:link rel="alternate" hreflang="es-001" href="https://patient-administration-system.github.io/es-001/comunicaciones/"/>
     <xhtml:link rel="alternate" hreflang="es-es" href="https://patient-administration-system.github.io/es-es/comunicaciones/"/>
     <xhtml:link rel="alternate" hreflang="es-mx" href="https://patient-administration-system.github.io/es-mx/comunicaciones/"/>
+    <xhtml:link rel="alternate" hreflang="fr-001" href="https://patient-administration-system.github.io/fr-001/communications/"/>
+    <xhtml:link rel="alternate" hreflang="fr-ca" href="https://patient-administration-system.github.io/fr-ca/communications/"/>
+    <xhtml:link rel="alternate" hreflang="fr-fr" href="https://patient-administration-system.github.io/fr-fr/communications/"/>
     <xhtml:link rel="alternate" hreflang="hi-001" href="https://patient-administration-system.github.io/hi-001/%E0%A4%B8%E0%A4%82%E0%A4%9A%E0%A4%BE%E0%A4%B0/"/>
     <xhtml:link rel="alternate" hreflang="hi-in" href="https://patient-administration-system.github.io/hi-in/%E0%A4%B8%E0%A4%82%E0%A4%9A%E0%A4%BE%E0%A4%B0/"/>
     <xhtml:link rel="alternate" hreflang="hi-np" href="https://patient-administration-system.github.io/hi-np/%E0%A4%B8%E0%A4%82%E0%A4%9A%E0%A4%BE%E0%A4%B0/"/>
@@ -35,6 +38,9 @@
     <xhtml:link rel="alternate" hreflang="es-001" href="https://patient-administration-system.github.io/es-001/comunicaciones/discusiones-github/"/>
     <xhtml:link rel="alternate" hreflang="es-es" href="https://patient-administration-system.github.io/es-es/comunicaciones/discusiones-github/"/>
     <xhtml:link rel="alternate" hreflang="es-mx" href="https://patient-administration-system.github.io/es-mx/comunicaciones/discusiones-github/"/>
+    <xhtml:link rel="alternate" hreflang="fr-001" href="https://patient-administration-system.github.io/fr-001/communications/discussions-github/"/>
+    <xhtml:link rel="alternate" hreflang="fr-ca" href="https://patient-administration-system.github.io/fr-ca/communications/discussions-github/"/>
+    <xhtml:link rel="alternate" hreflang="fr-fr" href="https://patient-administration-system.github.io/fr-fr/communications/discussions-github/"/>
     <xhtml:link rel="alternate" hreflang="hi-001" href="https://patient-administration-system.github.io/hi-001/%E0%A4%B8%E0%A4%82%E0%A4%9A%E0%A4%BE%E0%A4%B0/github-%E0%A4%9A%E0%A4%B0%E0%A5%8D%E0%A4%9A%E0%A4%BE%E0%A4%8F%E0%A4%81/"/>
     <xhtml:link rel="alternate" hreflang="hi-in" href="https://patient-administration-system.github.io/hi-in/%E0%A4%B8%E0%A4%82%E0%A4%9A%E0%A4%BE%E0%A4%B0/github-%E0%A4%9A%E0%A4%B0%E0%A5%8D%E0%A4%9A%E0%A4%BE%E0%A4%8F%E0%A4%81/"/>
     <xhtml:link rel="alternate" hreflang="hi-np" href="https://patient-administration-system.github.io/hi-np/%E0%A4%B8%E0%A4%82%E0%A4%9A%E0%A4%BE%E0%A4%B0/github-%E0%A4%9A%E0%A4%B0%E0%A5%8D%E0%A4%9A%E0%A4%BE%E0%A4%8F%E0%A4%81/"/>

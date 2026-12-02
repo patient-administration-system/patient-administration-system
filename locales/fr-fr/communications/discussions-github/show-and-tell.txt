@@ -1,0 +1,44 @@
+Montrer et raconter : qu'avez-vous construit ou essayé avec le Système d'administration des patients ?
+
+Cette catégorie sert à partager ce que vous avez fait avec le projet : un déploiement avec des données de test, une intégration, un script, un rapport, une traduction ou quelque chose appris en chemin. Voici un modèle et mon propre exemple pour commencer.
+
+## Modèle
+
+Copiez ceci dans une nouvelle discussion :
+
+```
+## Ce que c'est
+[Une phrase.]
+
+## Pourquoi je l'ai fait
+[Deux ou trois phrases.]
+
+## Montrez-le
+[Une capture d'écran, un court extrait de code ou un lien.]
+
+## Comment l'essayer
+[Quelques étapes.]
+
+## Ce qui a été difficile ou surprenant
+[Une chose.]
+
+## Ce que j'aimerais
+[Retours, contributeurs ou exemples d'autres personnes.]
+```
+
+Utilisez uniquement des données inventées. Ne partagez jamais de données réelles de patients, pas même dans une capture d'écran.
+
+## Mon exemple : un chemin vers la production, avec un curseur par point
+
+**Ce que c'est.** Une liste de tout ce dont le système a encore besoin avant de pouvoir être utilisé avec de vrais patients, avec une estimation de 0 % à 100 % de l'avancement de chaque point.
+
+**Pourquoi je l'ai fait.** « Pas prêt pour la production » ne disait au lecteur ni ce qui manquait ni à quelle distance on en était. Une liste avec un chiffre honnête par point dit les deux, et montre que l'essentiel du travail restant exige des personnes, non du code : un responsable de la sécurité clinique, l'approbation en matière de protection des données, un test d'intrusion externe et des tests d'utilisabilité.
+
+**Montrez-le.** La liste, avec la raison de chaque chiffre :
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Comment l'essayer.** Ouvrez le lien, choisissez un point que vous connaissez et vérifiez si le chiffre est juste.
+
+**Ce qui a été difficile ou surprenant.** En la rédigeant, on s'est aperçu que l'ancienne liste de vérification avait pris du retard : cinq points déjà construits restaient non cochés.
+
+**Ce que j'aimerais.** Dites-moi quelle estimation vous semble erronée et pourquoi. Puis partagez votre propre travail dans une nouvelle discussion plus bas.
