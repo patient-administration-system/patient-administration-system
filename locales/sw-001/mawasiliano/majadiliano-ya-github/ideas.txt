@@ -1,0 +1,37 @@
+Jinsi ya kupendekeza wazo kwa Mfumo wa Usimamizi wa Wagonjwa
+
+Kategoria hii ni ya kupendekeza mabadiliko au vipengele kabla msimbo haujaandikwa. Wazo hutathminiwa kwa urahisi zaidi likianza na tatizo linalotatua, kwa hiyo tafadhali tumieni kiolezo kilicho hapa chini. Nakilini kwenye majadiliano mapya, na andikeni wazo moja kwa kila majadiliano.
+
+## Jinsi ya kupendekeza wazo
+
+Nakilini maandishi haya kisha badilisheni kila mstari ulio kwenye mabano ya mraba.
+
+```
+## Tatizo
+[Nini kinakwenda vibaya au kinakosekana leo. Kwa nani, na katika hali gani.]
+
+## Pendekezo
+[Mnachotaka kitokee. Kwa maneno rahisi; orodha fupi ya vitone inafaa.]
+
+## Njia mbadala
+[Njia nyingine za kutatua tatizo, suluhisho la muda mnalotumia sasa, na nini kitatokea tusipofanya chochote.]
+
+## Gharama na tahadhari
+[Nini kinaweza kuwa kigumu zaidi: utata, utangamano, faragha, usalama, utunzaji.]
+
+## Maswali yasiyo na jibu
+[Mambo ambayo hamna uhakika nayo na mngependa wengine wayaangalie.]
+```
+
+## Kabla ya kuchapisha
+
+- **Tafuteni kwanza.** Huenda mtu amependekeza hilo tayari; ikiwa ni hivyo, ongezeni hali yenu kwenye chapisho hilo.
+- **Angalieni kinachokaa nje ya wigo.** Mfumo huu ni wa kiutawala, si wa kitabibu: hauhifadhi utambuzi wa ugonjwa, maagizo ya dawa wala viashiria vya uhai. Utambulisho wa wagonjwa na data za wafanyakazi ziko kwenye huduma mbili nyingine, si hapa.
+- **Fikirieni usalama wa wagonjwa na faragha.** Ikiwa wazo linabadilisha kile mgonjwa anachoambiwa, wakati anapowasiliwa au data inayohifadhiwa, litajeni chini ya "Gharama na tahadhari".
+
+## Kinachotokea baadaye
+
+Msimamizi husoma wazo na kujibu kwa maswali. Mawazo ambayo msimamizi anakubali kuyafanyia kazi huongezwa kwenye orodha ya kazi, `tasks.md`, pamoja na jaribio linaloonyesha kuwa limekamilika.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/tasks.md
+
+Kuchapisha wazo hakumaanishi kuwa litatekelezwa; wakati mwingine jibu ni "hapana", pamoja na sababu. Kinachosaidia zaidi unapojibu wazo ni kueleza ikiwa linatatua hali yenu na kwa nini.

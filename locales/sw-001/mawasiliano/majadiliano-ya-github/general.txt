@@ -1,0 +1,17 @@
+Jitambulisheni, na mtueleze kilichowavutia kwenye Mfumo wa Usimamizi wa Wagonjwa
+
+Karibuni! Hapa ni mahali pa mazungumzo ambayo hayafai kwenye kategoria nyingine: kujitambulisha, matumizi mliyo nayo, maoni, na mazungumzo ya jumla kuhusu Mfumo wa Usimamizi wa Wagonjwa, mfumo huria wa kiutawala kwa hospitali na zahanati.
+
+Nianze kwa kujitambulisha. Mimi ni msimamizi wa mradi huu, na niko hapa kujibu maswali na kusikia jinsi mnavyotumia mfumo. Sehemu kubwa ya kazi hadi sasa iliandikwa kwa msaada wa msaidizi wa akili bandia (AI) chini ya uelekezi wangu; taarifa ya AI inaeleza jinsi ilivyofanyika.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/AI_STATEMENT.md
+
+**Swali kwenu.** Mmefikaje hapa? Labda mnafanya kazi kwenye zahanati au mamlaka ya afya, mnajenga programu za afya, mnavutiwa na jinsi wagonjwa wanavyopanga miadi, au mna udadisi tu. Sentensi moja au mbili zinatosha.
+
+## Mahali pa kwenda kwa mambo mengine
+
+- **Maswali** kuhusu kuendesha au kutumia mfumo: Maswali na Majibu
+- **Mapendekezo** ya kipengele au mabadiliko: Mawazo
+- **Hitilafu**: fungueni tatizo (issue) kwenye https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Masuala ya usalama**: sera ya usalama kwenye https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+Tafadhali muwe wenye fadhili na wenye kujenga. Asanteni kwa kuja. Nitajibu kila maoni ya kwanza mimi mwenyewe.

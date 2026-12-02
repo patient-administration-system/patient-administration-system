@@ -1,0 +1,32 @@
+Jinsi ya kuuliza swali ili ujibiwe haraka
+
+Kategoria hii ni ya maswali kuhusu kusakinisha, kuendesha na kutumia Mfumo wa Usimamizi wa Wagonjwa. Swali mahususi hujibiwa haraka zaidi, kwa hiyo tafadhali jumuisheni taarifa zilizo hapa chini. Swali moja kwa kila majadiliano, tafadhali.
+
+## Kabla ya kuuliza
+
+- Tafuteni kwenye Maswali na Majibu; huenda mtu ameuliza tayari.
+- Someni mwongozo wa usakinishaji: https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- Ikiwa mnauendesha kwa dhati, someni mwongozo wa usambazaji: https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## Orodha ya kukagua swali
+
+- **Kichwa:** eleza tatizo kwa usahihi. Si "Naomba msaada", bali kwa mfano "Ninawezaje kuweka saa za kutosumbua kwa vikumbusho?"
+- **Lengo:** mnachojaribu kufanya, kwa sentensi moja.
+- **Mlichojaribu:** hatua kwa mpangilio.
+- **Mlichotarajia:** mlidhani nini kingetokea.
+- **Kilichotokea:** nini kilitokea hasa. Bandikeni ujumbe wa hitilafu kama ulivyo, ndani ya kizuizi cha msimbo.
+- **Mazingira:** toleo au commit, mfumo wa uendeshaji, na jinsi mnavyouendesha (Podman, cargo, taswira ya kontena).
+- **Mfano mdogo wa kurudia tatizo:** orodha fupi kabisa ya hatua au amri ambazo bado zinaonyesha tatizo.
+
+## Kwa usalama
+
+- **Msibandike kamwe data halisi za wagonjwa**, vitambulisho vya wagonjwa, wala taarifa nyingine zinazoweza kumtambulisha mtu.
+- Ondoeni tokeni, nywila na funguo kabla ya kubandika kumbukumbu (logs) au mipangilio.
+
+## Mahali pengine pa kwenda
+
+- **Kitu kimeharibika** na mnaweza kukionyesha: fungueni tatizo (issue) kwenye https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Suala la usalama**: msiliandike hapa; fuateni sera ya usalama kwenye https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+- **Pendekezo** badala ya swali: Mawazo
+
+Ikiwa jibu litatatua tatizo lenu, liwekeeni alama kuwa ndilo jibu ili mtu anayefuata alipate kwa urahisi.
