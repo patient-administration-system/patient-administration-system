@@ -21,6 +21,16 @@
 | Every request is 401 after enabling per-user auth | Keys not fetched (log: "could not fetch PASETO keys"), wrong issuer/audience, or an expired token | Check the keys URL is reachable; keys refresh on a timer |
 | `cargo test` shows tests "ignored" | DB tests need PostgreSQL | `DATABASE_URL=… cargo test -- --ignored` |
 
+## Referrals lost by an earlier move (once, after upgrading to migration 76)
+
+Appointments moved before a move kept its referral were repaired where the move was recorded (FR-237). Count both outcomes:
+
+```sql
+SELECT action, count(*) FROM audit_log WHERE action IN ('referral_restored','referral_not_restored') GROUP BY action;
+```
+
+Each `referral_not_restored` row names a moved appointment (`entity_id`) and its referral (`context`). A person should find what replaced it, if anything: until it is linked, a patient's cancel of that replacement is not held for an open suspicion.
+
 ## Who to tell
 
 A patient-safety incident follows the deploying organisation's incident process and the Clinical Safety Officer. A suspected vulnerability follows [`../SECURITY.md`](../SECURITY.md).
