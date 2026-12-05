@@ -11,6 +11,32 @@ All non-English catalogues in `patient-administration-system-ui-with-svelte/src/
 | `fr-001` French | AI draft, then edited | | | Unreviewed |
 | `hi-001` Hindi | AI draft, then edited | | | Unreviewed |
 | `zh-001`, `zh-cn` Simplified Chinese | AI draft, then edited | | | Unreviewed |
+| `ar-dz`, `ar-eg` Arabic (identical text to `ar-001`) | AI (Claude), first draft | | | Unreviewed |
+| `bn-001`, `bn-bd`, `bn-in` Bengali (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `cy-ar`, `cy-gb` Welsh (identical text to `cy-001`) | AI (Claude), first draft | | | Unreviewed |
+| `da-001` Danish | AI (Claude), first draft | | | Unreviewed |
+| `de-at` German (identical text to `de-001`, `de-de`) | AI (Claude), first draft | | | Unreviewed |
+| `en-gb` English (identical text to `en-001`) | AI (Claude), first draft | | | Unreviewed |
+| `en-us` English | AI (Claude), first draft | | | Unreviewed |
+| `es-es` Spanish | AI (Claude), first draft | | | Unreviewed |
+| `es-mx` Spanish | AI (Claude), first draft | | | Unreviewed |
+| `fr-ca` French | AI (Claude), first draft | | | Unreviewed |
+| `fr-fr` French (identical text to `fr-001`) | AI (Claude), first draft | | | Unreviewed |
+| `hi-in` Hindi (identical text to `hi-001`) | AI (Claude), first draft | | | Unreviewed |
+| `hi-np` Hindi | AI (Claude), first draft | | | Unreviewed |
+| `id-001`, `id-id`, `id-my` Indonesian (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `it-001`, `it-it` Italian (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `ja-001`, `ja-jp` Japanese (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `ko-001`, `ko-kr` Korean (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `nl-001`, `nl-nl` Dutch (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `pt-001`, `pt-br` Portuguese (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `pt-pt` Portuguese | AI (Claude), first draft | | | Unreviewed |
+| `ru-001`, `ru-by`, `ru-ru` Russian (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `sv-001`, `sv-se` Swedish (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `sw-001`, `sw-tz` Swahili (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `ur-001` Urdu | AI (Claude), first draft | | | Unreviewed |
+| `vi-001`, `vi-vn` Vietnamese (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `zh-tw` Traditional Chinese | AI (Claude), first draft | | | Unreviewed |
 
 ## Doubts raised while drafting (for the reviewer)
 

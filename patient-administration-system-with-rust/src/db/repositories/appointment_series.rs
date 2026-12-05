@@ -170,5 +170,18 @@ mod tests {
             rule_json.to_string().contains("weekly"),
             "rule json should carry frequency: {rule_json}"
         );
+
+        assert!(series_status_from_str("bogus").is_err());
+        let mut too_long = s.clone();
+        too_long.duration_minutes = u32::MAX;
+        assert!(to_row(&too_long).is_err());
+
+        let mut neg = am.clone();
+        neg.duration_minutes = -5;
+        assert!(from_model(neg).is_err());
+
+        let mut bad_rule = am;
+        bad_rule.rule = serde_json::json!("not-a-rule");
+        assert!(from_model(bad_rule).is_err());
     }
 }

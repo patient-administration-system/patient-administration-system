@@ -636,4 +636,139 @@ mod tests {
             "{text}"
         );
     }
+
+    #[tokio::test]
+    async fn refusal_mapping_missing_pointer_and_duplicate_full_url_are_handled() {
+        assert_eq!(
+            Refusal::of(Error::not_found("x")).status,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            Refusal::of(Error::internal("x")).status,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+
+        // resolve ignores bodies that lack the target pointer.
+        let mut empty = json!({});
+        resolve(&mut empty, "/schedule/reference", &HashMap::new()).unwrap();
+
+        // Duplicate fullUrl in a transaction Bundle is refused before touching the DB.
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let state = AppState::new(
+            pool,
+            std::sync::Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+        let s = schedule();
+        let entries = vec![
+            json!({
+                "fullUrl": "urn:uuid:dup-1",
+                "resource": s,
+                "request": { "method": "POST", "url": "Schedule" }
+            }),
+            json!({
+                "fullUrl": "urn:uuid:dup-1",
+                "resource": schedule(),
+                "request": { "method": "POST", "url": "Schedule" }
+            }),
+        ];
+        let err = run_transaction(&state, &entries, None, &UserContext::system())
+            .await
+            .unwrap_err();
+        assert_eq!(err.0, StatusCode::BAD_REQUEST);
+        assert!(
+            serde_json::to_string(&err.1.0)
+                .unwrap()
+                .contains("is used twice")
+        );
+
+        // A read-only per-user token cannot create a Schedule inside a Bundle (403).
+        let (seed_hex, keys_val) = crate::token_issuer::generate("k-ro").expect("generate key");
+        let dir = std::env::temp_dir().join(format!("pas-bundle-ro-{}", Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let key_path = dir.join("private.key");
+        crate::token_issuer::write_private(&key_path, &seed_hex).expect("write key");
+        let key = crate::token_issuer::load_key(&key_path).expect("load key");
+        let _ = std::fs::remove_dir_all(&dir);
+        let token = crate::token_issuer::mint(
+            &key,
+            &crate::token_issuer::TokenSpec {
+                kid: "k-ro".into(),
+                sub: "reader-1".into(),
+                email: "reader@example.com".into(),
+                name: "Reader".into(),
+                issuer: "authentication-service".into(),
+                audience: "patient-administration-system".into(),
+                ttl_secs: 60,
+                attrs: vec![("role".into(), "read-only".into())],
+            },
+        )
+        .expect("mint token");
+        let auth_cfg = crate::api::rest::user_auth::UserAuthConfig {
+            keys_json: Some(keys_val.to_string()),
+            issuer: "authentication-service".into(),
+            audience: "patient-administration-system".into(),
+            ..Default::default()
+        };
+        let auth = crate::api::rest::user_auth::UserAuth::build(auth_cfg)
+            .await
+            .expect("build auth")
+            .expect("some auth");
+        let auth_for_direct = auth.clone();
+        let app =
+            crate::api::rest::user_auth::with_user_auth(crate::api::fhir::fhir_router(state), auth);
+        let body = json!({
+            "resourceType": "Bundle",
+            "type": "transaction",
+            "entry": [{
+                "resource": schedule(),
+                "request": { "method": "POST", "url": "Schedule" }
+            }]
+        });
+        use tower::ServiceExt as _;
+        let resp = app
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/fhir")
+                    .header("authorization", format!("Bearer {token}"))
+                    .header("content-type", "application/json")
+                    .body(axum::body::Body::from(body.to_string()))
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+        // Also test check_entry directly with a read-only RequestAuth (reaches the inner RBAC guard).
+        let claims = authentication_verifier::Claims {
+            sub: "reader-1".into(),
+            email: "reader@example.com".into(),
+            name: "Reader".into(),
+            iss: "authentication-service".into(),
+            aud: "patient-administration-system".into(),
+            exp: jiff::Timestamp::now().as_second() + 60,
+            iat: jiff::Timestamp::now().as_second(),
+            nbf: None,
+            sid: "s1".into(),
+            scope: vec![],
+            roles: vec!["read-only".into()],
+            attrs: Default::default(),
+        };
+        let req_auth = crate::api::rest::user_auth::RequestAuth::for_test(
+            auth_for_direct,
+            crate::api::rest::user_auth::Principal::Verified(Box::new(claims)),
+        );
+        let entry = json!({
+            "resource": schedule(),
+            "request": { "method": "POST", "url": "Schedule" }
+        });
+        let Err(err) = check_entry(&entry, Some(&req_auth)) else {
+            panic!("read-only caller must be forbidden");
+        };
+        assert_eq!(err.status, StatusCode::FORBIDDEN);
+        assert!(err.detail.contains("not permitted"));
+    }
 }

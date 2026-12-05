@@ -711,4 +711,91 @@ mod tests {
         let day = jiff::civil::date(9999, 12, 30);
         assert!(plan_session(day, jiff::civil::time(9, 0, 0, 0), 20, &lines()).is_some());
     }
+
+    #[tokio::test]
+    async fn validation_guards_reject_overflow_bad_name_weekday_minutes_and_past_dates() {
+        // Line slot sum overflow is rejected cleanly.
+        assert!(
+            validate_lines(&[
+                Line {
+                    slot_type: "new".into(),
+                    slots: i32::MAX,
+                    ring_fenced: false
+                },
+                Line {
+                    slot_type: "follow_up".into(),
+                    slots: 1,
+                    ring_fenced: false
+                },
+            ])
+            .is_err()
+        );
+
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = TemplateService::new(pool);
+        let ctx = UserContext::system();
+        let now: Timestamp = "2026-06-15T12:00:00Z".parse().expect("now");
+
+        assert!(
+            svc.create(Uuid::new_v4(), "   ", "Dr Evans", &ctx)
+                .await
+                .is_err()
+        );
+        assert!(
+            svc.create(Uuid::new_v4(), &"x".repeat(101), "Dr Evans", &ctx)
+                .await
+                .is_err()
+        );
+
+        let mut input = VersionInput {
+            weekday: 0,
+            start_time: jiff::civil::time(9, 0, 0, 0),
+            slot_minutes: 20,
+            effective_from: jiff::civil::date(2026, 7, 1),
+            lines: lines(),
+            proposed_by: "Dr Evans".into(),
+        };
+        assert!(
+            svc.propose(Uuid::new_v4(), &input, now, &ctx)
+                .await
+                .is_err()
+        );
+        input.weekday = 2;
+        input.slot_minutes = 4;
+        assert!(
+            svc.propose(Uuid::new_v4(), &input, now, &ctx)
+                .await
+                .is_err()
+        );
+        input.slot_minutes = 241;
+        assert!(
+            svc.propose(Uuid::new_v4(), &input, now, &ctx)
+                .await
+                .is_err()
+        );
+        input.slot_minutes = 20;
+        input.effective_from = jiff::civil::date(2026, 6, 1);
+        assert!(
+            svc.propose(Uuid::new_v4(), &input, now, &ctx)
+                .await
+                .is_err()
+        );
+
+        // Generate in the past is rejected before DB.
+        assert!(
+            svc.generate(
+                Uuid::new_v4(),
+                jiff::civil::date(2026, 6, 1),
+                jiff::civil::date(2026, 6, 2),
+                "Dr Evans",
+                now,
+                &ctx
+            )
+            .await
+            .is_err()
+        );
+    }
 }

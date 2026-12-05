@@ -144,7 +144,15 @@ fn junk_value(r: &mut Rng, depth: u32) -> Value {
         1 => json!(r.chance(50)),
         2 => json!(r.next() as i64),
         3 => json!(-(r.next() as i64 % 1000)),
-        4 => json!(f64::from_bits(r.next()).clamp(-1e300, 1e300)),
+        4 => {
+            let x = f64::from_bits(r.next());
+            let bounded = if !x.is_finite() || x.abs() > 1e300 {
+                0.0
+            } else {
+                x
+            };
+            json!(bounded)
+        }
         5 | 6 => Value::String(junk_string(r)),
         7 => Value::Array((0..r.below(4)).map(|_| junk_value(r, depth + 1)).collect()),
         _ => junk_object(r, depth + 1),

@@ -10,6 +10,8 @@
 
 use serde::Serialize;
 use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use crate::services::person_api::{self, PersonApiError, UpstreamPerson};
@@ -48,7 +50,7 @@ pub async fn list_active_patients(limit: u32) -> Vec<PatientCard> {
     match person_api::list_persons(limit).await {
         Ok(persons) => persons.into_iter().map(person_to_card).collect(),
         Err(e) => {
-            eprintln!("list_active_patients: person-service unavailable ({e}); returning empty");
+            tracing::warn!(error = %e, "list_active_patients: person-service unavailable; returning empty");
             Vec::new()
         }
     }
@@ -56,6 +58,8 @@ pub async fn list_active_patients(limit: u32) -> Vec<PatientCard> {
 
 /// Most distinct people `names_for` asks person-service about in one call.
 const NAMES_FOR_LIMIT: usize = 500;
+/// Maximum concurrent HTTP requests to person-service per `names_for` call.
+const NAMES_FOR_CONCURRENCY: usize = 8;
 
 /// Display names (`family`, `given`) for a set of people, fetched from
 /// `person-service` (the local `patients` table no longer exists).
@@ -66,10 +70,17 @@ pub async fn names_for(ids: &[Uuid]) -> HashMap<Uuid, (String, String)> {
     unique.sort();
     unique.dedup();
     unique.truncate(NAMES_FOR_LIMIT);
+    let sem = Arc::new(Semaphore::new(NAMES_FOR_CONCURRENCY));
     // `axa::tracing::spawn`, so that each lookup keeps the request's id (AXA-6).
     let tasks: Vec<_> = unique
         .into_iter()
-        .map(|id| axa::tracing::spawn(async move { (id, person_api::get_person(id).await) }))
+        .map(|id| {
+            let sem = sem.clone();
+            axa::tracing::spawn(async move {
+                let _permit = sem.acquire_owned().await;
+                (id, person_api::get_person(id).await)
+            })
+        })
         .collect();
     let mut out = HashMap::new();
     for task in tasks {
@@ -78,8 +89,10 @@ pub async fn names_for(ids: &[Uuid]) -> HashMap<Uuid, (String, String)> {
                 out.insert(id, name_parts(p.name.as_ref().or(p.names.as_ref())));
             }
             Ok((_, Ok(None))) => {}
-            Ok((id, Err(e))) => eprintln!("names_for: person-service failed for {id} ({e})"),
-            Err(e) => eprintln!("names_for: lookup task failed ({e})"),
+            Ok((_, Err(e))) => {
+                tracing::warn!(error = %e, "names_for: person-service lookup failed");
+            }
+            Err(e) => tracing::warn!(error = %e, "names_for: lookup task failed"),
         }
     }
     out
@@ -261,5 +274,30 @@ mod tests {
         let card = person_to_card(p);
         assert_eq!(card.family, "");
         assert_eq!(card.given, "");
+    }
+
+    #[test]
+    fn name_parts_and_telecom_handle_array_fallback_and_non_object_shapes() {
+        let p = make_person(json!({
+            "names": [{ "family": "Evans", "given": ["Sian", 42] }],
+            "telecom": [
+                { "system": "fax", "value": "000" },
+                { "system": "email", "value": "sian@example.nhs.wales" }
+            ],
+            "deceased": true,
+            "marital_status": "M"
+        }));
+        let d = person_to_detail(p);
+        assert_eq!(d.family, "Evans");
+        assert_eq!(d.given, "Sian");
+        assert!(d.primary_phone.is_none());
+        assert_eq!(d.primary_email.as_deref(), Some("sian@example.nhs.wales"));
+        assert!(d.deceased);
+        assert_eq!(d.marital_status.as_deref(), Some("M"));
+
+        let scalar_name = make_person(json!({ "name": "not-an-object" }));
+        let c = person_to_card(scalar_name);
+        assert_eq!(c.family, "");
+        assert_eq!(c.given, "");
     }
 }

@@ -24,6 +24,7 @@ struct PathwayRecord {
 
 #[derive(sqlx::FromRow)]
 struct EventRecord {
+    pathway_id: Uuid,
     kind: String,
     event_at: jiff_sqlx::Timestamp,
 }
@@ -52,7 +53,7 @@ pub struct PathwayRow {
 pub async fn list_active_pathways(db: &PgPool) -> Result<Vec<PathwayRow>, sqlx::Error> {
     let pathways: Vec<PathwayRecord> = sqlx::query_as(
         "SELECT id, person_id, target_service, breach_weeks, status FROM rtt_pathways \
-         WHERE status <> 'stopped'",
+         WHERE status <> 'stopped' ORDER BY started_at ASC LIMIT 500",
     )
     .fetch_all(db)
     .await?;
@@ -60,21 +61,31 @@ pub async fn list_active_pathways(db: &PgPool) -> Result<Vec<PathwayRow>, sqlx::
         return Ok(Vec::new());
     }
 
-    // Patient name lookup table.
+    // Patient name lookup table and one batched clock-event query (avoiding an N+1 loop).
     let person_ids: Vec<Uuid> = pathways.iter().map(|p| p.person_id).collect();
+    let pathway_ids: Vec<Uuid> = pathways.iter().map(|p| p.id).collect();
     let names = names_for(&person_ids).await;
+    let all_events: Vec<EventRecord> = sqlx::query_as(
+        "SELECT pathway_id, kind, event_at FROM rtt_clock_events \
+         WHERE pathway_id = ANY($1) ORDER BY pathway_id, event_at",
+    )
+    .bind(&pathway_ids)
+    .fetch_all(db)
+    .await?;
+    let mut events_by_pathway: std::collections::HashMap<Uuid, Vec<EventRecord>> =
+        std::collections::HashMap::with_capacity(pathways.len());
+    for ev in all_events {
+        events_by_pathway.entry(ev.pathway_id).or_default().push(ev);
+    }
 
     let now = Timestamp::now();
     let mut rows = Vec::with_capacity(pathways.len());
     for p in pathways {
-        // Pull events for this pathway in chronological order.
-        let events: Vec<EventRecord> = sqlx::query_as(
-            "SELECT kind, event_at FROM rtt_clock_events WHERE pathway_id = $1 ORDER BY event_at",
-        )
-        .bind(p.id)
-        .fetch_all(db)
-        .await?;
-        let weeks = compute_active_weeks_from_models(&events, now);
+        let events = events_by_pathway
+            .get(&p.id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let weeks = compute_active_weeks_from_models(events, now);
         // RCA-DECL-1: a negative threshold is read as none; `max(0)` leaves no other failure.
         let breach_weeks = u32::try_from(p.breach_weeks.max(0)).unwrap_or(0);
         let (family, given) = names
@@ -145,4 +156,42 @@ fn compute_active_weeks_from_models(events: &[EventRecord], now: Timestamp) -> u
     )]
     let weeks = (total_seconds / SECONDS_PER_WEEK) as u32;
     weeks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ev(kind: &str, ts: &str) -> EventRecord {
+        let parsed: Timestamp = ts.parse().expect("timestamp");
+        EventRecord {
+            pathway_id: Uuid::nil(),
+            kind: kind.to_string(),
+            event_at: jiff_sqlx::Timestamp::from(parsed),
+        }
+    }
+
+    #[test]
+    fn compute_active_weeks_handles_empty_pauses_stops_unknown_and_negative_spans() {
+        let now: Timestamp = "2026-06-01T00:00:00Z".parse().expect("now");
+        assert_eq!(compute_active_weeks_from_models(&[], now), 0);
+
+        // Started -> paused (2 weeks), resumed -> stopped (1 week), plus unknown event ignored.
+        let events = vec![
+            ev("started", "2026-04-01T00:00:00Z"),
+            ev("paused", "2026-04-15T00:00:00Z"),
+            ev("unknown_event", "2026-04-20T00:00:00Z"),
+            ev("resumed", "2026-05-01T00:00:00Z"),
+            ev("stopped", "2026-05-08T00:00:00Z"),
+        ];
+        assert_eq!(compute_active_weeks_from_models(&events, now), 3);
+
+        // Still active up to `now` (2 weeks).
+        let open = vec![ev("started", "2026-05-18T00:00:00Z")];
+        assert_eq!(compute_active_weeks_from_models(&open, now), 2);
+
+        // Future start timestamp produces negative duration -> clamped to 0.
+        let future = vec![ev("started", "2026-07-01T00:00:00Z")];
+        assert_eq!(compute_active_weeks_from_models(&future, now), 0);
+    }
 }

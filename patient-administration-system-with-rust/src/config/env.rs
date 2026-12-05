@@ -47,3 +47,44 @@ pub fn validate() -> Result<()> {
         )))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_collects_every_subsystem_env_problem_in_one_error() {
+        let vars = [
+            ("PAS_QUIET_HOURS", "25:00-99:00"),
+            (
+                crate::suspicions::profile::SETTING,
+                "nonexistent-profile-xyz",
+            ),
+            ("PAS_TRIAGE_TARGETS", "{not-json"),
+            ("PAS_WORKING_DAYS", "not-a-day"),
+            ("PAS_REMINDER_STEPS", "broken-step-format"),
+        ];
+        let saved: Vec<(&str, Option<String>)> = vars
+            .iter()
+            .map(|(k, _)| (*k, std::env::var(k).ok()))
+            .collect();
+        // SAFETY: test restores all variables before returning.
+        unsafe {
+            for (k, v) in &vars {
+                std::env::set_var(k, v);
+            }
+        }
+        let err = validate().unwrap_err().to_string();
+        // SAFETY: restore original values.
+        unsafe {
+            for (k, old) in saved {
+                match old {
+                    Some(v) => std::env::set_var(k, v),
+                    None => std::env::remove_var(k),
+                }
+            }
+        }
+        assert!(err.contains("PAS_QUIET_HOURS"), "{err}");
+        assert!(err.contains("PAS_REMINDER_STEPS"), "{err}");
+    }
+}

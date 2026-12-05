@@ -1,6 +1,7 @@
 //! waitlist — Waitlist and RTT clock services
 
-use crate::db::sql::{Conn, Pool, Stmt, Table, Transact};
+use crate::db::row::RowExt;
+use crate::db::sql::{Conn, Pool, Stmt, Table, Transact, Txn};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -14,6 +15,7 @@ use crate::db::repositories::{
 use crate::error::LogErr;
 use crate::models::rtt::{RTTClockEvent, RTTPathway, RTTStatus, compute_active_weeks};
 use crate::models::waitlist::{Priority, WaitlistEntry, WaitlistStatus};
+use crate::referrals::{ReferralStatus, is_ended};
 use crate::streaming::{DomainEvent, EventPublisher};
 use crate::{Error, Result};
 
@@ -35,45 +37,85 @@ impl WaitlistService {
         priority: Priority,
         ctx: &UserContext,
     ) -> Result<WaitlistEntry> {
-        let ctx_clone = ctx.clone();
+        let ctx = ctx.clone();
         let mut entry = WaitlistEntry::new(person_id, target_service, priority);
         entry.referral_id = referral_id;
-        let entry_clone = entry.clone();
         let res = self
             .db
             .in_txn::<_, WaitlistEntry>(|txn| {
-                Box::pin(async move {
-                    let e = WaitlistRepository::create_entry(txn, &entry_clone).await?;
-                    AuditLogRepository::log(
-                        txn,
-                        "waitlist_entry",
-                        e.id,
-                        "add",
-                        None,
-                        Some(patient_administration_system_domain::jsonx::snapshot(&e)),
-                        &ctx_clone,
-                    )
-                    .await?;
-                    OutboxRepository::publish(
-                        txn,
-                        "WaitlistAdded",
-                        &serde_json::json!({
-                            "entry_id": e.id, "person_id": person_id,
-                        }),
-                    )
-                    .await?;
-                    Ok(e)
-                })
+                Box::pin(async move { Self::add_tx(txn, entry, &ctx).await })
             })
             .await?;
+        self.announce_added(res.id).await;
+        Ok(res)
+    }
+
+    /// Add `entry` inside the caller's transaction. An entry for a referral locks the referral's row, requires
+    /// it to be this patient's and open to listing, and marks it waitlisted (FR-108). Under that lock a
+    /// suspicion recorded at the same moment is either seen here or sees this entry, so the entry takes at least
+    /// the priority its open suspicions name (FR-220). The caller calls [`Self::announce_added`] after commit.
+    pub(crate) async fn add_tx(
+        txn: &Txn,
+        mut entry: WaitlistEntry,
+        ctx: &UserContext,
+    ) -> Result<WaitlistEntry> {
+        if let Some(referral) = entry.referral_id {
+            let r = txn
+                .one(Stmt::new(
+                    "SELECT person_id, status FROM referrals WHERE id = $1 FOR UPDATE",
+                    [referral.into()],
+                ))
+                .await?
+                .ok_or_else(|| Error::not_found(format!("referral {referral}")))?;
+            if r.col::<Uuid>("person_id")? != entry.person_id {
+                return Err(Error::conflict(
+                    "that referral belongs to a different patient",
+                ));
+            }
+            let status: ReferralStatus = r.col::<String>("status")?.parse()?;
+            if is_ended(status) || status == ReferralStatus::Waitlisted {
+                return Err(Error::conflict(format!(
+                    "that referral is already {status}"
+                )));
+            }
+            txn.run(Stmt::new(
+                "UPDATE referrals SET status = 'waitlisted', updated_at = now() WHERE id = $1",
+                [referral.into()],
+            ))
+            .await?;
+            if let Some(p) = crate::suspicions::booking_priority_of_referral(txn, referral).await? {
+                entry.priority = entry.priority.max(p);
+            }
+        }
+        let e = WaitlistRepository::create_entry(txn, &entry).await?;
+        AuditLogRepository::log(
+            txn,
+            "waitlist_entry",
+            e.id,
+            "add",
+            None,
+            Some(patient_administration_system_domain::jsonx::snapshot(&e)),
+            ctx,
+        )
+        .await?;
+        OutboxRepository::publish(
+            txn,
+            "WaitlistAdded",
+            &serde_json::json!({ "entry_id": e.id, "person_id": e.person_id }),
+        )
+        .await?;
+        Ok(e)
+    }
+
+    /// The best-effort in-process event for an entry whose transaction has committed.
+    pub(crate) async fn announce_added(&self, entry_id: Uuid) {
         self.publisher
             .publish(DomainEvent::new(
                 "WaitlistAdded",
-                serde_json::json!({ "entry_id": res.id }),
+                serde_json::json!({ "entry_id": entry_id }),
             ))
             .await
             .log_warn("in-process event");
-        Ok(res)
     }
 
     pub async fn remove(&self, entry_id: Uuid, ctx: &UserContext) -> Result<WaitlistEntry> {

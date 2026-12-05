@@ -94,6 +94,7 @@ class AppointmentsTest {
             source(500, serverText) to LoadProblem.Unavailable,
             source(200, serverText) to LoadProblem.Unavailable,
             source(200, "not json") to LoadProblem.Unavailable,
+            HttpAppointmentSource("http://pas.example/", UUID.fromString("6f1a3e0b-0000-4000-8000-000000000042"), { _, _ -> 200 to "" }) { "t0ken" } to LoadProblem.Unavailable,
         )
         for ((src, expected) in cases) {
             try {

@@ -63,3 +63,72 @@ pub async fn hl7_dedupe_middleware(
     let ack = crate::hl7v2::dedupe::guarded(&state.db, &inbound, process).await;
     (StatusCode::OK, [(CONTENT_TYPE, "text/plain")], ack).into_response()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::Router;
+    use axum::routing::post;
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn hl7_dedupe_rejects_oversize_and_handles_non_utf8_and_parse_passthrough() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let state = AppState::new(
+            pool,
+            std::sync::Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+        let app = Router::new()
+            .route("/api/hl7/v2/admit", post(|| async { vec![0xffu8, 0xfeu8] }))
+            .route("/api/hl7/v2/parse", post(|| async { "ok" }))
+            .layer(axum::middleware::from_fn_with_state(
+                state,
+                hl7_dedupe_middleware,
+            ));
+
+        // Oversize body -> 413.
+        let resp_big = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/hl7/v2/admit")
+                    .body(Body::from(vec![b'X'; MAX_BODY + 16]))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_big.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+        // /parse passes through directly.
+        let resp_parse = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/hl7/v2/parse")
+                    .body(Body::from("anything"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_parse.status(), StatusCode::OK);
+
+        // Message with empty control id bypasses DB and hits non-UTF-8 ACK recovery path (lines 58-61).
+        let msg_no_ctl = "MSH|^~\\&|S|F|P|H|20260101||ADT^A01||P|2.5\rPID|1||MRN1";
+        let resp_non_utf8 = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/hl7/v2/admit")
+                    .body(Body::from(msg_no_ctl))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_non_utf8.status(), StatusCode::OK);
+    }
+}

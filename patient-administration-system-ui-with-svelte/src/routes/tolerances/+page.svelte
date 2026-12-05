@@ -6,7 +6,9 @@
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
   const when = (iso: string) =>
-    new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+    new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeStyle: "short", timeZone: data.timeZone }).format(
+      new Date(iso),
+    );
   const where = (kind: string, key: string) =>
     kind === "ward" ? t("tol.scope.ward", { name: key }) : kind === "service" ? key : t("tol.scope.all");
   const amount = (v: number, unit: string) => {

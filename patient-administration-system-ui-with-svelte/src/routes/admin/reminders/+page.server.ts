@@ -36,15 +36,20 @@ export const actions: Actions = {
     if (unread) return unread;
     if (!current) return fail(404, { id, messageKey: "admin.error.notFound" });
     const template = current;
+    const seenVersion = String(form.get("updated_at") ?? "").trim() || template.updated_at;
     const failed = await pasFailure(
       () =>
-        updateLetterTemplate(f, {
-          ...template,
-          subject,
-          body_tera: body,
-          channels,
-          active: form.get("active") === "on",
-        }),
+        updateLetterTemplate(
+          f,
+          {
+            ...template,
+            subject,
+            body_tera: body,
+            channels,
+            active: form.get("active") === "on",
+          },
+          seenVersion,
+        ),
       { id, messageKey: "admin.error.rejected" },
     );
     return failed ?? { id, saved: true };

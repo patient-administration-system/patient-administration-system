@@ -179,5 +179,21 @@ mod tests {
         assert_eq!(back.status, SlotStatus::Free);
         assert_eq!(back.start_datetime, start);
         assert_eq!(back.end_datetime, end);
+        assert!(slot_status_from_str("bogus").is_err());
+    }
+
+    #[tokio::test]
+    async fn test_find_free_in_range_on_closed_pool_returns_err() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let start = crate::time::utc(2026, 5, 20, 9, 0, 0);
+        let end = crate::time::utc(2026, 5, 20, 10, 0, 0);
+        assert!(
+            SlotRepository::find_free_in_range(&pool, Uuid::new_v4(), start, end)
+                .await
+                .is_err()
+        );
     }
 }

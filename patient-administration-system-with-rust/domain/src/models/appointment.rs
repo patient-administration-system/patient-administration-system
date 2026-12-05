@@ -543,6 +543,10 @@ mod tests {
         );
         assert_eq!(classify_release(Booked, None), None);
         assert_eq!(classify_release(Fulfilled, None), None);
+        // Cancelling after the start yields zero notice days.
+        let start = jiff::Timestamp::now();
+        let after = start + jiff::SignedDuration::from_hours(48);
+        assert_eq!(notice_days(after, start), 0);
     }
 
     #[test]
@@ -604,5 +608,8 @@ mod tests {
             CancelledBy::System.legacy_reason(),
             CancellationReason::Other
         );
+        assert_eq!(Modality::InPerson.as_str(), "in_person");
+        assert_eq!(Modality::Video.as_str(), "video");
+        assert_eq!(Modality::Phone.as_str(), "phone");
     }
 }

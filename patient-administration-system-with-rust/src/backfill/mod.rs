@@ -17,7 +17,7 @@
 //!   Nothing is sent unless `PAS_BACKFILL_OFFERS=true`.
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Pool, Stmt};
+use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use std::sync::Arc;
 
 use jiff::{SignedDuration, Timestamp};
@@ -292,8 +292,8 @@ impl BackfillService {
         let token = new_token();
         let id = Uuid::new_v4();
         let expires_at = crate::time::plus(now, ttl()?)?.min(start);
-        let made = self
-            .db
+        let txn = self.db.begin_txn().await?;
+        let made = txn
             .run(Stmt::new("INSERT INTO slot_offers (id, release_id, slot_id, standby_entry_id, person_id, token_hash, expires_at) \
                  VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING",
                 [
@@ -306,12 +306,12 @@ impl BackfillService {
                     expires_at.into(),
                 ],
             ))
-.await?;
+            .await?;
         if made.rows_affected() == 0 {
             return Ok(None); // another scan made an offer first
         }
         AuditLogRepository::log_with(
-            &self.db,
+            &txn,
             "slot_release",
             release_id,
             "offered",
@@ -322,6 +322,7 @@ impl BackfillService {
             &UserContext::system(),
         )
         .await?;
+        txn.commit().await.map_err(Error::Database)?;
         let offer = Offer {
             id,
             release_id,
@@ -505,54 +506,68 @@ impl BackfillService {
         })
     }
 
-    /// Accept: book the slot and take the patient off standby, atomically. Claims the offer first, so two
-    /// taps act once; gives it back if the booking cannot be made.
+    /// Accept: claim the offer, book the slot, and take the patient off standby in one transaction so a
+    /// failure or crash can never leave an accepted offer without an appointment.
     pub async fn accept(&self, token: &str, ctx: &UserContext) -> Result<OfferOutcome> {
         let h = hash(token);
         let row = self.row_by_hash(&h).await?;
         let tz = crate::time::zone_name(&messages::timezone());
+        let now = self.now();
         if row.status != SlotOfferStatus::Open {
             return Err(Error::conflict("this offer has already been answered"));
         }
-        if row.expires_at <= self.now() {
+        if row.expires_at <= now {
             return Err(Error::validation("this offer has expired"));
         }
-        let claimed = self
-            .db
-            .run(Stmt::new(
-                "UPDATE slot_offers SET status = 'accepted', answered_at = now() \
-                 WHERE id = $1 AND status = 'open' AND expires_at > now()",
+        let txn = self.db.begin_txn().await?;
+        let locked = txn
+            .one(Stmt::new(
+                "SELECT status, expires_at FROM slot_offers WHERE id = $1 FOR UPDATE",
                 [row.id.into()],
             ))
-            .await?;
-        if claimed.rows_affected() == 0 {
+            .await?
+            .ok_or_else(|| Error::not_found("this link is not valid"))?;
+        let locked_status: SlotOfferStatus = locked.col::<String>("status")?.parse()?;
+        let locked_expires: Timestamp = locked.col("expires_at")?;
+        if locked_status != SlotOfferStatus::Open {
             return Err(Error::conflict("this offer has already been answered"));
         }
-        match self
-            .standby
-            .book_from_standby(row.standby_entry_id, row.slot_id, ctx)
-            .await
+        if locked_expires <= now {
+            return Err(Error::validation("this offer has expired"));
+        }
+        match StandbyService::book_from_standby_tx(
+            &txn,
+            row.standby_entry_id,
+            row.slot_id,
+            None,
+            ctx,
+        )
+        .await
         {
             Ok(appt) => {
-                self.db
-                    .run(Stmt::new(
-                        "UPDATE slot_offers SET appointment_id = $2 WHERE id = $1",
-                        [row.id.into(), appt.id.into()],
-                    ))
-                    .await?;
+                txn.run(Stmt::new(
+                    "UPDATE slot_offers SET status = 'accepted', answered_at = $2, appointment_id = $3 \
+                     WHERE id = $1",
+                    [row.id.into(), now.into(), appt.id.into()],
+                ))
+                .await?;
+                txn.commit().await.map_err(Error::Database)?;
+                self.standby.publish_booked(&appt).await;
                 Ok(OfferOutcome {
                     status: OfferStatus::Accepted,
                     starts_at: Some(appt.start_datetime),
                     time_zone: tz,
                 })
             }
-            // The slot went another way, or the patient is no longer on standby or has a clash: this
-            // offer is over, and the next patient is tried.
+            // The slot went another way, or the patient is no longer on standby or has a clash: roll back
+            // the booking transaction, mark this offer missed, and try the next patient.
             Err(Error::Conflict(_)) | Err(Error::NotFound(_)) => {
+                drop(txn);
                 self.db
                     .run(Stmt::new(
-                        "UPDATE slot_offers SET status = 'missed' WHERE id = $1",
-                        [row.id.into()],
+                        "UPDATE slot_offers SET status = 'missed', answered_at = $2 \
+                         WHERE id = $1 AND status = 'open'",
+                        [row.id.into(), now.into()],
                     ))
                     .await?;
                 self.offer_and_notify(row.release_id)
@@ -564,17 +579,8 @@ impl BackfillService {
                     time_zone: tz,
                 })
             }
-            Err(e) => {
-                // Unexpected: give the offer back so the patient can try again.
-                self.db
-                    .run(Stmt::new(
-                        "UPDATE slot_offers SET status = 'open', answered_at = NULL WHERE id = $1",
-                        [row.id.into()],
-                    ))
-                    .await
-                    .log_error("giving a slot offer back");
-                Err(e)
-            }
+            // Unexpected error: dropping `txn` rolls everything back so the offer stays open.
+            Err(e) => Err(e),
         }
     }
 
@@ -582,12 +588,13 @@ impl BackfillService {
     pub async fn decline(&self, token: &str) -> Result<OfferOutcome> {
         let row = self.row_by_hash(&hash(token)).await?;
         let tz = crate::time::zone_name(&messages::timezone());
+        let now = self.now();
         let r = self
             .db
             .run(Stmt::new(
-                "UPDATE slot_offers SET status = 'declined', answered_at = now() \
-                 WHERE id = $1 AND status = 'open' AND expires_at > now()",
-                [row.id.into()],
+                "UPDATE slot_offers SET status = 'declined', answered_at = $2 \
+                 WHERE id = $1 AND status = 'open' AND expires_at > $2",
+                [row.id.into(), now.into()],
             ))
             .await?;
         if r.rows_affected() == 0 {

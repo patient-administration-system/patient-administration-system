@@ -309,4 +309,41 @@ mod tests {
             Self::check_ack(ack)
         }
     }
+
+    #[tokio::test]
+    async fn dispatch_handles_unmapped_event_and_missing_clients_or_ids() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+
+        let pub_no_client =
+            Hl7v2MllpPublisher::new(pool.clone(), "127.0.0.1:1".to_string(), "PAS", "EMR");
+        let unmapped = DomainEvent::new("ChargeRecorded", json!({ "id": Uuid::new_v4() }));
+        let sub = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::DEBUG)
+            .with_test_writer()
+            .finish();
+        let _guard = tracing::subscriber::set_default(sub);
+        assert_eq!(
+            pub_no_client.dispatch(&unmapped).await.expect("unmapped"),
+            None
+        );
+        // publish() on unmapped event succeeds without opening a socket.
+        pub_no_client.publish(unmapped).await.expect("publish noop");
+
+        let adt_ev = DomainEvent::new("EncounterAdmitted", json!({}));
+        assert!(pub_no_client.dispatch(&adt_ev).await.is_err());
+
+        let siu_ev = DomainEvent::new("AppointmentBooked", json!({}));
+        assert!(pub_no_client.dispatch(&siu_ev).await.is_err());
+
+        let pc: Arc<dyn PersonClient> = Arc::new(crate::upstream::StubPersonClient::new());
+        let pub_with_client = pub_no_client.with_person_client(pc);
+        assert!(pub_with_client.dispatch(&adt_ev).await.is_err());
+        assert!(pub_with_client.dispatch(&siu_ev).await.is_err());
+
+        let bad_code = "MSH|^~\\&|PAS|FAC|EMR|FAC|20260531120000||ACK|MSG5|P|2.5\rMSA|ZZ|MSG5\r";
+        assert!(Hl7v2MllpPublisher::cls_check_ack(bad_code).is_err());
+    }
 }

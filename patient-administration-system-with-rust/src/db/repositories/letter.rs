@@ -357,4 +357,49 @@ mod tests {
         assert_eq!(back.channels.len(), 2);
         assert!(back.active);
     }
+
+    #[test]
+    fn every_channel_and_status_round_trips_through_its_text_and_unknown_text_is_refused() {
+        for c in [
+            DeliveryChannel::Print,
+            DeliveryChannel::Email,
+            DeliveryChannel::Sms,
+            DeliveryChannel::AppleMessages,
+            DeliveryChannel::WhatsApp,
+            DeliveryChannel::Portal,
+        ] {
+            assert_eq!(
+                delivery_channel_from_str(delivery_channel_to_str(c)).unwrap(),
+                c
+            );
+        }
+        for s in [
+            LetterStatus::Pending,
+            LetterStatus::Sent,
+            LetterStatus::Failed,
+        ] {
+            assert_eq!(letter_status_from_str(letter_status_to_str(s)).unwrap(), s);
+        }
+        assert!(delivery_channel_from_str("pigeon").is_err());
+        assert!(letter_status_from_str("lost").is_err());
+
+        let now = jiff::Timestamp::now();
+        let bad_vars = letter_template::Model {
+            id: Uuid::new_v4(),
+            name: "t".into(),
+            subject: "s".into(),
+            body_tera: "b".into(),
+            required_variables: serde_json::json!(123),
+            channels: serde_json::json!(["sms"]),
+            active: true,
+            locale: "en".into(),
+            created_at: now,
+            updated_at: now,
+        };
+        assert!(template_from_model(bad_vars.clone()).is_err());
+        let mut bad_ch = bad_vars;
+        bad_ch.required_variables = serde_json::json!([]);
+        bad_ch.channels = serde_json::json!(123);
+        assert!(template_from_model(bad_ch).is_err());
+    }
 }

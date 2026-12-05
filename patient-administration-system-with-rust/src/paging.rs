@@ -407,4 +407,10 @@ mod tests {
             Err(Error::Config(_))
         ));
     }
+
+    #[test]
+    fn rows_from_u64_saturates_to_i64_max() {
+        assert_eq!(Rows::from(42u64).limit().unwrap(), 42);
+        assert_eq!(Rows::from(u64::MAX).limit().unwrap(), i64::MAX);
+    }
 }

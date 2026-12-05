@@ -12,11 +12,19 @@ umask 077
 out="${1:-pas-$(date -u +%Y%m%dT%H%M%SZ).dump}"
 db="${PGDATABASE:-pas}"
 user="${PGUSER:-pas}"
+container_cmd="${CONTAINER_CMD:-podman}"
+
+out_dir="$(dirname "$out")"
+tmp="$(mktemp "$out_dir/.pas-backup.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
 
 if [[ -n "${PG_CONTAINER:-}" ]]; then
-  podman exec "$PG_CONTAINER" pg_dump -U "$user" -d "$db" --format=custom --no-owner > "$out"
+  "$container_cmd" exec "$PG_CONTAINER" pg_dump -U "$user" -d "$db" --format=custom --no-owner > "$tmp"
 else
-  pg_dump --format=custom --no-owner "$db" > "$out"
+  pg_dump -U "$user" --format=custom --no-owner "$db" > "$tmp"
 fi
-[[ -s "$out" ]] || { echo "backup is empty: $out" >&2; exit 1; }
+[[ -s "$tmp" ]] || { echo "backup is empty: $out" >&2; exit 1; }
+chmod 600 "$tmp"
+mv -f "$tmp" "$out"
+trap - EXIT
 echo "$out ($(wc -c < "$out" | tr -d ' ') bytes)"

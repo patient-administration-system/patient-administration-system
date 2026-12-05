@@ -222,3 +222,18 @@ impl NoShowService {
         Ok(n)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn visible_returns_empty_for_empty_id_slice() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = NoShowService::new(pool);
+        assert!(svc.visible(&[]).await.expect("empty").is_empty());
+    }
+}

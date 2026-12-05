@@ -2,7 +2,13 @@ import type { Cookies } from "@sveltejs/kit";
 import type { Handle, HandleFetch } from "@sveltejs/kit/hooks";
 import { redirect } from "@sveltejs/kit";
 
-import { OIDC_COOKIE, OIDC_COOKIE_OPTIONS } from "#lib/server/oidc-session.js";
+import {
+  OIDC_COOKIE,
+  OIDC_COOKIE_OPTIONS,
+  REFRESH_MARGIN_MS,
+  accessTokenFor,
+  providerMetadata,
+} from "#lib/server/oidc-session.js";
 import { sessions } from "#lib/server/session-store-instance.js";
 import { PAS_API_URL, oidcConfig, oidcOptions } from "#lib/server/config.js";
 import { REQUEST_ID, requestIdFor, withRequestId } from "#lib/server/request-id.js";
@@ -48,12 +54,36 @@ export const handle: Handle = async ({ event, resolve }) => {
   const negotiated = negotiateLocale(event.cookies, event.request.headers.get("accept-language"));
   const cookie = event.cookies.get(OIDC_COOKIE);
   event.locals.oidc = await sessions().get(cookie);
-  if (!event.locals.oidc && (await sessions().endedIdle(cookie))) {
-    event.cookies.delete(OIDC_COOKIE, OIDC_COOKIE_OPTIONS);
-    const { pathname } = event.url;
-    if (event.request.headers.get("sec-fetch-dest") === "document" && !pathname.includes("/signin")) {
-      redirect(303, `${localizePath("/signin", negotiated)}?error=idle`);
+  // When the access token is near or past expiry, refresh against the identity provider so revoked or
+  // disabled accounts do not retain active BFF sessions for the full hard lifetime (H-13).
+  const activeSession = event.locals.oidc;
+  if (activeSession && activeSession.accessExpiresAt - REFRESH_MARGIN_MS <= Date.now()) {
+    const cfg = oidcConfig();
+    if (cfg) {
+      try {
+        const meta = await providerMetadata(event.fetch, cfg.issuer);
+        const token = await accessTokenFor(sessions(), activeSession, {
+          fetchFn: event.fetch,
+          cfg,
+          meta,
+        });
+        if (!token) {
+          event.locals.oidc = null;
+          event.cookies.delete(OIDC_COOKIE, OIDC_COOKIE_OPTIONS);
+        }
+      } catch {
+        // Provider unreachable for refresh: end this session rather than keeping a stale token.
+        await sessions().delete(activeSession.id);
+        event.locals.oidc = null;
+        event.cookies.delete(OIDC_COOKIE, OIDC_COOKIE_OPTIONS);
+      }
     }
+  }
+  const isDocument =
+    event.request.headers.get("sec-fetch-dest") === "document" && !event.url.pathname.includes("/signin");
+  if (!event.locals.oidc && isDocument && (await sessions().endedIdle(cookie))) {
+    event.cookies.delete(OIDC_COOKIE, OIDC_COOKIE_OPTIONS);
+    redirect(303, `${localizePath("/signin", negotiated)}?error=idle`);
   }
 
   const { pathname, search } = event.url;
@@ -72,7 +102,7 @@ export const handle: Handle = async ({ event, resolve }) => {
           maxAge: 60 * 60 * 24 * 365,
           sameSite: "lax",
           httpOnly: false,
-          secure: event.url.protocol === "https:",
+          secure: isHttps(event.url, event.request.headers.get("x-forwarded-proto")),
         });
       }
     }

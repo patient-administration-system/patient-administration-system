@@ -12,6 +12,7 @@ const NAMES = [
   "PAS_API_URL",
   "PAS_API_TOKEN",
   "PAS_API_TOKEN_FILE",
+  "PAS_TIMEZONE",
   "OIDC_ISSUER",
   "OIDC_CLIENT_ID",
   "OIDC_CLIENT_SECRET",
@@ -89,6 +90,21 @@ describe("OIDC settings", () => {
     });
   });
 
+  it("refuses the shipped development client secret against a remote issuer", async () => {
+    const remote = await withEnv({
+      OIDC_ISSUER: "https://idp.nhs.example",
+      OIDC_CLIENT_ID: "pas-ui",
+      OIDC_CLIENT_SECRET: "pas_dev_client_secret",
+    });
+    expect(() => remote.config.oidcConfig()).toThrow(/development secret/);
+    const local = await withEnv({
+      OIDC_ISSUER: "http://localhost:8180/realms/pas",
+      OIDC_CLIENT_ID: "pas-ui",
+      OIDC_CLIENT_SECRET: "pas_dev_client_secret",
+    });
+    expect(local.config.oidcConfig()?.clientSecret).toBe("pas_dev_client_secret");
+  });
+
   it("default to an 8-hour session and 30 idle minutes, and refuse nonsense", async () => {
     expect((await withEnv({})).config.oidcOptions()).toEqual({
       redirectUri: undefined,
@@ -130,5 +146,13 @@ describe("the session store", () => {
   it("stops the server on a misconfiguration", async () => {
     expect((await withEnv({ OIDC_SESSION_STORE: "redis" })).instance.sessions).toThrow(/REDIS_URL/);
     expect((await withEnv({ OIDC_SESSION_STORE: "postgres" })).instance.sessions).toThrow(/memory or redis/);
+  });
+});
+
+describe("clinicTimeZone", () => {
+  it("defaults to Europe/London, honours a valid IANA zone, and falls back on nonsense", async () => {
+    expect((await withEnv({})).config.clinicTimeZone()).toBe("Europe/London");
+    expect((await withEnv({ PAS_TIMEZONE: "America/New_York" })).config.clinicTimeZone()).toBe("America/New_York");
+    expect((await withEnv({ PAS_TIMEZONE: "Mars/Olympus_Mons" })).config.clinicTimeZone()).toBe("Europe/London");
   });
 });

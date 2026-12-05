@@ -599,6 +599,22 @@ mod tests {
         let wire = encode_message(&message(vec![s]));
         // Just confirm encoding doesn't panic and the segment exists.
         assert!(wire.starts_with("PID|1|"));
+
+        // Non-string/non-array `given` and address `line` values fall back cleanly.
+        let mut odd = serde_json::Map::new();
+        odd.insert(
+            "name".into(),
+            serde_json::json!({ "family": "Odd", "given": 123 }),
+        );
+        odd.insert(
+            "addresses".into(),
+            serde_json::json!([{ "line": 456, "city": "Town" }]),
+        );
+        let odd_pid = build_pid(&crate::upstream::Person {
+            id: Uuid::nil(),
+            data: odd,
+        });
+        assert!(encode_message(&message(vec![odd_pid])).contains("Odd"));
     }
 
     #[test]
@@ -828,5 +844,25 @@ mod tests {
                 "NoShow"
             ]
         );
+    }
+
+    #[test]
+    fn family_only_pid_and_build_sch_without_referral_encode_cleanly() {
+        use crate::hl7v2::SegmentRead;
+        let family_only = crate::upstream::Person {
+            id: Uuid::new_v4(),
+            data: serde_json::json!({ "name": { "family": "Davies" } })
+                .as_object()
+                .cloned()
+                .unwrap(),
+        };
+        let pid = build_pid(&family_only);
+        assert_eq!(pid.raw(5), "Davies");
+
+        let start = jiff::Timestamp::now();
+        let end = start + jiff::SignedDuration::from_mins(20);
+        let appt = crate::models::appointment::Appointment::new(family_only.id, start, end);
+        let sch = build_sch(&appt);
+        assert_eq!(sch.name, "SCH");
     }
 }

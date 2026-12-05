@@ -5,7 +5,9 @@
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
   const when = (iso: string) =>
-    new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+    new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeStyle: "short", timeZone: data.timeZone }).format(
+      new Date(iso),
+    );
   const href = (view: string, queue: string | null) => `?view=${view}${queue ? `&queue=${queue}` : ""}`;
   const owner = (o: string | null | undefined) => (!o ? t("work.owner.none") : o === data.me ? t("work.owner.you") : o);
   const remindersCount = $derived(data.reminders.overdue.length + data.reminders.due_today.length);

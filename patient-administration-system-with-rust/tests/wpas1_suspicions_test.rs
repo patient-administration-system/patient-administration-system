@@ -1081,3 +1081,190 @@ async fn an_open_suspicion_is_amended_with_a_reason_and_the_version_read() {
     );
     assert_eq!(v["data"]["name"], "wales");
 }
+
+/// FR-214 (AUD-2): the hold follows the patient through a move, and covers a booking made from the referral's
+/// waiting-list entry.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_cancel_is_still_held_after_a_move_and_for_a_waiting_list_booking() {
+    use patient_administration_system::writeback::{HELD_FOR_STAFF, ReplyAction, ReplyRequest};
+    let s = state().await;
+    let wales = service(&s, "wales");
+    let service_name = format!("wpas1-moved-{}", Uuid::new_v4());
+    let sched = common::new_schedule_for(&s.db, &service_name).await;
+    common::free_slot_in_hours(&s.db, sched.id, 72).await;
+    let moved_to = common::free_slot_in_hours(&s.db, sched.id, 96).await;
+    let from_list = common::free_slot_in_hours(&s.db, sched.id, 120).await;
+    let moved_from_list = common::free_slot_in_hours(&s.db, sched.id, 144).await;
+
+    let held = async |a: Uuid, person_id: Uuid| {
+        let res = s
+            .writeback
+            .apply(
+                ReplyRequest {
+                    message_id: format!("m-{}", Uuid::new_v4()),
+                    action: ReplyAction::Cancel,
+                    appointment_id: a,
+                    person_id,
+                    channel: Some("sms".into()),
+                    barrier_code: None,
+                    new_slot_id: None,
+                    modality: None,
+                    received_at: None,
+                },
+                &sys(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.reject_reason.as_deref(), Some(HELD_FOR_STAFF));
+        assert!(common::call_is_open(&s.db, a, "urgent_pathway").await);
+    };
+
+    // Booked straight from the referral, then moved.
+    let r = referral(&s, &service_name).await;
+    wales
+        .record(r, new("cancer", Some("01"), 2), &sys())
+        .await
+        .unwrap();
+    let first = s
+        .referrals
+        .book_first_available(r, &sys())
+        .await
+        .unwrap()
+        .appointment;
+    let (_, moved) = s
+        .scheduling
+        .rebook(first.id, moved_to.id, &sys())
+        .await
+        .unwrap();
+    held(moved.id, moved.person_id).await;
+
+    // Booked from the referral's waiting-list entry, then moved.
+    let r = referral(&s, &service_name).await;
+    wales
+        .record(r, new("cancer", Some("01"), 2), &sys())
+        .await
+        .unwrap();
+    s.referrals
+        .waitlist(r, Priority::Urgent, &sys())
+        .await
+        .unwrap();
+    let (entry, _) = entry_of(&s, r).await;
+    let booked = s
+        .scheduling
+        .book_for_entry(entry, from_list.id, &sys())
+        .await
+        .unwrap();
+    held(booked.id, booked.person_id).await;
+    let (_, moved) = s
+        .scheduling
+        .rebook(booked.id, moved_from_list.id, &sys())
+        .await
+        .unwrap();
+    held(moved.id, moved.person_id).await;
+}
+
+/// The priorities of a referral's waiting entries, and its status.
+async fn waiting_state(s: &AppState, id: Uuid) -> (Vec<String>, String) {
+    let entries =
+        s.db.all(Stmt::new(
+            "SELECT priority FROM waitlist_entries WHERE referral_id = $1",
+            [id.into()],
+        ))
+        .await
+        .unwrap();
+    let status = s.referrals.get(id).await.unwrap().status.to_string();
+    (
+        entries.iter().map(|r| r.col("priority").unwrap()).collect(),
+        status,
+    )
+}
+
+/// FR-108 (AUD-5): the entry and the referral's status are written together or not at all.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn an_interrupted_waitlisting_leaves_no_entry() {
+    let s = state().await;
+    let r = referral(&s, "aud5-interrupted").await;
+    let name = format!("aud5_{}", r.simple());
+    let run = async |sql: String| s.db.run(Stmt::text(sql)).await.unwrap();
+    run(format!(
+        "CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN RAISE EXCEPTION 'interrupted'; END $$"
+    ))
+    .await;
+    run(format!(
+        "CREATE TRIGGER {name} BEFORE UPDATE ON referrals FOR EACH ROW \
+         WHEN (OLD.id = '{r}') EXECUTE FUNCTION {name}()"
+    ))
+    .await;
+    let result = s.referrals.waitlist(r, Priority::Routine, &sys()).await;
+    run(format!("DROP TRIGGER {name} ON referrals")).await;
+    run(format!("DROP FUNCTION {name}()")).await;
+    assert!(result.is_err());
+    assert_eq!(waiting_state(&s, r).await, (vec![], "received".to_string()));
+}
+
+/// FR-108, FR-220 (AUD-5): requests arriving together cannot add two entries, reopen a closed referral, or
+/// leave a suspected cancer waiting as routine.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn waitlisting_races_keep_one_entry_the_closure_and_the_priority() {
+    let s = state().await;
+    let wales = service(&s, "wales");
+    let ctx = sys();
+    for i in 0..15 {
+        let r = referral(&s, "aud5-twice").await;
+        let (a, b) = tokio::join!(
+            s.referrals.waitlist(r, Priority::Routine, &ctx),
+            s.referrals.waitlist(r, Priority::Routine, &ctx)
+        );
+        assert!(a.is_ok() != b.is_ok(), "one request wins, round {i}");
+        assert_eq!(waiting_state(&s, r).await.0.len(), 1, "round {i}");
+
+        let r = referral(&s, "aud5-close").await;
+        let (_, closed) = tokio::join!(
+            s.referrals.waitlist(r, Priority::Routine, &ctx),
+            s.referrals.close(r, None, &ctx)
+        );
+        closed.unwrap();
+        assert_eq!(waiting_state(&s, r).await.1, "closed", "round {i}");
+
+        let r = referral(&s, "aud5-suspicion").await;
+        let (a, b) = tokio::join!(
+            s.referrals.waitlist(r, Priority::Routine, &ctx),
+            wales.record(r, new("cancer", Some("04"), 1), &ctx)
+        );
+        a.unwrap();
+        b.unwrap();
+        assert_eq!(
+            waiting_state(&s, r).await.0,
+            vec!["urgent".to_string()],
+            "round {i}"
+        );
+    }
+}
+
+/// FR-220 (AUD-5): the plain waiting-list route honours a referral's suspicion too.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn an_entry_added_directly_for_a_suspected_referral_takes_its_priority() {
+    let s = state().await;
+    let r = referral(&s, "aud5-direct").await;
+    service(&s, "wales")
+        .record(r, new("cancer", Some("04"), 1), &sys())
+        .await
+        .unwrap();
+    let person = s.referrals.get(r).await.unwrap().person_id;
+    s.waitlist
+        .add(
+            Some(r),
+            person,
+            "aud5-direct".into(),
+            Priority::Routine,
+            &sys(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(waiting_state(&s, r).await.0, vec!["urgent".to_string()]);
+}

@@ -248,4 +248,18 @@ mod backoff_tests {
         assert_eq!(backoff(1, Some(0)), Duration::ZERO);
         assert_eq!(backoff(1, Some(u64::MAX)), BACKOFF_CAP);
     }
+
+    #[tokio::test]
+    async fn run_logs_and_sleeps_on_tick_error_until_aborted() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let publisher: Arc<dyn EventPublisher> =
+            Arc::new(crate::streaming::InMemoryEventPublisher::new());
+        let handle = tokio::spawn(run(pool, publisher, Duration::from_secs(60), 3));
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        handle.abort();
+        let _ = handle.await;
+    }
 }

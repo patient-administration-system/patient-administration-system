@@ -4,7 +4,7 @@
 
 ```sh
 PG_CONTAINER=podman-postgres-1 scripts/backup.sh pas.dump      # container
-PGHOST=… PGUSER=pas PGPASSWORD=… scripts/backup.sh pas.dump    # remote
+PGHOST=… PGUSER=pas PGPASSFILE=~/.pgpass scripts/backup.sh pas.dump    # remote (0600 .pgpass; avoid CLI PGPASSWORD)
 ```
 
 The dump is PostgreSQL custom format. **It contains personal data**; encrypt it at rest and in transit, restrict access, and apply the retention schedule to backups too.
@@ -14,7 +14,7 @@ Back up Keycloak's database as well; without it nobody can sign in. The upstream
 ## Restore
 
 ```sh
-createdb pas_new && pg_restore -d pas_new --no-owner pas.dump
+createdb pas_new && pg_restore -d pas_new --no-owner --exit-on-error pas.dump
 ```
 
 Point `DATABASE_URL` at it, then run `pas-migrate up` (a no-op if the dump is current).

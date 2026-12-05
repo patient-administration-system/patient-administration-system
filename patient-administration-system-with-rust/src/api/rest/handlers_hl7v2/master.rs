@@ -108,7 +108,7 @@ fn parse_staff_items(
 
 /// Apply one staff record (`MAD` add, `MUP` update, `MDL` delete) through the worker service. The error is
 /// the text for the ACK.
-async fn apply_staff_item(
+pub(super) async fn apply_staff_item(
     client: &dyn WorkerClient,
     item: &crate::hl7v2::pid_translation::StaffItem,
     up: &UpstreamUserContext,

@@ -4,7 +4,7 @@
   import type { Snippet } from "svelte";
   import type { LayoutData } from "./$types";
   import { LOCALES, LOCALE_LABELS, i18n, localeHref, t } from "#lib/i18n.svelte.js";
-  import { localizePath, splitPath } from "#lib/locales.js";
+  import { isRtl, localizePath, splitPath } from "#lib/locales.js";
   import ThemePicker from "@lilydesignsystem/svelte-theme-picker";
   import { SCHEMES, THEME_COOKIE, THEME_STORAGE_KEY } from "#lib/theme.js";
 
@@ -14,7 +14,14 @@
   // renders, synchronously) and again whenever navigation changes it.
   // svelte-ignore state_referenced_locally (the initial value is exactly what server rendering needs)
   i18n.set(data.locale ?? "en-001");
-  $effect.pre(() => i18n.set(data.locale ?? "en-001"));
+  $effect.pre(() => {
+    const loc = data.locale ?? "en-001";
+    i18n.set(loc);
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = loc;
+      document.documentElement.dir = isRtl(loc) ? "rtl" : "ltr";
+    }
+  });
 
   const rest = $derived(splitPath(page.url.pathname).rest + page.url.search);
 

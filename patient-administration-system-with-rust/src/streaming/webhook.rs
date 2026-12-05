@@ -260,6 +260,10 @@ mod tests {
 
     #[test]
     fn test_new_rejects_empty_url() {
+        let ok =
+            WebhookEventPublisher::new("https://hook.example/pas", None, Duration::from_secs(1))
+                .expect("valid URL");
+        assert_eq!(ok.url(), "https://hook.example/pas");
         let err = match WebhookEventPublisher::new("", None, Duration::from_secs(1)) {
             Ok(_) => panic!("empty URL must be rejected"),
             Err(e) => e,

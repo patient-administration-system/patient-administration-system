@@ -26,12 +26,13 @@ pub struct LogMessageSender {
 
 #[async_trait]
 impl MessageSender for LogMessageSender {
-    async fn send(&self, to: &str, subject: &str, body: &str) -> Result<()> {
+    async fn send(&self, _to: &str, _subject: &str, body: &str) -> Result<()> {
+        // NFR-14 / NFR-33: never log recipient addresses, subjects, or message bodies (PII / single-use tokens).
         tracing::info!(
             target: "pas::message",
             channel = self.channel,
-            recipient = %to,
-            "message dispatched (log-only): {subject}: {body}"
+            chars = body.chars().count(),
+            "message dispatched (log-only)"
         );
         Ok(())
     }

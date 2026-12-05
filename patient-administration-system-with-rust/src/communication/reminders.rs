@@ -534,6 +534,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out, "Hello Ada, at 2026-10-20T09:00:00Z");
+        assert!(default_wording("unknown_template", "en").is_none());
     }
 
     /// One message in one language: a subject, the English's variables, the reply words the inbound parser

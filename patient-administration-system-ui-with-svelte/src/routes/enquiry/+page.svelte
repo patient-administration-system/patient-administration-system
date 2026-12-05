@@ -3,7 +3,8 @@
   import { i18n, labelFor, t } from "#lib/i18n.svelte.js";
 
   let { data }: { data: PageData } = $props();
-  const when = (iso: string) => new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium" }).format(new Date(iso));
+  const when = (iso: string) =>
+    new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeZone: data.timeZone }).format(new Date(iso));
   const day = (iso: string) =>
     new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso));
 </script>

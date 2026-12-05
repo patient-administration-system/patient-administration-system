@@ -41,3 +41,17 @@ pub struct FhirWriteBundle {
     #[serde(flatten)]
     pub raw: serde_json::Value,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundle_request_defaults_resource_type_to_bundle() {
+        let req: FhirBundleRequest =
+            serde_json::from_value(serde_json::json!({ "type": "transaction" }))
+                .expect("deserialize");
+        assert_eq!(req.resource_type, "Bundle");
+        assert_eq!(req.bundle_type, "transaction");
+    }
+}

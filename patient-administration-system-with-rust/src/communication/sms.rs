@@ -79,12 +79,12 @@ pub struct LogSmsProvider;
 
 #[async_trait]
 impl SmsProvider for LogSmsProvider {
-    async fn send(&self, to: &str, body: &str) -> Result<()> {
+    async fn send(&self, _to: &str, body: &str) -> Result<()> {
+        // NFR-14 / NFR-33: never log recipient phone numbers or message bodies (which carry PII and reply tokens).
         tracing::info!(
             target: "pas::sms",
-            recipient = %to,
             chars = body.chars().count(),
-            "SMS dispatched (LogSmsProvider): {body}"
+            "SMS dispatched (LogSmsProvider)"
         );
         Ok(())
     }

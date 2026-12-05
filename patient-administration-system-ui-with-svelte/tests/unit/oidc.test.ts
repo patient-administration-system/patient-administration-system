@@ -63,8 +63,14 @@ describe("verifyIdToken", () => {
     expect(c.roles).toEqual(["staff"]);
   });
 
-  it("accepts an audience list that includes us", () => {
-    expect(verifyIdToken(token({ aud: ["other", CLIENT] }), [KEY.jwk], EXPECT).sub).toBe("kc-1");
+  it("accepts an audience list that includes us when azp matches, and refuses missing or wrong azp", () => {
+    expect(verifyIdToken(token({ aud: ["other", CLIENT], azp: CLIENT }), [KEY.jwk], EXPECT).sub).toBe("kc-1");
+    expect(refusal(() => verifyIdToken(token({ aud: ["other", CLIENT] }), [KEY.jwk], EXPECT))).toMatch(
+      /authorized party/,
+    );
+    expect(refusal(() => verifyIdToken(token({ aud: CLIENT, azp: "other-client" }), [KEY.jwk], EXPECT))).toMatch(
+      /authorized party/,
+    );
   });
 
   it("refuses every algorithm but RS256, including none and HMAC", () => {

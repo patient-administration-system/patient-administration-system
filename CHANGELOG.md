@@ -9,6 +9,28 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Dependencies:** `curve25519-dalek` 5.1.0 (RUSTSEC-2026-0620), `sha2` 0.11.3 and `pin-project-lite` 0.2.19 (both had been yanked).
+- **Security policy:** RUSTSEC-2026-0620 is accepted in `deny.toml` for `curve25519-dalek` 4.1.3 only because builds use stable Rust (GATE-1).
+
+- **Fixed, appointments calendar (FR-10):** the month, week and four-week views showed no appointments; only the agenda did.
+
+- **Fixed, staff schedule (FR-10):** the four weeks start at the clinic's midnight, not UTC's, are 28 days on the clinic's calendar, and are shown whole even when empty.
+
+- **Fixed, patient rebooking (FR-62):** times held for another patient, or whose room or clinician is busy elsewhere, are no longer offered.
+
+- **Changed, waiting list (FR-108):** `POST /api/waitlist` with a `referral_id` now refuses a referral that is unknown, another patient's, or already ended or listed, and marks it waitlisted.
+- **Fixed, referral booking (FR-106):** a later free slot is no longer missed when the first 25 cannot be taken.
+
+- **Fixed, referral waiting list (FR-108, FR-220):** listing a referral is one transaction, so it can no longer leave a duplicate entry, reopen a closed referral, or leave a suspected cancer waiting at routine priority.
+
+- **Fixed, double-booking (FR-101):** writes arriving together for one patient (slot booking, rebooking, series, HL7 S12 and S13) could each pass the overlap check; they now run one at a time per patient.
+
+- **Fixed, rebooking (FR-20):** a move refused while booking (room busy, slot held for someone else) no longer cancels the original appointment.
+- **Fixed, urgent pathways (FR-214):** the hold on a patient's own cancel now follows a moved appointment and covers waiting-list bookings. Appointments moved before this fix are not repaired (AUD-2a).
+- **Fixed, pre-admission (FR-200):** cancelling a reserved bed ends that bed's encounter, not the patient's latest, and is refused for another patient.
+
+- **Changed, TLS key exchange (NFR-39):** the server, front-end and load generator use the `aws-lc-rs` provider, which offers the hybrid `X25519MLKEM768` first; classical peers still connect. The MLLP listener counts the group each handshake negotiated (`pas_hl7_tls_handshakes_total`). Building now compiles `aws-lc-sys` (a C compiler is needed). **Connections to PostgreSQL are still classical** (PQC-2). New: [cryptography inventory](governance/cryptography-inventory.md), `just crypto`, `scripts/check-pg-tls-groups.sh`.
+
 ## Release 0.50.0 (2026-11-24)
 
 Server crate 0.50.0 and the domain crate 0.50.0. Tag `v0.50.0`. **Licence:** `CC-BY-SA-4.0` replaces `CC-BY-NC-SA-4.0` in the choice of licences. 0.49.0 was prepared but never tagged, so this release carries its changes too.

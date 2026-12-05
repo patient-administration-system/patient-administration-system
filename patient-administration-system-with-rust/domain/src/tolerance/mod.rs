@@ -352,5 +352,19 @@ mod tests {
         assert_eq!(worst(&[Rag::Green, Rag::Amber, Rag::Red]), Some(Rag::Red));
         assert_eq!(worst(&[Rag::Green, Rag::NoData]), Some(Rag::Green));
         assert_eq!(worst(&[Rag::NoData]), Some(Rag::NoData));
+        assert_eq!(ScopeKind::parse("service"), Some(ScopeKind::Service));
+        assert_eq!(ScopeKind::parse("bogus"), None);
+        assert!((rounded(0.1236) - 0.124).abs() < 1e-9);
+        assert_eq!(share(1, 4), Some(0.25));
+        assert_eq!(share(1, 0), None);
+        let too_long = Scope {
+            kind: ScopeKind::Service,
+            key: "x".repeat(121),
+        };
+        let svc_metric = METRICS
+            .iter()
+            .find(|m| m.narrows_to == ScopeKind::Service)
+            .unwrap();
+        assert!(check_scope(svc_metric, &too_long).is_err());
     }
 }

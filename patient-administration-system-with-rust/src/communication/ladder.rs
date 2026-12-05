@@ -115,10 +115,27 @@ pub struct StepSpec {
     pub before: SignedDuration,
 }
 
-/// The built-in ladder, `DEFAULT_STEPS`. The unit tests parse it, so it cannot fail at run time.
-#[allow(clippy::expect_used, reason = "a constant that the unit tests parse")]
+/// The built-in ladder (`DEFAULT_STEPS`: `main=7d,second=4d,call=3d,final=24h`), constructed directly
+/// without a fallible parse.
 fn default_steps() -> Vec<StepSpec> {
-    parse_steps(DEFAULT_STEPS).expect("DEFAULT_STEPS parses")
+    vec![
+        StepSpec {
+            step: Step::Main,
+            before: SignedDuration::from_hours(168),
+        },
+        StepSpec {
+            step: Step::Second,
+            before: SignedDuration::from_hours(96),
+        },
+        StepSpec {
+            step: Step::Call,
+            before: SignedDuration::from_hours(72),
+        },
+        StepSpec {
+            step: Step::Final,
+            before: SignedDuration::from_hours(24),
+        },
+    ]
 }
 
 /// Parse `main=7d,second=4d,call=3d,final=24h`. Units are `d` and `h`; `main` is required; steps run in

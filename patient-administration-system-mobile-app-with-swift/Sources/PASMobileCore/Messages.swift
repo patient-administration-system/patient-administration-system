@@ -21,7 +21,7 @@ public enum Messages {
         return "en"
     }
 
-    static let current = locale(for: Locale.preferredLanguages)
+    static var current: String { locale(for: Locale.preferredLanguages) }
 
     /// The locale dates are written in: the catalogue's language, so the words around a date and the date agree.
     public static var dateLocale: Locale { Locale(identifier: "\(current)_GB") }

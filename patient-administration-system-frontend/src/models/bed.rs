@@ -69,7 +69,8 @@ pub struct AvailableBed {
 /// code so adjacent beds group together visually.
 pub async fn list_available(db: &PgPool) -> Result<Vec<AvailableBed>, sqlx::Error> {
     let beds: Vec<BedRecord> = sqlx::query_as(
-        "SELECT id, room_id, name, code, status FROM beds WHERE status = 'available'",
+        "SELECT id, room_id, name, code, status FROM beds WHERE status = 'available' \
+         ORDER BY code ASC LIMIT 500",
     )
     .fetch_all(db)
     .await?;

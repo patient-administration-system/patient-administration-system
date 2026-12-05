@@ -5,7 +5,9 @@
 
   let { data }: { data: PageData } = $props();
   const when = (iso: string) =>
-    new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+    new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeStyle: "short", timeZone: data.timeZone }).format(
+      new Date(iso),
+    );
 </script>
 
 <svelte:head><title>{t("ward.title")} – {t("app.name")}</title></svelte:head>

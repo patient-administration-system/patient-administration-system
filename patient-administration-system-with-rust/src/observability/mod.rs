@@ -261,4 +261,46 @@ mod request_tests {
         );
         assert_eq!(redact_path("/"), "/");
     }
+
+    #[tokio::test]
+    async fn init_with_otlp_endpoint_succeeds_or_falls_back_cleanly() {
+        let mut cfg = Config {
+            database_url: "postgres://u:p@localhost/db".into(),
+            server_host: "127.0.0.1".into(),
+            server_port: 8080,
+            rust_log: "info".into(),
+            api_token: None,
+            cors_origins: vec![],
+            pas_outbox_max_retries: 5,
+            pas_sms_provider: "none".into(),
+            pas_webhook_url: None,
+            pas_webhook_secret: None,
+            pas_webhook_timeout_secs: 5,
+            hl7v2_mllp_bind: None,
+            hl7v2_outbound_peer: None,
+            otlp_endpoint: Some("http://127.0.0.1:4318/v1/traces".into()),
+            otel_service_name: "pas-test".into(),
+            pas_rate_limit_rpm: 0,
+            lockout_client_address_after_count: 0,
+            person_service_url: None,
+            person_service_token: None,
+            worker_service_url: None,
+            worker_service_token: None,
+            upstream_timeout_secs: 5,
+        };
+        init(&cfg).expect("init with otlp endpoint");
+        cfg.otlp_endpoint = None;
+        init(&cfg).expect("init without otlp endpoint");
+
+        // Exercise the tracing::info! and Err fallback paths with an active INFO subscriber.
+        let sub = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::INFO)
+            .with_test_writer()
+            .finish();
+        let _guard = tracing::subscriber::set_default(sub);
+        cfg.otlp_endpoint = Some("http://127.0.0.1:4318/v1/traces".into());
+        init(&cfg).expect("init with active INFO subscriber");
+        cfg.otlp_endpoint = Some("not a valid :::// url".into());
+        init(&cfg).expect("init falls back cleanly on invalid endpoint");
+    }
 }

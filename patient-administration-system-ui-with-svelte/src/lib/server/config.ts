@@ -7,6 +7,20 @@ import type { OidcConfig } from "./oidc";
 /** PAS REST API base URL and the shared bearer token the BFF adds to every call. */
 export const PAS_API_URL = (env.PAS_API_URL || "http://localhost:8080").replace(/\/$/, "");
 
+/** Clinic IANA time zone (`PAS_TIMEZONE`, default `Europe/London`), matching the PAS API. */
+export const DEFAULT_CLINIC_TIME_ZONE = "Europe/London";
+
+export function clinicTimeZone(): string {
+  const raw = (env.PAS_TIMEZONE ?? "").trim();
+  if (!raw) return DEFAULT_CLINIC_TIME_ZONE;
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: raw });
+    return raw;
+  } catch {
+    return DEFAULT_CLINIC_TIME_ZONE;
+  }
+}
+
 /**
  * The credential the BFF presents to the PAS API. With `PAS_API_TOKEN_FILE` it is read from that file
  * (re-read at most every 5 seconds), because a per-user-auth deployment uses a short-lived service
@@ -29,15 +43,30 @@ export function serviceToken(): string {
   return value;
 }
 
+const DEV_OIDC_SECRET = "pas_dev_client_secret";
+
+function isLocalIssuer(issuer: string): boolean {
+  try {
+    const u = new URL(issuer);
+    return u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "::1" || u.hostname === "[::1]";
+  } catch {
+    return false;
+  }
+}
+
 /** OpenID Connect settings, or `null` when `OIDC_ISSUER` and `OIDC_CLIENT_ID` are not both set. */
 export function oidcConfig(): OidcConfig | null {
   const issuer = (env.OIDC_ISSUER ?? "").trim();
   const clientId = (env.OIDC_CLIENT_ID ?? "").trim();
   if (!issuer || !clientId) return null;
+  const clientSecret = (env.OIDC_CLIENT_SECRET ?? "").trim() || undefined;
+  if (clientSecret === DEV_OIDC_SECRET && !isLocalIssuer(issuer)) {
+    throw new Error("OIDC_CLIENT_SECRET must not be the shipped development secret for a non-local issuer");
+  }
   return {
     issuer,
     clientId,
-    clientSecret: (env.OIDC_CLIENT_SECRET ?? "").trim() || undefined,
+    clientSecret,
     scopes: (env.OIDC_SCOPES ?? "").trim() || "openid profile email",
     tenantId: (env.OIDC_TENANT_ID ?? "").trim() || undefined,
     idpHint: (env.OIDC_IDP_HINT ?? "").trim() || undefined,

@@ -156,7 +156,7 @@ impl NoShowService {
             k,
             truncated: cut.truncated,
             top_tenth_cutoff: r3(cutoff),
-            overall: (all.n > 0).then(|| FairnessOverall {
+            overall: (all.n >= k).then(|| FairnessOverall {
                 appointments: all.n,
                 mean_predicted: r3(all.predicted / all.n as f64),
                 observed_no_show_rate: r3(all.missed as f64 / all.n as f64),

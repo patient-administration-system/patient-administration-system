@@ -809,6 +809,9 @@ mod parser_tests {
         let mut bad_date = base.clone();
         bad_date["period"] = json!({ "start": "soon" });
         assert!(coverage_from(&bad_date).is_err());
+        let mut no_period = base.clone();
+        no_period.as_object_mut().unwrap().remove("period");
+        assert!(coverage_from(&no_period).unwrap().end_date.is_none());
         assert!(coverage_from(&json!({})).is_err());
     }
 }

@@ -5,10 +5,10 @@
 | Piece | Image / command | Port | Needs |
 |---|---|---|---|
 | PostgreSQL 18 | `docker.io/library/postgres:18` | 5432 | Persistent volume at `/var/lib/postgresql` |
-| Keycloak (or any OIDC provider) | `quay.io/keycloak/keycloak:26.0` | 8080 | Its own database |
+| Keycloak (or any OIDC provider) | `quay.io/keycloak/keycloak:26.8` | 8080 | Its own database |
 | PAS API | `patient-administration-system-with-rust/Containerfile` | 8080 | `DATABASE_URL`, migrations applied |
 | UI | `patient-administration-system-ui-with-svelte/Containerfile` | 3000 | `PAS_API_URL`, `PAS_API_TOKEN`, `OIDC_*` |
-| Operator pages (optional) | `cargo run -p patient-administration-system-frontend` | 1241 | `DATABASE_URL` |
+| Operator pages (optional) | `cargo run -p patient-administration-system-frontend` | 1241 | `DB_URL` (or `DB_URL_FILE`) |
 
 Development: `podman compose -f podman/compose.yml up -d` (ports overridable with `PAS_PG_PORT`, `PAS_KEYCLOAK_PORT`). Its passwords and the realm's users are **development only**. Never use them in production.
 
@@ -20,14 +20,15 @@ Development: `podman compose -f podman/compose.yml up -d` (ports overridable wit
 
 | Variable | Where | Effect |
 |---|---|---|
-| `DATABASE_URL` | API, operator pages | Connection string |
+| `DATABASE_URL` | API | Connection string |
+| `DB_URL`, `DB_URL_FILE` | Operator pages | Connection string for `patient-administration-system-frontend` |
 | `PAS_PASETO_KEYS_URL` / `PAS_PASETO_KEYS_JSON`, `PAS_PASETO_ISSUER`, `PAS_PASETO_AUDIENCE` | API | Per-user authentication: PASETO v4.public keys (JWKS-style), expected issuer and audience. Keys re-fetched every `PAS_PASETO_KEYS_REFRESH_SECS` (default 300) |
 | `PAS_CARRIER_SECRETS` | API | One signing secret per message carrier: `twilio=<16+ chars>,whatsapp=<old>|<new>`. A carrier signs `timestamp.body` with HMAC-SHA256 (`X-Carrier-Id`, `X-Carrier-Timestamp`, `X-Carrier-Signature: sha256=<hex>`); it can reach `/api/write-back/*` only. To rotate, list both secrets with `|`, move the carrier over, then drop the old one |
 | `PAS_REMINDER_LADDER` | API | `true` runs the reminder ladder (CAP-13) instead of the single reminder. `PAS_REMINDER_STEPS` (default `main=7d,second=4d,call=3d,final=24h`), `PAS_REMINDER_MAX_TOUCHES` (default 4), `PAS_LINK_BASE_URL` (the UI's public address; links are `<base>/r/<token>`) |
 | `PAS_REQUIRED_LOCALES` | API | Languages every active template must have, default `en-001,cy-001`. Create variants together with `POST /api/letter-template-groups` |
 | `PAS_QUIET_HOURS` | API | Window when text-style reminders wait (clinic time), default `21:00-08:00`; `off` disables. See `governance/messaging-rules.md` |
 | `PAS_NON_WORKING_DAYS`, `PAS_HOLIDAYS` | API | The working-day calendar (TSC-3) for due dates counted in working days: the days of the week off as three-letter names, default `sat,sun` (`none` for every day worked), and the public holidays as ISO dates, comma-separated (`2026-12-25,2026-12-28`), default none. The PAS names no holiday itself: list the ones your nation or region keeps. A bad value is refused at start-up |
-| `PAS_TIMEZONE`, `PAS_HELP_LINE` | API | Clinic time zone for times in reply texts (default Europe/London) and an optional sentence appended where a person can help ("Call 01234 567890.") |
+| `PAS_TIMEZONE`, `PAS_HELP_LINE` | API, UI (`PAS_TIMEZONE`) | Clinic time zone for times in reply texts and UI calendars/tables (default Europe/London) and an optional sentence appended where a person can help ("Call 01234 567890.") |
 | `PAS_SUSPICION_PROFILE` | API | Which suspected conditions are tracked, with each one's subtypes, target, cancel rule and booking priority (spec 20): `generic` (the default: no national lists, no targets), `wales` (the Suspected Cancer Pathway: cancer sites and 62 days), or the path of your own `.json` profile. Checked at start-up; a bad one stops the server. Changing it later does not rewrite suspicions already recorded |
 | `PAS_REQUIRE_AUTH` | API | `true` refuses to start without per-user auth. Set it in every real deployment |
 | `PERSON_SERVICE_URL`, `WORKER_SERVICE_URL` | API | Where the identity services are. Unset, letters, patient search and HL7 ADT fail |
@@ -71,6 +72,24 @@ Development: `podman compose -f podman/compose.yml up -d` (ports overridable wit
 ## TLS
 
 Terminate TLS in front of the UI and send `X-Forwarded-Proto: https` (see `container-server.mjs`); the UI then sets HSTS. Without it the UI treats requests as plain HTTP, and sign-in redirects use `http://`.
+
+### Post-quantum key exchange
+
+Recorded traffic can be read later by a large enough quantum computer, so key exchange comes first ([guidance](../spec/post-quantum-cryptography/index.md), [inventory](../governance/cryptography-inventory.md)). The hybrid group is `X25519MLKEM768`, TLS 1.3 only. **Each hop is a separate connection, and a hop without it still connects**, so check each one. This does not make a deployment quantum-safe.
+
+- **Proxy.** Use one that offers `X25519MLKEM768` (for example one built on OpenSSL 3.5 or later) with TLS 1.3, on the browser side and on every side behind it. Do not pin a curve list; where one is required, put the hybrid first and keep `X25519`.
+- **PostgreSQL 18** does not offer the hybrid by default. With OpenSSL 3.5 or later on the server, set `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` in `postgresql.conf` and reload. **The server's, front-end's and migrator's own connections stay classical until PQC-2 is done**, whatever the server offers. Other clients (for example `psql` and `pg_dump` on OpenSSL 3.5) get the hybrid.
+- **The API, front-end and UI server** offer it with no setting. The MLLP listener uses it when a sender offers it; `pas_hl7_tls_handshakes_total{group="..."}` on `/api/admin/metrics` shows what senders actually negotiate. Do not refuse classical senders before their owners have agreed a date.
+- **Backups.** The dump is not encrypted by the project. If you encrypt it, or a key that protects it, with RSA or elliptic curves alone, it has the same risk as recorded traffic (PQC-3).
+
+Check any TLS server with OpenSSL 3.5 or later (the handshake fails if it has no hybrid):
+
+```sh
+openssl s_client -connect host.example:443 -tls1_3 -groups X25519MLKEM768 </dev/null 2>&1 | grep -i group
+# PostgreSQL: add -starttls postgres and use port 5432
+```
+
+`scripts/check-pg-tls-groups.sh` shows the PostgreSQL behaviour above on a throwaway container.
 
 ## Backfill offers
 

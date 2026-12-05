@@ -145,7 +145,7 @@ impl Decision {
 
 /// Which events to publish once the transaction has committed.
 #[derive(Default)]
-struct PostCommit {
+pub(crate) struct PostCommit {
     cancelled: Option<Appointment>,
     booked: Option<Appointment>,
     confirmed: Option<Uuid>,
@@ -300,15 +300,19 @@ impl WriteBackService {
         }))
     }
 
-    async fn apply_once(&self, req: &ReplyRequest, ctx: &UserContext) -> Result<ReplyResult> {
-        let request = req.clone();
-        let ctx = ctx.clone();
-        let (result, post) = self
-            .db
-            .in_txn::<_, (ReplyResult, PostCommit)>(move |txn| {
-                Box::pin(async move { Self::decide_and_record(txn, &request, &ctx).await })
-            })
-            .await?;
+    /// Apply a reply inside a caller-owned transaction (used by [`crate::reply_links::ReplyLinks`] so
+    /// claiming a reply token and writing back the appointment commit atomically). Call
+    /// [`Self::finish_post_commit`] once the transaction commits.
+    pub(crate) async fn apply_in_txn(
+        txn: &Txn,
+        req: &ReplyRequest,
+        ctx: &UserContext,
+    ) -> Result<(ReplyResult, PostCommit)> {
+        Self::validate(req)?;
+        Self::decide_and_record(txn, req, ctx).await
+    }
+
+    pub(crate) async fn finish_post_commit(&self, post: PostCommit) {
         if let Some(a) = &post.cancelled {
             self.scheduling.publish_cancelled(a).await;
         }
@@ -325,6 +329,18 @@ impl WriteBackService {
                 .await
                 .log_warn("in-process event");
         }
+    }
+
+    async fn apply_once(&self, req: &ReplyRequest, ctx: &UserContext) -> Result<ReplyResult> {
+        let request = req.clone();
+        let ctx = ctx.clone();
+        let (result, post) = self
+            .db
+            .in_txn::<_, (ReplyResult, PostCommit)>(move |txn| {
+                Box::pin(async move { Self::decide_and_record(txn, &request, &ctx).await })
+            })
+            .await?;
+        self.finish_post_commit(post).await;
         Ok(result)
     }
 
@@ -586,7 +602,7 @@ impl WriteBackService {
                     new_appointment: Some(new),
                 })
             }
-            // rebook_tx checks everything before it writes, so a refusal changed nothing.
+            // rebook_tx undoes its own writes when it refuses, so committing this refusal moves nothing.
             Err(Error::Conflict(_)) | Err(Error::NotFound(_)) => {
                 Ok(Decision::rejected("slot_unavailable", Some(appt)))
             }
@@ -685,5 +701,24 @@ mod tests {
         let mut ok = req(ReplyAction::Cancel);
         ok.barrier_code = Some(BarrierCode::Work);
         assert!(WriteBackService::validate(&ok).is_ok());
+    }
+
+    #[tokio::test]
+    async fn apply_batch_rejects_over_max_batch_before_db() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let state = crate::api::rest::AppState::new(
+            pool,
+            Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+        let batch: Vec<_> = (0..=MAX_BATCH).map(|_| req(ReplyAction::Confirm)).collect();
+        let err = state
+            .writeback
+            .apply_batch(batch, &UserContext::system())
+            .await
+            .expect_err("oversize batch must fail");
+        assert!(matches!(err, Error::Validation(_)));
     }
 }

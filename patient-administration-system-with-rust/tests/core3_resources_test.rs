@@ -239,3 +239,83 @@ async fn moving_a_patient_into_a_taken_room_is_refused_and_leaves_them_where_the
         patient_administration_system::models::appointment::AppointmentStatus::Booked
     );
 }
+
+/// How many booked appointments the person holds.
+async fn live_appointments(s: &AppState, person: Uuid) -> usize {
+    patient_administration_system::db::repositories::appointment::AppointmentRepository::list_by_patient(&s.db, person)
+        .await
+        .unwrap()
+        .iter()
+        .filter(|a| {
+            a.status == patient_administration_system::models::appointment::AppointmentStatus::Booked
+        })
+        .count()
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn one_patient_cannot_be_booked_with_two_clinicians_at_once() {
+    let s = state().await;
+    let a = schedule(&s, ScheduleOwner::Practitioner(Uuid::new_v4()), "x").await;
+    let b = schedule(&s, ScheduleOwner::Practitioner(Uuid::new_v4()), "y").await;
+    let t = when();
+    let ctx = sys();
+    for i in 0..20 {
+        let at = t + SignedDuration::from_hours(2 * i);
+        let (sa, sb) = (slot(&s, a, at, 30).await, slot(&s, b, at, 30).await);
+        let person = Uuid::new_v4();
+        let (r1, r2) = tokio::join!(
+            s.scheduling.book_slot(sa, person, &ctx),
+            s.scheduling.book_slot(sb, person, &ctx)
+        );
+        assert!(r1.is_ok() != r2.is_ok(), "exactly one wins, round {i}");
+        assert_eq!(live_appointments(&s, person).await, 1);
+    }
+    // Back to back is not at once.
+    let first = slot(&s, a, t - SignedDuration::from_hours(3), 30).await;
+    let next = slot(&s, b, t - SignedDuration::from_mins(150), 30).await;
+    let person = Uuid::new_v4();
+    let (r1, r2) = tokio::join!(
+        s.scheduling.book_slot(first, person, &ctx),
+        s.scheduling.book_slot(next, person, &ctx)
+    );
+    assert!(r1.is_ok() && r2.is_ok());
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_series_racing_a_slot_booking_cannot_double_book() {
+    use patient_administration_system::models::appointment_series::{
+        Frequency, RecurrenceEnd, RecurrenceRule,
+    };
+    use patient_administration_system::scheduling::series::CreateSeriesInput;
+    let s = state().await;
+    let a = schedule(&s, ScheduleOwner::Practitioner(Uuid::new_v4()), "x").await;
+    let t = when();
+    let ctx = sys();
+    for i in 0..20 {
+        let at = t + SignedDuration::from_hours(2 * i);
+        let sa = slot(&s, a, at, 30).await;
+        let person = Uuid::new_v4();
+        let series = CreateSeriesInput {
+            person_id: person,
+            worker_id: None,
+            service_type: "x".into(),
+            start_datetime: at,
+            duration_minutes: 30,
+            rule: RecurrenceRule {
+                frequency: Frequency::Daily,
+                interval: 1,
+                by_weekday: None,
+                end: RecurrenceEnd::Count { count: 1 },
+            },
+            reason: None,
+        };
+        let (r1, r2) = tokio::join!(
+            s.scheduling.book_slot(sa, person, &ctx),
+            s.series.create(series, &ctx)
+        );
+        assert!(r1.is_ok() != r2.is_ok(), "exactly one wins, round {i}");
+        assert_eq!(live_appointments(&s, person).await, 1);
+    }
+}

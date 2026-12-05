@@ -10,6 +10,9 @@ test.afterEach(async ({ request }) => {
   await request.get(`${MOCK_URL}/__cut?on=false`);
 });
 
+// Seven, in the digits the locale writes: Arabic (Egypt) and others do not use Western ones.
+const seven = (locale: string) => new RegExp(`7|${new Intl.NumberFormat(locale).format(7)}`);
+
 test("a whole list says nothing", async ({ page }) => {
   await keycloakLogin(page, "admin");
   for (const path of ["/en-001/waits", "/en-001/tolerances", `/en-001/history?patient=${PATIENT}`]) {
@@ -42,7 +45,7 @@ test("the note is translated in every locale", async ({ page, request }) => {
   for (const locale of LOCALES) {
     await page.goto(`/${locale}/waits`);
     const note = page.getByTestId("list-cut");
-    await expect(note, locale).toContainText("7");
+    await expect(note, locale).toContainText(seven(locale));
     if (!locale.startsWith("en")) await expect(note, locale).not.toContainText(english);
   }
 });
@@ -94,7 +97,7 @@ test("the next-page link is translated in every locale", async ({ page, request 
   for (const locale of LOCALES) {
     await page.goto(`/${locale}/waits`);
     const next = page.getByTestId("list-next");
-    await expect(next, locale).toContainText("7");
+    await expect(next, locale).toContainText(seven(locale));
     if (!locale.startsWith("en")) await expect(next, locale).not.toContainText("Show the next");
   }
 });

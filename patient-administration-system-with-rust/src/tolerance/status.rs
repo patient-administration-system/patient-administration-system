@@ -328,4 +328,15 @@ mod tests {
         assert_eq!(keep_worst(rows.clone(), 1, |r| r.1), vec![("b", 3)]);
         assert_eq!(keep_worst(rows.clone(), 5, |r| r.1), rows, "nothing to cut");
     }
+
+    #[tokio::test]
+    async fn status_rejects_overflowing_days_window_before_db() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = super::ToleranceService::new(pool);
+        let err = svc.status(i64::MAX).await.expect_err("overflow days");
+        assert!(matches!(err, crate::Error::Validation(_)));
+    }
 }

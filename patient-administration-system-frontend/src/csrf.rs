@@ -48,15 +48,22 @@ fn secure_for(environment: &Environment, setting: Option<&str>) -> bool {
     }
 }
 
+fn is_valid_token(value: &str) -> bool {
+    value.len() == 32
+        && value
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 /// Return the CSRF token attached to this jar, generating + setting a
-/// fresh one if no cookie is present. The returned [`CookieJar`] must be
+/// fresh one if no valid 32-hex cookie is present. The returned [`CookieJar`] must be
 /// returned to axum from the handler so the `Set-Cookie` header reaches
 /// the browser.
 pub fn ensure_token(jar: CookieJar, environment: &Environment) -> (String, CookieJar) {
     if let Some(c) = jar.get(COOKIE_NAME) {
-        let value = c.value().to_string();
-        if !value.is_empty() {
-            return (value, jar);
+        let value = c.value();
+        if is_valid_token(value) {
+            return (value.to_string(), jar);
         }
     }
     let token = Uuid::new_v4().simple().to_string();
@@ -125,13 +132,26 @@ mod tests {
 
     #[test]
     fn test_ensure_token_reuses_existing() {
+        let valid = "0123456789abcdef0123456789abcdef";
+        let jar = CookieJar::new().add(Cookie::build((COOKIE_NAME, valid)).path("/").build());
+        let (token, _jar) = ensure_token(jar, &Environment::Test);
+        assert_eq!(token, valid);
+    }
+
+    #[test]
+    fn test_ensure_token_rotates_malformed_cookie() {
         let jar = CookieJar::new().add(
-            Cookie::build((COOKIE_NAME, "existing-token-value"))
+            Cookie::build((COOKIE_NAME, "not-a-valid-32-hex-token"))
                 .path("/")
                 .build(),
         );
-        let (token, _jar) = ensure_token(jar, &Environment::Test);
-        assert_eq!(token, "existing-token-value");
+        let (token, jar) = ensure_token(jar, &Environment::Test);
+        assert_ne!(token, "not-a-valid-32-hex-token");
+        assert!(is_valid_token(&token));
+        assert_eq!(
+            jar.get(COOKIE_NAME).map(Cookie::value),
+            Some(token.as_str())
+        );
     }
 
     #[test]

@@ -21,7 +21,7 @@ path = "src/main.rs"
 
 [dependencies]
 axa-postgres-sqlx = "0.2"
-sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-webpki", "migrate", "macros"] }
+sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-aws-lc-rs", "migrate", "macros"] }
 tokio = { version = "1.54", features = ["full"] }
 dotenvy = "0.15"
 

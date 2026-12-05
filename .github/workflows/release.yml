@@ -41,6 +41,19 @@ jobs:
           version="${REQUESTED#v}"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: $REQUESTED" >&2; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Require green CI on main before publishing a tag
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          git fetch --depth=1 origin main
+          git merge-base --is-ancestor "$SHA" origin/main \
+            || { echo "tagged commit $SHA is not on main" >&2; exit 1; }
+          conclusion="$(gh api "repos/${REPO}/commits/${SHA}/check-runs" --jq '[.check_runs[] | select(.name == "ci-ok")] | sort_by(.id) | last | .conclusion // ""')"
+          [ "$conclusion" = "success" ] \
+            || { echo "required check ci-ok did not succeed on $SHA (got: ${conclusion:-none})" >&2; exit 1; }
       - env:
           VERSION: ${{ steps.v.outputs.version }}
         run: scripts/release-notes.sh "$VERSION" > release-notes.md
@@ -86,7 +99,7 @@ jobs:
 
   images:
     name: Container images
-    needs: [verify, deny]
+    needs: [verify, deny, sbom]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:

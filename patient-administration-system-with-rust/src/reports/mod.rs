@@ -116,12 +116,12 @@ impl Report {
 }
 
 fn csv_field(v: &str) -> String {
-    let v = if v.starts_with(['=', '+', '-', '@']) {
+    let v = if v.starts_with(['=', '+', '-', '@', '\t', '\r']) {
         format!("'{v}")
     } else {
         v.to_string()
     };
-    if v.contains([',', '"', '\n']) {
+    if v.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", v.replace('"', "\"\""))
     } else {
         v
@@ -408,5 +408,8 @@ mod tests {
     fn test_csv_defuses_formulas() {
         assert_eq!(csv_field("=1+1"), "'=1+1");
         assert_eq!(csv_field("a,b"), "\"a,b\"");
+        assert_eq!(GroupBy::parse("day"), Some(GroupBy::Day));
+        assert_eq!(GroupBy::parse("schedule"), Some(GroupBy::Schedule));
+        assert_eq!(GroupBy::parse("other"), None);
     }
 }

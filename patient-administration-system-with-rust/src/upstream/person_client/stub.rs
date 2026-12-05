@@ -224,3 +224,99 @@ impl PersonClient for StubPersonClient {
         Ok(serde_json::json!({ "imported": 0, "errors": [] }))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn stub_person_client_exercises_all_crud_match_audit_and_bulk_methods() {
+        let client = StubPersonClient::default();
+        assert!(client.is_empty());
+        assert_eq!(client.len(), 0);
+        let ctx = UserContext::system();
+        client.ping().await.expect("ping");
+
+        let p1 = client
+            .create(
+                PersonCreate {
+                    fields: serde_json::Map::new(),
+                },
+                &ctx,
+            )
+            .await
+            .expect("create p1");
+        let p2 = client
+            .create(
+                PersonCreate {
+                    fields: serde_json::Map::new(),
+                },
+                &ctx,
+            )
+            .await
+            .expect("create p2");
+        assert_eq!(client.len(), 2);
+        assert!(!client.is_empty());
+
+        assert!(
+            client
+                .match_persons(
+                    PersonCreate {
+                        fields: serde_json::Map::new()
+                    },
+                    &ctx
+                )
+                .await
+                .expect("match")
+                .is_empty()
+        );
+        assert!(
+            client
+                .check_duplicates(
+                    PersonCreate {
+                        fields: serde_json::Map::new()
+                    },
+                    &ctx
+                )
+                .await
+                .expect("duplicates")
+                .is_empty()
+        );
+        assert!(
+            client
+                .audit(p1.id, 10, &ctx)
+                .await
+                .expect("audit")
+                .is_empty()
+        );
+
+        let (ct, body) = client.bulk_export("json", &ctx).await.expect("json");
+        assert_eq!(ct, "application/json");
+        assert!(!body.is_empty());
+        assert_eq!(
+            client.bulk_export("xml", &ctx).await.expect("xml").0,
+            "application/xml"
+        );
+        assert_eq!(
+            client.bulk_export("tsv", &ctx).await.expect("tsv").0,
+            "text/tab-separated-values"
+        );
+        assert_eq!(
+            client.bulk_export("csv", &ctx).await.expect("csv").0,
+            "text/csv"
+        );
+        assert!(client.bulk_export("yaml", &ctx).await.is_err());
+
+        let imported = client
+            .bulk_import("application/json", b"[]".to_vec(), &ctx)
+            .await
+            .expect("bulk_import");
+        assert_eq!(imported["imported"], 0);
+
+        // Self-merge fails; merging p1 into p2 succeeds and removes p1.
+        assert!(client.merge(p1.id, p1.id, &ctx).await.is_err());
+        let outcome = client.merge(p1.id, p2.id, &ctx).await.expect("merge");
+        assert_eq!(outcome.target_id, p2.id);
+        assert_eq!(client.len(), 1);
+    }
+}

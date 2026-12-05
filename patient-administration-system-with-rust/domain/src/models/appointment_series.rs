@@ -532,4 +532,27 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn until_ranges_exceeding_max_occurrences_are_rejected_for_every_frequency() {
+        for (frequency, until) in [
+            (Frequency::Daily, dt(2028, 1, 1, 9)),
+            (Frequency::Weekly, dt(2035, 1, 1, 9)),
+            (Frequency::Monthly, dt(2060, 1, 1, 9)),
+        ] {
+            let rule = RecurrenceRule {
+                frequency,
+                interval: 1,
+                by_weekday: None,
+                end: RecurrenceEnd::Until { until },
+            };
+            assert!(
+                matches!(
+                    compute_occurrences(&rule, dt(2026, 6, 1, 9)),
+                    Err(Error::Validation(_))
+                ),
+                "{frequency:?}"
+            );
+        }
+    }
 }

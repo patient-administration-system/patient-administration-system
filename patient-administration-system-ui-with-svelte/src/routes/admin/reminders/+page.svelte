@@ -24,6 +24,7 @@
       {#if form?.id === t0.id && form?.messageKey}<p class="error" role="alert">{t(form.messageKey)}</p>{/if}
       {#if form?.id === t0.id && form?.saved}<p role="status">{t("admin.saved")}</p>{/if}
       <input type="hidden" name="id" value={t0.id} />
+      <input type="hidden" name="updated_at" value={t0.updated_at} />
       <label for={`subject-${t0.id}`}>{t("admin.subject")}</label>
       <input id={`subject-${t0.id}`} name="subject" type="text" value={t0.subject} required />
       <label for={`body-${t0.id}`}>{t("admin.message")}</label>

@@ -94,61 +94,75 @@ impl ReceiptService {
                 "detail is a short reason code of at most 200 characters",
             ));
         }
-        let known = self
-            .db
-            .one(Stmt::new(
-                "SELECT status FROM generated_letters WHERE id = $1",
-                [letter_id.into()],
-            ))
-            .await?
-            .ok_or_else(|| Error::not_found(format!("letter {letter_id}")))?;
-        let status: String = known.col("status")?;
-        let made = self
-            .db
-            .run(Stmt::new("INSERT INTO message_receipts (id, letter_id, event, carrier, receipt_id, detail, occurred_at) \
-                 VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (carrier, receipt_id) DO NOTHING",
-                [
-                    Uuid::new_v4().into(),
-                    letter_id.into(),
-                    event.into(),
-                    carrier.into(),
-                    receipt_id.into(),
-                    detail.map(String::from).into(),
-                    occurred_at.unwrap_or_else(jiff::Timestamp::now).into(),
-                ],
-            ))
-.await?;
-        if made.rows_affected() == 0 {
-            return Ok(Receipt {
-                letter_id,
-                event: event.into(),
-                duplicate: true,
-            });
-        }
-        if event == "bounced" && status == "sent" {
-            self.db
-                .run(Stmt::new("UPDATE generated_letters SET status = 'failed', updated_at = now() WHERE id = $1 AND status = 'sent'",
-                    [letter_id.into()],
-                ))
-.await?;
-        }
-        AuditLogRepository::log_with(
-            &self.db,
-            "generated_letter",
-            letter_id,
-            &format!("receipt_{event}"),
-            None,
-            Some(serde_json::json!({ "carrier": carrier })),
-            detail,
-            None,
-            ctx,
-        )
-        .await?;
-        Ok(Receipt {
-            letter_id,
-            event: event.into(),
-            duplicate: false,
-        })
+        use crate::db::sql::Transact;
+        let event_owned = event.to_string();
+        let carrier_owned = carrier.to_string();
+        let receipt_id_owned = receipt_id.to_string();
+        let detail_owned = detail.map(String::from);
+        let occurred = occurred_at.unwrap_or_else(jiff::Timestamp::now);
+        let ctx = ctx.clone();
+        // Record the receipt, mark any bounced letter failed, and write the audit row atomically so a
+        // partial failure never commits the deduplication key without applying its effects (NFR-1, NFR-25).
+        self.db
+            .in_txn::<_, Receipt>(|txn| {
+                Box::pin(async move {
+                    let known = txn
+                        .one(Stmt::new(
+                            "SELECT status FROM generated_letters WHERE id = $1 FOR UPDATE",
+                            [letter_id.into()],
+                        ))
+                        .await?
+                        .ok_or_else(|| Error::not_found(format!("letter {letter_id}")))?;
+                    let status: String = known.col("status")?;
+                    let made = txn
+                        .run(Stmt::new(
+                            "INSERT INTO message_receipts (id, letter_id, event, carrier, receipt_id, detail, occurred_at) \
+                             VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (carrier, receipt_id) DO NOTHING",
+                            [
+                                Uuid::new_v4().into(),
+                                letter_id.into(),
+                                event_owned.clone().into(),
+                                carrier_owned.clone().into(),
+                                receipt_id_owned.into(),
+                                detail_owned.clone().into(),
+                                occurred.into(),
+                            ],
+                        ))
+                        .await?;
+                    if made.rows_affected() == 0 {
+                        return Ok(Receipt {
+                            letter_id,
+                            event: event_owned,
+                            duplicate: true,
+                        });
+                    }
+                    if event_owned == "bounced" && status == "sent" {
+                        txn.run(Stmt::new(
+                            "UPDATE generated_letters SET status = 'failed', updated_at = now() WHERE id = $1 AND status = 'sent'",
+                            [letter_id.into()],
+                        ))
+                        .await?;
+                    }
+                    AuditLogRepository::log_with(
+                        txn,
+                        "generated_letter",
+                        letter_id,
+                        &format!("receipt_{event_owned}"),
+                        None,
+                        Some(serde_json::json!({ "carrier": carrier_owned })),
+                        detail_owned.as_deref(),
+                        None,
+                        &ctx,
+                    )
+                    .await?;
+                    Ok(Receipt {
+                        letter_id,
+                        event: event_owned,
+                        duplicate: false,
+                    })
+                })
+            })
+            .await
     }
 
     /// Patients whose messages have bounced since a person last dealt with them, most recent first.
@@ -258,5 +272,27 @@ mod tests {
             secs.windows(2).all(|w| w[0] <= w[1]),
             "never shorter than before"
         );
+    }
+
+    #[tokio::test]
+    async fn record_rejects_control_characters_in_detail_before_db() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = ReceiptService::new(pool);
+        let err = svc
+            .record(
+                "delivered",
+                "notify",
+                Uuid::new_v4(),
+                "r-1",
+                Some("bad\x07detail"),
+                None,
+                &UserContext::system(),
+            )
+            .await
+            .expect_err("control char must fail");
+        assert!(matches!(err, Error::Validation(_)));
     }
 }

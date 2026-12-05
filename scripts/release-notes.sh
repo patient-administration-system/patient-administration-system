@@ -9,7 +9,7 @@ version="${1:?usage: release-notes.sh <version, without the v>}"
 crate="$(sed -n 's/^version *= *"\(.*\)"/\1/p' patient-administration-system-with-rust/Cargo.toml | head -1)"
 [[ "$crate" == "$version" ]] || { echo "tag $version != server crate version $crate" >&2; exit 1; }
 notes="$(awk -v v="$version" '
-  $0 ~ "^## \\[" v "\\]" { on=1; next }
+  index($0, "## [" v "]") == 1 { on=1; next }
   on && /^## / { exit }
   on { print }' patient-administration-system-with-rust/CHANGELOG.md)"
 [[ -n "${notes//[[:space:]]/}" ]] || { echo "no CHANGELOG entry for $version" >&2; exit 1; }

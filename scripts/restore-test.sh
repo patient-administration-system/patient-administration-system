@@ -18,17 +18,28 @@ dump="$dir/pas.dump"
 trap 'rm -rf "$dir"; psql_admin "DROP DATABASE IF EXISTS \"$scratch\"" >/dev/null 2>&1 || true' EXIT
 
 psql_admin() { # run SQL against the maintenance database
-  if [[ -n "${PG_CONTAINER:-}" ]]; then podman exec "$PG_CONTAINER" psql -U "$user" -d postgres -tA -c "$1"
+  if [[ -n "${PG_CONTAINER:-}" ]]; then "${CONTAINER_CMD:-podman}" exec "$PG_CONTAINER" psql -U "$user" -d postgres -tA -c "$1"
   else psql -tA -d postgres -c "$1"; fi
 }
 psql_in() { # run SQL against a named database
-  if [[ -n "${PG_CONTAINER:-}" ]]; then podman exec "$PG_CONTAINER" psql -U "$user" -d "$1" -tA -c "$2"
+  if [[ -n "${PG_CONTAINER:-}" ]]; then "${CONTAINER_CMD:-podman}" exec "$PG_CONTAINER" psql -U "$user" -d "$1" -tA -c "$2"
   else psql -tA -d "$1" -c "$2"; fi
 }
-contents() { # "table count md5" lines, sorted by table
-  local d="$1" t
+stream_hash() { # hash stdin without buffering whole tables in PostgreSQL memory
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then shasum -a 256 | awk '{print $1}'
+  else md5sum | awk '{print $1}'; fi
+}
+contents() { # "table count hash" lines, sorted by table
+  local d="$1" t count hash
   for t in $(psql_in "$d" "select tablename from pg_tables where schemaname='public' order by 1"); do
-    echo "$t $(psql_in "$d" "select count(*) || ' ' || coalesce(md5(string_agg(r::text, E'\\n' order by r::text)), '-') from \"$t\" r")"
+    count="$(psql_in "$d" "select count(*) from \"$t\"")"
+    if [[ "$count" == 0 ]]; then
+      hash="-"
+    else
+      hash="$(psql_in "$d" "select md5(r::text) from \"$t\" r order by 1" | stream_hash)"
+    fi
+    echo "$t $count $hash"
   done
 }
 
@@ -37,9 +48,9 @@ mode="$(stat -c %a "$dump" 2>/dev/null || stat -f %Lp "$dump")"
 [[ "$mode" == 600 ]] || { echo "restore drill FAILED: the dump is mode $mode, not 600" >&2; exit 1; }
 psql_admin "CREATE DATABASE \"$scratch\"" >/dev/null
 if [[ -n "${PG_CONTAINER:-}" ]]; then
-  podman exec -i "$PG_CONTAINER" pg_restore -U "$user" -d "$scratch" --no-owner < "$dump"
+  "${CONTAINER_CMD:-podman}" exec -i "$PG_CONTAINER" pg_restore -U "$user" -d "$scratch" --no-owner --exit-on-error < "$dump"
 else
-  pg_restore -d "$scratch" --no-owner < "$dump"
+  pg_restore -d "$scratch" --no-owner --exit-on-error < "$dump"
 fi
 
 if [[ -n "${RESTORE_DRILL_TAMPER:-}" ]]; then

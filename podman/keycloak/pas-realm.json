@@ -16,7 +16,13 @@
       },
       {
         "name": "admin",
-        "description": "Administrators, including message-template editing"
+        "description": "Administrators, including message-template editing",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "staff"
+          ]
+        }
       }
     ]
   },

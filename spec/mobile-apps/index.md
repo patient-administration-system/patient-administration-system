@@ -14,7 +14,7 @@ One screen, **My appointments**, the same as the web UI's `/my/appointments`:
 - Upcoming appointments, earliest first, then past ones, most recent first. An appointment is upcoming until it ends (FR-227).
 - For each: when (day, date and start time in clinic time, Europe/London, in the catalogue's language), how it is held (in person, video, phone), and its status as a Lily tag. A status or modality the app does not know shows as "Other"; a field the app does not know is ignored, so a server change cannot break the app (FR-227).
 - A failed load shows the app's own words for one of five problems (unreachable, signed out, forbidden, unavailable; a person the PAS does not hold has no appointments) and a retry. Nothing the server says reaches the screen (FR-228), as on the web (AGENTS.md).
-- English and Welsh. Keys and wording are the web UI's where the meaning is the same (`status.*`, `error.*`, `myAppointments.*`); app-only keys start `mobile.`. The Welsh is a first draft awaiting fluent review, like the web UI's. The other eight web locales are not yet in the apps.
+- Eight language catalogues (`en`, `cy`, `ar`, `de`, `es`, `fr`, `hi`, `zh`, covering all ten web locale files where `de-de`/`de-001` and `zh-cn`/`zh-001` share language). Keys and wording are the web UI's where the meaning is the same (`status.*`, `error.*`, `myAppointments.*`); app-only keys start `mobile.`. The Welsh and other non-English catalogues are first drafts awaiting fluent review, like the web UI's.
 - Light and dark follow the device (`LilyTokens.light` and `.dark`).
 
 ## Planned features

@@ -1,4 +1,5 @@
 import type { PageServerLoad } from "./$types";
+import { clinicTimeZone } from "#lib/server/config.js";
 import { requireStaff } from "#lib/server/guard.js";
 import {
   adjustmentsFor,
@@ -8,6 +9,7 @@ import {
   type NoShowItem,
 } from "#lib/server/pas.js";
 import { fromPas, signedInFetch } from "#lib/server/route.js";
+import { dayOf } from "#lib/views.js";
 
 const DAY = 86_400_000;
 
@@ -24,15 +26,23 @@ export const load: PageServerLoad = async ({ locals, fetch }) => {
   // Reasonable adjustments (NEW-6) are the same kind of addition: what the patient needs, beside the appointment.
   let adjustments: AppointmentAdjustments[] = [];
   const ids = appointments.filter((a) => a.status === "booked" && Date.parse(a.start_datetime) > now).map((a) => a.id);
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += 500) chunks.push(ids.slice(i, i + 500));
   try {
-    if (ids.length > 0) noshow = (await noshowFor(f, ids.slice(0, 500))).items;
+    if (chunks.length > 0) {
+      const results = await Promise.all(chunks.map((batch) => noshowFor(f, batch)));
+      noshow = results.flatMap((r) => r.items);
+    }
   } catch {
     noshow = [];
   }
   try {
-    if (ids.length > 0) adjustments = await adjustmentsFor(f, ids.slice(0, 500));
+    if (chunks.length > 0) {
+      const results = await Promise.all(chunks.map((batch) => adjustmentsFor(f, batch)));
+      adjustments = results.flat();
+    }
   } catch {
     adjustments = [];
   }
-  return { appointments, noshow, adjustments, today: new Date(now).toISOString().slice(0, 10) };
+  return { appointments, noshow, adjustments, today: dayOf(new Date(now).toISOString(), clinicTimeZone()) };
 };

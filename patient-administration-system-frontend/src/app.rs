@@ -312,4 +312,26 @@ mod tests {
         .unwrap();
         assert!(report.contains("HTTP_CONTENT_SECURITY_POLICY"), "{report}");
     }
+
+    #[tokio::test]
+    async fn run_handles_check_health_and_start_flag_overrides() {
+        let check = Cli {
+            environment: Some("development".into()),
+            command: Command::Check,
+        };
+        App::run(check)
+            .await
+            .expect("check runs without a database");
+
+        let start = Cli {
+            environment: Some("test".into()),
+            command: Command::Start {
+                binding: Some("256.256.256.256".into()),
+                port: Some(19_999),
+                worker: false,
+                all: false,
+            },
+        };
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(200), App::run(start)).await;
+    }
 }

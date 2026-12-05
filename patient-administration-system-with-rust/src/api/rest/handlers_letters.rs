@@ -502,13 +502,12 @@ pub async fn create_group(
         }
         seen.push(v.locale.clone());
     }
+    // An empty set is "complete" for an inactive group, but is no group at all here.
+    if seen.is_empty() {
+        return error_to_response(Error::validation("variants must not be empty"));
+    }
     if let Err(e) = templates::check_complete(&name, &seen, &required) {
-        // An empty set is "complete" for an inactive group but is no group at all here.
-        return error_to_response(if seen.is_empty() {
-            Error::validation("variants must not be empty")
-        } else {
-            e
-        });
+        return error_to_response(e);
     }
     match LetterRepository::list_active_by_name(&state.db, &name).await {
         Ok(existing) if !existing.is_empty() => {
@@ -607,5 +606,146 @@ pub async fn check_sms(Json(b): Json<CheckSmsBody>) -> HandlerResult {
         None => error_to_response(Error::validation(
             "the body does not render with typical values, so its length cannot be estimated",
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::{HeaderValue, StatusCode};
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn letter_handlers_cover_validation_and_closed_db_error_paths() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let state = AppState::new(
+            pool,
+            Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+        let headers = HeaderMap::new();
+        let id = Uuid::new_v4();
+
+        // create_template: active hits DB error, inactive with nil id hits DB error in txn.
+        let mut active_tpl = LetterTemplate::new("appt".into(), "Hi".into(), "Body".into());
+        active_tpl.active = true;
+        assert_ne!(
+            create_template(State(state.clone()), headers.clone(), Json(active_tpl))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+
+        let mut inactive_tpl = LetterTemplate::new("appt".into(), "Hi".into(), "Body".into());
+        inactive_tpl.id = Uuid::nil();
+        inactive_tpl.active = false;
+        assert_ne!(
+            create_template(State(state.clone()), headers.clone(), Json(inactive_tpl))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+
+        // update_template: bad locale and DB error on active_locales_after.
+        let mut if_match = HeaderMap::new();
+        if_match.insert(
+            axum::http::header::IF_MATCH,
+            HeaderValue::from_str(&format!("\"{}\"", jiff::Timestamp::now())).expect("hdr"),
+        );
+        let mut bad_loc = LetterTemplate::new("appt".into(), "Hi".into(), "Body".into());
+        bad_loc.locale = "not_a_locale".into();
+        assert_eq!(
+            update_template(
+                State(state.clone()),
+                if_match.clone(),
+                Path(id),
+                Json(bad_loc)
+            )
+            .await
+            .status(),
+            StatusCode::BAD_REQUEST
+        );
+        let ok_loc = LetterTemplate::new("appt".into(), "Hi".into(), "Body".into());
+        assert_ne!(
+            update_template(State(state.clone()), if_match, Path(id), Json(ok_loc))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+
+        // Reads on closed DB.
+        assert_ne!(
+            get_template(State(state.clone()), Path(id)).await.status(),
+            StatusCode::OK
+        );
+        assert_ne!(
+            list_templates(State(state.clone())).await.status(),
+            StatusCode::OK
+        );
+        assert_ne!(
+            list_patient_letters(
+                State(state.clone()),
+                Path(id),
+                axum::extract::Query(PatientLettersQuery { channel: None }),
+            )
+            .await
+            .status(),
+            StatusCode::OK
+        );
+
+        // create_group: empty name, empty variants, and DB error with valid required locales.
+        let empty_name = GroupBody {
+            name: "  ".into(),
+            channels: vec![],
+            required_variables: vec![],
+            variants: vec![],
+        };
+        assert_eq!(
+            create_group(State(state.clone()), headers.clone(), Json(empty_name))
+                .await
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+        let empty_vars = GroupBody {
+            name: "welcome".into(),
+            channels: vec![],
+            required_variables: vec![],
+            variants: vec![],
+        };
+        assert_ne!(
+            create_group(State(state.clone()), headers.clone(), Json(empty_vars))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+        let full_vars = GroupBody {
+            name: "welcome".into(),
+            channels: vec![],
+            required_variables: vec![],
+            variants: templates::required_locales()
+                .into_iter()
+                .map(|locale| VariantBody {
+                    locale,
+                    subject: "Hello".into(),
+                    body_tera: "Welcome".into(),
+                })
+                .collect(),
+        };
+        assert_ne!(
+            create_group(State(state), headers, Json(full_vars))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+
+        // check_sms: valid syntax with missing unknown variable fails sample rendering -> 400.
+        let bad_sms = check_sms(Json(CheckSmsBody {
+            body_tera: "Hello {{ unknown_var_xyz }}".into(),
+            locale: None,
+        }))
+        .await;
+        assert_eq!(bad_sms.status(), StatusCode::BAD_REQUEST);
     }
 }

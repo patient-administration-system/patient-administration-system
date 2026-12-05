@@ -426,4 +426,23 @@ mod tests {
             "assignment must not be tied to the appointment across experiments: {differ}"
         );
     }
+
+    #[tokio::test]
+    async fn start_rejects_blank_template_name_before_db() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = ExperimentService::new(pool);
+        let err = svc
+            .start(
+                "   ",
+                vec![("a".into(), "t1".into()), ("b".into(), "t2".into())],
+                "Dr A",
+                &UserContext::system(),
+            )
+            .await
+            .expect_err("blank template_name must fail");
+        assert!(matches!(err, Error::Validation(_)));
+    }
 }

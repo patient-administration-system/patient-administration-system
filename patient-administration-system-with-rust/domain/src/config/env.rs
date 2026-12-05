@@ -480,5 +480,23 @@ mod tests {
             }
         }
         assert!(checked > 20, "only {checked} numeric settings were checked");
+
+        // Runtime calls to the const helpers + Kind::Text branch.
+        let f = flag_var("PAS_TEST_FLAG");
+        assert!(matches!(f.kind, Kind::Flag { default: false }));
+        let i = int_var("PAS_TEST_INT", 5, 1, 10);
+        assert!(matches!(
+            i.kind,
+            Kind::Int {
+                default: 5,
+                min: 1,
+                max: 10
+            }
+        ));
+        let t = Var {
+            name: "PAS_TEST_TEXT",
+            kind: Kind::Text,
+        };
+        assert!(problem(&t, "anything").is_none());
     }
 }

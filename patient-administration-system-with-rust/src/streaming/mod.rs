@@ -433,4 +433,33 @@ mod tests {
         let e2 = DomainEvent::new("X", json!({}));
         assert_ne!(e.id, e2.id);
     }
+
+    #[tokio::test]
+    async fn test_default_publishers_and_composite_is_empty() {
+        let mem = Arc::new(InMemoryEventPublisher::default());
+        let composite = CompositePublisher::new(vec![mem]);
+        assert!(!composite.is_empty());
+        assert_eq!(composite.len(), 1);
+
+        #[expect(
+            clippy::default_constructed_unit_structs,
+            reason = "explicitly exercises the Default impl for FluvioEventPublisher"
+        )]
+        let fluvio = FluvioEventPublisher::default();
+        assert!(
+            fluvio
+                .publish(DomainEvent::new("Test", json!({})))
+                .await
+                .is_err()
+        );
+
+        // Delivered cache evicts oldest entries once it passes DELIVERED_CAP.
+        let mut d = Delivered::default();
+        let first = uuid::Uuid::new_v4();
+        d.add((first, 0));
+        for _ in 0..DELIVERED_CAP {
+            d.add((uuid::Uuid::new_v4(), 0));
+        }
+        assert!(!d.has((first, 0)));
+    }
 }

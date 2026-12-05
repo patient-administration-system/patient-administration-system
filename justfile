@@ -33,13 +33,17 @@ hooks:
     @echo "pre-push hook on. To turn it off: git config --unset core.hooksPath"
 
 # The `rust` job: format, lint, and the tests that need no database.
-rust: fmt clippy rca test
+rust: fmt clippy rca crypto test
 
 fmt:
     cargo fmt --all -- --check
 
 clippy:
     cargo clippy --workspace --all-targets -- -D warnings
+
+# The cryptography inventory is complete, only the listed crates select ring, and nothing pins TLS groups (NFR-39).
+crypto:
+    python3 scripts/check-crypto-inventory.py
 
 # The review greps of spec/rust-checked-arithmetic (RCA-ENF-5, RCA-ENF-7); the second is a ratchet.
 rca:
@@ -203,6 +207,7 @@ script-tests:
     python3 scripts/check-nfr-tests.py --self-test
     python3 scripts/criterion-summary.py --self-test
     python3 scripts/coverage-summary.py --self-test
+    python3 scripts/check-crypto-inventory.py --self-test
 
 # The hazard log against a base commit: no hazard row deleted, closures only appended (SAFE-2);
 # then the hazards whose code or tests the change since the base touches, for the CSO (SAFE-6).
@@ -241,7 +246,7 @@ restore-up name="pg" port="5432":
     #!/usr/bin/env bash
     set -euo pipefail
     podman run -d --name "{{ name }}" -e POSTGRES_USER=pas -e POSTGRES_PASSWORD=pas_dev_password \
-      -e POSTGRES_DB=pas -p "{{ port }}:5432" docker.io/library/postgres:18
+      -e POSTGRES_DB=pas -p "127.0.0.1:{{ port }}:5432" docker.io/library/postgres:18
     for _ in $(seq 1 30); do
       if podman exec "{{ name }}" pg_isready -U pas; then exit 0; fi
       sleep 2

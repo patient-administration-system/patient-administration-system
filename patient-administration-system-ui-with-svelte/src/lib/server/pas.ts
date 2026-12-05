@@ -22,10 +22,21 @@ export class PasError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    public readonly code?: string,
   ) {
     super(message);
     this.name = "PasError";
   }
+}
+
+/** Redact query strings, single-use reply/offer tokens, patient IDs, and subjects before writing a path to logs. */
+export function redactLogPath(path: string): string {
+  return path
+    .split("?")[0]!
+    .replace(/(\/api\/(?:reply|offer)-links\/)[^/]+/g, "$1{token}")
+    .replace(/(\/api\/patients\/)[^/]+/g, "$1{id}")
+    .replace(/(\/api\/identity-proofings\/)[^/]+/g, "$1{subject}")
+    .replace(/\/[0-9a-f]{64}(?=\/|$)/gi, "/{token}");
 }
 
 /** `{ success, data, error }` envelope the PAS wraps every response in. */
@@ -42,7 +53,7 @@ interface Envelope<T> {
 export async function pas<T>(
   fetchFn: FetchFn,
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; ifMatch?: string } = {},
 ): Promise<T> {
   return (await pasBody<T>(fetchFn, path, init)).data;
 }
@@ -50,12 +61,13 @@ export async function pas<T>(
 async function pasBody<T>(
   fetchFn: FetchFn,
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; ifMatch?: string } = {},
 ): Promise<{ data: T; meta?: Schemas["PageMeta"] }> {
   const headers: Record<string, string> = { accept: "application/json" };
   const token = serviceToken();
   if (token) headers.authorization = `Bearer ${token}`;
   if (init.body !== undefined) headers["content-type"] = "application/json";
+  if (init.ifMatch) headers["if-match"] = init.ifMatch;
   let res: Response;
   try {
     res = await fetchFn(`${PAS_API_URL}${path}`, {
@@ -74,12 +86,11 @@ async function pasBody<T>(
     /* not JSON: fall through to the status check */
   }
   if (!res.ok) {
-    // What the PAS said stays in the server log. It never travels into an error page: it can hold anything
-    // (a database message, a path), and the page shows its own translated text for the status instead.
-    console.error(
-      `[pas] ${init.method ?? "GET"} ${path.split("?")[0]} answered ${res.status}: ${env.detail ?? text.slice(0, 200)}`,
-    );
-    throw new PasError(res.status, `the PAS API answered ${res.status}`);
+    // What the PAS said stays in the server log, with tokens and patient IDs stripped from the path and
+    // raw non-problem bodies withheld. It never travels into an error page.
+    const summary = env.detail ?? env.code ?? "(non-JSON error body)";
+    console.error(`[pas] ${init.method ?? "GET"} ${redactLogPath(path)} answered ${res.status}: ${summary}`);
+    throw new PasError(res.status, `the PAS API answered ${res.status}`, env.code);
   }
   return { data: (env.data ?? (env as unknown)) as T, meta: env.meta };
 }
@@ -169,11 +180,14 @@ export type LetterTemplate = Schemas["LetterTemplate"];
 
 export const letterTemplates = (f: FetchFn) => pasArray<LetterTemplate>(f, "/api/letter-templates");
 
-export const updateLetterTemplate = (f: FetchFn, t: LetterTemplate) =>
-  pas<LetterTemplate>(f, `/api/letter-templates/${encodeURIComponent(t.id)}`, {
+export const updateLetterTemplate = (f: FetchFn, t: LetterTemplate, ifMatch?: string) => {
+  const version = ifMatch ?? t.updated_at;
+  return pas<LetterTemplate>(f, `/api/letter-templates/${encodeURIComponent(t.id)}`, {
     method: "PUT",
     body: t satisfies RequestBody<"/api/letter-templates/{id}", "put">,
+    ifMatch: version ? `"${version.replace(/^W\/|^"|"$/g, "")}"` : undefined,
   });
+};
 
 export type WaitlistEntry = Schemas["WaitlistEntry"];
 

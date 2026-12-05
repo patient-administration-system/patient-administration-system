@@ -177,8 +177,28 @@ mod tests {
     #[test]
     fn a_foreign_or_missing_value_gives_no_category() {
         assert_eq!(category_of_observation(&json!({})), None);
+        assert_eq!(
+            category_of_observation(&json!({"valueCodeableConcept": {"coding": "not-an-array"}})),
+            None
+        );
         let o =
             json!({"valueCodeableConcept": {"coding": [{"system": "urn:x", "code": "urgent"}]}});
         assert_eq!(category_of_observation(&o), None);
+
+        // Falls back to the local category system when standard coding is absent, and omits optional fields cleanly.
+        let pas_only = json!({"valueCodeableConcept": {"coding": [{"system": CATEGORY_SYSTEM, "code": "urgent"}]}});
+        assert_eq!(category_of_observation(&pas_only), Some("urgent"));
+
+        let mut bare = assessment("custom_unknown");
+        bare.system_version = None;
+        bare.flowchart = None;
+        let obs = to_observation(&bare, Uuid::new_v4());
+        assert!(
+            obs["method"]["text"]
+                .as_str()
+                .is_some_and(|s| s.ends_with("Triage System"))
+        );
+        assert!(obs.get("note").is_none());
+        assert_eq!(obs["valueCodeableConcept"]["text"], "custom_unknown");
     }
 }

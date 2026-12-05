@@ -20,7 +20,8 @@ export const POST: RequestHandler = async ({ cookies, locals, url, fetch }) => {
         // redirects to the person's language from the locale cookie. A localised address was refused by
         // the provider (Keycloak: invalid_redirect_uri), found 2026-11-15.
         const q = new URLSearchParams({ id_token_hint: idToken, post_logout_redirect_uri: `${url.origin}/signin` });
-        redirect(303, `${meta.end_session_endpoint}?${q}`, { external: true });
+        const sep = meta.end_session_endpoint.includes("?") ? "&" : "?";
+        redirect(303, `${meta.end_session_endpoint}${sep}${q}`, { external: true });
       }
     } catch (e) {
       if (e && typeof e === "object" && "status" in e) throw e;

@@ -14,11 +14,74 @@ export interface AppointmentLike {
   reason?: string | null;
 }
 
-/** `YYYY-MM-DD` of an instant, in UTC. The PAS stores UTC. */
-export const dayOf = (iso: string): string => iso.slice(0, 10);
+const partsFormatters = new Map<string, Intl.DateTimeFormat>();
 
-/** `HH:MM` of an instant, in UTC. */
-export const timeOf = (iso: string): string => iso.slice(11, 16);
+function partsFor(iso: string, timeZone: string): Record<string, string> | null {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return null;
+  let fmt = partsFormatters.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    partsFormatters.set(timeZone, fmt);
+  }
+  const out: Record<string, string> = {};
+  for (const part of fmt.formatToParts(new Date(ms))) {
+    if (part.type !== "literal") out[part.type] = part.value;
+  }
+  return out;
+}
+
+/** `YYYY-MM-DD` of an instant in `timeZone` (defaults to UTC when omitted in pure callers). */
+export const dayOf = (iso: string, timeZone = "UTC"): string => {
+  if (timeZone === "UTC") return iso.slice(0, 10);
+  const p = partsFor(iso, timeZone);
+  return p && p.year && p.month && p.day ? `${p.year}-${p.month}-${p.day}` : iso.slice(0, 10);
+};
+
+/** `HH:MM` of an instant in `timeZone` (defaults to UTC when omitted in pure callers). */
+export const timeOf = (iso: string, timeZone = "UTC"): string => {
+  if (timeZone === "UTC") return iso.slice(11, 16);
+  const p = partsFor(iso, timeZone);
+  return p && p.hour && p.minute ? `${p.hour}:${p.minute}` : iso.slice(11, 16);
+};
+
+const DAY_MS = 86_400_000;
+
+/** The civil date `n` days after `day` (`YYYY-MM-DD`). */
+const addDays = (day: string, n: number): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+
+/** The instant at which today (on the clock of `zone`, at `now`) began: local midnight, as a `Date`. */
+export function startOfDayIn(zone: string, now: number): Date {
+  const asUtc = Date.parse(`${dayOf(new Date(now).toISOString(), zone)}T00:00:00Z`);
+  // The zone's offset at that moment: its wall clock read back as if it were UTC, less the instant.
+  const offset = (at: number) => {
+    const iso = new Date(at).toISOString();
+    return Date.parse(`${dayOf(iso, zone)}T${timeOf(iso, zone)}:00Z`) - at;
+  };
+  const first = asUtc - offset(asUtc);
+  // Once more, in case midnight falls on the other side of a clock change from the first guess.
+  return new Date(asUtc - offset(first));
+}
+
+/** How many civil days the staff schedule covers (FR-10). */
+const SCHEDULE_DAYS = 28;
+
+/** The staff schedule's window: from the clinic's midnight today, for four weeks on the clinic's calendar. */
+export function scheduleWindow(zone: string, now: number): { today: string; from: string; to: string } {
+  const today = dayOf(new Date(now).toISOString(), zone);
+  // Noon UTC names the same civil day in every zone within twelve hours of it.
+  const last = Date.parse(`${addDays(today, SCHEDULE_DAYS)}T12:00:00Z`);
+  return { today, from: startOfDayIn(zone, now).toISOString(), to: startOfDayIn(zone, last).toISOString() };
+}
 
 /** Translates a catalogue key; `t` from `i18n.svelte.ts`, or a stand-in in tests. */
 export type Translate = (key: string, values?: Record<string, string | number>) => string;
@@ -78,6 +141,7 @@ export function appointmentEvents(
   t: Translate,
   noshow: NoShowLike[] = [],
   adjustments: AdjustmentsLike[] = [],
+  timeZone = "UTC",
 ): CalendarEvent[] {
   const flags = new Map(noshow.map((n) => [n.appointment_id, n]));
   const needs = new Map(adjustments.map((a) => [a.appointment_id, a]));
@@ -85,11 +149,11 @@ export function appointmentEvents(
     const flag = flags.get(a.id);
     return {
       id: a.id,
-      date: dayOf(a.start_datetime),
-      title: `${timeOf(a.start_datetime)} ${a.reason?.trim() || t("appointments.generic")}`,
+      date: dayOf(a.start_datetime, timeZone),
+      title: `${timeOf(a.start_datetime, timeZone)} ${a.reason?.trim() || t("appointments.generic")}`,
       done: a.status === "fulfilled",
       values: {
-        time: `${timeOf(a.start_datetime)}–${timeOf(a.end_datetime)}`,
+        time: `${timeOf(a.start_datetime, timeZone)}–${timeOf(a.end_datetime, timeZone)}`,
         status: t(statusKey(a.status)),
         ...(flag ? { support: noshowText(flag, t) } : {}),
         ...(needs.has(a.id) ? { adjustments: adjustmentsText(needs.get(a.id)!, t) } : {}),
@@ -99,14 +163,14 @@ export function appointmentEvents(
 }
 
 /** One parent task per day, with each appointment as a one-day milestone beneath it. */
-export function appointmentGantt(rows: AppointmentLike[], t: Translate): GanttTask[] {
-  const days = [...new Set(rows.map((a) => dayOf(a.start_datetime)))].sort();
+export function appointmentGantt(rows: AppointmentLike[], t: Translate, timeZone = "UTC"): GanttTask[] {
+  const days = [...new Set(rows.map((a) => dayOf(a.start_datetime, timeZone)))].sort();
   const tasks: GanttTask[] = days.map((d) => ({ id: `day:${d}`, label: d, start: d, end: d }));
   for (const a of [...rows].sort((x, y) => x.start_datetime.localeCompare(y.start_datetime))) {
-    const d = dayOf(a.start_datetime);
+    const d = dayOf(a.start_datetime, timeZone);
     tasks.push({
       id: a.id,
-      label: `${timeOf(a.start_datetime)} ${a.reason?.trim() || t("appointments.generic")}`,
+      label: `${timeOf(a.start_datetime, timeZone)} ${a.reason?.trim() || t("appointments.generic")}`,
       start: d,
       end: d,
       parentId: `day:${d}`,
@@ -116,12 +180,12 @@ export function appointmentGantt(rows: AppointmentLike[], t: Translate): GanttTa
   return tasks;
 }
 
-/** The inclusive `{start,end}` day range that covers the rows, padded to at least a week. */
-export function ganttRange(rows: AppointmentLike[], today: string): { start: string; end: string } {
-  const days = rows.map((a) => dayOf(a.start_datetime)).sort();
+/** The inclusive `{start,end}` day range that covers the rows, padded to at least the schedule's four weeks. */
+export function ganttRange(rows: AppointmentLike[], today: string, timeZone = "UTC"): { start: string; end: string } {
+  const days = rows.map((a) => dayOf(a.start_datetime, timeZone)).sort();
   const start = days[0] && days[0] < today ? days[0] : today;
   const last = days[days.length - 1] ?? today;
-  const minEnd = new Date(Date.parse(`${start}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10);
+  const minEnd = addDays(today, SCHEDULE_DAYS - 1);
   return { start, end: last > minEnd ? last : minEnd };
 }
 

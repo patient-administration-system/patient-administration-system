@@ -5,8 +5,9 @@ import { MOCK_URL } from "./support/ports";
 
 test("signed-out visitors are sent to sign in, then back where they were going", async ({ page }) => {
   await page.goto("/my/appointments");
-  // A bare URL gains the reader's locale, and the page to come back to is remembered in it.
-  await expect(page).toHaveURL(/\/en-001\/signin\?return=%2Fen-001%2Fmy%2Fappointments/);
+  // A bare URL gains the reader's locale (this browser asks for en-US), and the page to come back to is
+  // remembered in it.
+  await expect(page).toHaveURL(/\/en-us\/signin\?return=%2Fen-us%2Fmy%2Fappointments/);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
 

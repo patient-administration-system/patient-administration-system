@@ -253,4 +253,30 @@ mod tests {
         assert_ne!(Key::of(&a), Key::of(&b));
         assert_ne!(Key::of(&a), Key::of(&c));
     }
+
+    #[tokio::test]
+    async fn guarded_runs_without_key_and_returns_ae_when_claim_fails() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+
+        // Missing control id bypasses dedupe and runs `process` directly.
+        let no_key = Inbound::default();
+        let out = guarded(&pool, &no_key, async { "DIRECT_ACK".to_string() }).await;
+        assert_eq!(out, "DIRECT_ACK");
+
+        // With a control id on a closed pool, claim fails and returns AE without running `process`.
+        let with_key = Inbound {
+            sending_app: "EMR".into(),
+            sending_facility: "HOSP".into(),
+            control_id: "CTL-999".into(),
+            ..Inbound::default()
+        };
+        let ack = guarded(&pool, &with_key, async {
+            panic!("process must not run when claim fails")
+        })
+        .await;
+        assert!(ack.contains("MSA|AE|CTL-999|"), "{ack}");
+    }
 }

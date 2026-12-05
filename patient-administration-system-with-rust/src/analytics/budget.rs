@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Stmt};
+use crate::db::sql::{Conn, Stmt, Transact};
 
 impl AnalyticsService {
     /// Per-caller query budget for a day (`PAS_ANALYTICS_QUERY_BUDGET`, default 100).
@@ -24,35 +24,50 @@ impl AnalyticsService {
         shape: serde_json::Value,
         ctx: &UserContext,
     ) -> Result<()> {
+        let budget = Self::query_budget()?;
         let who = ctx
             .user_id
             .clone()
             .unwrap_or_else(|| "anonymous".to_string());
-        let used = self
-            .db
-            .one(Stmt::new(
-                "SELECT count(*)::bigint AS n FROM audit_log WHERE action = 'analytics_query' \
-                 AND COALESCE(user_id, 'anonymous') = $1 AND at > now() - interval '24 hours'",
-                [who.clone().into()],
-            ))
-            .await?
-            .ok_or_else(|| Error::internal("a count returned no row"))?
-            .col::<i64>("n")?;
-        if used >= Self::query_budget()? {
-            return Err(Error::forbidden(
-                "the day's analytics query budget has been used; it renews 24 hours after each query",
-            ));
-        }
-        AuditLogRepository::log(
-            &self.db,
-            "analytics",
-            uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, report.as_bytes()),
-            "analytics_query",
-            None,
-            Some(shape),
-            ctx,
-        )
-        .await
+        let lock_key = format!("analytics_budget:{who}");
+        let entity_id = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, report.as_bytes());
+        let ctx = ctx.clone();
+        // Serialize per-caller budget checks so concurrent requests cannot race past the daily cap (FR-151).
+        self.db
+            .in_txn::<_, ()>(|txn| {
+                Box::pin(async move {
+                    txn.run(Stmt::new(
+                        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                        [lock_key.into()],
+                    ))
+                    .await?;
+                    let used = txn
+                        .one(Stmt::new(
+                            "SELECT count(*)::bigint AS n FROM audit_log WHERE action = 'analytics_query' \
+                             AND COALESCE(user_id, 'anonymous') = $1 AND at > now() - interval '24 hours'",
+                            [who.into()],
+                        ))
+                        .await?
+                        .ok_or_else(|| Error::internal("a count returned no row"))?
+                        .col::<i64>("n")?;
+                    if used >= budget {
+                        return Err(Error::forbidden(
+                            "the day's analytics query budget has been used; it renews 24 hours after each query",
+                        ));
+                    }
+                    AuditLogRepository::log(
+                        txn,
+                        "analytics",
+                        entity_id,
+                        "analytics_query",
+                        None,
+                        Some(shape),
+                        &ctx,
+                    )
+                    .await
+                })
+            })
+            .await
     }
 
     /// The smallest cell the feed will ever show: `PAS_ANALYTICS_K`, default 10, never below 5.

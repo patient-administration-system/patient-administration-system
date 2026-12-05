@@ -30,6 +30,17 @@ impl RequireBearerToken {
     }
 }
 
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
 /// Axum 0.7 `from_fn_with_state`-compatible middleware function.
 pub async fn require_bearer(
     state: axum::extract::State<RequireBearerToken>,
@@ -44,10 +55,13 @@ pub async fn require_bearer(
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|h| h.to_str().ok())
-        .and_then(|s| s.strip_prefix("Bearer "))
-        .map(str::trim);
+        .and_then(|s| s.split_once(' '))
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
+        .map(|(_, tok)| tok.trim());
     match supplied {
-        Some(t) if t == state.0.expected => next.run(req).await,
+        Some(t) if constant_time_eq(t.as_bytes(), state.0.expected.as_bytes()) => {
+            next.run(req).await
+        }
         _ => crate::api::problem(
             StatusCode::UNAUTHORIZED,
             "unauthorized",
@@ -65,5 +79,8 @@ mod tests {
     fn test_require_bearer_token_construct() {
         let r = RequireBearerToken::new("abc");
         assert_eq!(r.expected, "abc");
+        assert!(constant_time_eq(b"abc", b"abc"));
+        assert!(!constant_time_eq(b"abc", b"abd"));
+        assert!(!constant_time_eq(b"abc", b"ab"));
     }
 }

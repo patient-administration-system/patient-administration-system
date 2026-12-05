@@ -197,7 +197,7 @@ export class OidcStore {
 export const oidcStore = new OidcStore();
 
 /** Refresh a little before the access token expires. */
-const REFRESH_MARGIN_MS = 30_000;
+export const REFRESH_MARGIN_MS = 30_000;
 
 /**
  * A usable access token for the session, refreshing it when it is about to

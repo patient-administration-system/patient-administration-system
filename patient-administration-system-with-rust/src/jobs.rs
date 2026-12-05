@@ -141,3 +141,18 @@ pub async fn shutdown_signal() {
         _ = term => {}
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn run_exclusive_skips_when_pool_is_closed() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let outcome = run_exclusive(&pool, "closed-test", || async {}).await;
+        assert_eq!(outcome, Outcome::Skipped);
+    }
+}

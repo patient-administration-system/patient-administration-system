@@ -52,9 +52,17 @@ pub struct LimitQuery {
     pub limit: Option<i64>,
 }
 
-/// `200` with `value` in the `ApiResponse` envelope.
+/// `200` with `value` in the `ApiResponse` envelope. Single-object responses carrying `person_id`
+/// attach [`crate::api::rest::read_audit::PatientRead`] so `GET` reads of patient-owned resources are
+/// audited automatically (FR-190 / FR-196).
 pub fn ok(value: Value) -> HandlerResult {
-    (StatusCode::OK, Json(ApiResponse::ok(value))).into_response()
+    let patient = crate::api::rest::read_audit::person_in(&value);
+    let mut res = (StatusCode::OK, Json(ApiResponse::ok(value))).into_response();
+    if let Some(person_id) = patient {
+        res.extensions_mut()
+            .insert(crate::api::rest::read_audit::PatientRead(person_id));
+    }
+    res
 }
 
 /// `200` with `value` serialized into the envelope. A value that cannot be serialized is a logged `500`,
@@ -72,12 +80,7 @@ pub fn ok_json<T: serde::Serialize>(value: T) -> HandlerResult {
 /// service for [`crate::paging::ask_for`]`(limit)` rows so there is one to tell the difference.
 pub fn ok_page<T: serde::Serialize>(rows: Vec<T>, limit: i64) -> HandlerResult {
     let (rows, meta) = crate::paging::cut(rows, limit);
-    match serde_json::to_value(rows) {
-        Ok(v) => (StatusCode::OK, Json(ApiResponse::ok_page(v, meta))).into_response(),
-        Err(e) => error_to_response(Error::internal(format!(
-            "response could not be serialized: {e}"
-        ))),
-    }
+    ok_json_page(rows, meta)
 }
 
 /// `200` with one page of a list (see [`crate::paging`]): at most the page's limit, `meta` saying whether there
@@ -329,5 +332,96 @@ mod serialization_tests {
             .await
             .unwrap();
         String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    /// Each kind of error has its own status, and a server-side one never shows its detail to the caller.
+    #[tokio::test]
+    async fn every_kind_of_error_has_its_status_and_server_faults_hide_their_detail() {
+        let text = || "the secret detail".to_string();
+        for (err, status) in [
+            (
+                Error::PreconditionRequired(text()),
+                StatusCode::PRECONDITION_REQUIRED,
+            ),
+            (Error::Forbidden(text()), StatusCode::FORBIDDEN),
+            (
+                Error::Database(sqlx::Error::RowNotFound),
+                StatusCode::INTERNAL_SERVER_ERROR,
+            ),
+            (Error::Search(text()), StatusCode::INTERNAL_SERVER_ERROR),
+            (Error::Streaming(text()), StatusCode::INTERNAL_SERVER_ERROR),
+            (
+                Error::DeliveryRejected(text()),
+                StatusCode::INTERNAL_SERVER_ERROR,
+            ),
+            (
+                Error::DeliveryDeferred {
+                    message: text(),
+                    retry_after_secs: Some(5),
+                },
+                StatusCode::INTERNAL_SERVER_ERROR,
+            ),
+            (Error::Fhir(text()), StatusCode::BAD_REQUEST),
+            (Error::Render(text()), StatusCode::INTERNAL_SERVER_ERROR),
+            (Error::Config(text()), StatusCode::INTERNAL_SERVER_ERROR),
+            (Error::Upstream(text()), StatusCode::SERVICE_UNAVAILABLE),
+            (Error::Internal(text()), StatusCode::INTERNAL_SERVER_ERROR),
+        ] {
+            let response = error_to_response(err);
+            assert_eq!(response.status(), status);
+            if status.is_server_error() && status != StatusCode::SERVICE_UNAVAILABLE {
+                let body = body_text(response).await;
+                assert!(!body.contains("secret detail"), "{body}");
+            }
+        }
+    }
+
+    struct BadSerialize;
+    impl serde::Serialize for BadSerialize {
+        fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("boom"))
+        }
+    }
+
+    #[tokio::test]
+    async fn serialization_failures_and_bad_outbox_stale_setting_return_safe_responses() {
+        assert_eq!(
+            ok_json(BadSerialize).status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(
+            ok_json_page(
+                BadSerialize,
+                crate::paging::PageMeta {
+                    limit: 10,
+                    returned: 0,
+                    truncated: false,
+                    next: None,
+                },
+            )
+            .status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let state = AppState::new(
+            pool,
+            std::sync::Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+        let prev = std::env::var("PAS_OUTBOX_STALE_SECONDS").ok();
+        // SAFETY: unit test restores env var before returning.
+        unsafe { std::env::set_var("PAS_OUTBOX_STALE_SECONDS", "not-a-number") };
+        let h = outbox_health(&state, false).await;
+        // SAFETY: restore.
+        unsafe {
+            match prev {
+                Some(v) => std::env::set_var("PAS_OUTBOX_STALE_SECONDS", v),
+                None => std::env::remove_var("PAS_OUTBOX_STALE_SECONDS"),
+            }
+        }
+        assert!(h.degraded);
     }
 }

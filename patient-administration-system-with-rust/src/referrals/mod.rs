@@ -20,7 +20,7 @@ use uuid::Uuid;
 use crate::db::repositories::appointment::AppointmentRepository;
 use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::models::appointment::Appointment;
-use crate::models::waitlist::Priority;
+use crate::models::waitlist::{Priority, WaitlistEntry};
 use crate::scheduling::SchedulingService;
 use crate::waitlist::WaitlistService;
 use crate::{Error, Result};
@@ -241,13 +241,29 @@ impl ReferralService {
                     if is_ended(status) {
                         return Err(Error::conflict(format!("that referral is already {status}")));
                     }
+                    // What booking would refuse is left out before the limit, so that it cannot use up the
+                    // search (FR-106, FR-107). Booking still checks each, under its locks.
                     let slots = txn
-                        .all(Stmt::new("SELECT s.id FROM slots s JOIN schedules sc ON sc.id = s.schedule_id \
-                             WHERE sc.service_type = $1 AND sc.active AND s.status = 'free' AND s.capacity = 1 AND NOT s.ring_fenced AND s.start_datetime > now() \
+                        .all(Stmt::new(
+                            "SELECT s.id FROM slots s JOIN schedules sc ON sc.id = s.schedule_id \
+                             WHERE sc.service_type = $1 AND sc.active AND s.status = 'free' AND s.capacity = 1 \
+                               AND NOT s.ring_fenced AND s.start_datetime > now() \
+                               AND NOT EXISTS (SELECT 1 FROM slot_proposals p WHERE p.slot_id = s.id \
+                                   AND p.status = 'held' AND p.expires_at > now() AND p.person_id <> $3) \
+                               AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.person_id = $3 \
+                                   AND a.deleted_at IS NULL AND a.status NOT IN ('cancelled','no_show') \
+                                   AND a.start_datetime < s.end_datetime AND a.end_datetime > s.start_datetime) \
+                               AND NOT EXISTS (SELECT 1 FROM slots s2 JOIN schedules sc2 ON sc2.id = s2.schedule_id \
+                                   WHERE sc2.owner_kind = sc.owner_kind AND sc2.owner_id = sc.owner_id \
+                                     AND sc2.id <> sc.id AND s2.start_datetime < s.end_datetime \
+                                     AND s2.end_datetime > s.start_datetime \
+                                     AND (s2.status = 'busy' OR EXISTS (SELECT 1 FROM appointments b \
+                                         WHERE b.slot_id = s2.id AND b.deleted_at IS NULL \
+                                           AND b.status NOT IN ('cancelled','no_show')))) \
                              ORDER BY s.start_datetime, s.id LIMIT $2",
-                            [service.clone().into(), CANDIDATES.into()],
+                            [service.clone().into(), CANDIDATES.into(), person.into()],
                         ))
-.await?;
+                        .await?;
                     for row in slots {
                         let slot_id: Uuid = row.col("id")?;
                         // A slot that cannot be booked for this patient (they have a clash, or someone just
@@ -295,40 +311,38 @@ impl ReferralService {
         })
     }
 
-    /// Put the patient on the waiting list for the service, linked to this referral.
+    /// Put the patient on the waiting list for the service, linked to this referral. The referral is locked,
+    /// checked, listed and marked in one transaction ([`WaitlistService::add_tx`]), so two requests make one
+    /// entry and a closure holds.
     pub async fn waitlist(
         &self,
         id: Uuid,
         priority: Priority,
         ctx: &UserContext,
     ) -> Result<Referral> {
-        let r = self.get(id).await?;
-        if is_ended(r.status) || r.status == ReferralStatus::Waitlisted {
-            return Err(Error::conflict(format!(
-                "that referral is already {}",
-                r.status
-            )));
-        }
-        // An open suspicion may raise the priority, never lower it (FR-220).
-        let priority = match crate::suspicions::booking_priority_of_referral(&self.db, id).await? {
-            Some(p) if p > priority => p,
-            _ => priority,
-        };
-        self.waitlist
-            .add(
-                Some(id),
-                r.person_id,
-                r.target_service.clone(),
-                priority,
-                ctx,
-            )
+        let ctx = ctx.clone();
+        let entry = self
+            .db
+            .in_txn::<_, Uuid>(|txn| {
+                Box::pin(async move {
+                    let r = txn
+                        .one(Stmt::new(
+                            "SELECT person_id, target_service FROM referrals WHERE id = $1 FOR UPDATE",
+                            [id.into()],
+                        ))
+                        .await?
+                        .ok_or_else(|| Error::not_found(format!("referral {id}")))?;
+                    let mut entry = WaitlistEntry::new(
+                        r.col("person_id")?,
+                        r.col::<String>("target_service")?,
+                        priority,
+                    );
+                    entry.referral_id = Some(id);
+                    Ok(WaitlistService::add_tx(txn, entry, &ctx).await?.id)
+                })
+            })
             .await?;
-        self.db
-            .run(Stmt::new(
-                "UPDATE referrals SET status = 'waitlisted', updated_at = now() WHERE id = $1",
-                [id.into()],
-            ))
-            .await?;
+        self.waitlist.announce_added(entry).await;
         self.get(id).await
     }
 
@@ -525,5 +539,47 @@ impl ReferralService {
             })
 .await?;
         self.get(id).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn create_rejects_empty_or_malformed_external_ref_and_overlong_reason() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = ReferralService::new(
+            pool.clone(),
+            Arc::new(WaitlistService::new(
+                pool,
+                Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+            )),
+        );
+        let ctx = UserContext::system();
+        let base = || NewReferral {
+            person_id: Uuid::new_v4(),
+            referring_worker_id: None,
+            target_service: "cardiology".into(),
+            reason: None,
+            source: "gp".into(),
+            external_ref: None,
+            received_at: None,
+        };
+
+        let mut r = base();
+        r.external_ref = Some("   ".into());
+        assert!(svc.create(r, &ctx).await.is_err());
+
+        let mut r = base();
+        r.external_ref = Some("bad\x07ref".into());
+        assert!(svc.create(r, &ctx).await.is_err());
+
+        let mut r = base();
+        r.reason = Some("x".repeat(1001));
+        assert!(svc.create(r, &ctx).await.is_err());
     }
 }

@@ -22,10 +22,10 @@ body {
 }
 .skip-link {
   position: absolute;
-  left: -999px;
+  inset-inline-start: -999px;
 }
 .skip-link:focus {
-  left: 1rem;
+  inset-inline-start: 1rem;
   top: 1rem;
   background: var(--pas-bg);
   padding: 0.5rem;
@@ -80,7 +80,7 @@ table.plain {
 }
 table.plain th,
 table.plain td {
-  text-align: left;
+  text-align: start;
   padding: 0.5rem;
   border-bottom: 1px solid var(--pas-border);
 }

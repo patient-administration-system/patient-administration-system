@@ -109,10 +109,40 @@ describe("pas()", () => {
     expect(String(log.mock.calls[0]![0])).not.toContain("person=abc");
   });
 
-  it("does not trip over an error that is not JSON", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const { fetch } = fake(503, "<html>Service Unavailable</html>");
+  it("does not trip over an error that is not JSON and withholds raw non-JSON text", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { fetch } = fake(503, "<html>Service Unavailable: secret-stack</html>");
     await expect(pas(fetch, "/api/x")).rejects.toMatchObject({ status: 503 });
+    expect(String(log.mock.calls[0]![0])).not.toContain("secret-stack");
+  });
+
+  it("redacts single-use reply/offer tokens, patient IDs, and proofing subjects from error logs", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const token = "a".repeat(64);
+    const { fetch } = fake(500, JSON.stringify({ code: "internal", detail: "failed" }));
+    await expect(replyLinkInfo(fetch, token)).rejects.toMatchObject({ status: 500 });
+    await expect(offerLinkAct(fetch, token, "accept")).rejects.toMatchObject({ status: 500 });
+    await expect(patientAppointments(fetch, "11111111-2222-3333-4444-555555555555")).rejects.toMatchObject({
+      status: 500,
+    });
+    await expect(identityProofed(fetch, "sub-secret-user", "p1")).rejects.toMatchObject({ status: 500 });
+    const allLogs = log.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(allLogs).not.toContain(token);
+    expect(allLogs).not.toContain("11111111-2222-3333-4444-555555555555");
+    expect(allLogs).not.toContain("sub-secret-user");
+    expect(allLogs).toContain("/api/reply-links/{token}");
+    expect(allLogs).toContain("/api/offer-links/{token}/accept");
+    expect(allLogs).toContain("/api/patients/{id}/appointments");
+    expect(allLogs).toContain("/api/identity-proofings/{subject}/check");
+  });
+
+  it("sends If-Match when updating a letter template with a version", async () => {
+    const { fetch, calls } = fake(200, JSON.stringify({ data: {} }));
+    await updateLetterTemplate(fetch, {
+      id: "tpl-1",
+      updated_at: "2026-11-30T10:00:00Z",
+    } as Parameters<typeof updateLetterTemplate>[1]);
+    expect((calls[0]!.init.headers as Record<string, string>)["if-match"]).toBe('"2026-11-30T10:00:00Z"');
   });
 
   it("accepts a successful response with an empty body", async () => {

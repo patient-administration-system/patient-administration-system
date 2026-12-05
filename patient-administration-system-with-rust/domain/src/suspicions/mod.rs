@@ -267,5 +267,6 @@ mod tests {
         assert_eq!(median(&[3]), Some(3.0));
         assert_eq!(median(&[1, 2, 10]), Some(2.0));
         assert_eq!(median(&[1, 2, 4, 10]), Some(3.0));
+        assert!(today().year() >= 2025);
     }
 }

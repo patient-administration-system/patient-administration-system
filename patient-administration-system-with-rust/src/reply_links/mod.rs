@@ -18,7 +18,7 @@
 //!   idempotency are shared.
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Pool, Stmt};
+use crate::db::sql::{Conn, Pool, Stmt, Transact, Txn};
 use std::sync::Arc;
 
 use jiff::Timestamp;
@@ -172,7 +172,6 @@ pub struct ReplyLinks {
 }
 
 use crate::config::env;
-use crate::error::LogErr;
 pub use crate::link_token::hash;
 use crate::link_token::new_token;
 
@@ -351,25 +350,26 @@ impl ReplyLinks {
             return Ok(offered);
         }
 
-        // Claim the link atomically; whoever fails to claim it was too late.
+        // Claim the link and apply the action in one transaction so a failure or crash never burns the token.
         let hash = hash(token);
-        self.claim(&hash, action).await?;
-
         let appt = AppointmentRepository::find_by_id(&self.db, row.appointment_id).await?;
         let when = appt
             .map(|a| messages::when(a.start_datetime, view.lang, view.tz.clone()))
             // RCA-DECL-1: an appointment that no longer exists has no time to show.
             .unwrap_or(String::new());
-        let result = if action == LinkAction::Reschedule {
-            self.request_reschedule(&row, &view, &when).await
-        } else {
-            self.apply_through_writeback(&row, &view, action, barrier, &hash, &when, ctx)
-                .await
-        };
-        if result.is_err() {
-            self.release(&hash).await;
+        let txn = self.db.begin_txn().await?;
+        Self::claim_tx(&txn, &hash, action.as_str()).await?;
+        if action == LinkAction::Reschedule {
+            let outcome = self.request_reschedule_tx(&txn, &row, &view, &when).await?;
+            txn.commit().await.map_err(Error::Database)?;
+            return Ok(outcome);
         }
-        result
+        let (outcome, post) = self
+            .apply_through_writeback_tx(&txn, &row, &view, action, barrier, &hash, &when, ctx)
+            .await?;
+        txn.commit().await.map_err(Error::Database)?;
+        self.writeback.finish_post_commit(post).await;
+        Ok(outcome)
     }
 
     /// Real alternative times for a reschedule, if there are any to offer.
@@ -391,14 +391,14 @@ impl ReplyLinks {
         Some(o)
     }
 
-    /// Use the link up, atomically. Whoever fails to claim it was too late.
-    async fn claim(&self, hash: &str, action: LinkAction) -> Result<()> {
-        let claimed = self
-            .db
+    /// Use the link up inside the action's own transaction. Whoever fails to claim it was too late; if the
+    /// action fails or rolls back, the token stays open automatically.
+    async fn claim_tx(txn: &Txn, hash: &str, action: &str) -> Result<()> {
+        let claimed = txn
             .run(Stmt::new(
                 "UPDATE reply_tokens SET consumed_at = now(), consumed_action = $2 \
                  WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > now()",
-                [hash.to_string().into(), action.as_str().into()],
+                [hash.to_string().into(), action.into()],
             ))
             .await?;
         if claimed.rows_affected() == 0 {
@@ -407,24 +407,24 @@ impl ReplyLinks {
         Ok(())
     }
 
-    /// Give the link back after a refused or failed action, so the patient can try again.
-    async fn release(&self, hash: &str) {
-        self.db
-            .run(Stmt::new("UPDATE reply_tokens SET consumed_at = NULL, consumed_action = NULL WHERE token_hash = $1",
-                [hash.to_string().into()],
-            ))
-            .await
-            .log_error("giving a reply link back");
-    }
-
     /// Leads to rebook options (CAP-5); until then a person finds the new time. The appointment stands.
-    async fn request_reschedule(&self, row: &Row, view: &View, when: &str) -> Result<LinkOutcome> {
-        self.db
-            .run(Stmt::new("INSERT INTO staff_call_tasks (id, appointment_id, person_id, reason, due_at) VALUES ($1,$2,$3,'reschedule_request', now()) \
-                 ON CONFLICT (appointment_id, reason) DO NOTHING",
-                [Uuid::new_v4().into(), row.appointment_id.into(), row.person_id.into()],
-            ))
-.await?;
+    async fn request_reschedule_tx(
+        &self,
+        txn: &Txn,
+        row: &Row,
+        view: &View,
+        when: &str,
+    ) -> Result<LinkOutcome> {
+        txn.run(Stmt::new(
+            "INSERT INTO staff_call_tasks (id, appointment_id, person_id, reason, due_at) VALUES ($1,$2,$3,'reschedule_request', now()) \
+             ON CONFLICT (appointment_id, reason) DO NOTHING",
+            [
+                Uuid::new_v4().into(),
+                row.appointment_id.into(),
+                row.person_id.into(),
+            ],
+        ))
+        .await?;
         Ok(view.out(
             LinkStatus::RescheduleRequested,
             messages::text(view.lang, Kind::NeedsStaff, when, self.help_line.as_deref()),
@@ -436,8 +436,9 @@ impl ReplyLinks {
         clippy::too_many_arguments,
         reason = "the parts of one link action as the caller holds them"
     )]
-    async fn apply_through_writeback(
+    async fn apply_through_writeback_tx(
         &self,
+        txn: &Txn,
         row: &Row,
         view: &View,
         action: LinkAction,
@@ -445,7 +446,7 @@ impl ReplyLinks {
         hash: &str,
         when: &str,
         ctx: &UserContext,
-    ) -> Result<LinkOutcome> {
+    ) -> Result<(LinkOutcome, crate::writeback::PostCommit)> {
         let help = self.help_line.as_deref();
         let req = ReplyRequest {
             message_id: format!("link-{hash}"),
@@ -466,8 +467,8 @@ impl ReplyLinks {
             modality: None,
             received_at: None,
         };
-        let r = self.writeback.apply(req, ctx).await?;
-        Ok(if r.status == ReplyStatus::Applied {
+        let (r, post) = WriteBackService::apply_in_txn(txn, &req, ctx).await?;
+        let outcome = if r.status == ReplyStatus::Applied {
             let (kind, status) = if action == LinkAction::Confirm {
                 (Kind::Confirmed, LinkStatus::Confirmed)
             } else {
@@ -488,11 +489,12 @@ impl ReplyLinks {
                 LinkStatus::Rejected,
                 messages::text(view.lang, Kind::Failed, "", help),
             )
-        })
+        };
+        Ok((outcome, post))
     }
 
-    /// The patient chose one of the offered times. The link is used up by this tap, atomically, and given
-    /// back if the move is refused (for example the slot was just taken), so the patient can pick again.
+    /// The patient chose one of the offered times. Consuming the link and rebooking run in one transaction,
+    /// so a refusal or crash leaves the link open for the patient to pick again.
     pub async fn choose(
         &self,
         token: &str,
@@ -517,47 +519,27 @@ impl ReplyLinks {
             })?;
 
         let hash = hash(token);
-        let claimed = self
-            .db
-            .run(Stmt::new(
-                "UPDATE reply_tokens SET consumed_at = now(), consumed_action = 'rebook' \
-                 WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > now()",
-                [hash.clone().into()],
-            ))
-            .await?;
-        if claimed.rows_affected() == 0 {
-            return Err(Error::conflict("this link has already been used"));
-        }
-        match self
-            .rebook
-            .choose(row.appointment_id, offer_id, slot_id, ctx)
-            .await
-        {
-            Ok((_, new)) => Ok(LinkOutcome {
-                status: LinkStatus::Rebooked,
-                language: lang.code(),
-                message: messages::text(
-                    lang,
-                    Kind::Rebooked,
-                    &messages::when(new.start_datetime, lang, tz.clone()),
-                    None,
-                ),
-                options: vec![],
-                signpost: None,
-                starts_at: Some(new.start_datetime),
-                time_zone: crate::time::zone_name(&tz),
-            }),
-            Err(e) => {
-                self
-                    .db
-                    .run(Stmt::new("UPDATE reply_tokens SET consumed_at = NULL, consumed_action = NULL WHERE token_hash = $1",
-                        [hash.into()],
-                    ))
-                    .await
-.log_error("giving a reply link back");
-                Err(e)
-            }
-        }
+        let txn = self.db.begin_txn().await?;
+        Self::claim_tx(&txn, &hash, "rebook").await?;
+        let (old, new) =
+            RebookService::choose_tx(&txn, row.appointment_id, offer_id, slot_id, None, ctx)
+                .await?;
+        txn.commit().await.map_err(Error::Database)?;
+        self.rebook.publish_rebooked(&old, &new).await;
+        Ok(LinkOutcome {
+            status: LinkStatus::Rebooked,
+            language: lang.code(),
+            message: messages::text(
+                lang,
+                Kind::Rebooked,
+                &messages::when(new.start_datetime, lang, tz.clone()),
+                None,
+            ),
+            options: vec![],
+            signpost: None,
+            starts_at: Some(new.start_datetime),
+            time_zone: crate::time::zone_name(&tz),
+        })
     }
 }
 

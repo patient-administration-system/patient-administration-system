@@ -305,3 +305,27 @@ impl VirtualVisitService {
 .await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn virtual_visit_helpers_and_validation_work_without_db() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        assert!(!service_is_virtual_ok(&pool, None).await.expect("none slot"));
+        assert_eq!(Review::parse("confirm"), Some(Review::Confirm));
+        assert_eq!(Review::parse("veto"), Some(Review::Veto));
+        assert_eq!(Review::parse("other"), None);
+
+        let svc = VirtualVisitService::new(pool);
+        assert!(
+            svc.approve_service("   ", "Dr Evans", &UserContext::system())
+                .await
+                .is_err()
+        );
+    }
+}

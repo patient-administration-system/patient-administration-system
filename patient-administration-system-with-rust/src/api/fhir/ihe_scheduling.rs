@@ -497,4 +497,51 @@ mod tests {
         assert!(p.time("end").unwrap().is_some());
         assert!(p.time("missing").unwrap().is_none());
     }
+
+    #[tokio::test]
+    async fn ihe_error_response_location_owner_value_instant_and_base_url_env_override() {
+        // Internal error produces 500 fatal OperationOutcome without leaking detail.
+        let resp = failure(&Error::internal("db secret"));
+        assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+            .await
+            .expect("body");
+        let text = String::from_utf8(bytes.to_vec()).expect("utf8");
+        assert!(text.contains("\"fatal\""), "{text}");
+        assert!(!text.contains("db secret"), "{text}");
+
+        // valueInstant fallback on Params::time.
+        let instant_body = json!({"resourceType": "Parameters", "parameter": [
+            {"name": "start", "valueInstant": "2026-11-01T09:00:00Z"},
+        ]});
+        let p = Params::parse(&instant_body).unwrap();
+        assert!(p.time("start").unwrap().is_some());
+
+        // Room/bed owner maps to Location/<id>, unknown owner omits second participant.
+        let mut room_p = proposal("proposed", None);
+        room_p.owner_kind = "room".into();
+        let appt = to_appointment(&room_p);
+        assert!(
+            appt["participant"][1]["actor"]["reference"]
+                .as_str()
+                .unwrap()
+                .starts_with("Location/")
+        );
+        room_p.owner_kind = "other".into();
+        let appt_no_owner = to_appointment(&room_p);
+        assert_eq!(appt_no_owner["participant"].as_array().unwrap().len(), 1);
+
+        // base_url honours PAS_FHIR_BASE_URL when set.
+        let prev = std::env::var("PAS_FHIR_BASE_URL").ok();
+        // SAFETY: unit test restores the variable before returning.
+        unsafe { std::env::set_var("PAS_FHIR_BASE_URL", "https://pas.nhs.wales/fhir/r4/") };
+        assert_eq!(base_url(&HeaderMap::new()), "https://pas.nhs.wales/fhir/r4");
+        // SAFETY: restore.
+        unsafe {
+            match prev {
+                Some(v) => std::env::set_var("PAS_FHIR_BASE_URL", v),
+                None => std::env::remove_var("PAS_FHIR_BASE_URL"),
+            }
+        }
+    }
 }

@@ -349,4 +349,41 @@ mod client_message_tests {
         assert!(!client_text(&e).contains("relation"));
         assert_eq!(client_text(&"bad segment"), "bad segment".to_string());
     }
+
+    #[test]
+    fn search_streaming_and_render_text_is_withheld() {
+        for e in [
+            Error::Search("index /var/pas/tantivy is locked".into()),
+            Error::Streaming("broker 10.0.0.1 refused".into()),
+            Error::DeliveryRejected("broker 10.0.0.1 refused".into()),
+            Error::Render("template /srv/x.tera".into()),
+        ] {
+            let text = e.client_message();
+            assert!(
+                !text.contains("/var") && !text.contains("10.0.0.1") && !text.contains("/srv"),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn domain_error_conversion_and_render_helper_preserve_kind() {
+        use patient_administration_system_domain::Error as D;
+        assert!(matches!(Error::from(D::not_found("x")), Error::NotFound(_)));
+        assert!(matches!(
+            Error::from(D::validation("x")),
+            Error::Validation(_)
+        ));
+        assert!(matches!(
+            Error::from(D::Unprocessable("x".into())),
+            Error::Unprocessable(_)
+        ));
+        assert!(matches!(
+            Error::from(D::invalid_transition("x")),
+            Error::InvalidStateTransition(_)
+        ));
+        assert!(matches!(Error::from(D::conflict("x")), Error::Conflict(_)));
+        assert!(matches!(Error::from(D::config("x")), Error::Config(_)));
+        assert!(matches!(Error::render("bad template"), Error::Render(_)));
+    }
 }

@@ -694,6 +694,8 @@ mod tests {
 
     #[test]
     fn every_operation_has_its_own_id() {
+        alias_api_patients_search_get();
+        alias_api_practitioners_search_get();
         let doc = serde_json::to_value(ApiDoc::openapi()).expect("serialize");
         let mut seen = std::collections::HashMap::new();
         for (path, item) in doc["paths"].as_object().expect("paths") {
