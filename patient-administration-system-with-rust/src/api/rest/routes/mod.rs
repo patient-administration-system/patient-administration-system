@@ -122,5 +122,9 @@ pub fn router(state: AppState) -> Router {
         .layer(axum::middleware::from_fn(
             super::time_zone_guard::time_zone_guard_middleware,
         ))
+        // NFR-42: "now" in a body is the instant the request was received.
+        .layer(axum::middleware::from_fn(
+            super::received_at::received_at_middleware,
+        ))
         .with_state(state)
 }

@@ -48,7 +48,10 @@ pub enum RecurrenceEnd {
     Count { count: u32 },
     /// Stop after this datetime (inclusive — occurrences whose start
     /// is `<= until` are kept). Must be `>= series.start_datetime`.
-    Until { until: Timestamp },
+    Until {
+        #[serde(deserialize_with = "crate::entry_time::required")]
+        until: Timestamp,
+    },
 }
 
 /// One recurrence rule. Mirrors RFC 5545 fields but in struct form

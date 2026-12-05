@@ -11,7 +11,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 - **PostgreSQL 19 replaces 18** in the development stack, the compose files and CI. **An existing 18 data volume will not start under 19**: move it first (`operations/deployment.md`, "Upgrading PostgreSQL").
 - **Spec, NFR-40:** organisations, clinicians and patients may be in multiple time zones. Not built (TZ-1).
-- **Spec, NFR-42:** every time entry is to offer "Now", saved as UTC. Not built (TZ-3).
+- **"Now" (NFR-42, TZ-3):** wherever the API, FHIR, CSV or HL7 v2 take an instant, `now` is accepted and saved as the UTC instant of receipt. Not for a session template's time of day.
 - **Breaking, time zone (NFR-41, TZ-2): set `PAS_TIMEZONE` before upgrading.** There is no longer a Europe/London default. Unset, time entry is refused (API, HL7 v2 and the web UI), reminders and offers are not sent, and reads that need a clock fail. An unrecognised name is an error.
 - **Migration 76, referrals lost by an earlier move (AUD-2a, FR-237):** given back where the move was recorded; what could not be told is recorded for a person to check. Count both after upgrading (`operations/runbook.md`).
 - **Fixed, restore drill (AUD-6):** a database with no tables no longer passes the drill by comparing two empty lists.

@@ -19,6 +19,7 @@ pub struct CreateSeriesBody {
     #[serde(default)]
     pub worker_id: Option<Uuid>,
     pub service_type: String,
+    #[serde(deserialize_with = "crate::entry_time::required")]
     pub start_datetime: jiff::Timestamp,
     pub duration_minutes: u32,
     pub rule: RecurrenceRule,

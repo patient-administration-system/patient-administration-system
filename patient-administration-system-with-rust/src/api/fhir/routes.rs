@@ -134,6 +134,9 @@ pub fn router(state: AppState) -> Router {
         .layer(axum::middleware::from_fn(
             crate::api::rest::time_zone_guard::time_zone_guard_middleware,
         ))
+        .layer(axum::middleware::from_fn(
+            crate::api::rest::received_at::received_at_middleware,
+        ))
         .layer(axum::middleware::from_fn(fhir_media_type))
         .with_state(state)
 }

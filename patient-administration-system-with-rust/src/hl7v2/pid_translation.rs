@@ -291,6 +291,10 @@ pub fn parse_ft1(ft1: &Segment) -> crate::Result<Ft1> {
 pub fn parse_hl7_datetime(raw: &str) -> Option<jiff::Timestamp> {
     use jiff::civil::{Date, DateTime, Time};
     let raw = raw.trim();
+    // NFR-42: "now" is the instant the message was received.
+    if crate::entry_time::is_now(raw) {
+        return Some(crate::entry_time::received());
+    }
     if raw.is_empty() || !raw.is_ascii() {
         return None;
     }

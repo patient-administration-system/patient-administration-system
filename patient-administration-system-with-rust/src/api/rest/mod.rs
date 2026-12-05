@@ -60,6 +60,7 @@ pub mod idempotency;
 pub mod loop_guard;
 pub mod rate_limit;
 pub mod read_audit;
+pub mod received_at;
 pub mod routes;
 pub mod state;
 pub mod time_zone_guard;

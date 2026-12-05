@@ -39,7 +39,9 @@ pub struct NewAbsence {
     #[schema(value_type = String)]
     pub owner_kind: AbsentKind,
     pub owner_id: Uuid,
+    #[serde(deserialize_with = "crate::entry_time::required")]
     pub starts_at: Timestamp,
+    #[serde(deserialize_with = "crate::entry_time::required")]
     pub ends_at: Timestamp,
 }
 

@@ -38,6 +38,7 @@ pub struct TriageBody {
     /// The person who assigned the category.
     pub assessed_by: String,
     /// When it was assigned; defaults to now, never in the future.
+    #[serde(default, deserialize_with = "crate::entry_time::optional")]
     pub assessed_at: Option<Timestamp>,
 }
 
@@ -106,6 +107,7 @@ pub struct FirstContactBody {
     /// The clinician who first saw the patient.
     pub seen_by: String,
     /// When; defaults to now, not before arrival and never in the future.
+    #[serde(default, deserialize_with = "crate::entry_time::optional")]
     pub seen_at: Option<Timestamp>,
 }
 

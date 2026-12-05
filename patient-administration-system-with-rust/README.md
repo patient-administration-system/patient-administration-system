@@ -146,6 +146,8 @@ patient-administration-system-with-rust/
 
 User context for audit logging is taken from headers: `X-User-Id`, `X-User-Ip`, `X-User-Agent`. When `API_TOKEN` is set, all `/api/*` endpoints (except `/api/health`) require `Authorization: Bearer <token>`. With `PAS_REQUIRE_AUTH=true` they need a per-user token; `../scripts/dev-auth.sh` sets that up for development.
 
+**"Now".** Wherever a request takes an instant (a JSON or CSV field, a FHIR `dateTime` or `instant`, an HL7 v2 date-time), the word `now` is accepted in its place. It means the instant the request was received, and is saved in UTC. It needs no time zone. The OpenAPI document and the FHIR specification do not say so: it is this server's addition. A time of day on its own (a session template's `start_time`) does not take it.
+
 The table lists the main routes. [`spec/openapi.json`](../spec/openapi.json) has all 298, and Swagger UI serves the same document at `/swagger-ui/`.
 
 | Group | Method | Path |

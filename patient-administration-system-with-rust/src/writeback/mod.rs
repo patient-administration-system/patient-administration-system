@@ -79,7 +79,7 @@ pub struct ReplyRequest {
     /// For `convert`: `video` or `phone` (CAP-14).
     #[serde(default)]
     pub modality: Option<Modality>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::entry_time::optional")]
     pub received_at: Option<Timestamp>,
 }
 

@@ -145,7 +145,7 @@ impl Params {
         v["valueDateTime"]
             .as_str()
             .or_else(|| v["valueInstant"].as_str())
-            .and_then(|s| s.parse::<jiff::Timestamp>().ok())
+            .and_then(|s| crate::entry_time::parse(s).ok())
             .map(Some)
             .ok_or_else(|| Error::validation(format!("{name} must be a dateTime with a time zone")))
     }
@@ -482,6 +482,21 @@ mod tests {
         let e = p.only(&["start", "end"]).unwrap_err().to_string();
         assert!(e.contains("referral-identifier, specialty"), "{e}");
         assert!(Params::parse(&json!({"resourceType": "Patient"})).is_err());
+    }
+
+    /// NFR-42.
+    #[test]
+    fn a_time_parameter_may_be_now() {
+        let body = json!({"resourceType": "Parameters", "parameter": [
+            {"name": "start", "valueDateTime": "now"},
+        ]});
+        let at: Timestamp = "2026-11-01T09:00:00Z".parse().unwrap();
+        crate::entry_time::with_received(at, || {
+            assert_eq!(
+                Params::parse(&body).unwrap().time("start").unwrap(),
+                Some(at)
+            );
+        });
     }
 
     #[test]

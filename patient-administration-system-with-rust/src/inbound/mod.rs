@@ -57,7 +57,7 @@ pub struct InboundText {
     /// that channel.
     #[serde(default)]
     pub channel: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::entry_time::optional")]
     pub received_at: Option<Timestamp>,
 }
 

@@ -472,9 +472,8 @@ pub(super) fn parse_dt(body: &Value, key: &str) -> Result<jiff::Timestamp, Error
         .get(key)
         .and_then(|v| v.as_str())
         .ok_or_else(|| Error::validation(format!("Slot.{key} is required")))?;
-    // FHIR `instant`: RFC 3339 with a mandatory offset.
-    raw.parse::<jiff::Timestamp>()
-        .map_err(|e| Error::validation(format!("Slot.{key} {raw:?}: {e}")))
+    // FHIR `instant`: RFC 3339 with a mandatory offset. Or "now" (NFR-42), which FHIR itself does not have.
+    crate::entry_time::parse(raw).map_err(|e| Error::validation(format!("Slot.{key} {raw:?}: {e}")))
 }
 
 pub(super) fn parse_schedule_ref(body: &Value) -> Result<Uuid, Error> {

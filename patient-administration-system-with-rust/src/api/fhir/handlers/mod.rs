@@ -248,6 +248,15 @@ mod tests {
         assert_eq!(got.strftime("%Y%m%d%H%M%S").to_string(), "20260601090000");
     }
 
+    /// NFR-42.
+    #[test]
+    fn parse_dt_takes_now_as_the_instant_of_receipt() {
+        let at: jiff::Timestamp = "2026-06-01T09:00:00Z".parse().unwrap();
+        crate::entry_time::with_received(at, || {
+            assert_eq!(parse_dt(&json!({ "start": "now" }), "start").unwrap(), at);
+        });
+    }
+
     #[test]
     fn parse_dt_rejects_garbage() {
         let v = json!({ "start": "not a date" });
