@@ -19,6 +19,10 @@ erDiagram
 
 People are not modelled here. Rows carry `person_id` (patient) and `worker_id` (staff) from the upstream services.
 
+## Time zones
+
+An organisation may be in multiple time zones: global companies, worldwide nonprofits, multinational agencies and nomad workers are examples (NFR-40). A time zone is therefore not a property of the organisation or the deployment. Today it is (`PAS_TIMEZONE`); which of a place of care, a clinician, a staff member and a patient carries a zone, and which one governs each date and time, is not yet decided (TZ-1).
+
 ## Appointment status
 
 `proposed → booked → arrived → fulfilled`, with `cancelled` and `no_show` as terminal states. A transition to the same state, or out of a terminal state, MUST be rejected.

@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Spec, NFR-40:** an organisation may be in multiple time zones. Not built (TZ-1).
 - **Migration 76, referrals lost by an earlier move (AUD-2a, FR-237):** given back where the move was recorded; what could not be told is recorded for a person to check. Count both after upgrading (`operations/runbook.md`).
 - **Fixed, restore drill (AUD-6):** a database with no tables no longer passes the drill by comparing two empty lists.
 - **Merged:** GitHub's `main` and the work that existed only in this checkout are one history (REC-1). Where both had fixed the same audit finding, GitHub's fix is the one kept.

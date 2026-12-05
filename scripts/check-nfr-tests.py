@@ -36,6 +36,7 @@ ALLOWED = {
     "NFR-17": "NOT YET BUILT, stated in its row: there is one unversioned /api, so no header to test yet",
     "NFR-37": "NOT YET BUILT, stated in its row: managed configuration and tablet layouts are MOB-9",
     "NFR-38": "NOT YET BUILT, stated in its row: memory-only record text and its marker test are MOB-9",
+    "NFR-40": "NOT YET BUILT, stated in its row: more than one time zone is TZ-1",
 }
 
 
