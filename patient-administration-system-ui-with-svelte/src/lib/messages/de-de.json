@@ -112,6 +112,7 @@
   "error.403": "Sie haben keinen Zugriff auf diese Seite.",
   "error.404": "Seite nicht gefunden.",
   "error.502": "Ein Dienst, von dem diese Seite abhängt, ist nicht verfügbar.",
+  "error.timeZone": "Es ist keine Zeitzone festgelegt, daher können Zeiten weder angezeigt noch eingegeben werden. Bitten Sie Ihre Systemadministration, eine festzulegen.",
   "error.generic": "Etwas ist schiefgelaufen.",
   "error.back": "Zurück zum Anfang",
   "calendar.day": "Tag",

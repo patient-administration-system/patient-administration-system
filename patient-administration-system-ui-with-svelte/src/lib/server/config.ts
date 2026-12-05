@@ -1,21 +1,30 @@
 // Server-side BFF configuration (never bundled into the browser).
 
 import * as env from "$app/env/private";
+import { error } from "@sveltejs/kit";
 import { readFileSync } from "node:fs";
 import type { OidcConfig } from "./oidc";
 import { knownZone } from "../views.js";
 
 /**
- * The clinic's time zone (`PAS_TIMEZONE`, the same setting the PAS reads; default Europe/London). Pages show
- * appointment days and times on this clock, as the reminders do (PA-13). A name the runtime does not know falls
- * back to the default, with a warning.
+ * The clinic's time zone (`PAS_TIMEZONE`, the same setting the PAS reads), or `null` when it is not set. There is
+ * no default (NFR-41). Pages show appointment days and times on this clock, as the reminders do (PA-13). A name
+ * the runtime does not know is an error that names it, not an unset zone.
  */
-export function clinicTimeZone(): string {
-  const zone = knownZone(env.PAS_TIMEZONE);
-  if (!zone && (env.PAS_TIMEZONE ?? "").trim()) {
-    console.warn(`PAS_TIMEZONE=${env.PAS_TIMEZONE} is not a time zone name; using Europe/London`);
-  }
-  return zone ?? "Europe/London";
+export function clinicTimeZone(): string | null {
+  const name = (env.PAS_TIMEZONE ?? "").trim();
+  if (!name) return null;
+  const zone = knownZone(name);
+  if (!zone) throw new Error(`PAS_TIMEZONE=${JSON.stringify(env.PAS_TIMEZONE)} is not a time zone name`);
+  return zone;
+}
+
+/** What the error page is told when a page that shows or takes times has no zone to do it in. */
+export const TIME_ZONE_REQUIRED = "time_zone_required";
+
+/** The clinic's time zone for a page that shows or takes times: with none set, the page is refused. */
+export function requireClinicTimeZone(): string {
+  return clinicTimeZone() ?? error(503, { message: TIME_ZONE_REQUIRED });
 }
 
 /** PAS REST API base URL and the shared bearer token the BFF adds to every call. */

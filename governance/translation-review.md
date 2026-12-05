@@ -57,6 +57,7 @@ All non-English catalogues in `patient-administration-system-ui-with-svelte/src/
 - **Appointment and message pages (PA-14, 2026-11-27).** `myAppointments.upcoming`, `.past`, `.older`, `.noUpcoming` and `myMessages.older`: the headings for visits to come and earlier ones, and the links to older pages. First drafts.
 
 - **Clinic time zone note (PA-13, 2026-11-27).** `time.zoneNote`: "Times are shown on the clinic's clock ({zone})", with the zone's IANA name (for example `Europe/London`) untranslated. First drafts.
+- **No time zone set (NFR-41, 2026-12-05).** `error.timeZone`: "No time zone is set, so times cannot be shown or entered. Ask your system administrator to set one." First drafts in every language.
 
 - **Privacy page (UI-4, 2026-11-16).** `privacy.*` and `app.privacy`, in the UI and as a page on the public website in five languages. It names the cookies (`theme`, `locale`) and storage keys as code, untranslated. A reviewer should check that each translation says no more and no less than the English about what is kept and for how long. First drafts.
 

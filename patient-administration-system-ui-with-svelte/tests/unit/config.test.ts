@@ -74,12 +74,24 @@ describe("serviceToken", () => {
 });
 
 describe("the clinic time zone", () => {
-  it("is PAS_TIMEZONE when the runtime knows it, and Europe/London otherwise, with a warning for a bad name", async () => {
+  it("is PAS_TIMEZONE when the runtime knows it", async () => {
     expect((await withEnv({ PAS_TIMEZONE: "America/New_York" })).config.clinicTimeZone()).toBe("America/New_York");
-    expect((await withEnv({})).config.clinicTimeZone()).toBe("Europe/London");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect((await withEnv({ PAS_TIMEZONE: "Mars/Olympus" })).config.clinicTimeZone()).toBe("Europe/London");
-    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it("is nothing when unset or blank, never a default, and a page that needs it is refused (NFR-41)", async () => {
+    for (const env of [{}, { PAS_TIMEZONE: "  " }] as Record<string, string>[]) {
+      const { config } = await withEnv(env);
+      expect(config.clinicTimeZone()).toBeNull();
+      expect(() => config.requireClinicTimeZone()).toThrow(
+        expect.objectContaining({ status: 503, body: expect.objectContaining({ message: "time_zone_required" }) }),
+      );
+    }
+  });
+
+  it("is an error naming the value when the name is not recognised, not an unset zone (NFR-41)", async () => {
+    const { config } = await withEnv({ PAS_TIMEZONE: "Mars/Olympus" });
+    expect(() => config.clinicTimeZone()).toThrow(/Mars\/Olympus.*not a time zone name/);
+    expect(() => config.requireClinicTimeZone()).toThrow(/Mars\/Olympus/);
   });
 });
 
@@ -157,13 +169,5 @@ describe("the session store", () => {
   it("stops the server on a misconfiguration", async () => {
     expect((await withEnv({ OIDC_SESSION_STORE: "redis" })).instance.sessions).toThrow(/REDIS_URL/);
     expect((await withEnv({ OIDC_SESSION_STORE: "postgres" })).instance.sessions).toThrow(/memory or redis/);
-  });
-});
-
-describe("clinicTimeZone", () => {
-  it("defaults to Europe/London, honours a valid IANA zone, and falls back on nonsense", async () => {
-    expect((await withEnv({})).config.clinicTimeZone()).toBe("Europe/London");
-    expect((await withEnv({ PAS_TIMEZONE: "America/New_York" })).config.clinicTimeZone()).toBe("America/New_York");
-    expect((await withEnv({ PAS_TIMEZONE: "Mars/Olympus_Mons" })).config.clinicTimeZone()).toBe("Europe/London");
   });
 });

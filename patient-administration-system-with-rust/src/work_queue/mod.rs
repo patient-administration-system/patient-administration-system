@@ -141,7 +141,7 @@ pub struct WorkQueueService {
     /// The working calendar, or why the setting for it cannot be used (start-up refuses it; a service built
     /// anyway reports it on first use instead of using a made-up calendar, RCA-IN-2).
     calendar: std::result::Result<WorkingCalendar, String>,
-    tz: TimeZone,
+    tz: std::result::Result<TimeZone, String>,
 }
 
 /// How far back a fact makes an `unreached` item: older than this, it is history, not work.
@@ -182,11 +182,17 @@ impl WorkQueueService {
         self.calendar.as_ref().map_err(|e| Error::config(e.clone()))
     }
 
+    fn tz(&self) -> Result<&jiff::tz::TimeZone> {
+        self.tz
+            .as_ref()
+            .map_err(|e| Error::Unprocessable(e.clone()))
+    }
+
     pub fn new(db: Pool) -> Self {
         Self {
             db,
             calendar: WorkingCalendar::from_env().map_err(|e| e.to_string()),
-            tz: crate::inbound::messages::timezone(),
+            tz: crate::inbound::messages::timezone().map_err(|e| e.to_string()),
         }
     }
 
@@ -304,7 +310,10 @@ impl WorkQueueService {
                     person_id: r.col("person_id")?,
                     subject_kind: Some("pathway"),
                     subject_id: r.col("pathway_id")?,
-                    due: final_by.map(|d| end_of(d, &self.tz)).transpose()?,
+                    due: match final_by {
+                        Some(d) => Some(end_of(d, self.tz()?)?),
+                        None => None,
+                    },
                     since: now,
                     priority: kind.priority(),
                 }
@@ -325,8 +334,8 @@ impl WorkQueueService {
             WorkKind::AbsenceRebook => {
                 let since: Timestamp = r.col("recorded_at")?;
                 let starts: Timestamp = r.col("start_datetime")?;
-                let due =
-                    due_after(since, kind.working_days(), self.calendar()?, &self.tz)?.min(starts);
+                let due = due_after(since, kind.working_days(), self.calendar()?, self.tz()?)?
+                    .min(starts);
                 Open {
                     source_id: r.col("id")?,
                     person_id: r.col("person_id")?,
@@ -401,7 +410,7 @@ impl WorkQueueService {
         for o in open {
             let due = match o.due {
                 Some(d) => d,
-                None => due_after(o.since, kind.working_days(), self.calendar()?, &self.tz)?,
+                None => due_after(o.since, kind.working_days(), self.calendar()?, self.tz()?)?,
             };
             match known
                 .get(&o.source_id)
@@ -524,11 +533,11 @@ impl WorkQueueService {
     /// day's), split into those already past due and the rest: the reminder shown before an item is due.
     pub async fn reminders(&self, owner: &str, now: Timestamp) -> Result<Reminders> {
         let owner = crate::validation::named_person(owner, "reminders are for a signed-in person")?;
-        let today = crate::time::date_in(now, &self.tz);
-        let mut due_by = end_of(self.calendar()?.add_working_days(today, 0)?, &self.tz)?;
+        let today = crate::time::date_in(now, self.tz()?);
+        let mut due_by = end_of(self.calendar()?.add_working_days(today, 0)?, self.tz()?)?;
         if due_by <= now {
             // After 17:00: the next working day's end.
-            due_by = due_after(now, 1, self.calendar()?, &self.tz)?;
+            due_by = due_after(now, 1, self.calendar()?, self.tz()?)?;
         }
         let items = self
             .db

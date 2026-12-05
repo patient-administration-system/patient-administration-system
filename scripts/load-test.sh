@@ -24,7 +24,7 @@ cargo build --release -p patient-administration-system --bin patient-administrat
 # The rate limit exists to stop one client sending thousands of requests a minute, which is what a load
 # test is; with it on, the numbers would measure the limit. Logging at warn keeps the log from being the
 # bottleneck.
-SERVER_HOST=127.0.0.1 SERVER_PORT="$port" PAS_RATE_LIMIT_RPM=0 RUST_LOG="${LOAD_RUST_LOG:-warn}" \
+SERVER_HOST=127.0.0.1 SERVER_PORT="$port" PAS_TIMEZONE="${PAS_TIMEZONE:-Europe/London}" PAS_RATE_LIMIT_RPM=0 RUST_LOG="${LOAD_RUST_LOG:-warn}" \
     target/release/patient-administration-system >target/load-server.log 2>&1 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT

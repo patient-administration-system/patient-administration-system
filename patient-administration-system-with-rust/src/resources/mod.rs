@@ -71,7 +71,7 @@ impl ResourcesService {
         use crate::db::row::RowExt;
         use crate::db::sql::{Conn, Stmt};
         let occupancy = self.ward_occupancy(ward_id).await?;
-        let tz = crate::inbound::messages::timezone();
+        let tz = crate::inbound::messages::timezone()?;
         let today = jiff::Timestamp::now().to_zoned_datetime(tz.clone()).date();
         let rows = self
             .db

@@ -43,10 +43,10 @@ crate::string_enum! {
 pub const NEAR_TARGET_DAYS: i64 = 7;
 
 /// Today in the service's time zone, so "days waited" turns over at local midnight.
-pub fn today() -> Date {
-    Timestamp::now()
-        .to_zoned_datetime(crate::inbound::messages::timezone())
-        .date()
+pub fn today() -> crate::Result<Date> {
+    Ok(Timestamp::now()
+        .to_zoned_datetime(crate::inbound::messages::timezone()?)
+        .date())
 }
 
 /// Whole days waited and where they stand against a target (FR-208, FR-211, FR-212).
@@ -267,6 +267,6 @@ mod tests {
         assert_eq!(median(&[3]), Some(3.0));
         assert_eq!(median(&[1, 2, 10]), Some(2.0));
         assert_eq!(median(&[1, 2, 4, 10]), Some(3.0));
-        assert!(today().year() >= 2025);
+        assert!(today().is_ok_and(|d| d.year() >= 2025));
     }
 }

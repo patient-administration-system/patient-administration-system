@@ -36,6 +36,8 @@ services:
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: 8080
       RUST_LOG: info
+      # The clinic's time zone, an IANA name. No default (NFR-41): without it, time entry is refused.
+      PAS_TIMEZONE: ${PAS_TIMEZONE:-}
     depends_on:
       postgres:
         condition: service_healthy

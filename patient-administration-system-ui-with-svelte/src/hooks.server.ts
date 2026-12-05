@@ -10,7 +10,7 @@ import {
   providerMetadata,
 } from "#lib/server/oidc-session.js";
 import { sessions } from "#lib/server/session-store-instance.js";
-import { PAS_API_URL, oidcConfig, oidcOptions } from "#lib/server/config.js";
+import { PAS_API_URL, clinicTimeZone, oidcConfig, oidcOptions } from "#lib/server/config.js";
 import { REQUEST_ID, requestIdFor, withRequestId } from "#lib/server/request-id.js";
 import { allowFormActionTo, applySecurityHeaders, isHttps } from "#lib/security-headers.js";
 import {
@@ -35,6 +35,8 @@ export function negotiateLocale(cookies: Pick<Cookies, "get">, acceptLanguage: s
 }
 
 sessions().setIdleSeconds(oidcOptions().idleSeconds);
+// An unrecognised PAS_TIMEZONE stops the server here, naming it (NFR-41). Unset is not an error until a page needs it.
+clinicTimeZone();
 
 /** The identity provider's origin when sign-out also ends the provider's session, else null. */
 function providerSignoutOrigin(): string | null {

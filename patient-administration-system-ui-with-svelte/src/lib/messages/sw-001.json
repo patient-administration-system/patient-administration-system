@@ -112,6 +112,7 @@
   "error.403": "Huna ruhusa ya kufikia ukurasa huu.",
   "error.404": "Ukurasa haujapatikana.",
   "error.502": "Huduma ambayo ukurasa huu unaitegemea haipatikani.",
+  "error.timeZone": "Saa za eneo hazijawekwa, kwa hivyo nyakati haziwezi kuonyeshwa wala kuingizwa. Mwombe msimamizi wa mfumo wako aziweke.",
   "error.generic": "Kuna tatizo lililotokea.",
   "error.back": "Rudi mwanzo",
   "calendar.day": "Siku",

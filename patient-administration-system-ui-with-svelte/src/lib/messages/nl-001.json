@@ -112,6 +112,7 @@
   "error.403": "U hebt geen toegang tot deze pagina.",
   "error.404": "Pagina niet gevonden.",
   "error.502": "Een dienst waarvan deze pagina afhankelijk is, is niet beschikbaar.",
+  "error.timeZone": "Er is geen tijdzone ingesteld, dus tijden kunnen niet worden weergegeven of ingevoerd. Vraag uw systeembeheerder om er een in te stellen.",
   "error.generic": "Er is iets misgegaan.",
   "error.back": "Terug naar het begin",
   "calendar.day": "Dag",

@@ -20,7 +20,7 @@ PAS_PASETO_KEYS_URL=http://127.0.0.1:8195/keys.json PAS_REQUIRE_AUTH=true \
 
 # 4. The UI (http://localhost:5173)
 cd patient-administration-system-ui-with-svelte
-cp .env.example .env     # set PAS_API_URL, OIDC_*, and PAS_API_TOKEN_FILE=<repo>/.dev-auth/service.token
+cp .env.example .env     # set PAS_API_URL, PAS_TIMEZONE, OIDC_*, and PAS_API_TOKEN_FILE=<repo>/.dev-auth/service.token
 pnpm install && pnpm run dev
 ```
 

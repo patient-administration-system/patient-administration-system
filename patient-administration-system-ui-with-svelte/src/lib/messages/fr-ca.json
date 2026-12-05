@@ -112,6 +112,7 @@
   "error.403": "Vous n’avez pas accès à cette page.",
   "error.404": "Page introuvable.",
   "error.502": "Un service dont dépend cette page n’est pas disponible.",
+  "error.timeZone": "Aucun fuseau horaire n’est défini : les heures ne peuvent être ni affichées ni saisies. Demandez à votre administrateur système d’en définir un.",
   "error.generic": "Une erreur s’est produite.",
   "error.back": "Retour à l’accueil",
   "calendar.day": "Jour",

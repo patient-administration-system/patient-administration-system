@@ -118,5 +118,9 @@ pub fn router(state: AppState) -> Router {
         .layer(axum::middleware::from_fn(
             super::concurrency::etag_middleware,
         ))
+        // NFR-41: with no time zone set, a write that carries a time is refused before anything else sees it.
+        .layer(axum::middleware::from_fn(
+            super::time_zone_guard::time_zone_guard_middleware,
+        ))
         .with_state(state)
 }

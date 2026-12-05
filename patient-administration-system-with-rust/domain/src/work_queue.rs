@@ -172,7 +172,7 @@ mod tests {
     use crate::time::utc;
 
     fn london() -> TimeZone {
-        crate::time::zone(crate::config::env::DEFAULT_TIME_ZONE).unwrap()
+        crate::time::zone(crate::config::env::EXAMPLE_TIME_ZONE).unwrap()
     }
 
     #[test]

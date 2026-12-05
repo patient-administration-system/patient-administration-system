@@ -112,6 +112,7 @@
   "error.403": "Du har inte behörighet till den här sidan.",
   "error.404": "Sidan hittades inte.",
   "error.502": "En tjänst som den här sidan är beroende av är inte tillgänglig.",
+  "error.timeZone": "Ingen tidszon är inställd, så tider kan varken visas eller anges. Be din systemadministratör att ställa in en.",
   "error.generic": "Något gick fel.",
   "error.back": "Tillbaka till början",
   "calendar.day": "Dag",

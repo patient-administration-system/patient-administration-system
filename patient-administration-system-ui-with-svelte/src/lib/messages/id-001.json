@@ -112,6 +112,7 @@
   "error.403": "Anda tidak memiliki akses ke halaman ini.",
   "error.404": "Halaman tidak ditemukan.",
   "error.502": "Layanan yang diandalkan halaman ini tidak tersedia.",
+  "error.timeZone": "Zona waktu belum ditetapkan, sehingga waktu tidak dapat ditampilkan atau dimasukkan. Minta administrator sistem Anda untuk menetapkannya.",
   "error.generic": "Terjadi kesalahan.",
   "error.back": "Kembali ke awal",
   "calendar.day": "Hari",

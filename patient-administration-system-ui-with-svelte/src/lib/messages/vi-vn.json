@@ -112,6 +112,7 @@
   "error.403": "Quý vị không có quyền truy cập trang này.",
   "error.404": "Không tìm thấy trang.",
   "error.502": "Một dịch vụ mà trang này phụ thuộc vào hiện không khả dụng.",
+  "error.timeZone": "Chưa đặt múi giờ nên không thể hiển thị hoặc nhập giờ. Hãy đề nghị quản trị viên hệ thống đặt múi giờ.",
   "error.generic": "Đã xảy ra sự cố.",
   "error.back": "Quay về trang đầu",
   "calendar.day": "Ngày",

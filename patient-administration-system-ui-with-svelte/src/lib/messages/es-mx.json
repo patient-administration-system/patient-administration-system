@@ -112,6 +112,7 @@
   "error.403": "No tiene acceso a esta página.",
   "error.404": "No se encontró la página.",
   "error.502": "Un servicio del que depende esta página no está disponible.",
+  "error.timeZone": "No hay ninguna zona horaria configurada, por lo que no se pueden mostrar ni introducir horas. Pida a la persona que administra el sistema que configure una.",
   "error.generic": "Algo salió mal.",
   "error.back": "Volver al inicio",
   "calendar.day": "Día",

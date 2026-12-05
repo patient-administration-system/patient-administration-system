@@ -442,7 +442,7 @@ impl InboundService {
         let who = Who {
             person,
             lang: lang.unwrap_or(Lang::En),
-            tz: messages::timezone(),
+            tz: messages::timezone()?,
         };
 
         // Work out what is being asked of which appointment.

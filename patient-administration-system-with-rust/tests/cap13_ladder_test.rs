@@ -395,7 +395,7 @@ async fn opt_outs_stop_every_step_and_quiet_hours_only_hold_one() {
     // Wall-clock arithmetic, because the window is wall-clock: the random start can land in the hour the clocks go
     // back, where an hour of elapsed time later reads the same as now, and the window would leave now out.
     let local = now
-        .to_zoned_datetime(patient_administration_system::inbound::messages::timezone())
+        .to_zoned_datetime(patient_administration_system::inbound::messages::timezone().unwrap())
         .time();
     let around = QuietHours::parse(&format!(
         "{}-{}",

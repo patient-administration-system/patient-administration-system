@@ -19,7 +19,7 @@ impl NoShowService {
         &self,
         appointment_id: Uuid,
     ) -> Result<Option<(Uuid, Inputs, Timestamp)>> {
-        let tz = crate::inbound::messages::timezone();
+        let tz = crate::inbound::messages::timezone()?;
         let Some(r) = self
             .db
             .one(Stmt::new("SELECT a.person_id, a.start_datetime, a.created_at, a.updated_at, d.age_band, \

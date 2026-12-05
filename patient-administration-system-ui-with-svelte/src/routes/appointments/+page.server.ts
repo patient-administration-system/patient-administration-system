@@ -8,14 +8,14 @@ import {
   type NoShowItem,
 } from "#lib/server/pas.js";
 import { fromPas, signedInFetch } from "#lib/server/route.js";
-import { clinicTimeZone } from "#lib/server/config.js";
+import { requireClinicTimeZone } from "#lib/server/config.js";
 import { todayIn } from "#lib/views.js";
 
 const DAY = 86_400_000;
 
 export const load: PageServerLoad = async ({ locals, fetch }) => {
-  const zone = clinicTimeZone();
   requireStaff(locals, "/appointments");
+  const zone = requireClinicTimeZone();
   const now = Date.now();
   const f = signedInFetch(fetch, locals);
   const appointments = await fromPas(

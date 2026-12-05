@@ -192,7 +192,7 @@ impl RebookService {
     pub async fn offer(&self, appointment_id: Uuid) -> Result<Offer> {
         let appt = self.movable(appointment_id).await?;
         let now = Timestamp::now();
-        let tz = messages::timezone();
+        let tz = messages::timezone()?;
         let candidates = self.candidates(&appt, now).await?;
         let empty = || Offer {
             offer_id: None,
@@ -437,7 +437,7 @@ mod tests {
         assert_eq!(
             part_of_day(
                 s.starts_at,
-                &crate::time::zone(crate::config::env::DEFAULT_TIME_ZONE).unwrap()
+                &crate::time::zone(crate::config::env::EXAMPLE_TIME_ZONE).unwrap()
             ),
             2
         );
@@ -449,7 +449,7 @@ mod tests {
         assert_eq!(
             part_of_day(
                 m.starts_at,
-                &crate::time::zone(crate::config::env::DEFAULT_TIME_ZONE).unwrap()
+                &crate::time::zone(crate::config::env::EXAMPLE_TIME_ZONE).unwrap()
             ),
             0
         );

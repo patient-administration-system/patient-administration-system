@@ -130,6 +130,10 @@ pub fn router(state: AppState) -> Router {
         .layer(axum::middleware::from_fn(
             crate::api::rest::loop_guard::loop_guard_middleware,
         ))
+        // NFR-41: with no time zone set, a write that carries a time is refused.
+        .layer(axum::middleware::from_fn(
+            crate::api::rest::time_zone_guard::time_zone_guard_middleware,
+        ))
         .layer(axum::middleware::from_fn(fhir_media_type))
         .with_state(state)
 }

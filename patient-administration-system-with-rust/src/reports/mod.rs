@@ -233,7 +233,7 @@ impl ReportService {
         to: Timestamp,
         group: GroupBy,
     ) -> Result<Vec<Row>> {
-        let tz = crate::time::zone_name(&crate::inbound::messages::timezone());
+        let tz = crate::time::zone_name(&crate::inbound::messages::timezone()?);
         let (appt_key, slot_key) = match group {
             GroupBy::Day => (
                 "to_char(a.start_datetime AT TIME ZONE $3::text, 'YYYY-MM-DD')",

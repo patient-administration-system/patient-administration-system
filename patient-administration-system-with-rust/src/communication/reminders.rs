@@ -161,6 +161,8 @@ impl ReminderService {
         appointments: Vec<Appointment>,
         now: Timestamp,
     ) -> Result<ReminderReport> {
+        // Without a zone no reminder can say when, so nothing is claimed or sent (NFR-41).
+        crate::inbound::messages::timezone()?;
         let required = super::templates::required_locales();
         let ids: Vec<uuid::Uuid> = templates.iter().map(|t| t.id).collect();
         let mut report = ReminderReport {
@@ -265,12 +267,13 @@ impl ReminderService {
         ctx: &UserContext,
     ) -> Result<Tried> {
         let lang = crate::inbound::messages::Lang::from_preference(Some(&template.locale));
+        let zone = crate::inbound::messages::timezone()?;
         let extra = serde_json::json!({
             "appointment": {
                 "id": a.id,
                 "start": a.start_datetime.to_string(),
                 "end": a.end_datetime.to_string(),
-                "when": crate::inbound::messages::when(a.start_datetime, lang, crate::inbound::messages::timezone()),
+                "when": crate::inbound::messages::when(a.start_datetime, lang, zone.clone()),
                 "reason": a.reason,
             }
         });
@@ -307,7 +310,7 @@ impl ReminderService {
             if super::consent::is_intrusive(*channel)
                 && self
                     .quiet_hours
-                    .is_some_and(|q| q.contains(now, crate::inbound::messages::timezone()))
+                    .is_some_and(|q| q.contains(now, zone.clone()))
             {
                 deferred = true;
                 break;

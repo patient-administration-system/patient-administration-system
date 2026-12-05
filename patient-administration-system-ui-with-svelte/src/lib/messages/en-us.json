@@ -112,6 +112,7 @@
   "error.403": "You do not have access to this page.",
   "error.404": "Page not found.",
   "error.502": "A service this page depends on is not available.",
+  "error.timeZone": "No time zone is set, so times cannot be shown or entered. Ask your system administrator to set one.",
   "error.generic": "Something went wrong.",
   "error.back": "Back to the start",
   "calendar.day": "Day",

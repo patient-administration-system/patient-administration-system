@@ -24,8 +24,12 @@ use crate::suspicions::NewSuspicion;
     )
 )]
 pub async fn profile(State(state): State<AppState>) -> HandlerResult {
+    let tz = match crate::inbound::messages::timezone() {
+        Ok(tz) => tz,
+        Err(e) => return error_to_response(e),
+    };
     ok_json(ActiveProfile {
-        time_zone: crate::time::zone_name(&crate::inbound::messages::timezone()),
+        time_zone: crate::time::zone_name(&tz),
         profile: state.suspicions.profile().clone(),
     })
 }

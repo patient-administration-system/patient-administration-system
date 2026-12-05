@@ -11,4 +11,6 @@ RUN apt-get update \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY . .
+# The tests need a time zone; the server has no default (NFR-41).
+ENV PAS_TIMEZONE=Europe/London
 CMD ["cargo", "test", "--lib"]

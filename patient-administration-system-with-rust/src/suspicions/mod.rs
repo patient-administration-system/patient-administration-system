@@ -153,7 +153,7 @@ impl SuspicionService {
             ))
             .await?
             .ok_or_else(|| Error::not_found(format!("suspected condition {id}")))?;
-        from_row(&r, &self.profile, today())
+        from_row(&r, &self.profile, today()?)
     }
 
     /// Every suspicion on a referral, oldest point of suspicion first.
@@ -175,7 +175,7 @@ impl SuspicionService {
     }
 
     async fn list(&self, tail: &str, params: Vec<crate::db::sql::Param>) -> Result<Vec<Suspicion>> {
-        let today = today();
+        let today = today()?;
         let rows = self
             .db
             .all(Stmt::new(
@@ -250,7 +250,7 @@ impl SuspicionService {
                 "unique_pathway_identifier is at most 24 characters",
             ));
         }
-        if n.suspected_on > today() {
+        if n.suspected_on > today()? {
             return Err(Error::validation(
                 "suspected_on (the point of suspicion) cannot be in the future",
             ));
@@ -417,7 +417,7 @@ impl SuspicionService {
                 StopReason::NAMES.join(", ")
             ))
         })?;
-        if stopped_on > today() {
+        if stopped_on > today()? {
             return Err(Error::validation("stopped_on cannot be in the future"));
         }
         let stopped_by = crate::validation::named_person(
@@ -522,7 +522,7 @@ impl SuspicionService {
                     .map(String::from)
             })
             .transpose()?;
-        if a.suspected_on.is_some_and(|d| d > today()) {
+        if a.suspected_on.map(|d| today().map(|t| d > t)).transpose()? == Some(true) {
             return Err(Error::validation(
                 "suspected_on (the point of suspicion) cannot be in the future",
             ));

@@ -65,7 +65,8 @@ fn new(condition: &str, subtype: Option<&str>, days_ago: i64) -> NewSuspicion {
         subtype: subtype.map(String::from),
         subtype_scheme: None,
         unique_pathway_identifier: None,
-        suspected_on: today() - patient_administration_system::time::try_days(days_ago).unwrap(),
+        suspected_on: today().unwrap()
+            - patient_administration_system::time::try_days(days_ago).unwrap(),
         suspected_by: "Dr Rhian Evans".into(),
         recorded_by: "Gareth Jones".into(),
     }
@@ -330,7 +331,7 @@ async fn a_clock_stops_once_and_never_before_it_started() {
         ),
         (
             "treatment_started",
-            today() + patient_administration_system::time::days(1),
+            today().unwrap() + patient_administration_system::time::days(1),
             "Dr A Bevan",
             "in the future",
         ),
@@ -457,7 +458,14 @@ async fn the_open_list_orders_by_wait_and_marks_the_target() {
     assert!(urology.iter().all(|x| x.subtype.as_deref() == Some("10")));
     assert!(urology.iter().any(|x| x.id == near.id));
     wales
-        .stop_if_unchanged(near.id, "downgraded", today(), "Dr A Bevan", None, &sys())
+        .stop_if_unchanged(
+            near.id,
+            "downgraded",
+            today().unwrap(),
+            "Dr A Bevan",
+            None,
+            &sys(),
+        )
         .await
         .unwrap();
     let after = common::every_page(|rows| wales.open(None, None, rows)).await;
@@ -666,7 +674,7 @@ async fn recording_and_stopping_audit_and_publish() {
         .stop_if_unchanged(
             x.id,
             "treatment_started",
-            today(),
+            today().unwrap(),
             "Dr A Bevan",
             None,
             &sys(),
@@ -744,7 +752,7 @@ async fn stopping_needs_the_version_read() {
     assert_eq!(st, StatusCode::OK);
     let tag = tag.expect("an ETag");
 
-    let body = serde_json::json!({"reason": "downgraded", "stopped_on": today(), "stopped_by": "Dr A Bevan"});
+    let body = serde_json::json!({"reason": "downgraded", "stopped_on": today().unwrap(), "stopped_by": "Dr A Bevan"});
     let uri = format!("/api/suspicions/{id}/stop");
     let (st, _, _) = call(&app, "POST", &uri, None, body.clone()).await;
     assert_eq!(st, StatusCode::PRECONDITION_REQUIRED);
@@ -787,8 +795,8 @@ async fn stopping_needs_the_version_read() {
         "GET",
         &format!(
             "/api/suspicions/report?from={}&to={}",
-            today() - patient_administration_system::time::days(30),
-            today()
+            today().unwrap() - patient_administration_system::time::days(30),
+            today().unwrap()
         ),
         None,
         serde_json::json!({}),
@@ -934,7 +942,14 @@ async fn a_withdrawn_suspicion_is_counted_apart_from_the_share() {
         .await
         .unwrap();
     let w = wales
-        .stop_if_unchanged(x.id, "withdrawn", today(), "Dr A Bevan", None, &sys())
+        .stop_if_unchanged(
+            x.id,
+            "withdrawn",
+            today().unwrap(),
+            "Dr A Bevan",
+            None,
+            &sys(),
+        )
         .await
         .unwrap();
     assert_eq!(w.stop_reason, Some(StopReason::Withdrawn));
@@ -959,7 +974,7 @@ async fn an_open_suspicion_is_amended_with_a_reason_and_the_version_read() {
     let amend = |a: serde_json::Value| a;
     let uri = format!("/api/suspicions/{}/amend", x.id);
     let body = amend(serde_json::json!({
-        "suspected_on": today() - patient_administration_system::time::days(12), "subtype": "03",
+        "suspected_on": today().unwrap() - patient_administration_system::time::days(12), "subtype": "03",
         "reason": "the GP's letter gives an earlier date and a lower GI site", "amended_by": "Gareth Jones"
     }));
     let (st, _, _) = call(&app, "POST", &uri, None, body.clone()).await;
@@ -1023,7 +1038,7 @@ async fn an_open_suspicion_is_amended_with_a_reason_and_the_version_read() {
         "no change"
     );
     let future = Amendment {
-        suspected_on: Some(today() + patient_administration_system::time::days(1)),
+        suspected_on: Some(today().unwrap() + patient_administration_system::time::days(1)),
         ..a("typo")
     };
     assert!(
@@ -1053,7 +1068,14 @@ async fn an_open_suspicion_is_amended_with_a_reason_and_the_version_read() {
 
     // A stopped suspicion is not amended.
     s.suspicions
-        .stop_if_unchanged(x.id, "downgraded", today(), "Dr A Bevan", None, &sys())
+        .stop_if_unchanged(
+            x.id,
+            "downgraded",
+            today().unwrap(),
+            "Dr A Bevan",
+            None,
+            &sys(),
+        )
         .await
         .unwrap();
     assert!(

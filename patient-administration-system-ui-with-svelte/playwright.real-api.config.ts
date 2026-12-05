@@ -51,6 +51,7 @@ export default defineConfig({
         SERVER_PORT: String(API_PORT),
         PERSON_SERVICE_URL: `http://127.0.0.1:${PERSON_PORT}`,
         PAS_QUIET_HOURS: "off",
+        PAS_TIMEZONE: "Europe/London",
       },
     },
     {
@@ -62,6 +63,7 @@ export default defineConfig({
         PORT: String(PORT),
         HOST: "127.0.0.1",
         PROTOCOL_HEADER: "x-forwarded-proto",
+        PAS_TIMEZONE: "Europe/London",
         PAS_API_URL: `http://127.0.0.1:${API_PORT}`,
         PAS_API_TOKEN_FILE: `${ISSUER_DIR}/service.token`,
         OIDC_ISSUER: `${KEYCLOAK}/realms/pas`,

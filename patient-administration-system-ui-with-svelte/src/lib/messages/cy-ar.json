@@ -112,6 +112,7 @@
   "error.403": "Nid oes gennych fynediad i'r dudalen hon.",
   "error.404": "Heb ddod o hyd i'r dudalen.",
   "error.502": "Nid yw gwasanaeth y mae'r dudalen hon yn dibynnu arno ar gael.",
+  "error.timeZone": "Nid oes cylchfa amser wedi'i gosod, felly ni ellir dangos na nodi amseroedd. Gofynnwch i weinyddwr eich system osod un.",
   "error.generic": "Aeth rhywbeth o'i le.",
   "error.back": "Yn ôl i'r dechrau",
   "calendar.day": "Diwrnod",

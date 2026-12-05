@@ -338,6 +338,7 @@ impl BackfillService {
         let Some(base) = &self.link_base else {
             return Ok(false); // no address to put in a link
         };
+        let zone = messages::timezone()?;
         let Some(start) = self.slot_start(offer.slot_id).await? else {
             return Ok(false);
         };
@@ -364,7 +365,7 @@ impl BackfillService {
         let quiet = consent::QuietHours::from_env()?;
         let extra = serde_json::json!({
             "offer": {
-                "when": messages::when(start, lang, messages::timezone()),
+                "when": messages::when(start, lang, zone.clone()),
                 "minutes": offer.expires_at.duration_since(self.now()).as_mins().max(1),
             },
             "offer_url": format!("{base}/o/{token}"),
@@ -379,7 +380,7 @@ impl BackfillService {
                 continue;
             }
             if consent::is_intrusive(channel)
-                && quiet.is_some_and(|q| q.contains(self.now(), messages::timezone()))
+                && quiet.is_some_and(|q| q.contains(self.now(), zone.clone()))
             {
                 // A short-lived offer is not worth waking anyone for; it runs out and the next is tried.
                 continue;
@@ -419,6 +420,11 @@ impl BackfillService {
 
     /// Offer and notify. Used by the release hook and the scheduler.
     pub async fn offer_and_notify(&self, release_id: Uuid) -> Result<bool> {
+        // No offer is made that could not say when the slot is (NFR-41); the release stays open.
+        if let Err(e) = messages::timezone() {
+            tracing::warn!(target: "pas::backfill", "no offer made: {e}");
+            return Ok(false);
+        }
         match self.offer_next(release_id).await? {
             Some((offer, token)) => {
                 if let Err(e) = self.notify(&offer, &token).await {
@@ -481,7 +487,7 @@ impl BackfillService {
     pub async fn info(&self, token: &str) -> Result<OfferInfo> {
         let row = self.row_by_hash(&hash(token)).await?;
         let start = self.slot_start(row.slot_id).await?;
-        let tz = crate::time::zone_name(&messages::timezone());
+        let tz = crate::time::zone_name(&messages::timezone()?);
         let state = match row.status {
             SlotOfferStatus::Open if row.expires_at <= self.now() => OfferState::Expired,
             SlotOfferStatus::Open => OfferState::Open,
@@ -511,7 +517,7 @@ impl BackfillService {
     pub async fn accept(&self, token: &str, ctx: &UserContext) -> Result<OfferOutcome> {
         let h = hash(token);
         let row = self.row_by_hash(&h).await?;
-        let tz = crate::time::zone_name(&messages::timezone());
+        let tz = crate::time::zone_name(&messages::timezone()?);
         let now = self.now();
         if row.status != SlotOfferStatus::Open {
             return Err(Error::conflict("this offer has already been answered"));
@@ -587,7 +593,7 @@ impl BackfillService {
     /// Decline: the offer is over and the next patient is offered the slot.
     pub async fn decline(&self, token: &str) -> Result<OfferOutcome> {
         let row = self.row_by_hash(&hash(token)).await?;
-        let tz = crate::time::zone_name(&messages::timezone());
+        let tz = crate::time::zone_name(&messages::timezone()?);
         let now = self.now();
         let r = self
             .db

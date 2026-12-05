@@ -112,6 +112,7 @@
   "error.403": "De har ikke adgang til denne side.",
   "error.404": "Siden blev ikke fundet.",
   "error.502": "En tjeneste, som denne side afhænger af, er ikke tilgængelig.",
+  "error.timeZone": "Der er ikke angivet en tidszone, så tidspunkter kan hverken vises eller indtastes. Bed din systemadministrator om at angive en.",
   "error.generic": "Noget gik galt.",
   "error.back": "Tilbage til start",
   "calendar.day": "Dag",

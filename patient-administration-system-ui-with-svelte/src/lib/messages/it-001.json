@@ -112,6 +112,7 @@
   "error.403": "Non ha accesso a questa pagina.",
   "error.404": "Pagina non trovata.",
   "error.502": "Un servizio da cui dipende questa pagina non è disponibile.",
+  "error.timeZone": "Non è impostato alcun fuso orario, quindi non è possibile visualizzare né inserire orari. Chiedi all’amministratore di sistema di impostarne uno.",
   "error.generic": "Qualcosa è andato storto.",
   "error.back": "Torna all'inizio",
   "calendar.day": "Giorno",

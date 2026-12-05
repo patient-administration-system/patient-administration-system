@@ -135,7 +135,7 @@ impl FollowUpDelayService {
                  WHERE follow_up_target IS NOT NULL AND status IN ('waiting','booked')",
             ))
             .await?;
-        let tz = crate::inbound::messages::timezone();
+        let tz = crate::inbound::messages::timezone()?;
         let mut counts = std::collections::BTreeMap::<(bool, &str), i64>::new();
         for booked in [false, true] {
             for b in BANDS {

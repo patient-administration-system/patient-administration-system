@@ -231,7 +231,7 @@ mod tests {
         crate::time::utc(2026, 11, 3, h, m, 0) // November: London is GMT, same as UTC
     }
     fn london() -> jiff::tz::TimeZone {
-        crate::time::zone(crate::config::env::DEFAULT_TIME_ZONE).unwrap()
+        crate::time::zone(crate::config::env::EXAMPLE_TIME_ZONE).unwrap()
     }
 
     #[test]

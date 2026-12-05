@@ -412,12 +412,13 @@ impl LadderService {
         let order = channel_order(&template.channels, preferred, step, first_channel);
         let ctx = UserContext::system();
 
+        let zone = crate::inbound::messages::timezone()?;
         let mut extra = serde_json::json!({
             "appointment": {
                 "id": a.id,
                 "start": a.start_datetime.to_string(),
                 "end": a.end_datetime.to_string(),
-                "when": crate::inbound::messages::when(a.start_datetime, lang, crate::inbound::messages::timezone()),
+                "when": crate::inbound::messages::when(a.start_datetime, lang, zone.clone()),
                 "reason": a.reason,
             }
         });
@@ -447,7 +448,7 @@ impl LadderService {
             if super::consent::is_intrusive(*channel)
                 && self
                     .quiet_hours
-                    .is_some_and(|q| q.contains(now, crate::inbound::messages::timezone()))
+                    .is_some_and(|q| q.contains(now, zone.clone()))
             {
                 deferred = true;
                 break;
@@ -530,6 +531,8 @@ impl LadderService {
         appointments: Vec<Appointment>,
         now: Timestamp,
     ) -> Result<LadderReport> {
+        // Without a zone no step can say when, so nothing is logged or sent (NFR-41).
+        crate::inbound::messages::timezone()?;
         let mut report = LadderReport {
             considered: appointments.len(),
             ..Default::default()

@@ -37,7 +37,7 @@ impl NoShowService {
         let days = in_range("days", days, 1, 1825)?;
         let days_bound =
             i32::try_from(days).map_err(|_| Error::validation("days must be from 1 to 1825"))?;
-        let tz = crate::inbound::messages::timezone();
+        let tz = crate::inbound::messages::timezone()?;
         let rows = self
             .db
             .all(Stmt::new("SELECT a.status, a.start_datetime, a.created_at, d.age_band, \
