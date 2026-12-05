@@ -31,7 +31,7 @@ Identity (`Patient`) and workforce (`Practitioner`) are **delegated over HTTP** 
 ├── tasks.md, plan.md   the work queue and the research behind it
 ├── governance/      clinical safety, DPIA, data inventory, model cards, evaluation design, data routes
 ├── operations/      deployment, runbook (every switch), backup and restore
-├── podman/          PostgreSQL 18, Keycloak 26.8 and Redis 8 for development
+├── podman/          PostgreSQL 19, Keycloak 26.8 and Redis 8 for development
 ├── scripts/         generators and checks used by CI
 ├── AGENTS.md, CLAUDE.md   orientation for AI agents and contributors
 └── llms.txt, llms.json    generated index for language models

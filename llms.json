@@ -132,7 +132,7 @@
         {
           "title": "Development stack",
           "path": "podman/compose.yml",
-          "description": "PostgreSQL 18 and Keycloak 26 under Podman"
+          "description": "PostgreSQL 19 and Keycloak 26 under Podman"
         },
         {
           "title": "Keycloak realm",

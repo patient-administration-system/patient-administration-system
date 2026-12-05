@@ -4,14 +4,14 @@
 #
 #   scripts/check-pg-tls-groups.sh
 #
-# Shows: (1) PostgreSQL 18's default ssl_groups does not offer the hybrid X25519MLKEM768; (2) with it set, an
+# Shows: (1) PostgreSQL 19's default ssl_groups does not offer the hybrid X25519MLKEM768; (2) with it set, an
 # OpenSSL 3.5 client negotiates it; (3) the project's own database client (sqlx, held on ring: PQC-2) cannot,
 # shown by a server that takes nothing but the hybrid. When (3) stops being true this script fails: update the
 # inventory and close PQC-2.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 engine="${CONTAINER_CMD:-podman}"
-image="${PG_IMAGE:-docker.io/library/postgres:18}"
+image="${PG_IMAGE:-docker.io/library/postgres:19}"
 name="pas-pqc-pg-$$"
 trap '"$engine" rm -f -v "$name" >/dev/null 2>&1 || true' EXIT
 

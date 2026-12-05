@@ -23,7 +23,7 @@ Needs the Rust toolchain in `rust-toolchain.toml` (1.100.0), Node 26 with pnpm, 
 Full steps: `INSTALL.md`.
 
 ```sh
-podman compose -f podman/compose.yml up -d          # PostgreSQL 18, Keycloak 26.8, Redis 8; PAS_PG_PORT=5442 PAS_KEYCLOAK_PORT=8190 if busy
+podman compose -f podman/compose.yml up -d          # PostgreSQL 19, Keycloak 26.8, Redis 8; PAS_PG_PORT=5442 PAS_KEYCLOAK_PORT=8190 if busy
 export DATABASE_URL=postgres://pas:pas_dev_password@localhost:5432/pas
 cargo run -p patient-administration-system-migrations --bin pas-migrate -- up
 cargo run -p patient-administration-system --bin patient-administration-system   # API on :8080, Swagger UI at /swagger-ui/

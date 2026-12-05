@@ -3,7 +3,7 @@
 Needs: Rust (the version in `rust-toolchain.toml`), Node 26 with pnpm, Podman.
 
 ```sh
-# 1. PostgreSQL 18 and Keycloak 26
+# 1. PostgreSQL 19 and Keycloak 26
 podman compose -f podman/compose.yml up -d
 #   ports busy?  PAS_PG_PORT=5442 PAS_KEYCLOAK_PORT=8190 podman compose -f podman/compose.yml up -d
 

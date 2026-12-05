@@ -16,7 +16,7 @@
 
 services:
   postgres:
-    image: docker.io/library/postgres:18
+    image: docker.io/library/postgres:19
     environment:
       POSTGRES_USER: pas
       POSTGRES_PASSWORD: pas_dev_password

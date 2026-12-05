@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 90
     services:
       postgres:
-        image: postgres:18
+        image: postgres:19
         env:
           POSTGRES_USER: pas
           POSTGRES_PASSWORD: pas_dev_password
@@ -73,7 +73,7 @@ jobs:
     timeout-minutes: 120
     services:
       postgres:
-        image: postgres:18
+        image: postgres:19
         env:
           POSTGRES_USER: pas
           POSTGRES_PASSWORD: pas_dev_password

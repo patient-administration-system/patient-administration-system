@@ -4,7 +4,7 @@
 
 | Piece | Image / command | Port | Needs |
 |---|---|---|---|
-| PostgreSQL 18 | `docker.io/library/postgres:18` | 5432 | Persistent volume at `/var/lib/postgresql` |
+| PostgreSQL 19 | `docker.io/library/postgres:19` | 5432 | Persistent volume at `/var/lib/postgresql` |
 | Keycloak (or any OIDC provider) | `quay.io/keycloak/keycloak:26.8` | 8080 | Its own database |
 | PAS API | `patient-administration-system-with-rust/Containerfile` | 8080 | `DATABASE_URL`, migrations applied |
 | UI | `patient-administration-system-ui-with-svelte/Containerfile` | 3000 | `PAS_API_URL`, `PAS_API_TOKEN`, `OIDC_*` |
@@ -15,6 +15,28 @@ Development: `podman compose -f podman/compose.yml up -d` (ports overridable wit
 ## Order
 
 1. Start PostgreSQL. 2. Apply migrations: `pas-migrate up`. 3. Start the API. 4. Start the identity provider and import or create the realm. 5. Start the UI.
+
+## Upgrading PostgreSQL (18 to 19)
+
+A server of one major version cannot read another's data directory: the `postgres:19` image refuses to start on an 18 volume, and changes nothing in it. Move the data with a dump and restore (below) or with `pg_upgrade`. Take a backup first, and use client tools (`pg_dump`, `pg_restore`, `psql`) at least as new as the server: version 18 tools refuse to dump a 19 server. Read the incompatibilities in the [PostgreSQL 19 release notes](https://www.postgresql.org/docs/19/release-19.html); among them, JIT is now off by default, `max_locks_per_transaction` defaults to 128 and RADIUS sign-in is gone.
+
+The development stack, from the repository root, with the same `PAS_*_PORT` variables the running stack was started with. The dump holds every row and the role password hashes: protect it and delete it afterwards.
+
+```sh
+# While the old (18) container is still running:
+podman compose -f podman/compose.yml stop keycloak          # and stop the API and the UI
+podman exec podman-postgres-1 pg_dumpall -U pas --clean --if-exists > pas18.sql
+tail -n 3 pas18.sql                                         # must say "cluster dump complete"
+podman compose -f podman/compose.yml down                   # keeps the volumes
+podman volume export podman_pas_pgdata -o pas18-volume.tar  # a way back
+podman volume rm podman_pas_pgdata
+# With the compose file that names postgres:19:
+podman compose -f podman/compose.yml up -d postgres
+podman exec -i podman-postgres-1 psql -U pas -d postgres -q < pas18.sql
+podman compose -f podman/compose.yml up -d
+```
+
+The restore reports `current user cannot be dropped` and `role "pas" already exists`; both are expected, and any other error is not. These steps were rehearsed on 2026-12-05 on a separate copy of the stack: the rows and the Keycloak realms came over, and Keycloak started on 19.
 
 ## Configuration that matters
 
@@ -81,7 +103,7 @@ Terminate TLS in front of the UI and send `X-Forwarded-Proto: https` (see `conta
 Recorded traffic can be read later by a large enough quantum computer, so key exchange comes first ([guidance](../spec/post-quantum-cryptography/index.md), [inventory](../governance/cryptography-inventory.md)). The hybrid group is `X25519MLKEM768`, TLS 1.3 only. **Each hop is a separate connection, and a hop without it still connects**, so check each one. This does not make a deployment quantum-safe.
 
 - **Proxy.** Use one that offers `X25519MLKEM768` (for example one built on OpenSSL 3.5 or later) with TLS 1.3, on the browser side and on every side behind it. Do not pin a curve list; where one is required, put the hybrid first and keep `X25519`.
-- **PostgreSQL 18** does not offer the hybrid by default. With OpenSSL 3.5 or later on the server, set `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` in `postgresql.conf` and reload. **The server's, front-end's and migrator's own connections stay classical until PQC-2 is done**, whatever the server offers. Other clients (for example `psql` and `pg_dump` on OpenSSL 3.5) get the hybrid.
+- **PostgreSQL 18 and 19** do not offer the hybrid by default. With OpenSSL 3.5 or later on the server, set `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` in `postgresql.conf` and reload. **The server's, front-end's and migrator's own connections stay classical until PQC-2 is done**, whatever the server offers. Other clients (for example `psql` and `pg_dump` on OpenSSL 3.5) get the hybrid.
 - **The API, front-end and UI server** offer it with no setting. The MLLP listener uses it when a sender offers it; `pas_hl7_tls_handshakes_total{group="..."}` on `/api/admin/metrics` shows what senders actually negotiate. Do not refuse classical senders before their owners have agreed a date.
 - **Backups.** The dump is not encrypted by the project. If you encrypt it, or a key that protects it, with RSA or elliptic curves alone, it has the same risk as recorded traffic (PQC-3).
 

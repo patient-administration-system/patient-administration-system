@@ -1,7 +1,7 @@
 # compose.yml — local development stack.
 #
 # Brings up:
-#   - postgres: PostgreSQL 18 with a named volume for persistence.
+#   - postgres: PostgreSQL 19 with a named volume for persistence.
 #   - pas-server: the PAS server, built from ./Containerfile, waiting for the
 #     database healthcheck before starting.
 #
@@ -12,7 +12,7 @@
 
 services:
   postgres:
-    image: docker.io/library/postgres:18
+    image: docker.io/library/postgres:19
     environment:
       POSTGRES_USER: pas
       POSTGRES_PASSWORD: pas_dev_password

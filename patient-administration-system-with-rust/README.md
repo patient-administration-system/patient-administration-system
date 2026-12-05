@@ -31,7 +31,7 @@ The PAS owns the administrative *who, when, where, what visit type, what bed, wh
 ### Prerequisites
 
 - Rust 1.100.0, the version pinned in `rust-toolchain.toml`. The crates declare `rust-version = "1.98"` (two releases behind, the oldest Axa 0.20 builds with) and build with it
-- PostgreSQL 18+
+- PostgreSQL 19+
 - Podman (optional, recommended for local Postgres)
 
 ### Bootstrap a working server
@@ -99,7 +99,7 @@ A summary. `Cargo.toml` is the source of truth.
 | **Web Framework**    | Axum 0.8 (`macros`)                         | HTTP server and routing                  |
 | **HTTP middleware**  | tower (`util`), tower-http (`cors`, `trace`, `compression-full`, `request-id`) | CORS / trace / compression / request id |
 | **Templates**        | Tera 1.20                                   | Server-side rendering for letters + dashboard |
-| **Database**         | PostgreSQL 18+                              | Persistence                              |
+| **Database**         | PostgreSQL 19+                              | Persistence                              |
 | **Database**         | sqlx 0.9 (`postgres`, `runtime-tokio`), through `src/db/sql.rs` | Literal SQL, checked by a test that prepares every statement |
 | **Migrations**       | SQL files under `sqlx::migrate` + `pas-migrate` CLI | Schema management |
 | **Streaming**        | InMemoryEventPublisher (production + tests) + `Hl7v2MllpPublisher` (outbound ADT) + `WebhookEventPublisher` (v0.14, HMAC-signed HTTP POST) + `CompositePublisher` fan-out + `FluvioEventPublisher` stub | Event publishing |

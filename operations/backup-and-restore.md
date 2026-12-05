@@ -13,6 +13,8 @@ The dump is PostgreSQL custom format. **It contains personal data**; encrypt it 
 
 Back up Keycloak's database as well; without it nobody can sign in. The upstream `person-service` and `worker-service` have their own backups, and a PAS restore is only consistent with them if all are restored to a close point in time.
 
+Without `PG_CONTAINER`, the host's `pg_dump` is used: it must be at least the server's major version (19).
+
 ## Restore
 
 ```sh

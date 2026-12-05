@@ -67,7 +67,7 @@ jobs:
             must_be_clean: true
     services:
       postgres:
-        image: postgres:18
+        image: postgres:19
         env:
           POSTGRES_USER: pas
           POSTGRES_PASSWORD: pas_dev_password

@@ -250,7 +250,7 @@ restore-up name="pg" port="5432":
     #!/usr/bin/env bash
     set -euo pipefail
     podman run -d --name "{{ name }}" -e POSTGRES_USER=pas -e POSTGRES_PASSWORD=pas_dev_password \
-      -e POSTGRES_DB=pas -p "127.0.0.1:{{ port }}:5432" docker.io/library/postgres:18
+      -e POSTGRES_DB=pas -p "127.0.0.1:{{ port }}:5432" docker.io/library/postgres:19
     for _ in $(seq 1 30); do
       if podman exec "{{ name }}" pg_isready -U pas; then exit 0; fi
       sleep 2
