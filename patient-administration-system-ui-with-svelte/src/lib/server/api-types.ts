@@ -4,6 +4,65 @@
  */
 
 export interface paths {
+  "/api/absences": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** `GET /api/absences`: absences, soonest first, a page at a time; by owner, still active, overlapping a window. */
+    get: operations["get_api_absences"];
+    put?: never;
+    /**
+     * `POST /api/absences`: a clinician or room is unavailable for a window (no reason is asked or kept). Blocks
+     *     their free slots in it and makes a work item to rebook each booked appointment it touches; nothing is
+     *     cancelled and no patient is told.
+     */
+    post: operations["post_api_absences"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/absences/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** `GET /api/absences/{id}`: one absence, the slots it blocked and the appointments it touched. */
+    get: operations["get_api_absences__id"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/absences/{id}/withdraw": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * `POST /api/absences/{id}/withdraw`: the absence will not happen. The slots it blocked are free again and
+     *     its work items close.
+     */
+    post: operations["post_api_absences__id__withdraw"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/accounts": {
     parameters: {
       query?: never;
@@ -612,7 +671,9 @@ export interface paths {
     };
     /**
      * `GET /api/appointments?from=<rfc3339>&to=<rfc3339>` — appointments
-     *     starting in `[from, to)`. The range is capped at 366 days.
+     *     starting in `[from, to)`. The range is capped at 366 days. With `updated_since` (and `updated_before`),
+     *     the appointments changed in that window instead, oldest change first, deleted ones included (their
+     *     `deleted_at` is set), within `[from, to)` when given, for an integrator that polls (TSC-6).
      */
     get: operations["get_api_appointments"];
     put?: never;
@@ -1559,7 +1620,8 @@ export interface paths {
      * `GET /api/health` — the database, the upstream services, and the workers that move messages (NFR-28, NFR-34).
      * @description `status` is `degraded` when the database or a configured service is not answering, still with HTTP 200,
      *     so a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`
-     *     when the outbox dispatcher has stalled (no finished tick for three intervals), when the oldest undelivered
+     *     when the outbox dispatcher has stalled (no finished tick for three intervals) or is failing (its last three
+     *     ticks or more ended in an error, a panic or no database connection), when the oldest undelivered
      *     event is older than `PAS_OUTBOX_STALE_SECONDS`, or when an MLLP listener this process started has stopped:
      *     a health check that stays green while nothing is delivered is the failure this guards against. A worker
      *     with no data yet says `unknown`, never `ok`.
@@ -2225,6 +2287,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/letter-templates/kinds/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * `PUT /api/letter-templates/kinds/{name}`: say what the template group `name` (every language variant) is:
+     *     `survey`, which a patient can refuse on its own, or none, a service message governed only by the channel
+     *     opt-outs (TSC-11).
+     */
+    put: operations["put_api_letter_templates_kinds__name"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/letter-templates/{id}": {
     parameters: {
       query?: never;
@@ -2352,6 +2435,26 @@ export interface paths {
     get: operations["get_api_letters__id__receipts"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/letters/{id}/returned": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * `POST /api/letters/{id}/returned`: a printed letter came back by post (TSC-8). Recorded once as a bounce:
+     *     the letter is failed, the patient joins the contact problems, and the work queue asks a person to phone.
+     */
+    post: operations["post_api_letters__id__returned"];
     delete?: never;
     options?: never;
     head?: never;
@@ -2604,7 +2707,9 @@ export interface paths {
     };
     /**
      * `GET /api/pathways/due-check?weeks=26&repeat_days=90`: long waiters nobody has asked recently whether
-     *     they still need this, longest first.
+     *     they still need this, earliest clock start first (ties by pathway). A page is filled from the open pathways
+     *     a window at a time, keeping those over the threshold, and reads at most ten pages' worth per request; a page
+     *     that spent that budget may be short, with a next page from where the reading stopped.
      */
     get: operations["get_api_pathways_due_check"];
     put?: never;
@@ -2802,7 +2907,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** `GET /api/patients/{id}/appointments` — every appointment for one patient. */
+    /**
+     * `GET /api/patients/{id}/appointments`: one page of a patient's appointments (default 100), with
+     *     `meta.next` for the rest (NFR-23, audit PA-14). `when=upcoming` lists the visits still to come, so a
+     *     long history cannot push them off the first page.
+     */
     get: operations["get_api_patients__id__appointments"];
     put?: never;
     post?: never;
@@ -3088,8 +3197,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * `GET /api/patients/{id}/letters?channel=portal` — a patient's letters,
-     *     newest first. The patient portal reads `channel=portal`.
+     * `GET /api/patients/{id}/letters?channel=portal` — one page of a patient's letters (default 50),
+     *     newest first, with `meta.next` for older ones (NFR-23, audit PA-14). The patient portal reads `channel=portal`.
      */
     get: operations["get_api_patients__id__letters"];
     put?: never;
@@ -3112,6 +3221,47 @@ export interface paths {
     put?: never;
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/patients/{id}/message-kind-refusals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * `GET /api/patients/{id}/message-kind-refusals`: the kinds of message (surveys, wording experiments) this
+     *     patient has refused. Appointment messages are never among them; the channel opt-outs govern those.
+     */
+    get: operations["get_api_patients__id__message_kind_refusals"];
+    put?: never;
+    /**
+     * `POST /api/patients/{id}/message-kind-refusals`: staff record that the patient refuses a kind of message
+     *     (surveys, or being in a wording experiment). Appointment messages carry on. Takes effect at once.
+     */
+    post: operations["post_api_patients__id__message_kind_refusals"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/patients/{id}/message-kind-refusals/{kind}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** `DELETE /api/patients/{id}/message-kind-refusals/{kind}`: the patient will take that kind of message again. */
+    delete: operations["delete_api_patients__id__message_kind_refusals__kind"];
     options?: never;
     head?: never;
     patch?: never;
@@ -3588,8 +3738,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * `GET /api/proxy/patients/{id}/appointments?proxy_person_id=`: the patient's appointments, for a proxy
-     *     with the `receive` scope.
+     * `GET /api/proxy/patients/{id}/appointments?proxy_person_id=`: one page of the patient's appointments
+     *     (default 100, earliest first, `meta.next` for the rest), for a proxy with the `receive` scope (audit PA-14).
      */
     get: operations["get_api_proxy_patients__id__appointments"];
     put?: never;
@@ -3662,7 +3812,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** `GET /api/referrals?status=&service=`: oldest first. */
+    /**
+     * `GET /api/referrals?status=&service=`: oldest first. With `updated_since` (and `updated_before`), the
+     *     referrals changed in that window, oldest change first, for an integrator that polls (TSC-6).
+     */
     get: operations["get_api_referrals"];
     put?: never;
     /**
@@ -3971,6 +4124,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/rtt/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** `GET /api/rtt/{id}`: one pathway, its status and its version as `ETag` (OFH-12). */
+    get: operations["get_api_rtt__id"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/rtt/{id}/breaching": {
     parameters: {
       query?: never;
@@ -3997,7 +4167,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** `POST /api/rtt/:id/pause`. */
+    /** `POST /api/rtt/:id/pause`. Needs `If-Match` with the pathway's `ETag` (`GET /api/rtt/{id}`): none is `428`, a stale one `412`; pausing a paused or stopped clock is `409` (OFH-12). */
     post: operations["post_api_rtt__id__pause"];
     delete?: never;
     options?: never;
@@ -4014,7 +4184,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** `POST /api/rtt/:id/resume`. */
+    /** `POST /api/rtt/:id/resume`. Needs `If-Match` as for pause; only a paused clock resumes, anything else is `409` (OFH-12). */
     post: operations["post_api_rtt__id__resume"];
     delete?: never;
     options?: never;
@@ -4031,7 +4201,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** `POST /api/rtt/:id/stop`. */
+    /** `POST /api/rtt/:id/stop`. Needs `If-Match` as for pause; a stopped clock is `409` (OFH-12). */
     post: operations["post_api_rtt__id__stop"];
     delete?: never;
     options?: never;
@@ -4709,6 +4879,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/transport/not-booked": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * `GET /api/transport/not-booked?limit&cursor`: upcoming appointments, still booked, whose ride nobody booked
+     *     (PA-01), soonest first: `no_provider` (no transport provider is configured), `unconfirmed` (made up by the
+     *     stand-in client before PA-01) or `failed`. Staff arrange each by hand. Paged.
+     */
+    get: operations["get_api_transport_not_booked"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/triage/queue": {
     parameters: {
       query?: never;
@@ -5005,7 +5196,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** `GET /api/waitlist?service=cardiology`. */
+    /**
+     * `GET /api/waitlist?service=cardiology`: the service's entries, longest on the list first. With
+     *     `updated_since` (and `updated_before`), one page of the entries changed in that window instead, of one
+     *     service or all, oldest change first, for an integrator that polls (TSC-6).
+     */
     get: operations["get_api_waitlist"];
     put?: never;
     /** `POST /api/waitlist`. */
@@ -5289,6 +5484,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/work-items/{id}/phone-outcome": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * `POST /api/work-items/{id}/phone-outcome`: what came of phoning the patient for an `unreached` item
+     *     (TSC-8); any outcome closes it. Another kind of item is a `409`: it closes in its own list.
+     */
+    post: operations["post_api_work_items__id__phone_outcome"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/work-items/{id}/release": {
     parameters: {
       query?: never;
@@ -5320,6 +5535,81 @@ export interface paths {
      *     urgent, then soonest due, then oldest). `404` when the queue is empty.
      */
     post: operations["post_api_work_queues__queue__next"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/work-views": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** `GET /api/work-views`: the signed-in person's views and those shared with one of their roles. */
+    get: operations["get_api_work_views"];
+    put?: never;
+    /** `POST /api/work-views`: save a named filter of the work queue (TSC-7) for the signed-in person. */
+    post: operations["post_api_work_views"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/work-views/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** `DELETE /api/work-views/{id}`: delete a view. Only the person who saved it; audited. */
+    delete: operations["delete_api_work_views__id"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/work-views/{id}/items": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * `GET /api/work-views/{id}/items`: the items of a view, as the signed-in person sees them; the same as
+     *     `GET /api/work-items` with the view's filter.
+     */
+    get: operations["get_api_work_views__id__items"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/work-views/{id}/share": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * `PUT /api/work-views/{id}/share`: share a view with a role, or stop sharing it. Only the person who saved
+     *     it; audited.
+     */
+    put: operations["put_api_work_views__id__share"];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -5463,6 +5753,23 @@ export interface paths {
      *     `/fhir/{type}` by the same caller.
      */
     post: operations["post_fhir"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fhir/Appointment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Search appointments by when they last changed */
+    get: operations["get_fhir_Appointment"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -5890,6 +6197,27 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** @description One absence, as the API sends it, with what it did. */
+    Absence: {
+      /** @description The booked appointments it touched when it was recorded; each is a work item to rebook. */
+      appointments: string[];
+      /** @description The free slots it blocked. */
+      blocked_slots: string[];
+      /** Format: date-time */
+      ends_at: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      owner_id: string;
+      owner_kind: string;
+      /** Format: date-time */
+      recorded_at: string;
+      recorded_by: string;
+      /** Format: date-time */
+      starts_at: string;
+      /** Format: date-time */
+      withdrawn_at: string | null;
+    };
     /**
      * @description A patient billing account.
      *
@@ -6241,6 +6569,12 @@ export interface components {
         created_at: string;
         /** @description A short label for where the patient is now (CORE-4), set when a person moves them. */
         current_room?: string | null;
+        /**
+         * Format: date-time
+         * @description When it was deleted. Most reads leave deleted appointments out; the lists of what changed in a window
+         *     (TSC-6) include them, and this says which they are.
+         */
+        deleted_at?: string | null;
         /** Format: date-time */
         end_datetime: string;
         /** Format: uuid */
@@ -7006,6 +7340,19 @@ export interface components {
          * @description Last update timestamp.
          */
         updated_at: string;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_KindRefusalState: {
+      /** @description Whether a patient refuses a kind of message, after a change. */
+      data?: {
+        kind: components["schemas"]["OptionalKind"];
+        refused: boolean;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -7915,6 +8262,19 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_TemplateKindState: {
+      /** @description A template group's kind, after a change. */
+      data?: {
+        kind: components["schemas"]["TemplateKind"] | null;
+        template_name: string;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_TemplateVersion: {
       /** @description A template version that was proposed or approved. */
       data?: {
@@ -8123,6 +8483,12 @@ export interface components {
         created_at: string;
         /** @description A short label for where the patient is now (CORE-4), set when a person moves them. */
         current_room?: string | null;
+        /**
+         * Format: date-time
+         * @description When it was deleted. Most reads leave deleted appointments out; the lists of what changed in a window
+         *     (TSC-6) include them, and this says which they are.
+         */
+        deleted_at?: string | null;
         /** Format: date-time */
         end_datetime: string;
         /** Format: uuid */
@@ -8622,6 +8988,20 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_Vec_KindRefusal: {
+      data?: {
+        kind: components["schemas"]["OptionalKind"];
+        /** Format: date-time */
+        refused_at: string;
+        source: components["schemas"]["OptOutSource"];
+      }[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_Vec_LetterTemplate: {
       data?: {
         active: boolean;
@@ -8641,6 +9021,25 @@ export interface components {
         subject: string;
         /** Format: date-time */
         updated_at: string;
+      }[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_Vec_NotBooked: {
+      data?: {
+        /** Format: uuid */
+        appointment_id: string;
+        /** Format: date-time */
+        appointment_start: string;
+        /** Format: uuid */
+        booking_id: string;
+        /** Format: uuid */
+        person_id: string;
+        status: components["schemas"]["BookingStatus"];
       }[];
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -9618,6 +10017,12 @@ export interface components {
       created_at: string;
       /** @description A short label for where the patient is now (CORE-4), set when a person moves them. */
       current_room?: string | null;
+      /**
+       * Format: date-time
+       * @description When it was deleted. Most reads leave deleted appointments out; the lists of what changed in a window
+       *     (TSC-6) include them, and this says which they are.
+       */
+      deleted_at?: string | null;
       /** Format: date-time */
       end_datetime: string;
       /** Format: uuid */
@@ -9880,7 +10285,7 @@ export interface components {
      * @description Where a transport booking has got to.
      * @enum {string}
      */
-    BookingStatus: "requested" | "booked" | "cancelled" | "failed";
+    BookingStatus: "requested" | "booked" | "cancelled" | "failed" | "no_provider" | "unconfirmed";
     /**
      * @description Predicted against observed for one tenth of predicted probability. A tenth under the minimum size is
      *     listed with `suppressed: true` and none of the figures.
@@ -10283,6 +10688,10 @@ export interface components {
       /** @description `keep` or `remove`. */
       decision: string;
       note?: string | null;
+    };
+    /** @description The answer to a delete. */
+    Deleted: {
+      deleted: boolean;
     };
     /**
      * @description How a letter should reach its recipient.
@@ -10804,6 +11213,22 @@ export interface components {
      * @enum {string}
      */
     ItemState: "selected" | "asked" | "answered" | "letter_sent" | "kept" | "removed" | "reinstated";
+    /** @description One kind of message a patient has refused (TSC-11). */
+    KindRefusal: {
+      kind: components["schemas"]["OptionalKind"];
+      /** Format: date-time */
+      refused_at: string;
+      source: components["schemas"]["OptOutSource"];
+    };
+    KindRefusalBody: {
+      /** @description `survey` or `experiment`. */
+      kind: components["schemas"]["OptionalKind"];
+    };
+    /** @description Whether a patient refuses a kind of message, after a change. */
+    KindRefusalState: {
+      kind: components["schemas"]["OptionalKind"];
+      refused: boolean;
+    };
     LeadTime: {
       /** Format: uuid */
       appointment_id: string;
@@ -10983,6 +11408,16 @@ export interface components {
       /** Format: uuid */
       person_id: string;
     };
+    /** @description An absence to record. */
+    NewAbsence: {
+      /** Format: date-time */
+      ends_at: string;
+      /** Format: uuid */
+      owner_id: string;
+      owner_kind: string;
+      /** Format: date-time */
+      starts_at: string;
+    };
     /** @description What a person records: the condition, the point of suspicion and who suspected it. */
     NewSuspicion: {
       /** @description A condition code of the active profile (`GET /api/suspicion-profile`). */
@@ -10999,6 +11434,32 @@ export interface components {
       /** Format: date */
       suspected_on: string;
       unique_pathway_identifier?: string | null;
+    };
+    /** @description A view to save. */
+    NewView: {
+      kind?: string | null;
+      name: string;
+      overdue?: boolean;
+      /** @description `me`, `none`, or a person's name. */
+      owner?: string | null;
+      /** Format: int32 */
+      priority?: number | null;
+      queue?: string | null;
+    };
+    /**
+     * @description An upcoming appointment whose ride nobody booked (PA-01): no provider, a made-up booking, or a provider
+     *     failure. Staff arrange these by hand.
+     */
+    NotBooked: {
+      /** Format: uuid */
+      appointment_id: string;
+      /** Format: date-time */
+      appointment_start: string;
+      /** Format: uuid */
+      booking_id: string;
+      /** Format: uuid */
+      person_id: string;
+      status: components["schemas"]["BookingStatus"];
     };
     /**
      * @description The `data` of a success that has nothing to return: it serializes to `null`.
@@ -11121,6 +11582,13 @@ export interface components {
       channel: components["schemas"]["PatientOptOutChannel"];
       opted_out: boolean;
     };
+    /**
+     * @description A kind of message a patient can refuse on its own, whatever the channel (TSC-11). Service messages
+     *     about an appointment (booking, change, reminder) are not one: only the channel opt-out (STOP) governs
+     *     them. `experiment` refuses the wording experiments: the patient gets the usual wording.
+     * @enum {string}
+     */
+    OptionalKind: "survey" | "experiment";
     /** @description What a list response says about itself, under `meta` in the envelope. */
     PageMeta: {
       /**
@@ -11210,6 +11678,11 @@ export interface components {
      * @enum {string}
      */
     PaymentMethod: "cash" | "card" | "bank_transfer" | "insurance" | "other";
+    /**
+     * @description What came of phoning a patient for an `unreached` item, as `unreached_call_outcomes.outcome` stores it.
+     * @enum {string}
+     */
+    PhoneOutcome: "reached" | "no_answer" | "wrong_number";
     Policy: {
       /** Format: date-time */
       approved_at: string;
@@ -11803,6 +12276,10 @@ export interface components {
      * @enum {string}
      */
     RequestRoute: "booking" | "person";
+    ReturnedBody: {
+      /** @description A short reason code from the envelope, such as `gone_away` or `addressee_unknown`. */
+      reason?: string | null;
+    };
     /** @description The answer to cancelling a transfer. */
     Reverted: {
       /** Format: uuid */
@@ -12236,6 +12713,19 @@ export interface components {
       name: string;
       variants: components["schemas"]["TemplateVariant"][];
     };
+    /**
+     * @description What a template group is when it is not a service message (TSC-11).
+     * @enum {string}
+     */
+    TemplateKind: "survey";
+    TemplateKindBody: {
+      kind?: components["schemas"]["TemplateKind"] | null;
+    };
+    /** @description A template group's kind, after a change. */
+    TemplateKindState: {
+      kind: components["schemas"]["TemplateKind"] | null;
+      template_name: string;
+    };
     /** @description One language of a template group, with what its body would cost as a text. */
     TemplateVariant: {
       sms: components["schemas"]["SmsLength"] | null;
@@ -12275,7 +12765,9 @@ export interface components {
       | "unknown"
       | "unmatched"
       | "ambiguous_number"
-      | "no_open_reminder";
+      | "no_open_reminder"
+      | "stop_kind"
+      | "start_kind";
     ToleranceStatus: {
       /** @description The measures that can be read for one service, for each service that has data (or its own tolerance). */
       by_service: components["schemas"]["Reading"][];
@@ -12493,6 +12985,27 @@ export interface components {
       subject_kind: string | null;
       title: string;
     };
+    /** @description One saved view, as the API sends it. */
+    WorkView: {
+      /** Format: date-time */
+      created_at: string;
+      /** @description Who saved it; only they may share or delete it. */
+      created_by: string;
+      /** Format: uuid */
+      id: string;
+      kind: string | null;
+      name: string;
+      overdue: boolean;
+      /** @description `me` (whoever looks), `none` (nobody has the item), or a person's name. */
+      owner: string | null;
+      /** Format: int32 */
+      priority: number | null;
+      queue: string | null;
+      /** @description The role it is shared with, or none (only its maker sees it). */
+      shared_with_role: string | null;
+      /** Format: date-time */
+      updated_at: string;
+    };
     "analytics.RefillReport": {
       cells: components["schemas"]["RefillCell"][];
       /** Format: date-time */
@@ -12697,6 +13210,14 @@ export interface components {
       /** @description The person who should have the item. */
       to: string;
     };
+    "handlers_work_queue.PhoneOutcomeBody": {
+      /** @description `reached`, `no_answer` or `wrong_number`. */
+      outcome: components["schemas"]["PhoneOutcome"];
+    };
+    "handlers_work_queue.ShareBody": {
+      /** @description The role to share with, or none to stop sharing. */
+      role?: string | null;
+    };
     "list_validation.Campaign": {
       /** @description Items by state (`selected`, `asked`, ...), for the campaign page. */
       counts: {
@@ -12891,6 +13412,169 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  get_api_absences: {
+    parameters: {
+      query?: {
+        /** @description Rows to return, 1 to 500. Each list has its own default. */
+        limit?: number;
+        /**
+         * @description The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this
+         *     list and its filters.
+         */
+        cursor?: string;
+      };
+      header?: never;
+      path: {
+        /** @description One practitioner or room. */
+        owner_id: string | null;
+        /** @description Only absences not withdrawn (default true). */
+        active: boolean | null;
+        /** @description Only absences that end after this instant. */
+        from: string | null;
+        /** @description Only absences that start before this instant. */
+        to: string | null;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Absence"][];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  post_api_absences: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewAbsence"];
+      };
+    };
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Absence"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_absences__id: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Absence"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  post_api_absences__id__withdraw: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Absence"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   post_api_accounts: {
     parameters: {
       query?: never;
@@ -14115,8 +14799,13 @@ export interface operations {
       };
       header?: never;
       path: {
-        from: string;
-        to: string;
+        /** @description Start of the window of appointment starts. Required, with `to`, unless `updated_since` is given. */
+        from: string | null;
+        to: string | null;
+        /** @description Rows changed at or after this time (RFC 3339). */
+        updated_since: string | null;
+        /** @description Rows changed before this time (RFC 3339); only with `updated_since`. */
+        updated_before: string | null;
       };
       cookie?: never;
     };
@@ -17658,6 +18347,47 @@ export interface operations {
       };
     };
   };
+  put_api_letter_templates_kinds__name: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The template group's name */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TemplateKindBody"];
+      };
+    };
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_TemplateKindState"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   get_api_letter_templates__id: {
     parameters: {
       query?: never;
@@ -17975,6 +18705,45 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  post_api_letters__id__returned: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReturnedBody"];
+      };
+    };
     responses: {
       /** @description Success; the `ApiResponse` envelope */
       200: {
@@ -18966,11 +19735,21 @@ export interface operations {
   };
   get_api_patients__id__appointments: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Rows to return, 1 to 500. Each list has its own default. */
+        limit?: number;
+        /**
+         * @description The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this
+         *     list and its filters.
+         */
+        cursor?: string;
+      };
       header?: never;
       path: {
         /** @description Path parameter `id` */
         id: string;
+        /** @description `upcoming` (not yet started, soonest first), `past` (most recent first), or omit for all, earliest first. */
+        when: string | null;
       };
       cookie?: never;
     };
@@ -19668,7 +20447,15 @@ export interface operations {
   };
   get_api_patients__id__letters: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Rows to return, 1 to 500. Each list has its own default. */
+        limit?: number;
+        /**
+         * @description The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this
+         *     list and its filters.
+         */
+        cursor?: string;
+      };
       header?: never;
       path: {
         /** @description Path parameter `id` */
@@ -19723,6 +20510,123 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_patients__id__message_kind_refusals: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_KindRefusal"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  post_api_patients__id__message_kind_refusals: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["KindRefusalBody"];
+      };
+    };
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_KindRefusalState"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  delete_api_patients__id__message_kind_refusals__kind: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+        /** @description Path parameter `kind` */
+        kind: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_KindRefusalState"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -21023,7 +21927,15 @@ export interface operations {
   };
   get_api_proxy_patients__id__appointments: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Rows to return, 1 to 500. Each list has its own default. */
+        limit?: number;
+        /**
+         * @description The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this
+         *     list and its filters.
+         */
+        cursor?: string;
+      };
       header?: never;
       path: {
         /** @description Path parameter `id` */
@@ -21176,6 +22088,10 @@ export interface operations {
       path: {
         status: string | null;
         service: string | null;
+        /** @description Rows changed at or after this time (RFC 3339). */
+        updated_since: string | null;
+        /** @description Rows changed before this time (RFC 3339); only with `updated_since`. */
+        updated_before: string | null;
       };
       cookie?: never;
     };
@@ -21875,6 +22791,43 @@ export interface operations {
         "application/json": components["schemas"]["RttStartBody"];
       };
     };
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_RTTPathway"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_rtt__id: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description Success; the `ApiResponse` envelope */
       200: {
@@ -23594,6 +24547,48 @@ export interface operations {
       };
     };
   };
+  get_api_transport_not_booked: {
+    parameters: {
+      query?: {
+        /** @description Rows to return, 1 to 500. Each list has its own default. */
+        limit?: number;
+        /**
+         * @description The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this
+         *     list and its filters.
+         */
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_NotBooked"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   get_api_triage_queue: {
     parameters: {
       query?: never;
@@ -24257,10 +25252,23 @@ export interface operations {
   };
   get_api_waitlist: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Rows to return, 1 to 500. Each list has its own default. */
+        limit?: number;
+        /**
+         * @description The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this
+         *     list and its filters.
+         */
+        cursor?: string;
+      };
       header?: never;
       path: {
-        service: string;
+        /** @description The service. Required unless `updated_since` is given. */
+        service: string | null;
+        /** @description Rows changed at or after this time (RFC 3339). */
+        updated_since: string | null;
+        /** @description Rows changed before this time (RFC 3339); only with `updated_since`. */
+        updated_before: string | null;
       };
       cookie?: never;
     };
@@ -24764,6 +25772,10 @@ export interface operations {
         owner: string | null;
         /** @description Only items due before now. */
         overdue: boolean | null;
+        /** @description Only items of this priority: 1 (high) to 3 (low). */
+        priority: number | null;
+        /** @description Only items of this kind: `call`, `follow_up`, `validation`, `needs_review`, `tolerance_alert` or `unreached`. */
+        kind: string | null;
       };
       cookie?: never;
     };
@@ -24943,6 +25955,47 @@ export interface operations {
       };
     };
   };
+  post_api_work_items__id__phone_outcome: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["handlers_work_queue.PhoneOutcomeBody"];
+      };
+    };
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkItem"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   post_api_work_items__id__release: {
     parameters: {
       query?: never;
@@ -24999,6 +26052,201 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["WorkItem"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_work_views: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkView"][];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  post_api_work_views: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewView"];
+      };
+    };
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkView"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  delete_api_work_views__id: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Deleted"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_work_views__id__items: {
+    parameters: {
+      query?: {
+        /** @description Rows to return, 1 to 500. Each list has its own default. */
+        limit?: number;
+        /**
+         * @description The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this
+         *     list and its filters.
+         */
+        cursor?: string;
+      };
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkItem"][];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  put_api_work_views__id__share: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["handlers_work_queue.ShareBody"];
+      };
+    };
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkView"];
         };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
@@ -25254,6 +26502,45 @@ export interface operations {
         content?: never;
       };
       /** @description Error; an OperationOutcome. A transaction writes nothing */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an OperationOutcome */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_fhir_Appointment: {
+    parameters: {
+      query: {
+        /** @description Changed in this window: `ge` or `gt` an instant (required), and optionally `lt` or `le` one; repeat the parameter for both */
+        _lastUpdated: string;
+        /** @description Entries per page, 1 to 500 (default 100); a `next` link gives the rest */
+        _count?: number;
+        /** @description Where the page starts; set by the `next` link */
+        _offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description FHIR resource, Bundle or OperationOutcome */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error; an OperationOutcome */
       "4XX": {
         headers: {
           [name: string]: unknown;

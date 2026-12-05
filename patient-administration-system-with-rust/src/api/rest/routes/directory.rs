@@ -129,14 +129,6 @@ pub(super) fn people() -> Router<AppState> {
             get(handlers_waits::patient_waits),
         )
         .route(
-            "/api/patients/{id}/transport-eligibility",
-            put(handlers_transport::set_eligible).delete(handlers_transport::withdraw_eligible),
-        )
-        .route(
-            "/api/patients/{id}/transport-consent",
-            put(handlers_transport::record_consent).delete(handlers_transport::withdraw_consent),
-        )
-        .route(
             "/api/validate/identifier",
             post(handlers_contact::validate_identifier),
         )
@@ -204,5 +196,40 @@ pub(super) fn workforce() -> Router<AppState> {
         .route(
             "/api/practitioners/{id}/audit",
             get(upstream_proxy::audit_practitioner),
+        )
+}
+
+/// Non-emergency transport (CAP-15, PA-01): eligibility, consent and the rides nobody booked.
+pub(super) fn transport() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/patients/{id}/transport-eligibility",
+            put(handlers_transport::set_eligible).delete(handlers_transport::withdraw_eligible),
+        )
+        .route(
+            "/api/patients/{id}/transport-consent",
+            put(handlers_transport::record_consent).delete(handlers_transport::withdraw_consent),
+        )
+        .route(
+            "/api/transport/not-booked",
+            get(handlers_transport::not_booked),
+        )
+}
+
+/// TSC-11: kinds of message (surveys, wording experiments) a patient refuses on their own, and what kind a
+/// template group is.
+pub(super) fn message_kinds() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/patients/{id}/message-kind-refusals",
+            get(handlers_contact::list_kind_refusals).post(handlers_contact::add_kind_refusal),
+        )
+        .route(
+            "/api/patients/{id}/message-kind-refusals/{kind}",
+            axum::routing::delete(handlers_contact::remove_kind_refusal),
+        )
+        .route(
+            "/api/letter-templates/kinds/{name}",
+            axum::routing::put(handlers_contact::put_template_kind),
         )
 }

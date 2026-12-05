@@ -15,6 +15,7 @@ use axum::{
 
 use super::AppState;
 use super::handlers;
+use super::handlers_absences;
 use super::handlers_adjustments;
 use super::handlers_admin;
 use super::handlers_adt;
@@ -82,11 +83,14 @@ use reports_records::*;
 pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(people())
+        .merge(directory::message_kinds())
+        .merge(directory::transport())
         .merge(proxies())
         .merge(workforce())
         .merge(adt())
         .merge(scheduling())
         .merge(messaging())
+        .merge(messaging_waiting::work())
         .merge(waiting())
         .merge(support())
         .merge(reporting())
@@ -106,6 +110,10 @@ pub fn router(state: AppState) -> Router {
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             super::idempotency::idempotency_middleware,
+        ))
+        // TSC-12: the same change to the same record sent too often is refused, so a loop is seen.
+        .layer(axum::middleware::from_fn(
+            super::loop_guard::loop_guard_middleware,
         ))
         .layer(axum::middleware::from_fn(
             super::concurrency::etag_middleware,

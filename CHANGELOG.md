@@ -9,6 +9,11 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Merged:** GitHub's `main` and the work that existed only in this checkout are one history (REC-1). Where both had fixed the same audit finding, GitHub's fix is the one kept.
+- **Changed, UI server log:** an identity-proofing subject is always hidden in a logged route.
+- **Changed, HL7 v2 over HTTP (HUB-11, audit PA-16, DEV-4):** each mutating `/api/hl7/v2/` path takes only the MSH-9 type the MLLP routing table sends to it; any other type is answered AR, changes nothing and is not remembered. A sender that posted another type to a path must be corrected.
+- **Changed, releases (REL-3, audit PA-08):** a tag publishes images only when `ci-ok` passed for that exact commit (`scripts/release-gate.py`, waiting up to an hour for a running CI) and the SBOMs are built; a dry run is gated the same way and still publishes nothing.
+
 - **Dependencies:** `curve25519-dalek` 5.1.0 (RUSTSEC-2026-0620), `sha2` 0.11.3 and `pin-project-lite` 0.2.19 (both had been yanked).
 - **Security policy:** RUSTSEC-2026-0620 is accepted in `deny.toml` for `curve25519-dalek` 4.1.3 only because builds use stable Rust (GATE-1).
 

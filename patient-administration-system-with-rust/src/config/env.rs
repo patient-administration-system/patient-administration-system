@@ -54,6 +54,7 @@ mod tests {
 
     #[test]
     fn validate_collects_every_subsystem_env_problem_in_one_error() {
+        let _lock = crate::config::TEST_ENV_LOCK.blocking_lock();
         let vars = [
             ("PAS_QUIET_HOURS", "25:00-99:00"),
             (

@@ -1087,10 +1087,15 @@ async fn failing_upstream_clients_return_safe_errors_on_proxy_and_hl7_routes() {
     let unwired_app = router(base.clone());
     let msh = "MSH|^~\\&|HIS|H|PAS|P|20260601120000||ADT^A08|M1|P|2.5\r";
     let pid_uuid = format!("PID|1||{id}^^^PAS^MR||Doe^Jane\r");
-    let mrg_body = format!("{msh}{pid_uuid}MRG|MRN-OLD\r");
+    // Each path takes only its own message type (FR-236).
+    let delete_body = format!("{}{pid_uuid}", msh.replace("ADT^A08", "ADT^A23"));
+    let mrg_body = format!(
+        "{}{pid_uuid}MRG|MRN-OLD\r",
+        msh.replace("ADT^A08", "ADT^A40")
+    );
     for (path, body) in [
         ("/api/hl7/v2/update", format!("{msh}{pid_uuid}")),
-        ("/api/hl7/v2/delete-patient", format!("{msh}{pid_uuid}")),
+        ("/api/hl7/v2/delete-patient", delete_body.clone()),
         ("/api/hl7/v2/merge", mrg_body.clone()),
     ] {
         let (_, text) = send(&unwired_app, Method::POST, path, Some(&body), false).await;
@@ -1102,7 +1107,7 @@ async fn failing_upstream_clients_return_safe_errors_on_proxy_and_hl7_routes() {
         router(base.with_person_client(Arc::new(FailingUpstreams { allow_dedupe: true })));
     for (path, body) in [
         ("/api/hl7/v2/update", format!("{msh}{pid_uuid}")),
-        ("/api/hl7/v2/delete-patient", format!("{msh}{pid_uuid}")),
+        ("/api/hl7/v2/delete-patient", delete_body.clone()),
         ("/api/hl7/v2/merge", mrg_body),
     ] {
         let (_, text) = send(&half_app, Method::POST, path, Some(&body), false).await;
@@ -1112,6 +1117,7 @@ async fn failing_upstream_clients_return_safe_errors_on_proxy_and_hl7_routes() {
     // HL7v2 merge with StubPersonClient: missing MRG, empty MRG-1, and self-merge.
     let stub_app = router(closed_state(true).await);
     let pid_mrn = "PID|1||MRN-SAME^^^PAS^MR||Doe^Jane\r";
+    let msh = msh.replace("ADT^A08", "ADT^A40");
     for body in [
         format!("{msh}{pid_mrn}"),
         format!("{msh}{pid_mrn}MRG|\r"),

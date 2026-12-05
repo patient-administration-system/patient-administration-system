@@ -38,7 +38,6 @@ use patient_administration_system::{
     config::Config,
     db::connect,
     observability,
-    streaming::InMemoryEventPublisher,
 };
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
@@ -73,17 +72,7 @@ async fn run(
     let db = connect(&cfg.database_url).await?;
     let (person_client, worker_client) = upstream_clients(cfg)?;
     let publisher = publisher_chain(cfg, &db, person_client.as_ref(), worker_client.as_ref())?;
-    // Services write durable events to the outbox table inside their DB transaction, and `spawn_outbox`
-    // delivers them via `publisher`. Give `AppState` an in-process publisher so mutations never double-publish
-    // directly to external webhooks or HL7 peers with a second event id.
-    let in_process_publisher: Publisher = Arc::new(InMemoryEventPublisher::new());
-    let state = build_state(
-        &db,
-        in_process_publisher,
-        sms_provider(cfg),
-        person_client,
-        worker_client,
-    );
+    let state = build_state(&db, sms_provider(cfg), person_client, worker_client);
 
     // Every timer loop runs under `jobs`: one at a time across replicas, a panic does not end it, and it
     // stops cleanly on SIGTERM (QUAL-2).
@@ -235,11 +224,16 @@ fn publisher_chain(
         }
         children.push(Arc::new(mllp));
     }
+    if children.is_empty() {
+        tracing::warn!(
+            "no outbound event sink (PAS_WEBHOOK_URL, HL7V2_OUTBOUND_PEER): outbox events are marked published and \
+             sent nowhere; subscriptions still receive theirs"
+        );
+    }
     Ok(match children.len() {
-        0 | 1 => children
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| Arc::new(InMemoryEventPublisher::new())),
+        0 | 1 => children.into_iter().next().unwrap_or_else(|| {
+            Arc::new(patient_administration_system::streaming::DiscardingPublisher)
+        }),
         _ => Arc::new(patient_administration_system::streaming::CompositePublisher::new(children)),
     })
 }
@@ -247,12 +241,23 @@ fn publisher_chain(
 /// The application state, with the senders, portal address and upstream clients the environment names.
 fn build_state(
     db: &patient_administration_system::db::sql::Pool,
-    publisher: Publisher,
     sms_provider: Arc<dyn patient_administration_system::communication::SmsProvider>,
     person_client: Option<PersonClient>,
     worker_client: Option<WorkerClient>,
 ) -> AppState {
-    let mut state = AppState::new(db.clone(), publisher).with_sms_provider(sms_provider);
+    // The services' after-commit events stay in the process: the outbox, which each service writes in the same
+    // transaction as its change, is the one path to the network (audit PA-05).
+    let mut state = AppState::new(
+        db.clone(),
+        Arc::new(patient_administration_system::streaming::DiscardingPublisher),
+    )
+    .with_sms_provider(sms_provider);
+    // Non-emergency transport (PA-01): no provider unless one is named; `demo` makes rides up.
+    if let Some(client) = patient_administration_system::transport::client_named(
+        patient_administration_system::config::env::text("PAS_TRANSPORT_PROVIDER").as_deref(),
+    ) {
+        state = state.with_transport_client(client);
+    }
     // Public address of the patient portal, exposed to message templates as `portal_url`.
     if let Some(url) = patient_administration_system::config::env::text("PAS_PORTAL_URL") {
         state = state.with_portal_base_url(url.trim());
@@ -330,15 +335,13 @@ fn spawn_outbox(
     jobs.spawn("outbox", std::time::Duration::from_secs(2), move || {
         let (db, publisher) = (dispatcher_db.clone(), dispatcher_pub.clone());
         async move {
-            if let Err(e) = patient_administration_system::streaming::dispatcher::tick(
+            patient_administration_system::streaming::dispatcher::tick(
                 &db,
                 &publisher,
                 dispatcher_max_retries,
             )
             .await
-            {
-                tracing::warn!("outbox dispatcher tick failed: {e}");
-            }
+            .map(|_| ())
         }
     });
 }
@@ -354,11 +357,7 @@ fn spawn_subscriptions(jobs: &mut Jobs, db: &patient_administration_system::db::
         std::time::Duration::from_secs(5),
         move || {
             let svc = svc.clone();
-            async move {
-                if let Err(e) = svc.tick(jiff::Timestamp::now()).await {
-                    tracing::warn!("subscription pass failed: {e}");
-                }
-            }
+            async move { svc.tick(jiff::Timestamp::now()).await.map(|_| ()) }
         },
     );
 }
@@ -378,18 +377,15 @@ fn spawn_tolerance(jobs: &mut Jobs, state: &AppState) -> Result<()> {
             move || {
                 let tolerance = tolerance.clone();
                 async move {
-                    match tolerance.evaluate(30).await {
-                        Ok(e) => tracing::info!(
-                            target: "pas::tolerance",
-                            raised = e.raised,
-                            cleared = e.cleared,
-                            open = e.open,
-                            "tolerance check complete"
-                        ),
-                        Err(e) => {
-                            tracing::warn!(target: "pas::tolerance", "tolerance check failed: {e}")
-                        }
-                    }
+                    let e = tolerance.evaluate(30).await?;
+                    tracing::info!(
+                        target: "pas::tolerance",
+                        raised = e.raised,
+                        cleared = e.cleared,
+                        open = e.open,
+                        "tolerance check complete"
+                    );
+                    Ok(())
                 }
             },
         );
@@ -406,12 +402,15 @@ fn spawn_noshow(jobs: &mut Jobs, state: &AppState) -> Result<()> {
         jobs.spawn("noshow", std::time::Duration::from_secs(3600), move || {
             let noshow = noshow.clone();
             async move {
+                // A refusal here is the gate working (no approved reviews, or the clinic is not live), not a
+                // fault, so it is not counted as a failed tick.
                 match noshow.recalculate_all().await {
                     Ok(n) => {
                         tracing::info!(target: "pas::noshow", assessed = n, "no-show pass complete");
                     }
                     Err(e) => tracing::info!(target: "pas::noshow", "no-show pass skipped: {e}"),
                 }
+                Ok(())
             }
         });
     }
@@ -428,13 +427,11 @@ fn spawn_bed_holds(jobs: &mut Jobs, state: &AppState) {
         let adt = adt.clone();
         let clock = clock.clone();
         async move {
-            match adt.release_expired_holds(clock.now()).await {
-                Ok(n) if n > 0 => {
-                    tracing::info!(target: "pas::adt", released = n, "bed holds lapsed");
-                }
-                Ok(_) => {}
-                Err(e) => tracing::warn!(target: "pas::adt", "bed hold sweep failed: {e}"),
+            let n = adt.release_expired_holds(clock.now()).await?;
+            if n > 0 {
+                tracing::info!(target: "pas::adt", released = n, "bed holds lapsed");
             }
+            Ok(())
         }
     });
 }
@@ -446,16 +443,16 @@ fn spawn_hl7_dedupe_purge(jobs: &mut Jobs, db: &patient_administration_system::d
     jobs.spawn("hl7-dedupe-purge", std::time::Duration::from_secs(3600), move || {
         let db = db.clone();
         async move {
-            match patient_administration_system::hl7v2::dedupe::purge(&db).await {
-                Ok(n) if n > 0 => tracing::info!(target: "pas::hl7v2::dedupe", removed = n, "old duplicate keys removed"),
-                Ok(_) => {}
-                Err(e) => tracing::warn!(target: "pas::hl7v2::dedupe", "duplicate key purge failed: {e}"),
+            // Both purges run each tick; the first error is the tick's.
+            let keys = patient_administration_system::hl7v2::dedupe::purge(&db).await;
+            if let Ok(n) = &keys && *n > 0 {
+                tracing::info!(target: "pas::hl7v2::dedupe", removed = n, "old duplicate keys removed");
             }
-            match patient_administration_system::api::rest::idempotency::purge(&db).await {
-                Ok(n) if n > 0 => tracing::info!(target: "pas::idempotency", removed = n, "old idempotency keys removed"),
-                Ok(_) => {}
-                Err(e) => tracing::warn!(target: "pas::idempotency", "idempotency key purge failed: {e}"),
+            let answers = patient_administration_system::api::rest::idempotency::purge(&db).await;
+            if let Ok(n) = &answers && *n > 0 {
+                tracing::info!(target: "pas::idempotency", removed = n, "old idempotency keys removed");
             }
+            keys.and(answers).map(|_| ())
         }
     });
 }
@@ -472,18 +469,13 @@ fn spawn_work_queue(jobs: &mut Jobs, state: &AppState) {
             let db = db.clone();
             let clock = clock.clone();
             async move {
-                match patient_administration_system::work_queue::WorkQueueService::new(db)
+                let r = patient_administration_system::work_queue::WorkQueueService::new(db)
                     .sync(clock.now())
-                    .await
-                {
-                    Ok(r) if r.opened > 0 || r.reopened > 0 || r.closed > 0 => {
-                        tracing::info!(target: "pas::work_queue", ?r, "work queue synced");
-                    }
-                    Ok(_) => {}
-                    Err(e) => {
-                        tracing::warn!(target: "pas::work_queue", "work queue sync failed: {e}")
-                    }
+                    .await?;
+                if r.opened > 0 || r.reopened > 0 || r.closed > 0 {
+                    tracing::info!(target: "pas::work_queue", ?r, "work queue synced");
                 }
+                Ok(())
             }
         },
     );
@@ -499,13 +491,11 @@ fn spawn_backfill(jobs: &mut Jobs, state: &AppState) -> Result<()> {
             let backfill = backfill.clone();
             let clock = clock.clone();
             async move {
-                match backfill.tick(clock.now()).await {
-                    Ok(r) if r.expired > 0 => {
-                        tracing::info!(target: "pas::backfill", ?r, "offers moved on");
-                    }
-                    Ok(_) => {}
-                    Err(e) => tracing::warn!(target: "pas::backfill", "offer scan failed: {e}"),
+                let r = backfill.tick(clock.now()).await?;
+                if r.expired > 0 {
+                    tracing::info!(target: "pas::backfill", ?r, "offers moved on");
                 }
+                Ok(())
             }
         });
     }
@@ -532,10 +522,9 @@ fn spawn_reminders(
             let ladder = ladder.clone();
             let clock = clock.clone();
             async move {
-                match ladder.run_once(clock.now()).await {
-                    Ok(r) => tracing::info!(target: "pas::ladder", ?r, "ladder scan complete"),
-                    Err(e) => tracing::warn!(target: "pas::ladder", "ladder scan failed: {e}"),
-                }
+                let r = ladder.run_once(clock.now()).await?;
+                tracing::info!(target: "pas::ladder", ?r, "ladder scan complete");
+                Ok(())
             }
         });
     } else if patient_administration_system::config::env::flag("PAS_REMINDERS_ENABLED")? {
@@ -559,14 +548,9 @@ fn spawn_reminders(
                 let reminders = reminders.clone();
                 let clock = clock.clone();
                 async move {
-                    match reminders.run_once(clock.now(), lead).await {
-                        Ok(r) => {
-                            tracing::info!(target: "pas::reminders", ?r, "reminder scan complete")
-                        }
-                        Err(e) => {
-                            tracing::warn!(target: "pas::reminders", "reminder scan failed: {e}")
-                        }
-                    }
+                    let r = reminders.run_once(clock.now(), lead).await?;
+                    tracing::info!(target: "pas::reminders", ?r, "reminder scan complete");
+                    Ok(())
                 }
             },
         );
@@ -870,9 +854,7 @@ mod tests {
     }
 
     async fn pool() -> patient_administration_system::db::sql::Pool {
-        let url = std::env::var("DB_URL")
-            .or_else(|_| std::env::var("DATABASE_URL"))
-            .unwrap();
+        let url = std::env::var("DATABASE_URL").unwrap();
         connect(&url).await.unwrap()
     }
 
@@ -910,8 +892,7 @@ mod tests {
         cfg.person_service_url = Some("http://127.0.0.1:1".into());
         cfg.worker_service_url = Some("http://127.0.0.1:2".into());
         let (person, worker) = upstream_clients(&cfg).unwrap();
-        let publisher = publisher_chain(&cfg, &db, None, None).unwrap();
-        let _ = build_state(&db, publisher, sms_provider(&cfg), person, worker);
+        let _ = build_state(&db, sms_provider(&cfg), person, worker);
     }
 
     #[test]
@@ -947,8 +928,9 @@ mod tests {
         db.close().await;
 
         let cfg = config();
-        let publisher: Publisher = Arc::new(InMemoryEventPublisher::new());
-        let state = build_state(&db, publisher.clone(), sms_provider(&cfg), None, None);
+        let publisher: Publisher =
+            Arc::new(patient_administration_system::streaming::InMemoryEventPublisher::new());
+        let state = build_state(&db, sms_provider(&cfg), None, None);
 
         // Production-like environment without PAS_CURSOR_KEY logs warning and succeeds.
         {
@@ -1003,8 +985,9 @@ mod tests {
     async fn every_job_switched_on_runs_once_and_stops() {
         let db = pool().await;
         let cfg = config();
-        let publisher: Publisher = Arc::new(InMemoryEventPublisher::new());
-        let state = build_state(&db, publisher.clone(), sms_provider(&cfg), None, None);
+        let publisher: Publisher =
+            Arc::new(patient_administration_system::streaming::InMemoryEventPublisher::new());
+        let state = build_state(&db, sms_provider(&cfg), None, None);
         for vars in [
             vec![
                 ("PAS_TOLERANCE_CHECK_MINUTES", "1"),
@@ -1034,9 +1017,8 @@ mod tests {
     async fn the_app_is_built_with_and_without_authentication() {
         let db = pool().await;
         let mut cfg = config();
-        let publisher: Publisher = Arc::new(InMemoryEventPublisher::new());
         let sms = sms_provider(&cfg);
-        let state = || build_state(&db, publisher.clone(), sms.clone(), None, None);
+        let state = || build_state(&db, sms.clone(), None, None);
         {
             let _env = Env::set(&[("PAS_RATE_LIMIT_BURST", "5")]);
             cfg.api_token = None;
@@ -1109,9 +1091,7 @@ mod tests {
     #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
     async fn the_server_starts_serves_and_stops_when_asked() {
         let mut cfg = config();
-        cfg.database_url = std::env::var("DB_URL")
-            .or_else(|_| std::env::var("DATABASE_URL"))
-            .unwrap();
+        cfg.database_url = std::env::var("DATABASE_URL").unwrap();
         cfg.server_host = "127.0.0.1".into();
         cfg.server_port = 0;
         cfg.hl7v2_mllp_bind = None;
@@ -1126,6 +1106,170 @@ mod tests {
         assert!(
             run(&cfg, async {}).await.is_err(),
             "a database that is not there"
+        );
+    }
+
+    /// A webhook receiver that keeps each POST's `x-pas-event-id` header and body.
+    async fn recording_webhook() -> (
+        String,
+        Arc<std::sync::Mutex<Vec<(String, serde_json::Value)>>>,
+    ) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/hook", listener.local_addr().unwrap());
+        let seen: Arc<std::sync::Mutex<Vec<(String, serde_json::Value)>>> = Arc::default();
+        let keep = seen.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let keep = keep.clone();
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 8192];
+                    // Read the head, then as much body as its content-length says.
+                    loop {
+                        let n = socket.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        let text = String::from_utf8_lossy(&buf).to_string();
+                        if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                            let length = head
+                                .lines()
+                                .find_map(|l| {
+                                    l.to_ascii_lowercase()
+                                        .strip_prefix("content-length:")
+                                        .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                                })
+                                .unwrap_or(0);
+                            if body.len() >= length {
+                                let id = head
+                                    .lines()
+                                    .find_map(|l| {
+                                        l.to_ascii_lowercase()
+                                            .strip_prefix("x-pas-event-id:")
+                                            .map(|v| v.trim().to_string())
+                                    })
+                                    .unwrap_or_default();
+                                keep.lock()
+                                    .unwrap()
+                                    .push((id, serde_json::from_str(body).unwrap_or_default()));
+                                break;
+                            }
+                        }
+                    }
+                    let _ = socket
+                        .write_all(
+                            b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+                        )
+                        .await;
+                });
+            }
+        });
+        (url, seen)
+    }
+
+    /// PA-05: with the server's own wiring and a webhook, one admission reaches the receiver once, as the outbox
+    /// row, with the row's id; the service's after-commit announcement does not reach the network.
+    #[tokio::test]
+    #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+    async fn one_admission_reaches_a_webhook_once_with_its_outbox_id() {
+        use patient_administration_system::db::row::RowExt;
+        use patient_administration_system::db::sql::{Conn, Stmt};
+        let db = pool().await;
+        let (url, seen) = recording_webhook().await;
+        let mut cfg = config();
+        cfg.pas_webhook_url = Some(url);
+        cfg.pas_webhook_secret = None;
+        cfg.hl7v2_outbound_peer = None;
+        let publisher = publisher_chain(&cfg, &db, None, None).unwrap();
+        let state = build_state(&db, sms_provider(&cfg), None, None);
+
+        // A bed of its own.
+        let tag = uuid::Uuid::new_v4().simple().to_string()[..10].to_string();
+        let (facility, ward, room, bed) = (
+            uuid::Uuid::new_v4(),
+            uuid::Uuid::new_v4(),
+            uuid::Uuid::new_v4(),
+            uuid::Uuid::new_v4(),
+        );
+        for (sql, binds) in [
+            (
+                "INSERT INTO facilities (id, name, code, address, active, created_at, updated_at) VALUES ($1,$2,$2,'{}'::jsonb,true,now(),now())",
+                vec![facility.into(), format!("F{tag}").into()],
+            ),
+            (
+                "INSERT INTO wards (id, facility_id, name, code, capacity, active, created_at, updated_at) VALUES ($1,$2,$3,$3,1,true,now(),now())",
+                vec![ward.into(), facility.into(), format!("W{tag}").into()],
+            ),
+            (
+                "INSERT INTO rooms (id, ward_id, name, code, active, created_at, updated_at) VALUES ($1,$2,'r',$3,true,now(),now())",
+                vec![room.into(), ward.into(), format!("R{tag}").into()],
+            ),
+            (
+                "INSERT INTO beds (id, room_id, name, code, status, created_at, updated_at) VALUES ($1,$2,'b',$3,'available',now(),now())",
+                vec![bed.into(), room.into(), format!("B{tag}").into()],
+            ),
+        ] {
+            db.run(Stmt::new(sql, binds)).await.unwrap();
+        }
+        let admitted = state
+            .adt
+            .admit(
+                uuid::Uuid::new_v4(),
+                bed,
+                &patient_administration_system::db::repositories::audit::UserContext::system(),
+            )
+            .await
+            .unwrap();
+        let admission = admitted.admission.id;
+        let outbox_id: uuid::Uuid = db
+            .one(Stmt::new(
+                "SELECT id FROM outbox_events WHERE event_type = 'EncounterAdmitted' AND payload->>'admission_id' = $1",
+                [admission.to_string().into()],
+            ))
+            .await
+            .unwrap()
+            .unwrap()
+            .col("id")
+            .unwrap();
+        // Drain the outbox until this admission's row is delivered.
+        for _ in 0..50 {
+            patient_administration_system::streaming::dispatcher::tick(&db, &publisher, 5)
+                .await
+                .unwrap();
+            let published: bool = db
+                .one(Stmt::new(
+                    "SELECT published FROM outbox_events WHERE id = $1",
+                    [outbox_id.into()],
+                ))
+                .await
+                .unwrap()
+                .unwrap()
+                .col("published")
+                .unwrap();
+            if published {
+                break;
+            }
+        }
+        let mine: Vec<(String, serde_json::Value)> = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, e)| e["payload"]["admission_id"] == admission.to_string())
+            .cloned()
+            .collect();
+        assert_eq!(mine.len(), 1, "one logical event: {mine:?}");
+        assert_eq!(
+            mine[0].0,
+            outbox_id.to_string(),
+            "the receiver sees the outbox row's id"
+        );
+        assert_eq!(mine[0].1["id"], outbox_id.to_string());
+        assert_eq!(mine[0].1["event_type"], "EncounterAdmitted");
+        assert!(
+            mine[0].1["payload"]["bed_id"].is_string(),
+            "the persisted payload, not the shorter announcement"
         );
     }
 }

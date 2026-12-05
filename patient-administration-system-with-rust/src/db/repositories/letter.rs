@@ -1,5 +1,6 @@
 //! letter repository — LetterTemplate and GeneratedLetter
 
+use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Stmt, Table};
 use uuid::Uuid;
 
@@ -55,6 +56,18 @@ impl LetterRepository {
         rows.into_iter().map(template_from_model).collect()
     }
 
+    /// The locales that have a template of this name, active or not: a locale here was set up once, so a
+    /// missing active variant for it was deactivated on purpose and is not seeded again (audit PA-15).
+    pub async fn locales_with_any_template<C: Conn>(conn: &C, name: &str) -> Result<Vec<String>> {
+        let rows = conn
+            .all(Stmt::new(
+                "SELECT DISTINCT locale FROM letter_templates WHERE name = $1 ORDER BY locale",
+                [name.into()],
+            ))
+            .await?;
+        rows.iter().map(|r| r.col("locale")).collect()
+    }
+
     /// Lock a template's row for the rest of the transaction and check it is the version the caller read
     /// (OFH-11). `expected` `None` (the caller sent `*`) skips the comparison but still takes the lock.
     pub async fn lock_template_if_current<C: Conn>(
@@ -102,6 +115,24 @@ impl LetterRepository {
     ) -> Result<bool> {
         let n = conn.count(Stmt::new("SELECT count(*) AS n FROM generated_letters WHERE appointment_id = $1 AND template_id = $2 AND status <> $3", [appointment_id.into(), template_id.into(), "failed".into()])).await?;
         Ok(n > 0)
+    }
+
+    /// One page of a person's letters, newest first (ties by id), optionally only one channel (audit PA-14).
+    pub async fn page_for_person<C: Conn>(
+        conn: &C,
+        person_id: Uuid,
+        channel: Option<DeliveryChannel>,
+        rows: crate::paging::Rows,
+    ) -> Result<Vec<GeneratedLetter>> {
+        let channel = channel.map(delivery_channel_to_str);
+        let rows = conn
+            .all_as::<generated_letter::Model>(Stmt::new(
+                "SELECT * FROM generated_letters WHERE person_id = $1 AND ($2::text IS NULL OR channel = $2) \
+                 ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4",
+                [person_id.into(), channel.map(str::to_string).into(), rows.fetch()?.into(), rows.offset()?.into()],
+            ))
+            .await?;
+        rows.into_iter().map(letter_from_model).collect()
     }
 
     /// A person's letters, newest first, optionally only one channel.

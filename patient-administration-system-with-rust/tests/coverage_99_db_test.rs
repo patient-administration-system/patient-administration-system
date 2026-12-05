@@ -1106,7 +1106,7 @@ async fn backfill_reply_links_inbound_transport_and_merges_edge_cases() {
     assert!(r2.duplicate);
 
     // TransportService: unknown appointment -> ok no-op; eligible + consented person -> booked!
-    let transport = TransportService::new(state.db.clone(), Arc::new(LoggingTransportClient))
+    let transport = TransportService::new(state.db.clone(), Some(Arc::new(LoggingTransportClient)))
         .with_person_client(stub.clone());
     transport.on_confirmed(Uuid::new_v4()).await.unwrap();
     let up_ctx = UpstreamUserContext {

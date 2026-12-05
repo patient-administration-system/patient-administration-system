@@ -203,11 +203,13 @@ docs-scripts:
 # Tests of the local gate and the hook; no database or build needed.
 script-tests:
     scripts/ci-local-test.sh
+    scripts/backup-test.sh
     python3 scripts/check-hazard-log.py --self-test
     python3 scripts/check-nfr-tests.py --self-test
     python3 scripts/criterion-summary.py --self-test
     python3 scripts/coverage-summary.py --self-test
     python3 scripts/check-crypto-inventory.py --self-test
+    python3 scripts/release-gate.py --self-test
 
 # The hazard log against a base commit: no hazard row deleted, closures only appended (SAFE-2);
 # then the hazards whose code or tests the change since the base touches, for the CSO (SAFE-6).
@@ -235,7 +237,8 @@ workflows:
 restore: need-pg-container
     {{ container_cmd }} exec -i "$PG_CONTAINER" psql -U pas -d pas -v ON_ERROR_STOP=1 -q < scripts/restore-seed.sql
     scripts/restore-test.sh
-    @if RESTORE_DRILL_TAMPER=1 scripts/restore-test.sh; then echo "the drill passed although a restored row was altered" >&2; exit 1; fi
+    @# The tamper run must find a difference (exit 1); 0 means it noticed nothing, 2 that the drill itself failed.
+    @status=0; RESTORE_DRILL_TAMPER=1 scripts/restore-test.sh || status=$?; if [ "$status" -ne 1 ]; then echo "the tamper run should exit 1 (contents differ), not $status" >&2; exit 1; fi
 
 [private]
 need-pg-container:

@@ -12,6 +12,28 @@ use crate::{Error, Result};
 
 pub struct AppointmentRepository;
 
+/// Which of a patient's appointments a page lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PatientWindow {
+    All,
+    Upcoming,
+    Past,
+}
+
+impl PatientWindow {
+    /// `upcoming`, `past` or nothing (all).
+    pub fn parse(s: Option<&str>) -> Result<Self> {
+        match s.map(str::trim) {
+            None | Some("") => Ok(Self::All),
+            Some("upcoming") => Ok(Self::Upcoming),
+            Some("past") => Ok(Self::Past),
+            Some(other) => Err(Error::validation(format!(
+                "when must be upcoming or past, not {other:?}"
+            ))),
+        }
+    }
+}
+
 impl AppointmentRepository {
     pub async fn create<C: Conn>(conn: &C, a: &Appointment) -> Result<Appointment> {
         let am = to_row(a);
@@ -65,6 +87,64 @@ impl AppointmentRepository {
             .all_as::<appointment::Model>(Stmt::new(
                 "SELECT * FROM appointments WHERE person_id = $1 AND deleted_at IS NULL",
                 [person_id.into()],
+            ))
+            .await?;
+        rows.into_iter().map(from_model).collect()
+    }
+
+    /// One page of a patient's appointments (audit PA-14). `Upcoming` are those not yet started, soonest first;
+    /// `Past` the rest, most recent first; `All` every one, earliest first. Ties go by id, so pages are stable.
+    pub async fn list_for_patient<C: Conn>(
+        conn: &C,
+        person_id: Uuid,
+        when: PatientWindow,
+        now: Timestamp,
+        rows: crate::paging::Rows,
+    ) -> Result<Vec<Appointment>> {
+        let (filter, order) = match when {
+            PatientWindow::All => ("", "start_datetime, id"),
+            PatientWindow::Upcoming => (" AND start_datetime >= $2", "start_datetime, id"),
+            PatientWindow::Past => (" AND start_datetime < $2", "start_datetime DESC, id DESC"),
+        };
+        let rows = conn
+            .all_as::<appointment::Model>(Stmt::new(
+                format!(
+                    "SELECT * FROM appointments WHERE person_id = $1 AND deleted_at IS NULL{filter} \
+                     ORDER BY {order} LIMIT $3 OFFSET $4"
+                ),
+                [person_id.into(), now.into(), rows.fetch()?.into(), rows.offset()?.into()],
+            ))
+            .await?;
+        rows.into_iter().map(from_model).collect()
+    }
+
+    /// Appointments changed in `[since, before)` (TSC-6), deleted ones too (their `deleted_at` says so), oldest
+    /// change first, ties by id; within `[from, to)` of their start when a window is given.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the two windows of one query and its page"
+    )]
+    pub async fn list_changed<C: Conn>(
+        conn: &C,
+        since: Timestamp,
+        before: Option<Timestamp>,
+        from: Option<Timestamp>,
+        to: Option<Timestamp>,
+        rows: crate::paging::Rows,
+    ) -> Result<Vec<Appointment>> {
+        let rows = conn
+            .all_as::<appointment::Model>(Stmt::new(
+                "SELECT * FROM appointments WHERE updated_at >= $1 AND ($2::timestamptz IS NULL OR updated_at < $2) \
+                 AND ($3::timestamptz IS NULL OR start_datetime >= $3) AND ($4::timestamptz IS NULL OR start_datetime < $4) \
+                 ORDER BY updated_at, id LIMIT $5 OFFSET $6",
+                [
+                    since.into(),
+                    before.into(),
+                    from.into(),
+                    to.into(),
+                    rows.fetch()?.into(),
+                    rows.offset()?.into(),
+                ],
             ))
             .await?;
         rows.into_iter().map(from_model).collect()
@@ -294,7 +374,7 @@ fn to_row(a: &Appointment) -> appointment::Model {
         arrived_at: a.arrived_at,
         completed_at: a.completed_at,
         current_room: a.current_room.clone(),
-        deleted_at: None,
+        deleted_at: a.deleted_at,
         created_at: a.created_at,
         updated_at: a.updated_at,
     }
@@ -339,6 +419,7 @@ fn from_model(m: appointment::Model) -> Result<Appointment> {
         current_room: m.current_room,
         // Derived on read, never stored, so it cannot disagree with status and notice.
         release_class: classify_release(appointment_status_from_str(&m.status)?, m.notice_days),
+        deleted_at: m.deleted_at,
         created_at: m.created_at,
         updated_at: m.updated_at,
     })

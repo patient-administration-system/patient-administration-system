@@ -420,7 +420,7 @@ async fn transport_failure_no_client_unconfirmed_and_cancel_edge_cases() {
         .unwrap();
 
     // No person_client + unconfirmed appointment -> no-op.
-    let no_pc = TransportService::new(state.db.clone(), Arc::new(LoggingTransportClient));
+    let no_pc = TransportService::new(state.db.clone(), Some(Arc::new(LoggingTransportClient)));
     no_pc.on_confirmed(appt.id).await.unwrap();
     no_pc.on_cancelled(appt.id).await.unwrap();
 
@@ -1217,12 +1217,12 @@ async fn adt_movements_mismatched_bed_no_ba_and_hl7_adt_errors_edge_cases() {
     BedRepository::set_status_unchecked(&state.db, b4.id, BedStatus::OutOfService)
         .await
         .unwrap();
-    for (ctrl, path) in [
-        ("A07E", "/api/hl7/v2/change-to-outpatient"),
-        ("A11E", "/api/hl7/v2/cancel-admit"),
+    for (ctrl, kind, path) in [
+        ("A07E", "ADT^A07", "/api/hl7/v2/change-to-outpatient"),
+        ("A11E", "ADT^A11", "/api/hl7/v2/cancel-admit"),
     ] {
         let msg = format!(
-            "MSH|^~\\&|SYS|FAC|PAS|FAC|20270501120100||ADT^A11|{ctrl}-{tag}|P|2.5\r\
+            "MSH|^~\\&|SYS|FAC|PAS|FAC|20270501120100||{kind}|{ctrl}-{tag}|P|2.5\r\
              PID|1||{mrn}^^^HOSP||Hill^Sam||19850505|M\r"
         );
         let (_, ack) = call_hl7(&app, path, &msg).await;
@@ -2106,7 +2106,7 @@ async fn hl7v2_adt_changes_no_client_and_upstream_errors_edge_cases() {
     let (_, ack) = call_hl7(&app_none, "/api/hl7/v2/update", &a08).await;
     assert!(ack.contains("MSA|AE|"), "{ack}");
     let a29 = format!(
-        "MSH|^~\\&|SYS|FAC|PAS|FAC|20270501120000||ADT^A29|A29N-{tag}|P|2.5\r\
+        "MSH|^~\\&|SYS|FAC|PAS|FAC|20270501120000||ADT^A23|A29N-{tag}|P|2.5\r\
          PID|1||{pid}^^^PAS||Del^Pat||19850505|F\r"
     );
     let (_, ack) = call_hl7(&app_none, "/api/hl7/v2/delete-patient", &a29).await;
@@ -2136,7 +2136,7 @@ async fn hl7v2_adt_changes_no_client_and_upstream_errors_edge_cases() {
         (
             "/api/hl7/v2/delete-patient",
             format!("A29E-{tag}"),
-            "ADT^A29",
+            "ADT^A23",
             "",
         ),
         (
@@ -2977,7 +2977,7 @@ async fn hl7v2_adt_upstream_errors_siu_s13_and_mllp_timeout_edge_cases() {
         ("/api/hl7/v2/update", "ADT^A08", format!("W8A08-{tag}"), ""),
         (
             "/api/hl7/v2/delete-patient",
-            "ADT^A29",
+            "ADT^A23",
             format!("W8A29-{tag}"),
             "",
         ),
@@ -4179,7 +4179,7 @@ async fn wave12_adt_cancel_no_ba_transport_ihe_expired_book_and_delete_errors() 
     let sched = common::new_schedule_for(&state.db, &format!("tr12-{tag}")).await;
     let s1 = common::free_slot(&state.db, sched.id, 14).await;
     let appt = state.scheduling.book_slot(s1.id, p_tr, &ctx).await.unwrap();
-    let tr = TransportService::new(state.db.clone(), Arc::new(LoggingTransportClient))
+    let tr = TransportService::new(state.db.clone(), Some(Arc::new(LoggingTransportClient)))
         .with_person_client(stub);
     state
         .db

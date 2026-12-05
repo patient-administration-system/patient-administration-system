@@ -1,5 +1,4 @@
 import type { PageServerLoad } from "./$types";
-import { clinicTimeZone } from "#lib/server/config.js";
 import { requireStaff } from "#lib/server/guard.js";
 import {
   adjustmentsFor,
@@ -9,11 +8,13 @@ import {
   type NoShowItem,
 } from "#lib/server/pas.js";
 import { fromPas, signedInFetch } from "#lib/server/route.js";
-import { dayOf } from "#lib/views.js";
+import { clinicTimeZone } from "#lib/server/config.js";
+import { todayIn } from "#lib/views.js";
 
 const DAY = 86_400_000;
 
 export const load: PageServerLoad = async ({ locals, fetch }) => {
+  const zone = clinicTimeZone();
   requireStaff(locals, "/appointments");
   const now = Date.now();
   const f = signedInFetch(fetch, locals);
@@ -44,5 +45,5 @@ export const load: PageServerLoad = async ({ locals, fetch }) => {
   } catch {
     adjustments = [];
   }
-  return { appointments, noshow, adjustments, today: dayOf(new Date(now).toISOString(), clinicTimeZone()) };
+  return { appointments, noshow, adjustments, today: todayIn(zone, now), timeZone: zone };
 };

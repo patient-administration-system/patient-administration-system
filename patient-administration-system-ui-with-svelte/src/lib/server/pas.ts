@@ -22,21 +22,10 @@ export class PasError extends Error {
   constructor(
     public readonly status: number,
     message: string,
-    public readonly code?: string,
   ) {
     super(message);
     this.name = "PasError";
   }
-}
-
-/** Redact query strings, single-use reply/offer tokens, patient IDs, and subjects before writing a path to logs. */
-export function redactLogPath(path: string): string {
-  return path
-    .split("?")[0]!
-    .replace(/(\/api\/(?:reply|offer)-links\/)[^/]+/g, "$1{token}")
-    .replace(/(\/api\/patients\/)[^/]+/g, "$1{id}")
-    .replace(/(\/api\/identity-proofings\/)[^/]+/g, "$1{subject}")
-    .replace(/\/[0-9a-f]{64}(?=\/|$)/gi, "/{token}");
 }
 
 /** `{ success, data, error }` envelope the PAS wraps every response in. */
@@ -48,6 +37,38 @@ interface Envelope<T> {
   /** Set on a refusal or failure, which the PAS answers as an RFC 9457 problem. */
   code?: string;
   detail?: string;
+}
+
+/** A path segment that is part of a route ("reply-links", "confirm", "v2") rather than a value (an id, a token). */
+const ROUTE_WORD = /^[a-z][a-z-]{0,30}[a-z0-9]?$/;
+/** A problem's machine-readable code, or a request id, of a shape that cannot carry anything else. */
+const CODE = /^[A-Za-z_]{1,40}$/;
+const REQUEST = /^[A-Za-z0-9._-]{1,128}$/;
+
+/** The route of a call with every value replaced by `{id}` and the query dropped: `/api/reply-links/{id}/confirm`. */
+export function routeOf(path: string): string {
+  return (path.split("?")[0] ?? "")
+    .split("/")
+    .map((s, i, all) => {
+      // An identity-proofing subject is a sign-in name, which can look like a route word.
+      const subject = all[i - 1] === "identity-proofings";
+      return s === "" || (ROUTE_WORD.test(s) && !subject) ? s : "{id}";
+    })
+    .join("/");
+}
+
+/** The server log's line for a refused call: nothing the API or the caller wrote, apart from allow-listed shapes. */
+export function failureLine(
+  method: string,
+  path: string,
+  status: number,
+  code: string | undefined,
+  requestId: string | null,
+): string {
+  const parts = [`${method} ${routeOf(path)} answered ${status}`];
+  if (code && CODE.test(code)) parts.push(`code=${code}`);
+  if (requestId && REQUEST.test(requestId)) parts.push(`request=${requestId}`);
+  return parts.join(" ");
 }
 
 export async function pas<T>(
@@ -86,11 +107,14 @@ async function pasBody<T>(
     /* not JSON: fall through to the status check */
   }
   if (!res.ok) {
-    // What the PAS said stays in the server log, with tokens and patient IDs stripped from the path and
-    // raw non-problem bodies withheld. It never travels into an error page.
-    const summary = env.detail ?? env.code ?? "(non-JSON error body)";
-    console.error(`[pas] ${init.method ?? "GET"} ${redactLogPath(path)} answered ${res.status}: ${summary}`);
-    throw new PasError(res.status, `the PAS API answered ${res.status}`, env.code);
+    // What the PAS said goes neither into the page nor into this log (audit PA-02): its words can carry a
+    // patient's data, and the path can carry a reply token or an id. The log has the method, the route with its
+    // values replaced, the status, the problem's machine code and the request id; the API's own log, found by
+    // that id, holds the rest. The page shows its own translated text for the status.
+    console.error(
+      `[pas] ${failureLine(init.method ?? "GET", path, res.status, env.code, res.headers.get("x-request-id"))}`,
+    );
+    throw new PasError(res.status, `the PAS API answered ${res.status}`);
   }
   return { data: (env.data ?? (env as unknown)) as T, meta: env.meta };
 }
@@ -167,8 +191,12 @@ export async function pasAllPages<T>(fetchFn: FetchFn, path: string): Promise<T[
 
 export type Appointment = Schemas["Appointment"];
 
-export const patientAppointments = (f: FetchFn, personId: string) =>
-  pasArray<Appointment>(f, `/api/patients/${encodeURIComponent(personId)}/appointments`);
+/**
+ * One page of a patient's appointments (PA-14): `upcoming` (soonest first) or `past` (most recent first), and the
+ * cursor to the next page. Upcoming visits are read on their own, so a long history cannot hide them.
+ */
+export const patientAppointments = (f: FetchFn, personId: string, when: "upcoming" | "past", cursor?: string | null) =>
+  pasPage<Appointment>(f, `/api/patients/${encodeURIComponent(personId)}/appointments?when=${when}`, cursor);
 
 export const appointmentsBetween = (f: FetchFn, from: string, to: string) =>
   pasAllPages<Appointment>(
@@ -195,9 +223,9 @@ export const waitlist = (f: FetchFn) => pasArray<WaitlistEntry>(f, "/api/waitlis
 
 export type PortalMessage = Schemas["GeneratedLetter"];
 
-/** Messages delivered to one patient's secure portal inbox, newest first. */
-export const portalMessages = (f: FetchFn, personId: string) =>
-  pasArray<PortalMessage>(f, `/api/patients/${encodeURIComponent(personId)}/letters?channel=portal`);
+/** One page of the messages in a patient's secure portal inbox, newest first, and the cursor to older ones (PA-14). */
+export const portalMessages = (f: FetchFn, personId: string, cursor?: string | null) =>
+  pasPage<PortalMessage>(f, `/api/patients/${encodeURIComponent(personId)}/letters?channel=portal`, cursor);
 
 // ---- No-show probability (CAP-12): support only, and off until people approve it --------------
 
@@ -357,6 +385,12 @@ export const openSuspicions = (f: FetchFn, condition: string | null, cursor?: st
     cursor,
   );
 
+export type NotBooked = Schemas["NotBooked"];
+
+/** Upcoming appointments whose ride nobody booked (PA-01), soonest first: staff arrange each by hand. */
+export const transportNotBooked = (f: FetchFn, cursor?: string | null) =>
+  pasPage<NotBooked>(f, "/api/transport/not-booked", cursor);
+
 export type Enquiry = Schemas["Enquiry"];
 
 /** Everything the PAS holds for one person. The PAS audits the read. */
@@ -420,6 +454,31 @@ export const claimWork = (f: FetchFn, id: string) =>
 /** The signed-in person gives an item back to its queue. */
 export const releaseWork = (f: FetchFn, id: string) =>
   pas<WorkItem>(f, `/api/work-items/${encodeURIComponent(id)}/release`, { method: "POST" });
+
+/** A saved view of the work queue (TSC-7): a named filter, the person's own or shared with one of their roles. */
+export type WorkView = Schemas["WorkView"];
+
+/** The views the signed-in person may use: their own and those shared with a role of theirs. */
+export const workViews = (f: FetchFn) => pas<WorkView[]>(f, "/api/work-views");
+
+/** The items of a saved view, as the signed-in person sees them. */
+export const workViewItems = (f: FetchFn, id: string, cursor?: string | null) =>
+  pasPage<WorkItem>(f, `/api/work-views/${encodeURIComponent(id)}/items`, cursor);
+
+/** Save the filter that is shown under a name of the signed-in person's. */
+export const saveWorkView = (f: FetchFn, name: string, filter: WorkFilter) =>
+  pas<WorkView>(f, "/api/work-views", {
+    method: "POST",
+    body: { name, queue: filter.queue ?? null, owner: filter.owner ?? null, overdue: !!filter.overdue },
+  });
+
+/** Share a view the signed-in person saved with a role, or stop sharing it (`null`). */
+export const shareWorkView = (f: FetchFn, id: string, role: string | null) =>
+  pas<WorkView>(f, `/api/work-views/${encodeURIComponent(id)}/share`, { method: "PUT", body: { role } });
+
+/** Delete a view the signed-in person saved. */
+export const deleteWorkView = (f: FetchFn, id: string) =>
+  pas<unknown>(f, `/api/work-views/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 /** The signed-in person takes the next open item of a queue: most urgent, soonest due, oldest. */
 export const takeNextWork = (f: FetchFn, queue: WorkQueue) =>

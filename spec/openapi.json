@@ -1,6 +1,73 @@
 {
   "components": {
     "schemas": {
+      "Absence": {
+        "description": "One absence, as the API sends it, with what it did.",
+        "properties": {
+          "appointments": {
+            "description": "The booked appointments it touched when it was recorded; each is a work item to rebook.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "blocked_slots": {
+            "description": "The free slots it blocked.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "owner_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "owner_kind": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recorded_by": {
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "withdrawn_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "owner_kind",
+          "owner_id",
+          "starts_at",
+          "ends_at",
+          "recorded_by",
+          "recorded_at",
+          "withdrawn_at",
+          "blocked_slots",
+          "appointments"
+        ],
+        "type": "object"
+      },
       "Account": {
         "description": "A patient billing account.\n\nOne open account per patient at a time; a new account opens after the\nprevious one is closed. Currency is fixed at account creation.",
         "properties": {
@@ -928,6 +995,14 @@
               },
               "current_room": {
                 "description": "A short label for where the patient is now (CORE-4), set when a person moves them.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "deleted_at": {
+                "description": "When it was deleted. Most reads leave deleted appointments out; the lists of what changed in a window\n(TSC-6) include them, and this says which they are.",
+                "format": "date-time",
                 "type": [
                   "string",
                   "null"
@@ -2944,6 +3019,45 @@
               "finalized_at",
               "created_at",
               "updated_at"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_KindRefusalState": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "Whether a patient refuses a kind of message, after a change.",
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/OptionalKind"
+              },
+              "refused": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "refused"
             ],
             "type": "object"
           },
@@ -5668,6 +5782,53 @@
         ],
         "type": "object"
       },
+      "ApiResponse_TemplateKindState": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "A template group's kind, after a change.",
+            "properties": {
+              "kind": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/TemplateKind",
+                    "description": "None for a service message."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "template_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "template_name",
+              "kind"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_TemplateVersion": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -6330,6 +6491,14 @@
                 },
                 "current_room": {
                   "description": "A short label for where the patient is now (CORE-4), set when a person moves them.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "deleted_at": {
+                  "description": "When it was deleted. Most reads leave deleted appointments out; the lists of what changed in a window\n(TSC-6) include them, and this says which they are.",
+                  "format": "date-time",
                   "type": [
                     "string",
                     "null"
@@ -7812,6 +7981,53 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Vec_KindRefusal": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "One kind of message a patient has refused (TSC-11).",
+              "properties": {
+                "kind": {
+                  "$ref": "#/components/schemas/OptionalKind"
+                },
+                "refused_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "source": {
+                  "$ref": "#/components/schemas/OptOutSource"
+                }
+              },
+              "required": [
+                "kind",
+                "refused_at",
+                "source"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Vec_LetterTemplate": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -7870,6 +8086,64 @@
                 "locale",
                 "created_at",
                 "updated_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Vec_NotBooked": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "An upcoming appointment whose ride nobody booked (PA-01): no provider, a made-up booking, or a provider\nfailure. Staff arrange these by hand.",
+              "properties": {
+                "appointment_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "appointment_start": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "booking_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "person_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "status": {
+                  "$ref": "#/components/schemas/BookingStatus"
+                }
+              },
+              "required": [
+                "booking_id",
+                "appointment_id",
+                "person_id",
+                "appointment_start",
+                "status"
               ],
               "type": "object"
             },
@@ -10945,6 +11219,14 @@
               "null"
             ]
           },
+          "deleted_at": {
+            "description": "When it was deleted. Most reads leave deleted appointments out; the lists of what changed in a window\n(TSC-6) include them, and this says which they are.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "end_datetime": {
             "format": "date-time",
             "type": "string"
@@ -11649,7 +11931,9 @@
           "requested",
           "booked",
           "cancelled",
-          "failed"
+          "failed",
+          "no_provider",
+          "unconfirmed"
         ],
         "type": "string"
       },
@@ -12607,6 +12891,18 @@
         "required": [
           "decision",
           "decided_by"
+        ],
+        "type": "object"
+      },
+      "Deleted": {
+        "description": "The answer to a delete.",
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
         ],
         "type": "object"
       },
@@ -14014,6 +14310,55 @@
         ],
         "type": "string"
       },
+      "KindRefusal": {
+        "description": "One kind of message a patient has refused (TSC-11).",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/OptionalKind"
+          },
+          "refused_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/OptOutSource"
+          }
+        },
+        "required": [
+          "kind",
+          "refused_at",
+          "source"
+        ],
+        "type": "object"
+      },
+      "KindRefusalBody": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/OptionalKind",
+            "description": "`survey` or `experiment`."
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "KindRefusalState": {
+        "description": "Whether a patient refuses a kind of message, after a change.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/OptionalKind"
+          },
+          "refused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "refused"
+        ],
+        "type": "object"
+      },
       "LeadTime": {
         "properties": {
           "appointment_id": {
@@ -14520,6 +14865,33 @@
         ],
         "type": "object"
       },
+      "NewAbsence": {
+        "description": "An absence to record.",
+        "properties": {
+          "ends_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "owner_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "owner_kind": {
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner_kind",
+          "owner_id",
+          "starts_at",
+          "ends_at"
+        ],
+        "type": "object"
+      },
       "NewSuspicion": {
         "description": "What a person records: the condition, the point of suspicion and who suspected it.",
         "properties": {
@@ -14563,6 +14935,79 @@
           "suspected_on",
           "suspected_by",
           "recorded_by"
+        ],
+        "type": "object"
+      },
+      "NewView": {
+        "description": "A view to save.",
+        "properties": {
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "description": "`me`, `none`, or a person's name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "queue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "NotBooked": {
+        "description": "An upcoming appointment whose ride nobody booked (PA-01): no provider, a made-up booking, or a provider\nfailure. Staff arrange these by hand.",
+        "properties": {
+          "appointment_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "appointment_start": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "booking_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BookingStatus"
+          }
+        },
+        "required": [
+          "booking_id",
+          "appointment_id",
+          "person_id",
+          "appointment_start",
+          "status"
         ],
         "type": "object"
       },
@@ -14900,6 +15345,14 @@
         ],
         "type": "object"
       },
+      "OptionalKind": {
+        "description": "A kind of message a patient can refuse on its own, whatever the channel (TSC-11). Service messages\nabout an appointment (booking, change, reminder) are not one: only the channel opt-out (STOP) governs\nthem. `experiment` refuses the wording experiments: the patient gets the usual wording.",
+        "enum": [
+          "survey",
+          "experiment"
+        ],
+        "type": "string"
+      },
       "PageMeta": {
         "description": "What a list response says about itself, under `meta` in the envelope.",
         "properties": {
@@ -15096,6 +15549,15 @@
           "bank_transfer",
           "insurance",
           "other"
+        ],
+        "type": "string"
+      },
+      "PhoneOutcome": {
+        "description": "What came of phoning a patient for an `unreached` item, as `unreached_call_outcomes.outcome` stores it.",
+        "enum": [
+          "reached",
+          "no_answer",
+          "wrong_number"
         ],
         "type": "string"
       },
@@ -16847,6 +17309,18 @@
         ],
         "type": "string"
       },
+      "ReturnedBody": {
+        "properties": {
+          "reason": {
+            "description": "A short reason code from the envelope, such as `gone_away` or `addressee_unknown`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Reverted": {
         "description": "The answer to cancelling a transfer.",
         "properties": {
@@ -18081,6 +18555,53 @@
         ],
         "type": "object"
       },
+      "TemplateKind": {
+        "description": "What a template group is when it is not a service message (TSC-11).",
+        "enum": [
+          "survey"
+        ],
+        "type": "string"
+      },
+      "TemplateKindBody": {
+        "properties": {
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TemplateKind",
+                "description": "`survey`, or none to make the group a service message again."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "TemplateKindState": {
+        "description": "A template group's kind, after a change.",
+        "properties": {
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TemplateKind",
+                "description": "None for a service message."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "template_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "template_name",
+          "kind"
+        ],
+        "type": "object"
+      },
       "TemplateVariant": {
         "description": "One language of a template group, with what its body would cost as a text.",
         "properties": {
@@ -18175,7 +18696,9 @@
           "unknown",
           "unmatched",
           "ambiguous_number",
-          "no_open_reminder"
+          "no_open_reminder",
+          "stop_kind",
+          "start_kind"
         ],
         "type": "string"
       },
@@ -18876,6 +19399,80 @@
         ],
         "type": "object"
       },
+      "WorkView": {
+        "description": "One saved view, as the API sends it.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Who saved it; only they may share or delete it.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "description": "`me` (whoever looks), `none` (nobody has the item), or a person's name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "queue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shared_with_role": {
+            "description": "The role it is shared with, or none (only its maker sees it).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_by",
+          "queue",
+          "owner",
+          "priority",
+          "overdue",
+          "kind",
+          "shared_with_role",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
       "analytics.RefillReport": {
         "properties": {
           "cells": {
@@ -19515,6 +20112,30 @@
         ],
         "type": "object"
       },
+      "handlers_work_queue.PhoneOutcomeBody": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/PhoneOutcome",
+            "description": "`reached`, `no_answer` or `wrong_number`."
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "handlers_work_queue.ShareBody": {
+        "properties": {
+          "role": {
+            "description": "The role to share with, or none to stop sharing.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "list_validation.Campaign": {
         "properties": {
           "counts": {
@@ -20047,6 +20668,239 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/absences": {
+      "get": {
+        "operationId": "get_api_absences",
+        "parameters": [
+          {
+            "description": "Rows to return, 1 to 500. Each list has its own default.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this\nlist and its filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One practitioner or room.",
+            "in": "path",
+            "name": "owner_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only absences not withdrawn (default true).",
+            "in": "path",
+            "name": "active",
+            "required": true,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only absences that end after this instant.",
+            "in": "path",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only absences that start before this instant.",
+            "in": "path",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Absence"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/absences`: absences, soonest first, a page at a time; by owner, still active, overlapping a window.",
+        "tags": [
+          "Scheduling"
+        ]
+      },
+      "post": {
+        "operationId": "post_api_absences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAbsence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Absence"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`POST /api/absences`: a clinician or room is unavailable for a window (no reason is asked or kept). Blocks\ntheir free slots in it and makes a work item to rebook each booked appointment it touches; nothing is\ncancelled and no patient is told.",
+        "tags": [
+          "Scheduling"
+        ]
+      }
+    },
+    "/api/absences/{id}": {
+      "get": {
+        "operationId": "get_api_absences__id",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Absence"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/absences/{id}`: one absence, the slots it blocked and the appointments it touched.",
+        "tags": [
+          "Scheduling"
+        ]
+      }
+    },
+    "/api/absences/{id}/withdraw": {
+      "post": {
+        "operationId": "post_api_absences__id__withdraw",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Absence"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`POST /api/absences/{id}/withdraw`: the absence will not happen. The slots it blocked are free again and\nits work items close.",
+        "tags": [
+          "Scheduling"
+        ]
+      }
+    },
     "/api/accounts": {
       "post": {
         "operationId": "post_api_accounts",
@@ -21537,12 +22391,16 @@
         "operationId": "get_api_appointments",
         "parameters": [
           {
+            "description": "Start of the window of appointment starts. Required, with `to`, unless `updated_since` is given.",
             "in": "path",
             "name": "from",
             "required": true,
             "schema": {
               "format": "date-time",
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           {
@@ -21551,7 +22409,36 @@
             "required": true,
             "schema": {
               "format": "date-time",
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Rows changed at or after this time (RFC 3339).",
+            "in": "path",
+            "name": "updated_since",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Rows changed before this time (RFC 3339); only with `updated_since`.",
+            "in": "path",
+            "name": "updated_before",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           {
@@ -21597,7 +22484,7 @@
             "bearer": []
           }
         ],
-        "summary": "`GET /api/appointments?from=<rfc3339>&to=<rfc3339>` — appointments\nstarting in `[from, to)`. The range is capped at 366 days.",
+        "summary": "`GET /api/appointments?from=<rfc3339>&to=<rfc3339>` — appointments\nstarting in `[from, to)`. The range is capped at 366 days. With `updated_since` (and `updated_before`),\nthe appointments changed in that window instead, oldest change first, deleted ones included (their\n`deleted_at` is set), within `[from, to)` when given, for an integrator that polls (TSC-6).",
         "tags": [
           "Appointments"
         ]
@@ -24257,7 +25144,7 @@
     },
     "/api/health": {
       "get": {
-        "description": "`status` is `degraded` when the database or a configured service is not answering, still with HTTP 200,\nso a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`\nwhen the outbox dispatcher has stalled (no finished tick for three intervals), when the oldest undelivered\nevent is older than `PAS_OUTBOX_STALE_SECONDS`, or when an MLLP listener this process started has stopped:\na health check that stays green while nothing is delivered is the failure this guards against. A worker\nwith no data yet says `unknown`, never `ok`.",
+        "description": "`status` is `degraded` when the database or a configured service is not answering, still with HTTP 200,\nso a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`\nwhen the outbox dispatcher has stalled (no finished tick for three intervals) or is failing (its last three\nticks or more ended in an error, a panic or no database connection), when the oldest undelivered\nevent is older than `PAS_OUTBOX_STALE_SECONDS`, or when an MLLP listener this process started has stopped:\na health check that stays green while nothing is delivered is the failure this guards against. A worker\nwith no data yet says `unknown`, never `ok`.",
         "operationId": "get_api_health",
         "responses": {
           "200": {
@@ -25564,6 +26451,59 @@
         ]
       }
     },
+    "/api/letter-templates/kinds/{name}": {
+      "put": {
+        "operationId": "put_api_letter_templates_kinds__name",
+        "parameters": [
+          {
+            "description": "The template group's name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateKindBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_TemplateKindState"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`PUT /api/letter-templates/kinds/{name}`: say what the template group `name` (every language variant) is:\n`survey`, which a patient can refuse on its own, or none, a service message governed only by the channel\nopt-outs (TSC-11).",
+        "tags": [
+          "Letters"
+        ]
+      }
+    },
     "/api/letter-templates/{id}": {
       "get": {
         "operationId": "get_api_letter_templates__id",
@@ -25953,6 +26893,52 @@
           }
         ],
         "summary": "`GET /api/letters/{id}/receipts`: what the carrier has said about one message.",
+        "tags": [
+          "Letters"
+        ]
+      }
+    },
+    "/api/letters/{id}/returned": {
+      "post": {
+        "operationId": "post_api_letters__id__returned",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnedBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`POST /api/letters/{id}/returned`: a printed letter came back by post (TSC-8). Recorded once as a bounce:\nthe letter is failed, the patient joins the contact problems, and the work queue asks a person to phone.",
         "tags": [
           "Letters"
         ]
@@ -26602,7 +27588,7 @@
             "bearer": []
           }
         ],
-        "summary": "`GET /api/pathways/due-check?weeks=26&repeat_days=90`: long waiters nobody has asked recently whether\nthey still need this, longest first.",
+        "summary": "`GET /api/pathways/due-check?weeks=26&repeat_days=90`: long waiters nobody has asked recently whether\nthey still need this, earliest clock start first (ties by pathway). A page is filled from the open pathways\na window at a time, keeping those over the threshold, and reads at most ten pages' worth per request; a page\nthat spent that budget may be short, with a next page from where the reading stopped.",
         "tags": [
           "Pathways"
         ]
@@ -27018,6 +28004,37 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "`upcoming` (not yet started, soonest first), `past` (most recent first), or omit for all, earliest first.",
+            "in": "path",
+            "name": "when",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Rows to return, 1 to 500. Each list has its own default.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this\nlist and its filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -27043,7 +28060,7 @@
             "bearer": []
           }
         ],
-        "summary": "`GET /api/patients/{id}/appointments` — every appointment for one patient.",
+        "summary": "`GET /api/patients/{id}/appointments`: one page of a patient's appointments (default 100), with\n`meta.next` for the rest (NFR-23, audit PA-14). `when=upcoming` lists the visits still to come, so a\nlong history cannot push them off the first page.",
         "tags": [
           "Patients"
         ]
@@ -27884,6 +28901,25 @@
                 "null"
               ]
             }
+          },
+          {
+            "description": "Rows to return, 1 to 500. Each list has its own default.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this\nlist and its filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -27909,7 +28945,7 @@
             "bearer": []
           }
         ],
-        "summary": "`GET /api/patients/{id}/letters?channel=portal` — a patient's letters,\nnewest first. The patient portal reads `channel=portal`.",
+        "summary": "`GET /api/patients/{id}/letters?channel=portal` — one page of a patient's letters (default 50),\nnewest first, with `meta.next` for older ones (NFR-23, audit PA-14). The patient portal reads `channel=portal`.",
         "tags": [
           "Patients"
         ]
@@ -27946,6 +28982,152 @@
           }
         ],
         "summary": "Masked patient",
+        "tags": [
+          "Patients"
+        ]
+      }
+    },
+    "/api/patients/{id}/message-kind-refusals": {
+      "get": {
+        "operationId": "get_api_patients__id__message_kind_refusals",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_KindRefusal"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/patients/{id}/message-kind-refusals`: the kinds of message (surveys, wording experiments) this\npatient has refused. Appointment messages are never among them; the channel opt-outs govern those.",
+        "tags": [
+          "Patients"
+        ]
+      },
+      "post": {
+        "operationId": "post_api_patients__id__message_kind_refusals",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KindRefusalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_KindRefusalState"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`POST /api/patients/{id}/message-kind-refusals`: staff record that the patient refuses a kind of message\n(surveys, or being in a wording experiment). Appointment messages carry on. Takes effect at once.",
+        "tags": [
+          "Patients"
+        ]
+      }
+    },
+    "/api/patients/{id}/message-kind-refusals/{kind}": {
+      "delete": {
+        "operationId": "delete_api_patients__id__message_kind_refusals__kind",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Path parameter `kind`",
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_KindRefusalState"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`DELETE /api/patients/{id}/message-kind-refusals/{kind}`: the patient will take that kind of message again.",
         "tags": [
           "Patients"
         ]
@@ -29510,6 +30692,25 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "description": "Rows to return, 1 to 500. Each list has its own default.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this\nlist and its filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -29535,7 +30736,7 @@
             "bearer": []
           }
         ],
-        "summary": "`GET /api/proxy/patients/{id}/appointments?proxy_person_id=`: the patient's appointments, for a proxy\nwith the `receive` scope.",
+        "summary": "`GET /api/proxy/patients/{id}/appointments?proxy_person_id=`: one page of the patient's appointments\n(default 100, earliest first, `meta.next` for the rest), for a proxy with the `receive` scope (audit PA-14).",
         "tags": [
           "Patients"
         ]
@@ -29696,6 +30897,32 @@
                 "null"
               ]
             }
+          },
+          {
+            "description": "Rows changed at or after this time (RFC 3339).",
+            "in": "path",
+            "name": "updated_since",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Rows changed before this time (RFC 3339); only with `updated_since`.",
+            "in": "path",
+            "name": "updated_before",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -29721,7 +30948,7 @@
             "bearer": []
           }
         ],
-        "summary": "`GET /api/referrals?status=&service=`: oldest first.",
+        "summary": "`GET /api/referrals?status=&service=`: oldest first. With `updated_since` (and `updated_before`), the\nreferrals changed in that window, oldest change first, for an integrator that polls (TSC-6).",
         "tags": [
           "Referrals"
         ]
@@ -30611,6 +31838,49 @@
         ]
       }
     },
+    "/api/rtt/{id}": {
+      "get": {
+        "operationId": "get_api_rtt__id",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_RTTPathway"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/rtt/{id}`: one pathway, its status and its version as `ETag` (OFH-12).",
+        "tags": [
+          "Rtt"
+        ]
+      }
+    },
     "/api/rtt/{id}/breaching": {
       "get": {
         "operationId": "get_api_rtt__id__breaching",
@@ -30694,7 +31964,7 @@
             "bearer": []
           }
         ],
-        "summary": "`POST /api/rtt/:id/pause`.",
+        "summary": "`POST /api/rtt/:id/pause`. Needs `If-Match` with the pathway's `ETag` (`GET /api/rtt/{id}`): none is `428`, a stale one `412`; pausing a paused or stopped clock is `409` (OFH-12).",
         "tags": [
           "Rtt"
         ]
@@ -30737,7 +32007,7 @@
             "bearer": []
           }
         ],
-        "summary": "`POST /api/rtt/:id/resume`.",
+        "summary": "`POST /api/rtt/:id/resume`. Needs `If-Match` as for pause; only a paused clock resumes, anything else is `409` (OFH-12).",
         "tags": [
           "Rtt"
         ]
@@ -30790,7 +32060,7 @@
             "bearer": []
           }
         ],
-        "summary": "`POST /api/rtt/:id/stop`.",
+        "summary": "`POST /api/rtt/:id/stop`. Needs `If-Match` as for pause; a stopped clock is `409` (OFH-12).",
         "tags": [
           "Rtt"
         ]
@@ -32763,6 +34033,59 @@
         ]
       }
     },
+    "/api/transport/not-booked": {
+      "get": {
+        "operationId": "get_api_transport_not_booked",
+        "parameters": [
+          {
+            "description": "Rows to return, 1 to 500. Each list has its own default.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this\nlist and its filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_NotBooked"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/transport/not-booked?limit&cursor`: upcoming appointments, still booked, whose ride nobody booked\n(PA-01), soonest first: `no_provider` (no transport provider is configured), `unconfirmed` (made up by the\nstand-in client before PA-01) or `failed`. Staff arrange each by hand. Paged.",
+        "tags": [
+          "Appointments"
+        ]
+      }
+    },
     "/api/triage/queue": {
       "get": {
         "operationId": "get_api_triage_queue",
@@ -33603,9 +34926,58 @@
         "operationId": "get_api_waitlist",
         "parameters": [
           {
+            "description": "The service. Required unless `updated_since` is given.",
             "in": "path",
             "name": "service",
             "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Rows changed at or after this time (RFC 3339).",
+            "in": "path",
+            "name": "updated_since",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Rows changed before this time (RFC 3339); only with `updated_since`.",
+            "in": "path",
+            "name": "updated_before",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Rows to return, 1 to 500. Each list has its own default.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this\nlist and its filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -33634,7 +35006,7 @@
             "bearer": []
           }
         ],
-        "summary": "`GET /api/waitlist?service=cardiology`.",
+        "summary": "`GET /api/waitlist?service=cardiology`: the service's entries, longest on the list first. With\n`updated_since` (and `updated_before`), one page of the entries changed in that window instead, of one\nservice or all, oldest change first, for an integrator that polls (TSC-6).",
         "tags": [
           "Waitlist"
         ]
@@ -34224,6 +35596,31 @@
                 "null"
               ]
             }
+          },
+          {
+            "description": "Only items of this priority: 1 (high) to 3 (low).",
+            "in": "path",
+            "name": "priority",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only items of this kind: `call`, `follow_up`, `validation`, `needs_review`, `tolerance_alert` or `unreached`.",
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -34429,6 +35826,59 @@
         ]
       }
     },
+    "/api/work-items/{id}/phone-outcome": {
+      "post": {
+        "operationId": "post_api_work_items__id__phone_outcome",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/handlers_work_queue.PhoneOutcomeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkItem"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`POST /api/work-items/{id}/phone-outcome`: what came of phoning the patient for an `unreached` item\n(TSC-8); any outcome closes it. Another kind of item is a `409`: it closes in its own list.",
+        "tags": [
+          "Work queue"
+        ]
+      }
+    },
     "/api/work-items/{id}/release": {
       "post": {
         "operationId": "post_api_work_items__id__release",
@@ -34510,6 +35960,242 @@
           }
         ],
         "summary": "`POST /api/work-queues/{queue}/next`: the signed-in person takes the next open item of the queue (most\nurgent, then soonest due, then oldest). `404` when the queue is empty.",
+        "tags": [
+          "Work queue"
+        ]
+      }
+    },
+    "/api/work-views": {
+      "get": {
+        "operationId": "get_api_work_views",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/work-views`: the signed-in person's views and those shared with one of their roles.",
+        "tags": [
+          "Work queue"
+        ]
+      },
+      "post": {
+        "operationId": "post_api_work_views",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewView"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkView"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`POST /api/work-views`: save a named filter of the work queue (TSC-7) for the signed-in person.",
+        "tags": [
+          "Work queue"
+        ]
+      }
+    },
+    "/api/work-views/{id}": {
+      "delete": {
+        "operationId": "delete_api_work_views__id",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`DELETE /api/work-views/{id}`: delete a view. Only the person who saved it; audited.",
+        "tags": [
+          "Work queue"
+        ]
+      }
+    },
+    "/api/work-views/{id}/items": {
+      "get": {
+        "operationId": "get_api_work_views__id__items",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows to return, 1 to 500. Each list has its own default.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this\nlist and its filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkItem"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/work-views/{id}/items`: the items of a view, as the signed-in person sees them; the same as\n`GET /api/work-items` with the view's filter.",
+        "tags": [
+          "Work queue"
+        ]
+      }
+    },
+    "/api/work-views/{id}/share": {
+      "put": {
+        "operationId": "put_api_work_views__id__share",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/handlers_work_queue.ShareBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkView"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`PUT /api/work-views/{id}/share`: share a view with a role, or stop sharing it. Only the person who saved\nit; audited.",
         "tags": [
           "Work queue"
         ]
@@ -34782,6 +36468,62 @@
           }
         ],
         "summary": "Writes a FHIR `transaction` or `batch` Bundle.",
+        "tags": [
+          "FHIR"
+        ]
+      }
+    },
+    "/fhir/Appointment": {
+      "get": {
+        "operationId": "get_fhir_Appointment",
+        "parameters": [
+          {
+            "description": "Changed in this window: `ge` or `gt` an instant (required), and optionally `lt` or `le` one; repeat the parameter for both",
+            "in": "query",
+            "name": "_lastUpdated",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Entries per page, 1 to 500 (default 100); a `next` link gives the rest",
+            "in": "query",
+            "name": "_count",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Where the page starts; set by the `next` link",
+            "in": "query",
+            "name": "_offset",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FHIR resource, Bundle or OperationOutcome"
+          },
+          "4XX": {
+            "description": "Error; an OperationOutcome"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an OperationOutcome"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Search appointments by when they last changed",
         "tags": [
           "FHIR"
         ]

@@ -12,7 +12,7 @@
 //!   offered anything (NFR-11).
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Pool, Stmt};
+use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use jiff::{SignedDuration, Timestamp};
 use patient_administration_system_domain::arith::in_range;
 use serde::Serialize;
@@ -22,6 +22,9 @@ use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::{Error, Result};
 
 pub const EVENTS: [&str; 3] = ["delivered", "bounced", "replied"];
+
+/// The carrier name a returned paper letter is recorded under (TSC-8).
+pub const POST_CARRIER: &str = "post";
 
 /// How long to wait after `failed_attempts` failed attempts before trying again: 5 minutes, then 15, an hour,
 /// four hours, twelve; longer than that is "give up" (see `reminders::MAX_FAILED_ATTEMPTS`).
@@ -63,6 +66,43 @@ impl ReceiptService {
         Self { db }
     }
 
+    /// A paper letter came back undelivered (TSC-8): recorded as the post's `bounced` receipt, so the letter is
+    /// marked failed, the patient joins the contact problems and, with nothing else answered, the work queue
+    /// asks a person to try by phone. Once per letter; only a printed letter can be returned. `reason` is a
+    /// short code such as `gone_away` or `addressee_unknown`.
+    pub async fn record_returned(
+        &self,
+        letter_id: Uuid,
+        reason: Option<&str>,
+        ctx: &UserContext,
+    ) -> Result<Receipt> {
+        let channel: String = self
+            .db
+            .one(Stmt::new(
+                "SELECT channel FROM generated_letters WHERE id = $1",
+                [letter_id.into()],
+            ))
+            .await?
+            .ok_or_else(|| Error::not_found(format!("letter {letter_id}")))?
+            .col("channel")?;
+        if channel != "print" {
+            return Err(Error::conflict(
+                "only a printed letter can be returned by post; a carrier reports other bounces",
+            ));
+        }
+        let reason = reason.map(str::trim).filter(|r| !r.is_empty());
+        self.record(
+            POST_CARRIER,
+            &format!("returned:{letter_id}"),
+            letter_id,
+            "bounced",
+            Some(reason.unwrap_or("returned")),
+            None,
+            ctx,
+        )
+        .await
+    }
+
     /// Store a carrier's report about a letter. Idempotent by `(carrier, receipt_id)`.
     #[allow(
         clippy::too_many_arguments,
@@ -94,75 +134,64 @@ impl ReceiptService {
                 "detail is a short reason code of at most 200 characters",
             ));
         }
-        use crate::db::sql::Transact;
-        let event_owned = event.to_string();
-        let carrier_owned = carrier.to_string();
-        let receipt_id_owned = receipt_id.to_string();
-        let detail_owned = detail.map(String::from);
-        let occurred = occurred_at.unwrap_or_else(jiff::Timestamp::now);
-        let ctx = ctx.clone();
-        // Record the receipt, mark any bounced letter failed, and write the audit row atomically so a
-        // partial failure never commits the deduplication key without applying its effects (NFR-1, NFR-25).
-        self.db
-            .in_txn::<_, Receipt>(|txn| {
-                Box::pin(async move {
-                    let known = txn
-                        .one(Stmt::new(
-                            "SELECT status FROM generated_letters WHERE id = $1 FOR UPDATE",
-                            [letter_id.into()],
-                        ))
-                        .await?
-                        .ok_or_else(|| Error::not_found(format!("letter {letter_id}")))?;
-                    let status: String = known.col("status")?;
-                    let made = txn
-                        .run(Stmt::new(
-                            "INSERT INTO message_receipts (id, letter_id, event, carrier, receipt_id, detail, occurred_at) \
-                             VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (carrier, receipt_id) DO NOTHING",
-                            [
-                                Uuid::new_v4().into(),
-                                letter_id.into(),
-                                event_owned.clone().into(),
-                                carrier_owned.clone().into(),
-                                receipt_id_owned.into(),
-                                detail_owned.clone().into(),
-                                occurred.into(),
-                            ],
-                        ))
-                        .await?;
-                    if made.rows_affected() == 0 {
-                        return Ok(Receipt {
-                            letter_id,
-                            event: event_owned,
-                            duplicate: true,
-                        });
-                    }
-                    if event_owned == "bounced" && status == "sent" {
-                        txn.run(Stmt::new(
-                            "UPDATE generated_letters SET status = 'failed', updated_at = now() WHERE id = $1 AND status = 'sent'",
-                            [letter_id.into()],
-                        ))
-                        .await?;
-                    }
-                    AuditLogRepository::log_with(
-                        txn,
-                        "generated_letter",
-                        letter_id,
-                        &format!("receipt_{event_owned}"),
-                        None,
-                        Some(serde_json::json!({ "carrier": carrier_owned })),
-                        detail_owned.as_deref(),
-                        None,
-                        &ctx,
-                    )
-                    .await?;
-                    Ok(Receipt {
-                        letter_id,
-                        event: event_owned,
-                        duplicate: false,
-                    })
-                })
-            })
-            .await
+        // The receipt, the letter's change and the audit row are one transaction (audit PA-07): if any of them
+        // fails nothing is kept, so the carrier's retry of the same receipt finds no row and applies it again.
+        // The letter row is locked first, so two copies of one report arriving together are applied once.
+        let txn = self.db.begin_txn().await?;
+        let known = txn
+            .one(Stmt::new(
+                "SELECT status FROM generated_letters WHERE id = $1 FOR UPDATE",
+                [letter_id.into()],
+            ))
+            .await?
+            .ok_or_else(|| Error::not_found(format!("letter {letter_id}")))?;
+        let status: String = known.col("status")?;
+        let made = txn
+            .run(Stmt::new("INSERT INTO message_receipts (id, letter_id, event, carrier, receipt_id, detail, occurred_at) \
+                 VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (carrier, receipt_id) DO NOTHING",
+                [
+                    Uuid::new_v4().into(),
+                    letter_id.into(),
+                    event.into(),
+                    carrier.into(),
+                    receipt_id.into(),
+                    detail.map(String::from).into(),
+                    occurred_at.unwrap_or_else(jiff::Timestamp::now).into(),
+                ],
+            ))
+            .await?;
+        if made.rows_affected() == 0 {
+            txn.rollback().await.map_err(Error::Database)?;
+            return Ok(Receipt {
+                letter_id,
+                event: event.into(),
+                duplicate: true,
+            });
+        }
+        if event == "bounced" && status == "sent" {
+            txn.run(Stmt::new("UPDATE generated_letters SET status = 'failed', updated_at = now() WHERE id = $1 AND status = 'sent'",
+                [letter_id.into()],
+            ))
+            .await?;
+        }
+        AuditLogRepository::log_with(
+            &txn,
+            "generated_letter",
+            letter_id,
+            &format!("receipt_{event}"),
+            None,
+            Some(serde_json::json!({ "carrier": carrier })),
+            detail,
+            None,
+            ctx,
+        )
+        .await?;
+        txn.commit().await.map_err(Error::Database)?;
+        Ok(Receipt {
+            letter_id,
+            event: event.into(),
+            duplicate: false,
+        })
     }
 
     /// Patients whose messages have bounced since a person last dealt with them, most recent first.
@@ -215,20 +244,22 @@ impl ReceiptService {
         if note.is_some_and(|n| n.len() > 200) {
             return Err(Error::validation("note must be at most 200 characters"));
         }
-        self.db
-            .run(Stmt::new("INSERT INTO contact_problem_resolutions (id, person_id, resolved_by, note, resolved_at) VALUES ($1,$2,$3,$4,$5)",
-                [
-                    Uuid::new_v4().into(),
-                    person_id.into(),
-                    by.into(),
-                    note.map(String::from).into(),
-                    // The server's clock, like `occurred_at`, so the two are compared on one clock.
-                    Timestamp::now().into(),
-                ],
-            ))
-.await?;
+        // The resolution and its audit row together: a resolution nobody can account for is not kept, and the
+        // patient stays on the list (audit PA-07).
+        let txn = self.db.begin_txn().await?;
+        txn.run(Stmt::new("INSERT INTO contact_problem_resolutions (id, person_id, resolved_by, note, resolved_at) VALUES ($1,$2,$3,$4,$5)",
+            [
+                Uuid::new_v4().into(),
+                person_id.into(),
+                by.into(),
+                note.map(String::from).into(),
+                // The server's clock, like `occurred_at`, so the two are compared on one clock.
+                Timestamp::now().into(),
+            ],
+        ))
+        .await?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "patient",
             person_id,
             "contact_problem_resolved",
@@ -236,7 +267,8 @@ impl ReceiptService {
             Some(serde_json::json!({ "resolved_by": by })),
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await.map_err(Error::Database)
     }
 
     /// The receipts for one letter, oldest first.
