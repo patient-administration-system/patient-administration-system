@@ -64,6 +64,8 @@ mode="$(stat -c %a "$dump" 2>/dev/null || stat -f %Lp "$dump")"
 a="$(psql_cmd "$db" -c "BEGIN ISOLATION LEVEL REPEATABLE READ; SET TRANSACTION SNAPSHOT '$snapshot'; $manifest_sql; COMMIT;")" \
   || fail "the source checksums could not be read"
 touch "$dir/stop"
+# Nothing to compare is not a match: the wrong database, or an empty one, would otherwise pass.
+[[ -n "$a" ]] || fail "the source has no public tables to compare"
 
 psql_admin "CREATE DATABASE \"$scratch\"" >/dev/null || fail "the scratch database could not be made"
 started="$(date +%s)"

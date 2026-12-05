@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Fixed, restore drill (AUD-6):** a database with no tables no longer passes the drill by comparing two empty lists.
 - **Merged:** GitHub's `main` and the work that existed only in this checkout are one history (REC-1). Where both had fixed the same audit finding, GitHub's fix is the one kept.
 - **Changed, UI server log:** an identity-proofing subject is always hidden in a logged route.
 - **Changed, HL7 v2 over HTTP (HUB-11, audit PA-16, DEV-4):** each mutating `/api/hl7/v2/` path takes only the MSH-9 type the MLLP routing table sends to it; any other type is answered AR, changes nothing and is not remembered. A sender that posted another type to a path must be corrected.

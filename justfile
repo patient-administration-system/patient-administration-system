@@ -204,6 +204,7 @@ docs-scripts:
 script-tests:
     scripts/ci-local-test.sh
     scripts/backup-test.sh
+    scripts/restore-drill-test.sh
     python3 scripts/check-hazard-log.py --self-test
     python3 scripts/check-nfr-tests.py --self-test
     python3 scripts/criterion-summary.py --self-test
