@@ -23,6 +23,8 @@ People are not modelled here. Rows carry `person_id` (patient) and `worker_id` (
 
 An organisation may be in multiple time zones: global companies, worldwide nonprofits, multinational agencies and nomad workers are examples. So may clinicians and patients, including a clinician and a patient in the same appointment: travel medicine, tourism health care and cross-border treatments are examples (NFR-40). A time zone is therefore not a property of the organisation or the deployment. Today it is (`PAS_TIMEZONE`); which of a place of care, a clinician, a staff member and a patient carries a zone, and which one governs each date and time, is not yet decided (TZ-1).
 
+Where no zone is set for a time, entry of that time is blocked; no zone is guessed or defaulted (NFR-41, not yet built: TZ-2).
+
 ## Appointment status
 
 `proposed → booked → arrived → fulfilled`, with `cancelled` and `no_show` as terminal states. A transition to the same state, or out of a terminal state, MUST be rejected.
