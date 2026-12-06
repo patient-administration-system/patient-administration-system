@@ -28,5 +28,9 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 tokio = { version = "1.54", features = ["full"] }
 dotenvy = "0.15"
 
+[package.metadata.cargo-machete]
+# Named for its features only: see the dependency.
+ignored = ["rustls"]
+
 [lints]
 workspace = true
