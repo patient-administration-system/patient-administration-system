@@ -40,7 +40,7 @@ the member crates at a point in time. For per-crate detail, see:
 - **Fixed, urgent pathways (FR-214):** the hold on a patient's own cancel now follows a moved appointment and covers waiting-list bookings. Appointments moved before this fix are not repaired (AUD-2a).
 - **Fixed, pre-admission (FR-200):** cancelling a reserved bed ends that bed's encounter, not the patient's latest, and is refused for another patient.
 
-- **Changed, TLS key exchange (NFR-39):** the server, front-end and load generator use the `aws-lc-rs` provider, which offers the hybrid `X25519MLKEM768` first; classical peers still connect. The MLLP listener counts the group each handshake negotiated (`pas_hl7_tls_handshakes_total`). Building now compiles `aws-lc-sys` (a C compiler is needed). **Connections to PostgreSQL are still classical** (PQC-2). New: [cryptography inventory](governance/cryptography-inventory.md), `just crypto`, `scripts/check-pg-tls-groups.sh`.
+- **Changed, TLS key exchange (NFR-39):** the server, front-end, migrator and load generator use the `aws-lc-rs` provider, which offers the hybrid `X25519MLKEM768` first; classical peers still connect. This includes connections to PostgreSQL, since `axa` 0.25.0 and `axa-postgres-sqlx` 0.2.2 (the server must set `ssl_groups`). The MLLP listener counts the group each handshake negotiated (`pas_hl7_tls_handshakes_total`). Building now compiles `aws-lc-sys` (a C compiler is needed). New: [cryptography inventory](governance/cryptography-inventory.md), `just crypto`, `scripts/check-pg-tls-groups.sh`.
 
 ## Release 0.50.0 (2026-11-24)
 

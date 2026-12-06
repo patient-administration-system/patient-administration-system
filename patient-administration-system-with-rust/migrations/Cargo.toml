@@ -20,8 +20,11 @@ name = "pas-migrate"
 path = "src/main.rs"
 
 [dependencies]
-axa-postgres-sqlx = "0.2"
+axa-postgres-sqlx = "0.2.2"
 sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-aws-lc-rs", "migrate", "macros"] }
+# Not named in the code: sqlx builds its own TLS from this crate's default provider, and prefer-post-quantum puts
+# the hybrid X25519MLKEM768 first for pas-migrate when it is built on its own (NFR-39).
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 tokio = { version = "1.54", features = ["full"] }
 dotenvy = "0.15"
 

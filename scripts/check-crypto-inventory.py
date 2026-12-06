@@ -34,8 +34,8 @@ CRATE = re.compile(
 NOT_CRYPTO = {"sharded-slab", "wasm-bindgen-shared", "windows-strings"}
 PACKAGE = re.compile(r"(jose|jwt|paseto|openid|oauth|crypto|tls|noble|hpke|bcrypt|argon|sodium|forge)")
 
-# Third-party crates that select ring today. Each is a gap (PQC-2): remove it when its release no longer does.
-SELECT_RING = {"authentication-verifier", "axa", "axa-postgres-sqlx"}
+# Third-party crates that select ring today. Remove each when its release no longer does (PQC-2). None may be a database crate.
+SELECT_RING = {"authentication-verifier"}
 
 PINNED = re.compile(
     r"ecdhCurve|set_ecdh_curve|setNamedGroups|jdk\.tls\.namedGroups|CurvePreferences|kx_groups|crypto::ring\b"

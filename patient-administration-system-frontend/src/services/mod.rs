@@ -6,7 +6,7 @@
 
 /// Install aws-lc-rs as the process's rustls provider, once: it offers the hybrid `X25519MLKEM768` first
 /// (NFR-39). reqwest is built with `rustls-no-provider` and panics when a client is built with no provider
-/// installed. The database connection is not covered: sqlx is held on ring by `axa-postgres-sqlx` (PQC-2).
+/// installed. The database connection is sqlx's own, on the same provider (`tls-rustls-aws-lc-rs`).
 pub fn ensure_tls_provider() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {

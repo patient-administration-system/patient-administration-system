@@ -5,9 +5,9 @@
 #   scripts/check-pg-tls-groups.sh
 #
 # Shows: (1) PostgreSQL 19's default ssl_groups does not offer the hybrid X25519MLKEM768; (2) with it set, an
-# OpenSSL 3.5 client negotiates it; (3) the project's own database client (sqlx, held on ring: PQC-2) cannot,
-# shown by a server that takes nothing but the hybrid. When (3) stops being true this script fails: update the
-# inventory and close PQC-2.
+# OpenSSL 3.5 client negotiates it; (3) the project's own database client (sqlx on aws-lc-rs) does too,
+# shown by a server that takes nothing but the hybrid, and still connects to one that has only classical groups;
+# (4) built on its own, the migrator offers the hybrid first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 engine="${CONTAINER_CMD:-podman}"
@@ -42,19 +42,24 @@ echo "default ssl_groups: $(sql 'SHOW ssl_groups')"
 if hybrid; then echo "FAIL: the default already offers the hybrid; update the guidance"; exit 1; fi
 echo "ok: the default does not offer X25519MLKEM768"
 
+port="$("$engine" port "$name" 5432/tcp | head -1 | sed 's/.*://')"
+url="postgres://postgres:throwaway@127.0.0.1:$port/postgres?sslmode=require"
+client() { DATABASE_URL="$url" cargo run -q -p patient-administration-system-migrations --bin pas-migrate -- status >/dev/null 2>&1; }
+client || { echo "FAIL: the project's database client did not connect to a server with only classical groups"; exit 1; }
+echo "ok: the project's database client connects to a server without the hybrid"
+
 set_groups 'X25519MLKEM768:X25519:prime256v1'
 hybrid || { echo "FAIL: the hybrid was not negotiated with ssl_groups set"; exit 1; }
 echo "ok: with ssl_groups set, X25519MLKEM768 is negotiated"
 
-port="$("$engine" port "$name" 5432/tcp | head -1 | sed 's/.*://')"
-url="postgres://postgres:throwaway@127.0.0.1:$port/postgres?sslmode=require"
-client() { DATABASE_URL="$url" cargo run -q -p patient-administration-system-migrations --bin pas-migrate -- status >/dev/null 2>&1; }
-client || { echo "FAIL: the project's database client did not connect over TLS with a classical group on offer"; exit 1; }
+client || { echo "FAIL: the project's database client did not connect with the hybrid on offer"; exit 1; }
 echo "ok: the project's database client connects over TLS"
 
 set_groups 'X25519MLKEM768'
 hybrid || { echo "FAIL: a hybrid-only server did not take an OpenSSL client"; exit 1; }
-if client; then
-  echo "FAIL: the project's database client negotiated the hybrid; PQC-2 can be closed"; exit 1
-fi
-echo "ok (a known gap, PQC-2): the project's database client has no hybrid; its connection is classical"
+client || { echo "FAIL: the project's database client has no hybrid: is sqlx back on ring?"; exit 1; }
+echo "ok: the project's database client negotiates X25519MLKEM768 (the server takes nothing else)"
+
+cargo tree -p patient-administration-system-migrations -e features -i rustls | grep 'rustls feature "prefer-post-quantum"' >/dev/null \
+  || { echo "FAIL: the migrator built alone does not put the hybrid first"; exit 1; }
+echo "ok: the migrator built alone puts the hybrid first"

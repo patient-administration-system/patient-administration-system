@@ -14,8 +14,8 @@ Every use of cryptography in the project, for [post-quantum planning](../spec/po
 |---|---|---|---|---|
 | HL7 v2 over MLLP, inbound | TLS 1.2 or 1.3, `rustls` with `aws-lc-rs` | Now | **Hybrid when the sender offers it**, measured in `pqc_tls_test.rs`; counted in `pas_hl7_tls_handshakes_total`. A TLS 1.2 or older sender gets a classical group | Each sending system |
 | API and front-end to upstreams, webhooks, FHIR subscriptions, telemetry, token key fetch | TLS, `reqwest` on `rustls` with `aws-lc-rs` | Now | **Hybrid offered first**, measured for the client the server builds. What a real peer picks is not recorded | person-service, worker-service, subscribers, collector |
-| **API, front-end and migrations to PostgreSQL** | TLS, `sqlx` on `ring` | **Now** | **Classical. A known gap** (PQC-2): `axa-postgres-sqlx` and `axa` select sqlx's ring feature. Measured by `scripts/check-pg-tls-groups.sh` | Database operator |
-| PostgreSQL server | The server's OpenSSL | Now | Offers the hybrid only when `ssl_groups` is set ([deployment](../operations/deployment.md#tls)). It does not help the row above until PQC-2 | Deployer |
+| API, front-end and migrations to PostgreSQL | TLS, `sqlx` on `aws-lc-rs` | Now | **Hybrid offered first**, measured for the migrator against a server that takes nothing else (`scripts/check-pg-tls-groups.sh`, 2026-12-06). Only with TLS asked for in the URL, and only if the server offers it | Database operator |
+| PostgreSQL server | The server's OpenSSL | Now | Offers the hybrid only when `ssl_groups` is set ([deployment](../operations/deployment.md#tls)); without it the row above is classical | Deployer |
 | Browser to the UI, and to the front-end and API | TLS ended by the deployer's proxy | **Now** | Not measured; no proxy ships with the project | Deployer |
 | Proxy to the UI, API and front-end | Plain HTTP or the proxy's TLS | Now | Deployer's choice; each hop is separate | Deployer |
 | UI server to the identity provider, PAS API and Redis (`rediss://`) | TLS, Node 26 defaults | Now | **Hybrid preferred by the runtime**, measured in `tls-groups.test.ts`. What each real peer picks is not measured | Identity provider, Redis operator |
@@ -41,7 +41,7 @@ Health records: a lifetime. Traffic that carries them is the priority, which mak
 Every cryptographic crate in `Cargo.lock`, including those that are in the lock and not built on every platform.
 
 - TLS: `rustls`, `tokio-rustls`, `hyper-rustls`, `rustls-pki-types`, `rustls-webpki`, `rustls-native-certs`, `rustls-platform-verifier`, `rustls-platform-verifier-android`, `webpki-roots`, `webpki-root-certs`, `openssl-probe` (finds certificate files; it is not OpenSSL).
-- Providers: `aws-lc-rs` and `aws-lc-sys` (the project's choice), `ring` (still built, for sqlx; no post-quantum algorithm).
+- Providers: `aws-lc-rs` and `aws-lc-sys` (the project's choice), `ring` (still built, named by `authentication-verifier` and `rusty_paseto`; no post-quantum algorithm; no connection of this project is meant to use it).
 - Signatures and curves: `ed25519`, `ed25519-dalek`, `curve25519-dalek`, `curve25519-dalek-derive`, `fiat-crypto`, `signature`, `pkcs8`, `spki`, `rusty_paseto`.
 - Hashes, MACs, derivation and ciphers: `sha1`, `sha1_smol`, `sha2`, `md-5`, `hmac`, `hkdf`, `chacha20`, `rand_chacha`, `crypto-common`, `stringprep`.
 - Token verification: `authentication-verifier`.

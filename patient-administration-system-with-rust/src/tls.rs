@@ -5,8 +5,8 @@
 //! installed before the first client is built, or reqwest panics. Every place that builds an HTTP client calls
 //! [`ensure_provider`], and so does `main`, so tests and binaries both get it.
 //!
-//! The database connection is **not** covered: `axa-postgres-sqlx` selects sqlx's ring feature, and sqlx then
-//! uses ring whatever is installed here (PQC-2).
+//! The database connection does not use what is installed here: sqlx builds its own from the provider its
+//! `tls-rustls-aws-lc-rs` feature names, which is the same one (`scripts/check-pg-tls-groups.sh`).
 
 use rustls::NamedGroup;
 use rustls::crypto::CryptoProvider;
