@@ -81,20 +81,16 @@ impl ToleranceService {
         };
         whole(
             "wait_p90_weeks",
-            (report.open_pathway_weeks.n > 0).then_some(report.open_pathway_weeks.p90),
+            report.open_pathway_weeks.p90,
             report.open_pathway_weeks.n,
         );
         whole(
             "lead_time_median_days",
-            (report.lead_time_days.n > 0).then_some(report.lead_time_days.median),
+            report.lead_time_days.median,
             report.lead_time_days.n,
         );
         whole("did_not_attend_rate", share(missed, seen), seen);
-        whole(
-            "slot_utilisation",
-            (report.total_slots > 0).then_some(report.utilization),
-            report.total_slots,
-        );
+        whole("slot_utilisation", report.utilization, report.total_slots);
         whole("bed_occupancy", share(occupied, beds), beds);
         whole(
             "invoice_collection_rate",
@@ -243,9 +239,9 @@ impl ToleranceService {
             };
             let seen = crate::arith::add("appointments counted", acc.attended, acc.missed)?;
             let waits = crate::reports::stats(acc.waits);
-            add("wait_p90_weeks", Some(waits.p90), waits.n);
+            add("wait_p90_weeks", waits.p90, waits.n);
             let leads = crate::reports::stats(acc.leads);
-            add("lead_time_median_days", Some(leads.median), leads.n);
+            add("lead_time_median_days", leads.median, leads.n);
             add("did_not_attend_rate", share(acc.missed, seen), seen);
             add("slot_utilisation", share(acc.busy, acc.slots), acc.slots);
         }

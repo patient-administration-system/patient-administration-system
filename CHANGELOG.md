@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Breaking, clinic activity report (FR-110):** with nothing to compute them from, `utilization` and the `mean`, `median`, `p90` and `max` of the statistics are `null` (an empty CSV cell), where they were `0`. A reader that expects a number must allow for that.
 - **PostgreSQL 19 replaces 18** in the development stack, the compose files and CI. **An existing 18 data volume will not start under 19**: move it first (`operations/deployment.md`, "Upgrading PostgreSQL").
 - **Spec, NFR-40:** organisations, clinicians and patients may be in multiple time zones. Not built (TZ-1).
 - **"Now" (NFR-42, TZ-3):** wherever the API, FHIR, CSV or HL7 v2 take an instant, `now` is accepted and saved as the UTC instant of receipt. Not for a session template's time of day.
