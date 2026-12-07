@@ -91,6 +91,8 @@ The [patient, carer and staff FAQ](docs/faq/index.md) answers questions drawn fr
 
 **State.** One history on \`main\` (REC-1), release 0.51.0 (REL-4). Orientation is in [\`AGENTS.md\`](AGENTS.md). Before saying a change is done, run \`scripts/ci-local.sh\` (it takes \`PGPORT=\` for a throwaway \`postgres:19\`), then check \`gh run list\` after pushing: this machine is not CI's. \`origin\` pushes to four hosts; check all four took it.
 
+The [7 December bug audit](docs/audits/codex/2026-12-07.md) records seven findings to triage. Start with confirmed-interpreter cancellations and concurrent appointment replies.
+
 **Do next, no outside party needed:** AUD-12, then DEP-6 and GATE-4. After those, the long incremental work: RCA-1, QUAL-28, QUAL-34, QUAL-52, OFH-11, TSC-6.
 
 **Waits for the owner:** TZ-1 and TZ-4 (design), PQC-1, PQC-6, AXA-3, QUAL-31, QUAL-43, QUAL-44, and the items marked "a decision".
