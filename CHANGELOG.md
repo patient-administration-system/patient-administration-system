@@ -9,6 +9,11 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+## Release 0.51.0 (2026-12-07)
+
+Server and domain crates 0.51.0, migrations crate 0.3.0. Tag `v0.51.0`. **Before upgrading:** set `PAS_TIMEZONE`, and move a PostgreSQL 18 data volume to 19.
+
+- **Fixed, packaging:** the built-in suspected-condition profiles moved into the domain crate (`domain/profiles/`); from outside it, the crate could not be published.
 - **Breaking, clinic activity report (FR-110):** with nothing to compute them from, `utilization` and the `mean`, `median`, `p90` and `max` of the statistics are `null` (an empty CSV cell), where they were `0`. A reader that expects a number must allow for that.
 - **PostgreSQL 19 replaces 18** in the development stack, the compose files and CI. **An existing 18 data volume will not start under 19**: move it first (`operations/deployment.md`, "Upgrading PostgreSQL").
 - **Spec, NFR-40:** organisations, clinicians and patients may be in multiple time zones. Not built (TZ-1).

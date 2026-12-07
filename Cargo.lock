@@ -2599,7 +2599,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "assertables",
  "async-trait",
@@ -2653,7 +2653,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system-domain"
-version = "0.50.0"
+version = "0.51.0"
 dependencies = [
  "jiff 1.0.3",
  "rust_decimal",

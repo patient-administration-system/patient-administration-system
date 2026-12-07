@@ -67,7 +67,7 @@ MSRV is 1.98 (`cargo +1.98 check --workspace --all-targets`). After pushing, che
 Workflows in `.github/workflows/`: `ci.yml` (calls the just recipes), `codeql.yml`, `fuzz.yml`, `mutation.yml`,
 `performance.yml`, `release.yml`. CI asserts `rust-toolchain.toml`'s channel equals `RUST_TOOLCHAIN` in `ci.yml`.
 Release: tag `vX.Y.Z` must agree with the server crate version and a `CHANGELOG.md` entry (the workflow's verify job
-checks it); it builds both images, makes SBOMs and publishes. Latest tag is `v0.50.0`. Only on an explicit go-ahead.
+checks it); it builds both images, makes SBOMs and publishes. Latest tag is `v0.51.0`. Only on an explicit go-ahead.
 
 ## Managing the work
 
