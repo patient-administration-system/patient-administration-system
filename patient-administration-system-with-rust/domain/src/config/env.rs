@@ -93,6 +93,7 @@ pub const VARS: &[Var] = &[
     // Timers and windows.
     int_var("PAS_TOLERANCE_CHECK_MINUTES", 60, 0, 10_080),
     int_var("PAS_FOLLOW_UP_HOURS", 48, 1, 8_760),
+    int_var("PAS_EXPORT_HOURS", 24, 1, 168),
     int_var("PAS_OFFER_MINUTES", 30, 1, 10_080),
     int_var("PAS_REMINDER_MAX_TOUCHES", 4, 1, 50),
     int_var("PAS_REBOOK_HORIZON_DAYS", 42, 1, 365),

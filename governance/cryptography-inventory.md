@@ -29,6 +29,8 @@ Every use of cryptography in the project, for [post-quantum planning](../spec/po
 | TLS certificates | RSA or ECDSA | Later | Deployer's | Deployer |
 | Images, releases, commits, tags | Sigstore and git signatures | Later | Platform's choice (PQC-4) | GitHub, maintainers |
 | Webhooks and carrier receipts | HMAC-SHA-256 (`hmac`, `sha2`) | No | | Peers hold the shared secret |
+| Bulk export files at rest (OEMR-7) | AES-256-GCM, `aws-lc-rs`; the file key and the pseudonym key derived from `PAS_EXPORT_KEY` with HMAC-SHA-256 | No: a 256-bit symmetric key | A random 96-bit nonce per file; the job and file are the associated data. Files are deleted on expiry | Deployer holds the key |
+| Patient pseudonyms in bulk exports (OEMR-7) | HMAC-SHA-256 of the person id | No | Stable under one key; not reversible without it | Deployer holds the key |
 | Reply, offer and cursor links; session and CSRF values; idempotency and de-duplication digests; Redis sessions | SHA-256, HMAC, random bytes | No | | |
 | Passwords | Held by the identity provider; the database login uses SCRAM-SHA-256 | No | | |
 

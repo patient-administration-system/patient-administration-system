@@ -359,6 +359,10 @@ pub fn administrator_only(method: &Method, path: &str) -> bool {
             || rest.starts_with("/api/virtual-ok-services/")
             || rest == "/api/analytics/deprivation-lookup"
             || rest.starts_with("/api/identity-proofings/"));
+    // A FHIR bulk export (OEMR-7) is the whole of a resource type: every route of it, a cancel included.
+    let bulk = rest == "/fhir/$export"
+        || rest.starts_with("/fhir/$export-status/")
+        || rest.starts_with("/fhir/$export-file/");
     // A subject access export (OEMR-2) is everything held about one person, so it is an export too.
     let audit_or_export = *method == Method::GET
         && (rest.starts_with("/api/audit/")
@@ -370,6 +374,7 @@ pub fn administrator_only(method: &Method, path: &str) -> bool {
         || subscriptions
         || governance_write
         || audit_or_export
+        || bulk
 }
 
 /// The policy action for a request: reads, writes, deletes, and the named destructive POSTs.
@@ -638,6 +643,10 @@ mod tests {
             (Method::GET, "/api/audit/balp"),
             (Method::GET, "/api/patients/export.csv"),
             (Method::GET, "/api/patients/abc/subject-access"),
+            (Method::GET, "/fhir/$export"),
+            (Method::GET, "/fhir/$export-status/abc"),
+            (Method::DELETE, "/fhir/$export-status/abc"),
+            (Method::GET, "/fhir/$export-file/abc/1"),
         ] {
             assert!(administrator_only(&m, p), "{m} {p}");
         }

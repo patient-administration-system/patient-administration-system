@@ -1,6 +1,7 @@
 //! schedule repository
 
 use crate::db::sql::{Conn, Stmt, Table};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::db::entities::schedule;
@@ -111,6 +112,26 @@ fn owner_from_kind_and_id(kind: &str, id: Uuid) -> Result<ScheduleOwner> {
             "unknown schedule owner kind: {other}"
         ))),
     }
+}
+
+/// One page of schedules for a bulk export (OEMR-7): changed by `until` and, when `since` is given, after it;
+/// after `after` in id order, so a page never repeats or skips a row.
+pub async fn list_for_export<C: Conn>(
+    conn: &C,
+    since: Option<Timestamp>,
+    until: Timestamp,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<Schedule>> {
+    let rows = conn
+        .all_as::<schedule::Model>(Stmt::new(
+            "SELECT * FROM schedules WHERE updated_at <= $1 \
+               AND ($2::timestamptz IS NULL OR updated_at > $2) AND ($3::uuid IS NULL OR id > $3) \
+             ORDER BY id LIMIT $4",
+            [until.into(), since.into(), after.into(), limit.into()],
+        ))
+        .await?;
+    rows.into_iter().map(from_model).collect()
 }
 
 fn to_row(s: &Schedule) -> schedule::Model {

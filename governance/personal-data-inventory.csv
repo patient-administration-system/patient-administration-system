@@ -805,6 +805,26 @@ work_items,owner,staff-identifier,Attribute work to a staff member held by worke
 work_items,opened_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 work_items,claimed_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 work_items,closed_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+export_jobs,id,none,"Not personal data (structure, status, timestamps, places, templates)",record
+export_jobs,kind,none,"Not personal data (structure, status, timestamps, places, templates)",record
+export_jobs,requested_by,staff-identifier,"Who asked for an export: only they may poll, cancel or download it",record
+export_jobs,request,none,"Not personal data (structure, status, timestamps, places, templates)",record
+export_jobs,params,none,"Not personal data (structure, status, timestamps, places, templates)",record
+export_jobs,status,none,"Not personal data (structure, status, timestamps, places, templates)",record
+export_jobs,progress,none,"Not personal data (structure, status, timestamps, places, templates)",record
+export_jobs,requested_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+export_jobs,transaction_time,none,"Not personal data (structure, status, timestamps, places, templates)",record
+export_jobs,started_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+export_jobs,touched_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+export_jobs,finished_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+export_jobs,expires_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+export_files,job_id,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+export_files,seq,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+export_files,resource_type,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+export_files,count,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+export_files,sha256,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+export_files,nonce,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+export_files,sealed,health,"A bulk export file: pseudonymised appointments, encounters, slots or schedules with no free text, sealed with AES-256-GCM until it is downloaded; deleted when the export expires or is cancelled",short-lived
 job_leases,name,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
 job_leases,holder,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
 job_leases,held_until,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived

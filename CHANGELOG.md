@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **FHIR bulk export (FR-243, OEMR-7, OFH-9):** `GET /fhir/$export` queues an export of appointments, encounters, slots and schedules as NDJSON, with polling, cancel and download routes. Files are sealed at rest with AES-256-GCM under `PAS_EXPORT_KEY`, expire after `PAS_EXPORT_HOURS`, and every request, download, cancellation and expiry is logged. Patients are pseudonymised and free text left out (migration 81).
 - **Follow-up past its target (FR-242, OEMR-13):** a waiting-list entry past its follow-up target date with nothing booked opens a work item in the booking queue, which closes when the entry is booked, leaves the list or gets a later target (migration 80).
 - **Conformance evidence (OEMR-10):** `spec/conformance-evidence.md`, generated from the FHIR validator script, the FHIR sample dump, the HL7 v2 golden tests and the IHE Scheduling test, and checked in CI; `just conformance-release` writes a copy naming the released commit.
 - **DTAC self-assessment review date (OEMR-9):** the self-assessment states the version it assessed and a review-by date, and `just docs-scripts` fails once the date has passed or the server's major version has moved on (`scripts/check-dtac-review.py`).

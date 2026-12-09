@@ -347,6 +347,26 @@ fn from_enum_str<T: serde::de::DeserializeOwned>(s: &str) -> Result<T> {
         .map_err(|_| Error::internal(format!("unknown stored value: {s}")))
 }
 
+/// One page of appointments for a bulk export (OEMR-7): changed by `until` and, when `since` is given, after it;
+/// not deleted; after `after` in id order, so a page never repeats or skips a row.
+pub async fn list_for_export<C: Conn>(
+    conn: &C,
+    since: Option<Timestamp>,
+    until: Timestamp,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<Appointment>> {
+    let rows = conn
+        .all_as::<appointment::Model>(Stmt::new(
+            "SELECT * FROM appointments WHERE deleted_at IS NULL AND updated_at <= $1 \
+               AND ($2::timestamptz IS NULL OR updated_at > $2) AND ($3::uuid IS NULL OR id > $3) \
+             ORDER BY id LIMIT $4",
+            [until.into(), since.into(), after.into(), limit.into()],
+        ))
+        .await?;
+    rows.into_iter().map(from_model).collect()
+}
+
 fn to_row(a: &Appointment) -> appointment::Model {
     appointment::Model {
         id: a.id,

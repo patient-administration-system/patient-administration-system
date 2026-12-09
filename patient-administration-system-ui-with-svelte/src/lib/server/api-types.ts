@@ -5814,6 +5814,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/fhir/$export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Start a bulk export */
+    get: operations["get_fhir__export"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fhir/$export-file/{id}/{seq}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Download a bulk export file */
+    get: operations["get_fhir__export_file__id___seq"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fhir/$export-status/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Poll a bulk export */
+    get: operations["get_fhir__export_status__id"];
+    put?: never;
+    post?: never;
+    /** Cancel a bulk export */
+    delete: operations["delete_fhir__export_status__id"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/fhir/Appointment": {
     parameters: {
       query?: never;
@@ -26733,6 +26785,159 @@ export interface operations {
         content?: never;
       };
       /** @description Server or upstream error; an OperationOutcome */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_fhir__export: {
+    parameters: {
+      query?: {
+        /** @description Comma-separated: Appointment, Encounter, Slot, Schedule (default all) */
+        _type?: string;
+        /** @description Only resources changed after this instant */
+        _since?: string;
+        /** @description application/fhir+ndjson (the default and only format) */
+        _outputFormat?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Queued; Content-Location is the status URL */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error; an OperationOutcome */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server error, or no PAS_EXPORT_KEY; an OperationOutcome */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_fhir__export_file__id___seq: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The export */
+        id: string;
+        /** @description The file, from the manifest */
+        seq: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description application/fhir+ndjson */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unknown, cancelled or expired; an OperationOutcome */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server error; an OperationOutcome */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_fhir__export_status__id: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The export */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The manifest: transactionTime, request, requiresAccessToken and one output entry per file */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Still being built; X-Progress and Retry-After */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unknown, cancelled (404) or expired (410); an OperationOutcome */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The export failed; an OperationOutcome */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  delete_fhir__export_status__id: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The export */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Cancelled; its files are deleted */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unknown or already ended; an OperationOutcome */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server error; an OperationOutcome */
       "5XX": {
         headers: {
           [name: string]: unknown;

@@ -2604,6 +2604,7 @@ dependencies = [
  "assertables",
  "async-trait",
  "authentication-verifier",
+ "aws-lc-rs",
  "axa",
  "axa-cursor-pagination",
  "axa-environment",

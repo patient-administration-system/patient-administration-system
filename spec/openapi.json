@@ -36750,6 +36750,182 @@
         ]
       }
     },
+    "/fhir/$export": {
+      "get": {
+        "operationId": "get_fhir__export",
+        "parameters": [
+          {
+            "description": "Comma-separated: Appointment, Encounter, Slot, Schedule (default all)",
+            "in": "query",
+            "name": "_type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only resources changed after this instant",
+            "in": "query",
+            "name": "_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "application/fhir+ndjson (the default and only format)",
+            "in": "query",
+            "name": "_outputFormat",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued; Content-Location is the status URL"
+          },
+          "4XX": {
+            "description": "Error; an OperationOutcome"
+          },
+          "5XX": {
+            "description": "Server error, or no PAS_EXPORT_KEY; an OperationOutcome"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start a bulk export",
+        "tags": [
+          "FHIR"
+        ]
+      }
+    },
+    "/fhir/$export-file/{id}/{seq}": {
+      "get": {
+        "operationId": "get_fhir__export_file__id___seq",
+        "parameters": [
+          {
+            "description": "The export",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file, from the manifest",
+            "in": "path",
+            "name": "seq",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "application/fhir+ndjson"
+          },
+          "4XX": {
+            "description": "Unknown, cancelled or expired; an OperationOutcome"
+          },
+          "5XX": {
+            "description": "Server error; an OperationOutcome"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download a bulk export file",
+        "tags": [
+          "FHIR"
+        ]
+      }
+    },
+    "/fhir/$export-status/{id}": {
+      "delete": {
+        "operationId": "delete_fhir__export_status__id",
+        "parameters": [
+          {
+            "description": "The export",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Cancelled; its files are deleted"
+          },
+          "4XX": {
+            "description": "Unknown or already ended; an OperationOutcome"
+          },
+          "5XX": {
+            "description": "Server error; an OperationOutcome"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a bulk export",
+        "tags": [
+          "FHIR"
+        ]
+      },
+      "get": {
+        "operationId": "get_fhir__export_status__id",
+        "parameters": [
+          {
+            "description": "The export",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The manifest: transactionTime, request, requiresAccessToken and one output entry per file"
+          },
+          "202": {
+            "description": "Still being built; X-Progress and Retry-After"
+          },
+          "4XX": {
+            "description": "Unknown, cancelled (404) or expired (410); an OperationOutcome"
+          },
+          "5XX": {
+            "description": "The export failed; an OperationOutcome"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Poll a bulk export",
+        "tags": [
+          "FHIR"
+        ]
+      }
+    },
     "/fhir/Appointment": {
       "get": {
         "operationId": "get_fhir_Appointment",

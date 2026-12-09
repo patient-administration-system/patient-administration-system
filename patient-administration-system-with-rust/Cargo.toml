@@ -65,6 +65,8 @@ authentication-verifier = { version = "0.9.4", default-features = false, feature
 ed25519-dalek = "3.0.0"
 rusty_paseto = { version = "0.10.1", default-features = false, features = ["v4_public", "serde_json"] }
 base64 = "0.23"
+# Sealing export files at rest (OFH-9, OEMR-7): AES-256-GCM, from the provider TLS already uses.
+aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "aws-lc-sys", "prebuilt-nasm"] }
 
 # Utilities
 axa-problem = "0.2"

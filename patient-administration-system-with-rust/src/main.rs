@@ -319,7 +319,17 @@ fn spawn_jobs(
     spawn_work_queue(jobs, state);
     spawn_bed_holds(jobs, state);
     spawn_hl7_dedupe_purge(jobs, db);
+    spawn_exports(jobs, db);
     spawn_reminders(jobs, db, state)
+}
+
+/// Build queued exports and delete expired ones (OFH-9, OEMR-7).
+fn spawn_exports(jobs: &mut Jobs, db: &patient_administration_system::db::sql::Pool) {
+    let db = db.clone();
+    jobs.spawn("exports", std::time::Duration::from_secs(10), move || {
+        let db = db.clone();
+        async move { patient_administration_system::exports::tick(&db).await }
+    });
 }
 
 fn spawn_outbox(

@@ -60,6 +60,7 @@ pub enum Param {
     Json(Option<serde_json::Value>),
     TextArray(Option<Vec<String>>),
     UuidArray(Option<Vec<Uuid>>),
+    Bytes(Option<Vec<u8>>),
 }
 
 /// `impl From<T>` and `From<Option<T>>` for a [`Param`] variant, through a conversion to what the variant holds.
@@ -97,6 +98,7 @@ param_from! {
     serde_json::Value => Json(|v| v),
     Vec<String> => TextArray(|v| v),
     Vec<Uuid> => UuidArray(|v| v),
+    Vec<u8> => Bytes(|v| v),
 }
 
 impl Param {
@@ -116,6 +118,7 @@ impl Param {
             Param::Json(v) => args.add(v),
             Param::TextArray(v) => args.add(v),
             Param::UuidArray(v) => args.add(v),
+            Param::Bytes(v) => args.add(v),
         }
     }
 }

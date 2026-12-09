@@ -1,6 +1,7 @@
 //! encounter repository
 
 use crate::db::sql::{Conn, Stmt, Table};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::db::entities::encounter;
@@ -208,6 +209,26 @@ pub(crate) fn encounter_status_from_str(s: &str) -> Result<EncounterStatus> {
             "unknown encounter status: {other}"
         ))),
     }
+}
+
+/// One page of encounters for a bulk export (OEMR-7): changed by `until` and, when `since` is given, after it;
+/// not deleted; after `after` in id order, so a page never repeats or skips a row.
+pub async fn list_for_export<C: Conn>(
+    conn: &C,
+    since: Option<Timestamp>,
+    until: Timestamp,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<Encounter>> {
+    let rows = conn
+        .all_as::<encounter::Model>(Stmt::new(
+            "SELECT * FROM encounters WHERE deleted_at IS NULL AND updated_at <= $1 \
+               AND ($2::timestamptz IS NULL OR updated_at > $2) AND ($3::uuid IS NULL OR id > $3) \
+             ORDER BY id LIMIT $4",
+            [until.into(), since.into(), after.into(), limit.into()],
+        ))
+        .await?;
+    rows.into_iter().map(from_model).collect()
 }
 
 fn to_row(e: &Encounter) -> encounter::Model {
