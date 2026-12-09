@@ -155,7 +155,8 @@ pub fn audit_ctx(uc: &crate::upstream::UserContext) -> crate::db::repositories::
 /// so a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`
 /// when the outbox dispatcher has stalled (no finished tick for three intervals) or is failing (its last three
 /// ticks or more ended in an error, a panic or no database connection), when the oldest undelivered
-/// event is older than `PAS_OUTBOX_STALE_SECONDS`, or when an MLLP listener this process started has stopped:
+/// event is older than `PAS_OUTBOX_STALE_SECONDS`, when an MLLP listener this process started has stopped, or when
+/// a job this process runs has not succeeded for twice its interval, at least a minute (`stale_jobs`, OEMR-5):
 /// a health check that stays green while nothing is delivered is the failure this guards against. A worker
 /// with no data yet says `unknown`, never `ok`.
 #[utoipa::path(
@@ -180,7 +181,30 @@ pub async fn health(State(state): State<AppState>) -> HandlerResult {
     let outbox = outbox_health(&state, db_ok).await;
     let mllp = crate::hl7v2::listener::listener_state();
     let (hl7_quiet, outbox_quiet) = crate::metrics::silence_at(jiff::Timestamp::now().as_second());
-    let status = if db_ok && !upstream.is_degraded() && !outbox.degraded && mllp != "stopped" {
+    // A job this process runs that has not succeeded for twice its interval, by the record every replica shares
+    // (OEMR-5). Jobs it does not run (a retired one, another replica's) are not its to answer for.
+    let stale_jobs: Vec<String> = if db_ok {
+        let here = crate::metrics::registered_jobs();
+        match crate::jobs::statuses(&state.db).await {
+            Ok(all) => all
+                .into_iter()
+                .filter(|j| j.stale && here.contains(&j.name))
+                .map(|j| j.name)
+                .collect(),
+            Err(e) => {
+                tracing::error!(error = %e, "the job records could not be read for health");
+                Vec::new()
+            }
+        }
+    } else {
+        Vec::new()
+    };
+    let status = if db_ok
+        && !upstream.is_degraded()
+        && !outbox.degraded
+        && mllp != "stopped"
+        && stale_jobs.is_empty()
+    {
         "ok"
     } else {
         "degraded"
@@ -198,6 +222,7 @@ pub async fn health(State(state): State<AppState>) -> HandlerResult {
             "dead_letters": outbox.dead_letters,
         },
         "mllp_listener": mllp,
+        "stale_jobs": stale_jobs,
         // Information for silence alarms, never a fault here: how quiet is normal depends on the hour.
         "hl7_last_received_seconds_ago": hl7_quiet,
         "outbox_last_delivered_seconds_ago": outbox_quiet,

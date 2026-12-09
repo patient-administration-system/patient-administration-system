@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Scheduled job status (FR-241, OEMR-5):** each background job's last run, outcome, last success, runs and failures are recorded for every replica to read (migration 79); `GET /api/admin/jobs` shows them to an administrator, and `/api/health` is `degraded` with the job named in `stale_jobs` when a job has not succeeded for twice its interval.
 - **Appointments still without an outcome (FR-240, OEMR-4):** an appointment that has ended still booked or arrived opens a `no_outcome` item in the booking work queue, due by the next working day, and closes when the outcome is recorded. Migration 78 widens the work-item kinds and adds an index.
 - **Disclosure log (FR-239, OEMR-3):** `GET /api/patients/{id}/disclosures` lists what left the PAS about one person and to whom: outbox events and subscriber deliveries, carrier messages, postal print batches and transport bookings, with no content. Events are recorded as they are sent, so the log starts with this release.
 - **Subject access export (FR-238, OEMR-2):** `GET /api/patients/{id}/subject-access` returns every row the PAS holds about one person, one array per table, with the tables not exported and why. Administrator only, audited as an `export` with its counts. Which tables are read is checked against the personal-data inventory, so a new table that names a person fails the build until it is decided.

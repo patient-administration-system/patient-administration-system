@@ -809,6 +809,13 @@ job_leases,name,none,"Not personal data (structure, status, timestamps, places, 
 job_leases,holder,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
 job_leases,held_until,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
 job_leases,taken_at,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+job_leases,every_seconds,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+job_leases,last_finished_at,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+job_leases,last_outcome,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+job_leases,last_success_at,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+job_leases,runs,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+job_leases,failures,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+job_leases,recorded_since,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
 work_views,id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 work_views,name,none,"Not personal data (structure, status, timestamps, places, templates)",record
 work_views,created_by,staff-identifier,Attribute work to a staff member held by worker-service,record

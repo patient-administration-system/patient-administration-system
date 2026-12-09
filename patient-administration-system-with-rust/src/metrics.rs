@@ -215,6 +215,18 @@ pub fn job_health_at(name: &str, now: i64) -> JobHealth {
     }
 }
 
+/// The jobs started in this process, by name: the ones whose staleness this process answers for (OEMR-5).
+pub fn registered_jobs() -> Vec<String> {
+    registry()
+        .jobs
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .filter(|(_, s)| s.every_secs.is_some())
+        .map(|(n, _)| n.clone())
+        .collect()
+}
+
 /// The health of job `name` now.
 pub fn job_health(name: &str) -> JobHealth {
     job_health_at(name, Timestamp::now().as_second())

@@ -346,7 +346,8 @@ pub fn administrator_only(method: &Method, path: &str) -> bool {
         .is_some_and(|m| m != "status" && m != "evaluate");
     let ack = rest.starts_with("/api/tolerance-alerts/") && rest.ends_with("/acknowledge");
     // The operational numbers (QUAL-16) are for the administrator too.
-    let metrics = rest == "/api/admin/metrics" && *method == Method::GET;
+    let metrics =
+        (rest == "/api/admin/metrics" || rest == "/api/admin/jobs") && *method == Method::GET;
     // Who may be sent notifications about patients is an administrator's decision (NEW-4).
     let subscriptions =
         rest == "/api/admin/subscriptions" || rest.starts_with("/api/admin/subscriptions/");
@@ -622,6 +623,7 @@ mod tests {
             (Method::DELETE, "/api/tolerances/bed_occupancy"),
             (Method::POST, "/api/tolerance-alerts/abc/acknowledge"),
             (Method::GET, "/api/admin/metrics"),
+            (Method::GET, "/api/admin/jobs"),
             (Method::GET, "/api/admin/subscriptions"),
             (Method::POST, "/api/admin/subscriptions"),
             (Method::DELETE, "/api/admin/subscriptions/abc"),

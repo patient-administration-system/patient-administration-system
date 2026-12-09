@@ -432,6 +432,7 @@ impl utoipa::Modify for Credentials {
         crate::api::rest::handlers_subject_access::subject_access,
         crate::api::rest::handlers_disclosures::list,
         crate::api::rest::handlers_admin::metrics,
+        crate::api::rest::handlers_admin::jobs,
         crate::api::rest::handlers_admin::list_unpublished_outbox,
         crate::api::rest::handlers_admin::list_dead_letters,
         crate::api::rest::handlers_admin::replay_dead_letter,

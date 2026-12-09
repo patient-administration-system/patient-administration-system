@@ -7981,6 +7981,99 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Vec_JobStatus": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "A job's run record, as an administrator reads it (OEMR-5). It holds no error text.",
+              "properties": {
+                "every_seconds": {
+                  "description": "How often it is meant to run, once a run has said so.",
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "failures": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "last_finished_at": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_outcome": {
+                  "description": "`ran`, `failed` or `panicked`.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_started_at": {
+                  "description": "When the last run started.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_success_at": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "running": {
+                  "description": "A run holds it now.",
+                  "type": "boolean"
+                },
+                "runs": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "stale": {
+                  "description": "It has not succeeded for twice its interval (at least [`STALE_FLOOR`]).",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "last_started_at",
+                "runs",
+                "failures",
+                "running",
+                "stale"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Vec_KindRefusal": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -14309,6 +14402,73 @@
           "reinstated"
         ],
         "type": "string"
+      },
+      "JobStatus": {
+        "description": "A job's run record, as an administrator reads it (OEMR-5). It holds no error text.",
+        "properties": {
+          "every_seconds": {
+            "description": "How often it is meant to run, once a run has said so.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "failures": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_outcome": {
+            "description": "`ran`, `failed` or `panicked`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_started_at": {
+            "description": "When the last run started.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_success_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "running": {
+            "description": "A run holds it now.",
+            "type": "boolean"
+          },
+          "runs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stale": {
+            "description": "It has not succeeded for twice its interval (at least [`STALE_FLOOR`]).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "last_started_at",
+          "runs",
+          "failures",
+          "running",
+          "stale"
+        ],
+        "type": "object"
       },
       "KindRefusal": {
         "description": "One kind of message a patient has refused (TSC-11).",
@@ -21029,6 +21189,38 @@
         ]
       }
     },
+    "/api/admin/jobs": {
+      "get": {
+        "operationId": "get_api_admin_jobs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_JobStatus"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/admin/jobs`: when each background job last ran, how it ended, when it last succeeded, its runs and\nfailures, and whether it is stale (OEMR-5). No error text. Administrators only.",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/admin/metrics": {
       "get": {
         "operationId": "get_api_admin_metrics",
@@ -25144,7 +25336,7 @@
     },
     "/api/health": {
       "get": {
-        "description": "`status` is `degraded` when the database or a configured service is not answering, still with HTTP 200,\nso a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`\nwhen the outbox dispatcher has stalled (no finished tick for three intervals) or is failing (its last three\nticks or more ended in an error, a panic or no database connection), when the oldest undelivered\nevent is older than `PAS_OUTBOX_STALE_SECONDS`, or when an MLLP listener this process started has stopped:\na health check that stays green while nothing is delivered is the failure this guards against. A worker\nwith no data yet says `unknown`, never `ok`.",
+        "description": "`status` is `degraded` when the database or a configured service is not answering, still with HTTP 200,\nso a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`\nwhen the outbox dispatcher has stalled (no finished tick for three intervals) or is failing (its last three\nticks or more ended in an error, a panic or no database connection), when the oldest undelivered\nevent is older than `PAS_OUTBOX_STALE_SECONDS`, when an MLLP listener this process started has stopped, or when\na job this process runs has not succeeded for twice its interval, at least a minute (`stale_jobs`, OEMR-5):\na health check that stays green while nothing is delivered is the failure this guards against. A worker\nwith no data yet says `unknown`, never `ok`.",
         "operationId": "get_api_health",
         "responses": {
           "200": {

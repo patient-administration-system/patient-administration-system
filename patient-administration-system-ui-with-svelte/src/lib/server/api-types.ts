@@ -114,6 +114,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/admin/jobs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * `GET /api/admin/jobs`: when each background job last ran, how it ended, when it last succeeded, its runs and
+     *     failures, and whether it is stale (OEMR-5). No error text. Administrators only.
+     */
+    get: operations["get_api_admin_jobs"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/admin/metrics": {
     parameters: {
       query?: never;
@@ -1622,7 +1642,8 @@ export interface paths {
      *     so a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`
      *     when the outbox dispatcher has stalled (no finished tick for three intervals) or is failing (its last three
      *     ticks or more ended in an error, a panic or no database connection), when the oldest undelivered
-     *     event is older than `PAS_OUTBOX_STALE_SECONDS`, or when an MLLP listener this process started has stopped:
+     *     event is older than `PAS_OUTBOX_STALE_SECONDS`, when an MLLP listener this process started has stopped, or when
+     *     a job this process runs has not succeeded for twice its interval, at least a minute (`stale_jobs`, OEMR-5):
      *     a health check that stays green while nothing is delivered is the failure this guards against. A worker
      *     with no data yet says `unknown`, never `ok`.
      */
@@ -9022,6 +9043,41 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_Vec_JobStatus: {
+      data?: {
+        /**
+         * Format: int32
+         * @description How often it is meant to run, once a run has said so.
+         */
+        every_seconds?: number | null;
+        /** Format: int64 */
+        failures: number;
+        /** Format: date-time */
+        last_finished_at?: string | null;
+        /** @description `ran`, `failed` or `panicked`. */
+        last_outcome?: string | null;
+        /**
+         * Format: date-time
+         * @description When the last run started.
+         */
+        last_started_at: string;
+        /** Format: date-time */
+        last_success_at?: string | null;
+        name: string;
+        /** @description A run holds it now. */
+        running: boolean;
+        /** Format: int64 */
+        runs: number;
+        /** @description It has not succeeded for twice its interval (at least [`STALE_FLOOR`]). */
+        stale: boolean;
+      }[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_Vec_KindRefusal: {
       data?: {
         kind: components["schemas"]["OptionalKind"];
@@ -11247,6 +11303,34 @@ export interface components {
      * @enum {string}
      */
     ItemState: "selected" | "asked" | "answered" | "letter_sent" | "kept" | "removed" | "reinstated";
+    /** @description A job's run record, as an administrator reads it (OEMR-5). It holds no error text. */
+    JobStatus: {
+      /**
+       * Format: int32
+       * @description How often it is meant to run, once a run has said so.
+       */
+      every_seconds?: number | null;
+      /** Format: int64 */
+      failures: number;
+      /** Format: date-time */
+      last_finished_at?: string | null;
+      /** @description `ran`, `failed` or `panicked`. */
+      last_outcome?: string | null;
+      /**
+       * Format: date-time
+       * @description When the last run started.
+       */
+      last_started_at: string;
+      /** Format: date-time */
+      last_success_at?: string | null;
+      name: string;
+      /** @description A run holds it now. */
+      running: boolean;
+      /** Format: int64 */
+      runs: number;
+      /** @description It has not succeeded for twice its interval (at least [`STALE_FLOOR`]). */
+      stale: boolean;
+    };
     /** @description One kind of message a patient has refused (TSC-11). */
     KindRefusal: {
       kind: components["schemas"]["OptionalKind"];
@@ -13703,6 +13787,40 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ApiResponse_Vec_Coverage"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_admin_jobs: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_JobStatus"];
         };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
