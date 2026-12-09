@@ -228,6 +228,11 @@ impl EventPublisher for WebhookEventPublisher {
             .map(str::to_string);
         classify(&self.url, resp.status().as_u16(), retry_after.as_deref())
     }
+
+    /// Every event goes to the one URL; only its origin is named.
+    fn recipients(&self, _event_type: &str) -> Vec<String> {
+        vec![format!("webhook {}", crate::disclosures::origin(&self.url))]
+    }
 }
 
 /// What a webhook's answer means for the outbox (NFR-32). A 2xx is delivered. A status a retry cannot change

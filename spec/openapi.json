@@ -28702,6 +28702,55 @@
         ]
       }
     },
+    "/api/patients/{id}/disclosures": {
+      "get": {
+        "operationId": "get_api_patients__id__disclosures",
+        "parameters": [
+          {
+            "description": "The person's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "At most 1000; default 200. The newest sends are listed.",
+            "in": "path",
+            "name": "limit",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What left this service about a patient, and to whom",
+        "tags": [
+          "Patients"
+        ]
+      }
+    },
     "/api/patients/{id}/encounters": {
       "get": {
         "operationId": "get_api_patients__id__encounters",

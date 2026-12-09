@@ -166,6 +166,10 @@ pub(super) fn people() -> Router<AppState> {
             get(handlers_subject_access::subject_access),
         )
         .route(
+            "/api/patients/{id}/disclosures",
+            get(handlers_disclosures::list),
+        )
+        .route(
             "/api/patients/{id}/letters",
             get(handlers_letters::list_patient_letters),
         )

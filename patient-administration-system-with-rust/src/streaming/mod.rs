@@ -71,6 +71,13 @@ pub trait EventPublisher: Send + Sync {
     /// Publish a single event. Backends are expected to either persist the
     /// event durably or hand it to a transport such as Fluvio.
     async fn publish(&self, event: DomainEvent) -> Result<()>;
+
+    /// Who an event of this type reaches when [`Self::publish`] succeeds, for the disclosure log (OEMR-3): a
+    /// short name and the receiver's address, never a credential. A publisher that sends nowhere answers
+    /// nothing, which is the default.
+    fn recipients(&self, _event_type: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// A publisher that keeps nothing (audit PA-05, PA-11). Two uses:
@@ -124,6 +131,10 @@ impl EventPublisher for InMemoryEventPublisher {
     async fn publish(&self, event: DomainEvent) -> Result<()> {
         self.events.lock().await.push(event);
         Ok(())
+    }
+
+    fn recipients(&self, _event_type: &str) -> Vec<String> {
+        vec!["in-memory test publisher".to_string()]
     }
 }
 
@@ -238,6 +249,18 @@ impl EventPublisher for CompositePublisher {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .forget(id, self.children.len());
         Ok(())
+    }
+
+    fn recipients(&self, event_type: &str) -> Vec<String> {
+        let mut all: Vec<String> = Vec::new();
+        for child in &self.children {
+            for r in child.recipients(event_type) {
+                if !all.contains(&r) {
+                    all.push(r);
+                }
+            }
+        }
+        all
     }
 }
 

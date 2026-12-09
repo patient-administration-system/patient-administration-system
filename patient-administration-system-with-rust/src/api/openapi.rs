@@ -430,6 +430,7 @@ impl utoipa::Modify for Credentials {
         crate::api::rest::handlers_audit::export_balp,
         crate::api::rest::handlers_audit::list_local_for_person,
         crate::api::rest::handlers_subject_access::subject_access,
+        crate::api::rest::handlers_disclosures::list,
         crate::api::rest::handlers_admin::metrics,
         crate::api::rest::handlers_admin::list_unpublished_outbox,
         crate::api::rest::handlers_admin::list_dead_letters,

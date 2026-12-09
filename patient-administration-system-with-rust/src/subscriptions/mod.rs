@@ -478,12 +478,27 @@ impl SubscriptionService {
                 .await;
             match result {
                 Ok(()) => {
+                    // Delivered and, where the event names someone, disclosed under them, together (OEMR-3).
+                    let payload: Value = r.col("payload")?;
+                    let event_type: String = r.col("event_type")?;
+                    let to = vec![format!(
+                        "subscriber {}",
+                        crate::disclosures::origin(&r.col::<String>("endpoint")?)
+                    )];
                     self.db
-                        .run(Stmt::new("UPDATE subscription_deliveries SET status = 'delivered', attempts = attempts + 1, \
-                               delivered_at = $2, last_error = NULL WHERE id = $1",
-                            [id.into(), now.into()],
-                        ))
-.await?;
+                        .in_txn(|txn| {
+                            Box::pin(async move {
+                                txn.run(Stmt::new("UPDATE subscription_deliveries SET status = 'delivered', attempts = attempts + 1, \
+                                       delivered_at = $2, last_error = NULL WHERE id = $1",
+                                    [id.into(), now.into()],
+                                ))
+                                .await?;
+                                crate::disclosures::record(txn, &payload, "subscription", &event_type, &to, id)
+                                    .await?;
+                                Ok(())
+                            })
+                        })
+                        .await?;
                     delivered += 1;
                 }
                 Err(why) => {

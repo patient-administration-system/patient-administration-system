@@ -16,6 +16,7 @@ pub mod handlers_clinical_priority;
 pub mod handlers_consent;
 pub mod handlers_contact;
 pub mod handlers_coverage;
+pub mod handlers_disclosures;
 pub mod handlers_encounter;
 pub mod handlers_enquiry;
 pub mod handlers_experiments;

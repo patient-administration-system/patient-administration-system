@@ -27,6 +27,7 @@ use super::handlers_clinical_priority;
 use super::handlers_consent;
 use super::handlers_contact;
 use super::handlers_coverage;
+use super::handlers_disclosures;
 use super::handlers_encounter;
 use super::handlers_enquiry;
 use super::handlers_experiments;

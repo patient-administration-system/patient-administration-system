@@ -57,6 +57,7 @@ pub mod communication;
 pub mod config;
 pub mod contact;
 pub mod db;
+pub mod disclosures;
 pub mod enquiry;
 pub mod error;
 pub mod experiments;

@@ -118,7 +118,26 @@ pub async fn tick_with_limit(
         };
         match publisher.publish(ev).await {
             Ok(()) => {
-                OutboxRepository::mark_published(db, row.id).await?;
+                // Published and, where it names someone, disclosed under them, together (OEMR-3).
+                let recipients = publisher.recipients(&row.event_type);
+                let (id, event_type, payload) =
+                    (row.id, row.event_type.clone(), row.payload.clone());
+                db.in_txn(|txn| {
+                    Box::pin(async move {
+                        OutboxRepository::mark_published(txn, id).await?;
+                        crate::disclosures::record(
+                            txn,
+                            &payload,
+                            "event",
+                            &event_type,
+                            &recipients,
+                            id,
+                        )
+                        .await?;
+                        Ok(())
+                    })
+                })
+                .await?;
                 delivered += 1;
                 crate::metrics::outbox_delivered();
             }
