@@ -409,6 +409,7 @@
   "work.kind.tolerance_alert": "서비스 지표가 허용 범위를 벗어났습니다",
   "work.kind.absence_rebook": "환자와 일정 다시 잡기: 의료진 또는 진료실을 이용할 수 없습니다",
   "work.kind.no_outcome": "종료된 예약의 결과를 기록하세요",
+  "work.kind.follow_up_overdue": "목표일이 지난 후속 진료를 예약하세요",
   "work.kind.unreached": "환자에게 전화해 보기: 보낸 연락에 답이 없습니다",
   "work.claim": "맡기",
   "work.release": "돌려놓기",

@@ -294,6 +294,18 @@ impl WorkQueueService {
                     ))
                     .await?
             }
+            // A waiting entry whose follow-up target day has passed, in the service's time zone (OEMR-13). An entry
+            // booked, removed or given a later target leaves this set, which closes its item.
+            WorkKind::FollowUpOverdue => {
+                let today = crate::time::date_in(now, self.tz()?);
+                self.db
+                    .all(Stmt::new(
+                        "SELECT id, person_id, follow_up_target FROM waitlist_entries \
+                         WHERE status = 'waiting' AND follow_up_target < $1",
+                        [today.into()],
+                    ))
+                    .await?
+            }
             WorkKind::Unreached => {
                 let from = now
                     .checked_sub(jiff::SignedDuration::from_hours(UNREACHED_DAYS * 24))
@@ -396,6 +408,29 @@ impl WorkQueueService {
                     subject_id: Some(id),
                     due: None,
                     since: r.col("end_datetime")?,
+                    priority: kind.priority(),
+                }
+            }
+            // Overdue since the day after its target; due by the end of the next working day.
+            WorkKind::FollowUpOverdue => {
+                let id: Uuid = r.col("id")?;
+                let target: jiff::civil::Date = r.col("follow_up_target")?;
+                let tz = self.tz()?.clone();
+                let since = target
+                    .tomorrow()
+                    .and_then(|d| {
+                        d.to_datetime(jiff::civil::Time::midnight())
+                            .to_zoned_datetime(tz)
+                    })
+                    .map_err(|e| Error::internal(format!("the follow-up target {target}: {e}")))?
+                    .timestamp();
+                Open {
+                    source_id: id,
+                    person_id: r.col("person_id")?,
+                    subject_kind: Some("waitlist_entry"),
+                    subject_id: Some(id),
+                    due: None,
+                    since,
                     priority: kind.priority(),
                 }
             }

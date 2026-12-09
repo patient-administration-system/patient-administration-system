@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Follow-up past its target (FR-242, OEMR-13):** a waiting-list entry past its follow-up target date with nothing booked opens a work item in the booking queue, which closes when the entry is booked, leaves the list or gets a later target (migration 80).
 - **Conformance evidence (OEMR-10):** `spec/conformance-evidence.md`, generated from the FHIR validator script, the FHIR sample dump, the HL7 v2 golden tests and the IHE Scheduling test, and checked in CI; `just conformance-release` writes a copy naming the released commit.
 - **DTAC self-assessment review date (OEMR-9):** the self-assessment states the version it assessed and a review-by date, and `just docs-scripts` fails once the date has passed or the server's major version has moved on (`scripts/check-dtac-review.py`).
 - **Scheduled job status (FR-241, OEMR-5):** each background job's last run, outcome, last success, runs and failures are recorded for every replica to read (migration 79); `GET /api/admin/jobs` shows them to an administrator, and `/api/health` is `degraded` with the job named in `stale_jobs` when a job has not succeeded for twice its interval.

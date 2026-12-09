@@ -409,6 +409,7 @@
   "work.kind.tolerance_alert": "A service measure is outside its tolerance",
   "work.kind.absence_rebook": "Rebook with the patient: the clinician or room is unavailable",
   "work.kind.no_outcome": "Record the outcome of an appointment that has ended",
+  "work.kind.follow_up_overdue": "Book a follow-up that is past its target date",
   "work.kind.unreached": "Try the patient by phone: nothing we sent has been answered",
   "work.claim": "Take it",
   "work.release": "Give it back",

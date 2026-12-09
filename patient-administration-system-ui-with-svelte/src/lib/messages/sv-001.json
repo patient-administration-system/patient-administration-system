@@ -409,6 +409,7 @@
   "work.kind.tolerance_alert": "Ett verksamhetsmått ligger utanför sin tolerans",
   "work.kind.absence_rebook": "Boka om tillsammans med patienten: vårdgivaren eller rummet är inte tillgängligt",
   "work.kind.no_outcome": "Registrera utfallet av ett besök som har avslutats",
+  "work.kind.follow_up_overdue": "Boka ett återbesök som har passerat sitt måldatum",
   "work.kind.unreached": "Försök ringa patienten: inget av det vi skickat har besvarats",
   "work.claim": "Ta den",
   "work.release": "Lämna tillbaka den",

@@ -36,6 +36,10 @@ crate::string_enum! {
         /// An appointment that has ended still booked or arrived, with no outcome recorded (OEMR-4): record
         /// what happened. The item records nothing itself; it closes when a person records the outcome.
         NoOutcome = "no_outcome",
+        /// A waiting-list entry past its follow-up target date with nothing booked (OEMR-13): book it. The item
+        /// changes no order or offer (NFR-11); it closes when the entry is booked, leaves the list, or is given a
+        /// later target.
+        FollowUpOverdue = "follow_up_overdue",
     }
 }
 
@@ -78,7 +82,8 @@ impl WorkKind {
             | WorkKind::FollowUp
             | WorkKind::Unreached
             | WorkKind::AbsenceRebook
-            | WorkKind::NoOutcome => "booking",
+            | WorkKind::NoOutcome
+            | WorkKind::FollowUpOverdue => "booking",
             WorkKind::Validation => "validation",
             WorkKind::NeedsReview => "communication",
             WorkKind::ToleranceAlert => "operations",
@@ -92,7 +97,8 @@ impl WorkKind {
             | WorkKind::Call
             | WorkKind::FollowUp
             | WorkKind::AbsenceRebook
-            | WorkKind::NoOutcome => 1,
+            | WorkKind::NoOutcome
+            | WorkKind::FollowUpOverdue => 1,
             WorkKind::Unreached => 2,
             WorkKind::Validation | WorkKind::NeedsReview => 10,
         }
@@ -102,9 +108,11 @@ impl WorkKind {
     pub fn priority(self) -> i16 {
         match self {
             WorkKind::ToleranceAlert | WorkKind::AbsenceRebook => HIGH,
-            WorkKind::Call | WorkKind::FollowUp | WorkKind::Unreached | WorkKind::NoOutcome => {
-                NORMAL
-            }
+            WorkKind::Call
+            | WorkKind::FollowUp
+            | WorkKind::Unreached
+            | WorkKind::NoOutcome
+            | WorkKind::FollowUpOverdue => NORMAL,
             WorkKind::Validation | WorkKind::NeedsReview => LOW,
         }
     }
@@ -122,6 +130,7 @@ impl WorkKind {
                 "Rebook with the patient: the clinician or room is unavailable"
             }
             WorkKind::NoOutcome => "Record the outcome of an appointment that has ended",
+            WorkKind::FollowUpOverdue => "Book a follow-up that is past its target date",
         }
     }
 

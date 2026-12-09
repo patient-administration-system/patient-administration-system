@@ -409,6 +409,7 @@
   "work.kind.tolerance_alert": "Kipimo cha huduma kiko nje ya kiwango chake cha kuvumilia",
   "work.kind.absence_rebook": "Panga upya pamoja na mgonjwa: mhudumu au chumba hakipatikani",
   "work.kind.no_outcome": "Rekodi matokeo ya miadi iliyokwisha",
+  "work.kind.follow_up_overdue": "Panga ufuatiliaji uliopita tarehe yake lengwa",
   "work.kind.unreached": "Jaribu kumpigia mgonjwa simu: hakuna tulichotuma kilichojibiwa",
   "work.claim": "Kichukue",
   "work.release": "Kirudishe",

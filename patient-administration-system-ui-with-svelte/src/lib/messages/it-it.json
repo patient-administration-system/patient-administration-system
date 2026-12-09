@@ -409,6 +409,7 @@
   "work.kind.tolerance_alert": "Un indicatore del servizio è fuori dalla sua tolleranza",
   "work.kind.absence_rebook": "Fissare un nuovo appuntamento con il paziente: il medico o la stanza non sono disponibili",
   "work.kind.no_outcome": "Registrare l'esito di un appuntamento concluso",
+  "work.kind.follow_up_overdue": "Prenotare un controllo che ha superato la data obiettivo",
   "work.kind.unreached": "Provare a telefonare al paziente: nessuno dei nostri invii ha avuto risposta",
   "work.claim": "Prendilo",
   "work.release": "Restituiscilo",

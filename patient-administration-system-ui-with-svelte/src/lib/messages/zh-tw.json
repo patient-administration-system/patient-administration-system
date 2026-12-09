@@ -409,6 +409,7 @@
   "work.kind.tolerance_alert": "某項服務指標超出容許範圍",
   "work.kind.absence_rebook": "與病人改約：醫護人員或診間無法使用",
   "work.kind.no_outcome": "記錄已結束預約的結果",
+  "work.kind.follow_up_overdue": "預約已超過目標日期的追蹤回診",
   "work.kind.unreached": "嘗試致電病人：我們傳送的任何訊息均未獲回覆",
   "work.claim": "領取",
   "work.release": "退回",
