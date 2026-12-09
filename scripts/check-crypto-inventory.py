@@ -35,7 +35,7 @@ NOT_CRYPTO = {"sharded-slab", "wasm-bindgen-shared", "windows-strings"}
 PACKAGE = re.compile(r"(jose|jwt|paseto|openid|oauth|crypto|tls|noble|hpke|bcrypt|argon|sodium|forge)")
 
 # Third-party crates that select ring today. Remove each when its release no longer does (PQC-2). None may be a database crate.
-SELECT_RING = {"authentication-verifier"}
+SELECT_RING: set[str] = set()
 
 PINNED = re.compile(
     r"ecdhCurve|set_ecdh_curve|setNamedGroups|jdk\.tls\.namedGroups|CurvePreferences|kx_groups|crypto::ring\b"

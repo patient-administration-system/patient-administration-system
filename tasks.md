@@ -95,7 +95,7 @@ The [7 December bug audit](docs/audits/codex/2026-12-07.md) records seven findin
 
 **Do next, no outside party needed:** AUD-12, then DEP-6 and GATE-4. After those, the long incremental work: RCA-1, QUAL-28, QUAL-34, QUAL-52, OFH-11, TSC-6.
 
-**Waits for the owner:** TZ-1 and TZ-4 (design), PQC-1, PQC-6, AXA-3, QUAL-31, QUAL-43, QUAL-44, and the items marked "a decision".
+**Waits for the owner:** TZ-1 and TZ-4 (design), PQC-1, AXA-3, QUAL-31, QUAL-43, QUAL-44, and the items marked "a decision".
 
 **Waits for a person or outside party:** DTAC-1, 2, 10, 11, SAFE-1, PA-D, WPAS-1a, NOT-3, NEW-12, 14, MOB-3 onwards, PQC-3, PQC-5.
 
@@ -103,7 +103,7 @@ The [7 December bug audit](docs/audits/codex/2026-12-07.md) records seven findin
 - [ ] **DEP-6 (S), the open dependency pull requests (37, 38, 43 to 47).** They were opened against the old \`main\`; 46 (Rust) and 47 (UI) failed CI there. Let Dependabot rebase them, then take or close each. 37 (PostgreSQL 19) is already done here. Merge only when asked. **Acceptance:** none is left open without a written reason.
 - [ ] **GATE-4 (S), two stale advisory ignores.** \`cargo deny\` warns that the \`deny.toml\` entries for RUSTSEC-2026-0555 and RUSTSEC-2026-0559 match nothing. **Acceptance:** removed, and \`cargo deny check\` passes without the warnings.
 - [ ] **TZ-4 (S, a decision), "now" for a session template's start.** NFR-42 accepts \`now\` for an instant, not for a template's time of day. Decide whether it should mean the current time on the clinic's clock. **Acceptance:** decided in the spec; built and tested if yes.
-- [ ] **PQC-6 (S, the owner's crate), take \`ring\` out.** \`authentication-verifier\` still selects \`ring\`. It needs a release of that crate on \`aws-lc-rs\`. **Acceptance:** upgraded, \`SELECT_RING\` in \`scripts/check-crypto-inventory.py\` is empty, and the inventory says so.
+- [x] **PQC-6 (S, the owner's crate), take \`ring\` out.** **Done 2026-12-09:** \`authentication-verifier\` 0.10.0 (published that day) uses \`rustls\` on \`aws-lc-rs\`; \`SELECT_RING\` is empty and the inventory says so. \`ring\` is still built for \`rusty_paseto\` (PASETO), which no TLS connection uses. **Acceptance:** upgraded, \`SELECT_RING\` in \`scripts/check-crypto-inventory.py\` is empty, and the inventory says so.
 - [ ] **OPS-7 (S), the owner's development database is still PostgreSQL 18.** The compose files want 19, and an 18 volume will not start under it (\`operations/deployment.md\`, "Upgrading PostgreSQL"). **Acceptance:** moved, or deliberately recreated.
 
 ### REC (the two histories of `main`, reconciled)

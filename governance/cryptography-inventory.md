@@ -43,7 +43,7 @@ Health records: a lifetime. Traffic that carries them is the priority, which mak
 Every cryptographic crate in `Cargo.lock`, including those that are in the lock and not built on every platform.
 
 - TLS: `rustls`, `tokio-rustls`, `hyper-rustls`, `rustls-pki-types`, `rustls-webpki`, `rustls-native-certs`, `rustls-platform-verifier`, `rustls-platform-verifier-android`, `webpki-roots`, `webpki-root-certs`, `openssl-probe` (finds certificate files; it is not OpenSSL).
-- Providers: `aws-lc-rs` and `aws-lc-sys` (the project's choice), `ring` (still built, named by `authentication-verifier` and `rusty_paseto`; no post-quantum algorithm; no connection of this project is meant to use it).
+- Providers: `aws-lc-rs` and `aws-lc-sys` (the project's choice), `ring` (still built, named only by `rusty_paseto` for PASETO; no TLS stack selects it since `authentication-verifier` 0.10.0 moved to `aws-lc-rs`, 2026-12-09, PQC-6; no post-quantum algorithm; no connection of this project uses it).
 - Signatures and curves: `ed25519`, `ed25519-dalek`, `curve25519-dalek`, `curve25519-dalek-derive`, `fiat-crypto`, `signature`, `pkcs8`, `spki`, `rusty_paseto`.
 - Hashes, MACs, derivation and ciphers: `sha1`, `sha1_smol`, `sha2`, `md-5`, `hmac`, `hkdf`, `chacha20`, `rand_chacha`, `crypto-common`, `stringprep`.
 - Token verification: `authentication-verifier`.

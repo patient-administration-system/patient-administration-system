@@ -174,9 +174,9 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "authentication-verifier"
-version = "0.9.4"
+version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c40381cdc7a7e858f38b132921fc5bd0cece722d0ff83d84cf9c577148932463"
+checksum = "92e78dd1c00fe79bf7bfd72beb6dd4634db1d4ead7e10068513139f91cc2d954"
 dependencies = [
  "base64 0.23.1",
  "reqwest",
@@ -3195,7 +3195,6 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
