@@ -191,6 +191,10 @@ docs: docs-scripts script-tests
       echo "lychee is not installed: the offline link check was NOT run (CI runs it)" >&2
     fi
 
+# The conformance evidence for a release, naming its commit (OEMR-10): target/conformance/evidence-<commit>.md.
+conformance-release:
+    python3 scripts/generate-conformance.py --release
+
 [private]
 docs-scripts:
     python3 scripts/check-links.py
@@ -201,6 +205,7 @@ docs-scripts:
     python3 scripts/check-nfr-tests.py
     python3 scripts/check-realm.py
     python3 scripts/check-dtac-review.py
+    python3 scripts/generate-conformance.py --check
 
 # Tests of the local gate and the hook; no database or build needed.
 script-tests:
@@ -215,6 +220,7 @@ script-tests:
     python3 scripts/release-gate.py --self-test
     python3 scripts/check-realm.py --self-test
     python3 scripts/check-dtac-review.py --self-test
+    python3 scripts/generate-conformance.py --self-test
 
 # The hazard log against a base commit: no hazard row deleted, closures only appended (SAFE-2);
 # then the hazards whose code or tests the change since the base touches, for the CSO (SAFE-6).
