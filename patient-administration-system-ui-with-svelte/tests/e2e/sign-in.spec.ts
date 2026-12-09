@@ -148,3 +148,27 @@ test("an administrator can open the reminder-template editor; a patient cannot",
   await expect(page.getByLabel("Subject")).toHaveValue("Appointment reminder");
   await expect(page.getByLabel("WhatsApp")).toBeChecked();
 });
+
+test("repeated wrong passwords stop even the right one for a while (NFR-43, OEMR-1)", async ({ page }) => {
+  // The seeded `lockout` user (password `lockout`) exists only for this test, so locking it out cannot stop
+  // the other specs. The realm locks after five failures; the wait grows from a minute (scripts/check-realm.py).
+  const attempt = async (password: string) => {
+    await page.goto("/en-001/signin");
+    await page.locator('a[href^="/signin/oidc"]').click();
+    await page.locator("#username").fill("lockout");
+    await page.locator("#password").fill(password);
+    await page.locator("#kc-login").click();
+  };
+  for (let i = 0; i < 5; i += 1) {
+    await attempt(`wrong-${i}`);
+    await expect(page).toHaveURL(/\/realms\/pas\//);
+  }
+  await attempt("lockout");
+  // Refused: still on the identity provider's form, with its message, and no session on the UI. Keycloak gives the
+  // same words as for a wrong password, so the form does not tell a guesser that the account exists.
+  await expect(page).toHaveURL(/\/realms\/pas\//);
+  await expect(page.locator("#password")).toBeVisible();
+  await expect(page.locator("#input-error, .kc-feedback-text, [id^='input-error']").first()).toBeVisible();
+  const res = await page.goto("/my/appointments");
+  expect(res?.url()).toMatch(/\/signin/);
+});

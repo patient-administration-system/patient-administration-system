@@ -133,6 +133,29 @@
       ],
       "firstName": "Ada",
       "lastName": "Admin"
+    },
+    {
+      "username": "lockout",
+      "email": "lockout@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "attributes": {
+        "person_id": [
+          "00000000-0000-0000-0000-00000000000b"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "lockout",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "patient"
+      ],
+      "firstName": "Lou",
+      "lastName": "Lockout"
     }
   ],
   "browserFlow": "browser-mfa",
@@ -228,5 +251,14 @@
   "otpPolicyDigits": 6,
   "otpPolicyPeriod": 30,
   "otpPolicyLookAheadWindow": 1,
-  "otpPolicyCodeReusable": true
+  "otpPolicyCodeReusable": true,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "maxTemporaryLockouts": 0,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 43200,
+  "quickLoginCheckMilliSeconds": 1000,
+  "minimumQuickLoginWaitSeconds": 60
 }
