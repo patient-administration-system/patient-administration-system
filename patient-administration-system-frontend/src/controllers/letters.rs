@@ -88,12 +88,25 @@ pub async fn submit(
             }),
         ),
         Err(e) => {
+            tracing::warn!(error = %e, "letter generation to PAS API failed");
             let msg = match e {
-                PasApiError::Http(err) => format!("PAS API HTTP: {err}"),
-                PasApiError::Status { status, message } => {
-                    format!("PAS API returned {status}: {message}")
+                PasApiError::Status { status: 403, .. } => {
+                    "This letter cannot be sent on the selected channel due to patient consent or preferences."
+                        .to_string()
                 }
-                PasApiError::MalformedResponse => "PAS API: malformed response".to_string(),
+                PasApiError::Status { status: 404, .. } => {
+                    "The selected template or patient could not be found.".to_string()
+                }
+                PasApiError::Status {
+                    status: 400 | 422, ..
+                } => "The letter request could not be accepted. Check the selected fields."
+                    .to_string(),
+                PasApiError::Status { .. } => {
+                    "The PAS API could not generate the letter right now.".to_string()
+                }
+                PasApiError::Http(_) | PasApiError::MalformedResponse => {
+                    "The PAS API could not be reached right now.".to_string()
+                }
             };
             (serde_json::Value::String(msg), serde_json::Value::Null)
         }

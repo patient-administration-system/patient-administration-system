@@ -5,6 +5,24 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-07
+
+### Before upgrading
+- **Set `PAS_TIMEZONE`.** There is no longer a Europe/London default. Unset, time entry is refused, reminders and offers are not sent, and reads that need a clock fail. An unrecognised name is an error (NFR-41).
+- **PostgreSQL 19 replaces 18** in the development stack, the compose files and CI. An existing 18 data volume will not start under 19 (`operations/deployment.md`, "Upgrading PostgreSQL").
+
+### Breaking
+- Clinic activity report: a utilisation or statistic with nothing to compute it from is `null` (an empty CSV cell), not `0` (FR-110).
+- Each mutating `/api/hl7/v2/` path takes only its own MSH-9 type (HUB-11).
+
+### Added
+- `now` wherever the API, FHIR, CSV or HL7 v2 take an instant, saved as the UTC instant of receipt (NFR-42).
+- Hybrid post-quantum TLS key exchange (`X25519MLKEM768`) with the `aws-lc-rs` provider, including to PostgreSQL (NFR-39). Building needs a C compiler.
+- Migration 76 gives back referrals lost by an earlier appointment move, or records them for a person to check (FR-237).
+
+### Fixed
+- Calendar views, staff schedule, patient rebooking, waiting-list referral handling, double-booking under concurrent writes, and pre-admission cancellation. See the workspace CHANGELOG.
+
 ## [0.50.0] - 2026-11-24
 
 The licence choice is CC-BY-SA-4.0 in place of CC-BY-NC-SA-4.0; `time::days` takes an `i32` and cannot overflow; arithmetic and conversions are checked in every crate (see the workspace CHANGELOG); axa 0.23.

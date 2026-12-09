@@ -1,0 +1,26 @@
+Pa ffordd o anfon negeseuon at gleifion y dylem ei hychwanegu gyntaf?
+
+## Manylion
+
+**Cefndir.** Gall y System Gweinyddu Cleifion ysgrifennu nodiadau atgoffa a negeseuon eraill i gleifion, ond nid yw'n eu hanfon drwy gludwr go iawn eto. Bydd pob cludwr yn plygio i mewn i'r un rhyngwyneb, felly mae'r cludwr cyntaf yn ddewis o ran trefn, nid o ran dyluniad. Gallai sianeli negeseuon gwasanaeth iechyd cenedlaethol ddisodli contractau cludwyr ar wahân, ond mae angen i bob un ohonynt gael ei ymuno â'r sefydliad sy'n ei redeg. Mae'r sefyllfa bresennol yn y llwybr i gynhyrchu:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Y penderfyniad.** Pa sianel i'w chysylltu a'i phrofi gyntaf.
+
+**Sut y defnyddir y canlyniad.** Bydd y cynhalwyr yn darllen y pleidleisiau, ac yn bwysicach, y sylwadau, ochr yn ochr â'r hyn sydd ei angen ar bob dewis (contract, ymuno, neu focs tywod). Cynghorol yw'r canlyniad, nid rhwymol.
+
+**Y dyddiad cau.** Bydd y bleidlais hon yn cau ar [dyddiad i'w lenwi].
+
+Mae pleidleisiau'n dweud wrthym beth. Mae sylwadau'n dweud wrthym pam, felly dywedwch at ba ddiben y byddech yn ei defnyddio.
+
+## Cwestiwn y bleidlais
+
+Pa ffordd o anfon negeseuon at gleifion y dylem ei hychwanegu gyntaf?
+
+## Opsiynau
+
+1. E-bost
+2. SMS drwy gludwr masnachol
+3. WhatsApp Business
+4. Sianel negeseuon gwasanaeth iechyd cenedlaethol
+5. Rhywbeth arall (eglurwch yn y sylwadau)

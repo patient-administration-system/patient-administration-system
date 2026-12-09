@@ -3,7 +3,7 @@
 Needs: Rust (the version in `rust-toolchain.toml`), Node 26 with pnpm, Podman.
 
 ```sh
-# 1. PostgreSQL 18 and Keycloak 26
+# 1. PostgreSQL 19 and Keycloak 26
 podman compose -f podman/compose.yml up -d
 #   ports busy?  PAS_PG_PORT=5442 PAS_KEYCLOAK_PORT=8190 podman compose -f podman/compose.yml up -d
 
@@ -20,7 +20,7 @@ PAS_PASETO_KEYS_URL=http://127.0.0.1:8195/keys.json PAS_REQUIRE_AUTH=true \
 
 # 4. The UI (http://localhost:5173)
 cd patient-administration-system-ui-with-svelte
-cp .env.example .env     # set PAS_API_URL, OIDC_*, and PAS_API_TOKEN_FILE=<repo>/.dev-auth/service.token
+cp .env.example .env     # set PAS_API_URL, PAS_TIMEZONE, OIDC_*, and PAS_API_TOKEN_FILE=<repo>/.dev-auth/service.token
 pnpm install && pnpm run dev
 ```
 

@@ -365,4 +365,25 @@ mod client_message_tests {
             );
         }
     }
+
+    #[test]
+    fn domain_error_conversion_and_render_helper_preserve_kind() {
+        use patient_administration_system_domain::Error as D;
+        assert!(matches!(Error::from(D::not_found("x")), Error::NotFound(_)));
+        assert!(matches!(
+            Error::from(D::validation("x")),
+            Error::Validation(_)
+        ));
+        assert!(matches!(
+            Error::from(D::Unprocessable("x".into())),
+            Error::Unprocessable(_)
+        ));
+        assert!(matches!(
+            Error::from(D::invalid_transition("x")),
+            Error::InvalidStateTransition(_)
+        ));
+        assert!(matches!(Error::from(D::conflict("x")), Error::Conflict(_)));
+        assert!(matches!(Error::from(D::config("x")), Error::Config(_)));
+        assert!(matches!(Error::render("bad template"), Error::Render(_)));
+    }
 }

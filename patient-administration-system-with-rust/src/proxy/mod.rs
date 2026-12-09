@@ -327,4 +327,31 @@ mod tests {
         assert!(who.contains(&a.person_id.to_string()));
         assert!(who.starts_with("proxy:"));
     }
+
+    #[tokio::test]
+    async fn grant_rejects_blank_relationship_before_db() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = ProxyService::new(pool);
+        let now = Timestamp::now();
+        let err = svc
+            .grant(
+                Uuid::new_v4(),
+                &NewAuthority {
+                    proxy_person_id: Uuid::new_v4(),
+                    relationship: "   ",
+                    basis: "patient_consent",
+                    scopes: &["receive".into()],
+                    recorded_by: "Dr A",
+                    expires_at: now + crate::time::days(30),
+                },
+                now,
+                &UserContext::system(),
+            )
+            .await
+            .expect_err("blank relationship must fail");
+        assert!(matches!(err, Error::Validation(_)));
+    }
 }

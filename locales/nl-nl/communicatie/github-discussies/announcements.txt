@@ -1,0 +1,31 @@
+Welkom bij de discussies over het Patient Administration System
+
+We hebben de discussies voor het Patient Administration System geopend. Het is een administratief systeem met open broncode (geen klinisch systeem) voor ziekenhuizen en klinieken, dat afspraken, herinneringen en de antwoorden daarop, wachtlijsten, verwijzingen, overplaatsingen en verzoeken om een videoconsult beheert. Hier kunt u vragen stellen, wijzigingen voorstellen en delen wat u met behulp van het systeem hebt gebouwd.
+
+## Wat u hier kunt doen
+
+- Een vraag stellen zonder een issue te openen.
+- Een idee voorstellen en reacties krijgen voordat er code wordt geschreven.
+- De beheerder van het project doet hier aankondigingen, zoals nieuwe releases en veranderingen van koers.
+
+## Hoe het er nu voor staat
+
+Het systeem is gebouwd en getest, maar **het wordt nog niet gebruikt voor echte patiënten**. Het meeste van wat nog moet gebeuren vraagt om mensen of externe partijen: het aanwijzen van een klinisch veiligheidsfunctionaris, het goedkeuren van de gegevensbeschermingseffectbeoordeling, het koppelen van echte berichtenaanbieders, een externe penetratietest, gebruiksvriendelijkheidstests met patiënten en medewerkers, en een controle van de vertalingen door moedertaalsprekers. De weg naar productie somt elk onderdeel op met een schatting van hoever het is.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+## Waar u terechtkunt
+
+- **Vragen** over het draaien of gebruiken van het systeem: Vraag en antwoord
+- **Voorstellen** voor functies of wijzigingen: Ideeën
+- **Keuzes** waarbij uw mening telt: Peilingen
+- **Wat u hebt gebouwd of uitgeprobeerd** met het systeem: Laat zien
+- **Overig gesprek**, kennismakingen en meer: Algemeen
+- **Fouten**: open een issue op https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Beveiligingskwesties**: meld ze hier niet; volg het beveiligingsbeleid op https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+
+Lees de richtlijnen voor bijdragen voordat u code bijdraagt.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/CONTRIBUTING.md
+
+## Volgende stap
+
+Stelt u zich gerust voor onder Algemeen: wie bent u en hoe bent u hier terechtgekomen? U kunt ook op dit bericht reageren; als u iets over de discussies niet begrijpt, vraag het dan in een reactie.

@@ -58,7 +58,7 @@ SECTIONS = [
         ("Operator pages", "patient-administration-system-frontend/README.md", "Server-rendered operator pages over the shared database"),
         ("UI (SvelteKit)", "patient-administration-system-ui-with-svelte/README.md", "Patient and staff UI: Keycloak sign-in, ten locales, Lily components"),
         ("UI specification", "patient-administration-system-ui-with-svelte/spec/index.md", "Routes, roles, components, security, tests"),
-        ("Development stack", "podman/compose.yml", "PostgreSQL 18 and Keycloak 26 under Podman"),
+        ("Development stack", "podman/compose.yml", "PostgreSQL 19 and Keycloak 26 under Podman"),
         ("Keycloak realm", "podman/keycloak/pas-realm.json", "Development realm: roles patient, staff, admin; development users only"),
     ]),
     ("Governance (drafts, unreviewed)", [
@@ -84,7 +84,7 @@ SECTIONS = [
         ("Contributing", "CONTRIBUTING.md", "Checks to run, and the rules that are tests"),
         ("Governance of the project", "GOVERNANCE.md", "Single-maintainer decision making"),
         ("Maintainers", "MAINTAINERS.md", "Who maintains this"),
-        ("Licence", "LICENSE.md", "Choice of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-only, OGL-UK-3.0 or CC-BY-SA-4.0"),
+        ("Licence", "LICENSE.md", "Choice of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-only, OGL-UK-3.0, CC-BY-SA-4.0 or CECILL-B"),
         ("Citation", "CITATION.cff", "How to cite"),
         ("Dependency policy", "deny.toml", "cargo-deny: licences, advisories (each ignore justified), sources"),
         ("CI", ".github/workflows/ci.yml", "One required check, ci-ok, over nine jobs"),

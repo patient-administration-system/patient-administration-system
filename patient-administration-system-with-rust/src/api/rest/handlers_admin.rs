@@ -189,6 +189,25 @@ pub async fn skip_dead_letter(
     }
 }
 
+/// `GET /api/admin/jobs`: when each background job last ran, how it ended, when it last succeeded, its runs and
+/// failures, and whether it is stale (OEMR-5). No error text. Administrators only.
+#[utoipa::path(
+    get,
+    path = "/api/admin/jobs",
+    tag = "Admin",
+    responses(
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<Vec<crate::jobs::JobStatus>>),
+        (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
+        (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
+    )
+)]
+pub async fn jobs(State(state): State<AppState>) -> HandlerResult {
+    match crate::jobs::statuses(&state.db).await {
+        Ok(rows) => ok_json(rows),
+        Err(e) => error_to_response(e),
+    }
+}
+
 /// `GET /api/admin/metrics`: counters and gauges in the Prometheus text format (QUAL-16): requests by status
 /// class, background job runs and when each last finished, outbox events waiting and dead-lettered, and open
 /// staff call tasks. No identifiers. Administrators only.

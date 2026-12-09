@@ -106,7 +106,7 @@ fn bench_calendar(c: &mut Criterion) {
         let to = jiff::civil::date(2027, 12, 23);
         b.iter(|| cal.working_days_between(black_box(from), black_box(to)));
     });
-    let tz = patient_administration_system::inbound::messages::timezone();
+    let tz = patient_administration_system::inbound::messages::timezone().unwrap();
     group.bench_function("work_item_due_after_10", |b| {
         let at = Timestamp::now();
         b.iter(|| {

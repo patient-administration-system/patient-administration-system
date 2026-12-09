@@ -83,3 +83,20 @@ pub async fn current_occupants_for_beds(
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn empty_bed_slice_returns_empty_without_touching_database() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let map = current_occupants_for_beds(&pool, &[])
+            .await
+            .expect("empty slice");
+        assert!(map.is_empty());
+    }
+}

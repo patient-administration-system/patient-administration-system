@@ -23,7 +23,7 @@
 //! The window is recorded on the booking and readable at `GET /api/appointments/{id}/transport`.
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Pool, Stmt};
+use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -239,22 +239,29 @@ impl TransportService {
             Self::need(eligible_by, "eligible_by")?,
             Self::need(basis, "basis")?,
         );
+        let ctx = ctx.clone();
         self.db
-            .run(Stmt::new("INSERT INTO transport_eligibility (person_id, eligible_by, basis) VALUES ($1,$2,$3) \
-                 ON CONFLICT (person_id) DO UPDATE SET eligible_by = $2, basis = $3, recorded_at = now()",
-                [person.into(), by.clone().into(), basis.clone().into()],
-            ))
-.await?;
-        AuditLogRepository::log(
-            &self.db,
-            "patient",
-            person,
-            "transport_eligibility_recorded",
-            None,
-            Some(serde_json::json!({ "eligible_by": by, "basis": basis })),
-            ctx,
-        )
-        .await
+            .in_txn::<_, ()>(|txn| {
+                Box::pin(async move {
+                    txn.run(Stmt::new(
+                        "INSERT INTO transport_eligibility (person_id, eligible_by, basis) VALUES ($1,$2,$3) \
+                         ON CONFLICT (person_id) DO UPDATE SET eligible_by = $2, basis = $3, recorded_at = now()",
+                        [person.into(), by.clone().into(), basis.clone().into()],
+                    ))
+                    .await?;
+                    AuditLogRepository::log(
+                        txn,
+                        "patient",
+                        person,
+                        "transport_eligibility_recorded",
+                        None,
+                        Some(serde_json::json!({ "eligible_by": by, "basis": basis })),
+                        &ctx,
+                    )
+                    .await
+                })
+            })
+            .await
     }
 
     pub async fn withdraw_eligible(&self, person: Uuid, ctx: &UserContext) -> Result<()> {
@@ -278,22 +285,29 @@ impl TransportService {
             Self::need(recorded_by, "recorded_by")?,
             Self::need(basis, "basis")?,
         );
+        let ctx = ctx.clone();
         self.db
-            .run(Stmt::new("INSERT INTO transport_consents (person_id, recorded_by, basis) VALUES ($1,$2,$3) \
-                 ON CONFLICT (person_id) DO UPDATE SET recorded_by = $2, basis = $3, recorded_at = now()",
-                [person.into(), by.clone().into(), basis.clone().into()],
-            ))
-.await?;
-        AuditLogRepository::log(
-            &self.db,
-            "patient",
-            person,
-            "transport_consent_recorded",
-            None,
-            Some(serde_json::json!({ "recorded_by": by, "basis": basis })),
-            ctx,
-        )
-        .await
+            .in_txn::<_, ()>(|txn| {
+                Box::pin(async move {
+                    txn.run(Stmt::new(
+                        "INSERT INTO transport_consents (person_id, recorded_by, basis) VALUES ($1,$2,$3) \
+                         ON CONFLICT (person_id) DO UPDATE SET recorded_by = $2, basis = $3, recorded_at = now()",
+                        [person.into(), by.clone().into(), basis.clone().into()],
+                    ))
+                    .await?;
+                    AuditLogRepository::log(
+                        txn,
+                        "patient",
+                        person,
+                        "transport_consent_recorded",
+                        None,
+                        Some(serde_json::json!({ "recorded_by": by, "basis": basis })),
+                        &ctx,
+                    )
+                    .await
+                })
+            })
+            .await
     }
 
     pub async fn withdraw_consent(&self, person: Uuid, ctx: &UserContext) -> Result<()> {
@@ -308,22 +322,28 @@ impl TransportService {
 
     async fn delete_row(
         &self,
-        table: &str,
-        action: &str,
+        table: &'static str,
+        action: &'static str,
         person: Uuid,
         ctx: &UserContext,
     ) -> Result<()> {
-        let r = self
-            .db
-            .run(Stmt::new(
-                format!("DELETE FROM {table} WHERE person_id = $1"),
-                [person.into()],
-            ))
-            .await?;
-        if r.rows_affected() == 0 {
-            return Err(Error::not_found("nothing recorded for that patient"));
-        }
-        AuditLogRepository::log(&self.db, "patient", person, action, None, None, ctx).await
+        let ctx = ctx.clone();
+        self.db
+            .in_txn::<_, ()>(|txn| {
+                Box::pin(async move {
+                    let r = txn
+                        .run(Stmt::new(
+                            format!("DELETE FROM {table} WHERE person_id = $1"),
+                            [person.into()],
+                        ))
+                        .await?;
+                    if r.rows_affected() == 0 {
+                        return Err(Error::not_found("nothing recorded for that patient"));
+                    }
+                    AuditLogRepository::log(txn, "patient", person, action, None, None, &ctx).await
+                })
+            })
+            .await
     }
 
     async fn exists(&self, table: &str, person: Uuid) -> Result<bool> {
@@ -426,10 +446,12 @@ impl TransportService {
         let address = match people.get(appt.person_id, &ctx).await {
             Ok(p) => pickup_address(&p),
             Err(e) => {
+                // Keep raw upstream error text in internal logs only (NFR-18, NFR-33).
+                tracing::warn!(target: "pas::transport", booking_id = %id, "person lookup failed: {e}");
                 self.set_status(
                     id,
                     BookingStatus::Failed,
-                    Some(&format!("person lookup failed: {e}")),
+                    Some("could not read pick-up address"),
                 )
                 .await?;
                 self.call_task(appointment_id, appt.person_id).await;
@@ -456,21 +478,32 @@ impl TransportService {
         match client.book(&req).await {
             Ok(c) => {
                 self.db
-                    .run(Stmt::new("UPDATE transport_bookings SET status = 'booked', provider_ref = $2, window_start = $3, \
-                         window_end = $4, updated_at = now() WHERE id = $1",
-                        [id.into(), c.provider_ref.into(), c.window_start.into(), c.window_end.into()],
-                    ))
-.await?;
-                AuditLogRepository::log(
-                    &self.db,
-                    "appointment",
-                    appointment_id,
-                    "transport_booked",
-                    None,
-                    Some(serde_json::json!({ "booking_id": id })),
-                    &UserContext::system(),
-                )
-                .await?;
+                    .in_txn::<_, ()>(|txn| {
+                        Box::pin(async move {
+                            txn.run(Stmt::new(
+                                "UPDATE transport_bookings SET status = 'booked', provider_ref = $2, window_start = $3, \
+                                 window_end = $4, updated_at = now() WHERE id = $1",
+                                [
+                                    id.into(),
+                                    c.provider_ref.into(),
+                                    c.window_start.into(),
+                                    c.window_end.into(),
+                                ],
+                            ))
+                            .await?;
+                            AuditLogRepository::log(
+                                txn,
+                                "appointment",
+                                appointment_id,
+                                "transport_booked",
+                                None,
+                                Some(serde_json::json!({ "booking_id": id })),
+                                &UserContext::system(),
+                            )
+                            .await
+                        })
+                    })
+                    .await?;
             }
             Err(e) => {
                 // The provider's error text could echo the request; keep only a fixed description.
@@ -590,18 +623,28 @@ impl TransportService {
         };
         match cancelled {
             Ok(()) => {
-                self.set_status(b.id, BookingStatus::Cancelled, None)
+                let booking_id = b.id;
+                self.db
+                    .in_txn::<_, ()>(|txn| {
+                        Box::pin(async move {
+                            txn.run(Stmt::new(
+                                "UPDATE transport_bookings SET status = 'cancelled', last_error = NULL, updated_at = now() WHERE id = $1",
+                                [booking_id.into()],
+                            ))
+                            .await?;
+                            AuditLogRepository::log(
+                                txn,
+                                "appointment",
+                                appointment_id,
+                                "transport_cancelled",
+                                None,
+                                Some(serde_json::json!({ "booking_id": booking_id })),
+                                &UserContext::system(),
+                            )
+                            .await
+                        })
+                    })
                     .await?;
-                AuditLogRepository::log(
-                    &self.db,
-                    "appointment",
-                    appointment_id,
-                    "transport_cancelled",
-                    None,
-                    Some(serde_json::json!({ "booking_id": b.id })),
-                    &UserContext::system(),
-                )
-                .await?;
             }
             Err(e) => {
                 tracing::warn!(target: "pas::transport", booking_id = %b.id, "provider would not cancel: {e}");

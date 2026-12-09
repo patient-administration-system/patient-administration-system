@@ -15,16 +15,20 @@
   const retry = $derived(form && "retry" in form && form.retry === true);
   const options = $derived(form && "options" in form ? (form.options ?? []) : []);
 
+  const optionsZone = $derived(
+    form && "optionsZone" in form && typeof form.optionsZone === "string" ? form.optionsZone : data.timeZone,
+  );
   // Times read in the language of the page and the clinic's time zone, as a patient expects them.
   const format = (iso: string, timeZone: string) =>
     new Intl.DateTimeFormat(i18n.locale, { dateStyle: "full", timeStyle: "short", timeZone }).format(new Date(iso));
   const when = $derived(data.startsAt ? format(data.startsAt, data.timeZone) : "");
-  const movedTo = $derived(form && "startsAt" in form && form.startsAt ? format(form.startsAt, data.timeZone) : "");
+  const movedTo = $derived(form && "startsAt" in form && form.startsAt ? format(form.startsAt, optionsZone) : "");
 </script>
 
 <svelte:head>
   <title>{t("link.title")} – {t("app.name")}</title>
   <meta name="robots" content="noindex" />
+  <link rel="stylesheet" href="/assets/themes/patient.css" />
 </svelte:head>
 
 <h1>{t("link.title")}</h1>
@@ -43,7 +47,7 @@
       <li>
         <form method="POST" action="?/rebook" use:enhance>
           <input type="hidden" name="slot_id" value={o.slot_id} />
-          <button class="button" type="submit">{format(o.starts_at, data.timeZone)}</button>
+          <button class="button" type="submit">{format(o.starts_at, optionsZone)}</button>
         </form>
       </li>
     {/each}

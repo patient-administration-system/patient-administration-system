@@ -122,9 +122,22 @@ async fn render_form(
 }
 
 fn format_err(e: PasApiError) -> String {
+    tracing::warn!(error = %e, "appointment booking to PAS API failed");
     match e {
-        PasApiError::Http(err) => format!("PAS API HTTP: {err}"),
-        PasApiError::Status { status, message } => format!("PAS API returned {status}: {message}"),
-        PasApiError::MalformedResponse => "PAS API: malformed response".to_string(),
+        PasApiError::Status { status: 404, .. } => {
+            "The selected slot or patient could not be found.".to_string()
+        }
+        PasApiError::Status { status: 409, .. } => {
+            "That slot is no longer free or overlaps another appointment.".to_string()
+        }
+        PasApiError::Status {
+            status: 400 | 422, ..
+        } => "The booking request could not be accepted. Check the selected fields.".to_string(),
+        PasApiError::Status { .. } => {
+            "The PAS API could not complete the booking right now.".to_string()
+        }
+        PasApiError::Http(_) | PasApiError::MalformedResponse => {
+            "The PAS API could not be reached right now.".to_string()
+        }
     }
 }

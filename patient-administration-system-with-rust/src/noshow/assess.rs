@@ -19,7 +19,7 @@ impl NoShowService {
         &self,
         appointment_id: Uuid,
     ) -> Result<Option<(Uuid, Inputs, Timestamp)>> {
-        let tz = crate::inbound::messages::timezone();
+        let tz = crate::inbound::messages::timezone()?;
         let Some(r) = self
             .db
             .one(Stmt::new("SELECT a.person_id, a.start_datetime, a.created_at, a.updated_at, d.age_band, \
@@ -220,5 +220,20 @@ impl NoShowService {
         }
         self.refresh_call_list().await?;
         Ok(n)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn visible_returns_empty_for_empty_id_slice() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = NoShowService::new(pool);
+        assert!(svc.visible(&[]).await.expect("empty").is_empty());
     }
 }

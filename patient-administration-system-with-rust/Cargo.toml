@@ -1,22 +1,22 @@
 [package]
 name = "patient-administration-system"
-version = "0.50.0"
+version = "0.51.0"
 edition = "2024"
 # MSRV: two releases behind the pinned toolchain (rust-toolchain.toml); `cargo +1.98 check` proves it.
 rust-version = "1.98"
 default-run = "patient-administration-system"
 authors = ["joel@joelparkerhenderson.com"]
 description = "Patient Administration System (PAS) - A hospital patient administration system covering ADT, scheduling, waitlists, resources, communications, and billing"
-license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0"
+license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0 OR CECILL-B"
 repository = "https://github.com/patient-administration-system/patient-administration-system"
 keywords = ["healthcare", "pas", "fhir", "hl7", "admin"]
 categories = ["science", "database"]
 
 [dependencies]
 # Domain logic and business rules (models, validation, identifiers, the clock, the settings registry).
-patient-administration-system-domain = { path = "domain", version = "0.50.0" }
+patient-administration-system-domain = { path = "domain", version = "0.51.0" }
 er7 = "0.3.0"
-fhir = "4.2.4"
+fhir = "4.2.5"
 # Async Runtime
 tokio = { version = "1.54", features = ["full"] }
 
@@ -31,8 +31,8 @@ serde_json = "1.0"
 csv = "1.4"
 
 # Database (PostgreSQL, through src/db/sql.rs)
-axa-postgres-sqlx = "0.2"
-sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-webpki", "migrate", "uuid", "json"] }
+axa-postgres-sqlx = "0.2.2"
+sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-aws-lc-rs", "migrate", "uuid", "json"] }
 
 # Templating
 tera = "2.4"
@@ -59,17 +59,19 @@ tracing-opentelemetry = "0.34"
 
 # Offline PASETO v4.public verification of per-user bearer tokens from the authentication-service
 # (DTAC-4). `fetch` adds Verifier::from_paseto_keys_url for the boot-time key fetch.
-authentication-verifier = { version = "0.9.3", default-features = false, features = ["paseto", "fetch"] }
+authentication-verifier = { version = "0.10.0", default-features = false, features = ["paseto", "fetch"] }
 
 # Sign PASETO v4.public tokens: the issuing half (`token_issuer`, `pas-token-issuer`).
 ed25519-dalek = "3.0.0"
 rusty_paseto = { version = "0.10.1", default-features = false, features = ["v4_public", "serde_json"] }
 base64 = "0.23"
+# Sealing export files at rest (OFH-9, OEMR-7): AES-256-GCM, from the provider TLS already uses.
+aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "aws-lc-sys", "prebuilt-nasm"] }
 
 # Utilities
 axa-problem = "0.2"
 # Json, Path and Query that refuse a bad request with a problem quoting nothing sent (`axa::extract`).
-axa = { version = "0.24.1", default-features = false }
+axa = { version = "0.25.0", default-features = false }
 # Requests per client, and the lockout after repeated 401s (`api::rest::rate_limit`).
 axa-request-rate-limit = "0.3"
 # Which environment this is, so that `pas-seed` refuses outside development and test.
@@ -93,10 +95,10 @@ rust_decimal = { version = "1.43", features = ["serde-with-str"] }
 # direct dep adds zero compile cost. `sha2` + `hmac` are already pulled in
 # transitively by sqlx (via rsa/jsonwebtoken); promoting them costs nothing.
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "query", "form"] }
-# TLS for the MLLP listener (NFR-31, HUB-3). Both are in the lock already, through reqwest and sqlx; ring is the
-# provider, as for sqlx, and named explicitly so only ring is built (reqwest uses rustls-no-provider).
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+# TLS for the MLLP listener (NFR-31, HUB-3) and the provider for reqwest (rustls-no-provider): aws-lc-rs, which
+# offers the hybrid X25519MLKEM768 first (NFR-39). sqlx takes the same one for the database (tls-rustls-aws-lc-rs).
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12", "logging"] }
 rustls-pki-types = { version = "1", features = ["std"] }
 sha2 = "0.11"
 hmac = "0.13"

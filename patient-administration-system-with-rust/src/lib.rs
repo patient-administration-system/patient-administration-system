@@ -57,9 +57,11 @@ pub mod communication;
 pub mod config;
 pub mod contact;
 pub mod db;
+pub mod disclosures;
 pub mod enquiry;
 pub mod error;
 pub mod experiments;
+pub mod exports;
 pub mod follow_up;
 pub mod follow_up_delay;
 pub mod group_sessions;
@@ -91,6 +93,7 @@ pub mod scheduling;
 pub mod seed;
 pub mod standby;
 pub mod streaming;
+pub mod subject_access;
 pub mod subscriptions;
 pub mod support;
 pub mod suspicions;
@@ -113,7 +116,7 @@ pub use error::{Error, Result};
 // their own crate so that an edit to a route or a query does not rebuild them, and they cannot reach the web or
 // the database. Re-exported at their old paths, so `crate::models::...` still works.
 pub use patient_administration_system_domain::{
-    arith, calendar, clock, identifiers, models, string_enum, time, validation,
+    arith, calendar, clock, entry_time, identifiers, models, string_enum, time, validation,
 };
 
 #[cfg(test)]

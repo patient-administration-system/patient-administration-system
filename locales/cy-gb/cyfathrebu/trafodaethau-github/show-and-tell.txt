@@ -1,0 +1,44 @@
+Dangos a Dweud: beth ydych chi wedi'i adeiladu neu ei roi ar brawf gyda'r System Gweinyddu Cleifion?
+
+Mae'r categori hwn ar gyfer rhannu pethau rydych wedi'u gwneud gyda'r prosiect: lleoliad (deployment) ar ddata prawf, integreiddiad, sgript, adroddiad, cyfieithiad, neu rywbeth a ddysgoch ar hyd y ffordd. Dyma dempled, a fy enghraifft fy hun i ddechrau.
+
+## Y templed
+
+Copïwch hwn i drafodaeth newydd:
+
+```
+## Beth ydyw
+[Un frawddeg.]
+
+## Pam y gwnes i ef
+[Dwy neu dair brawddeg.]
+
+## Dangoswch ef
+[Sgrinlun, darn bach o god, neu ddolen.]
+
+## Sut i'w roi ar brawf
+[Ychydig o gamau.]
+
+## Beth oedd yn anodd neu'n syndod
+[Un peth.]
+
+## Beth hoffwn i
+[Adborth, cyfranwyr, neu enghreifftiau gan eraill.]
+```
+
+Defnyddiwch ddata ffug yn unig. Peidiwch byth â rhannu manylion claf go iawn, hyd yn oed mewn sgrinlun.
+
+## Fy enghraifft i: y llwybr i gynhyrchu, gyda llithrydd ar gyfer pob eitem
+
+**Beth ydyw.** Rhestr o bopeth sydd ei angen cyn y gellir defnyddio'r system gyda chleifion go iawn, gydag amcangyfrif o 0% i 100% ar gyfer pob eitem o ba mor bell y mae wedi dod.
+
+**Pam y gwnes i ef.** Nid oedd "ddim yn barod ar gyfer cynhyrchu" yn dweud wrth ddarllenwyr beth oedd ar goll na pha mor bell oedd i ffwrdd. Mae rhestr â ffigur gonest ar gyfer pob eitem yn dweud y ddau, ac mae'n dangos bod y rhan fwyaf o'r gwaith sy'n weddill angen pobl, nid cod: swyddog diogelwch clinigol, cymeradwyaeth diogelu data, prawf treiddio allanol, a phrofion defnyddioldeb.
+
+**Dangoswch ef.** Y rhestr, gyda'r rheswm dros bob ffigur:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Sut i'w roi ar brawf.** Agorwch y ddolen, dewiswch eitem rydych yn gwybod rhywbeth amdani, a gwiriwch a yw'r ffigur yn deg.
+
+**Beth oedd yn anodd neu'n syndod.** Wrth ei hysgrifennu, gwelais fod yr hen restr wirio wedi mynd ar ei hôl hi: pum eitem a oedd eisoes wedi'u hadeiladu ond heb eu marcio.
+
+**Beth hoffwn i.** Dywedwch wrthyf pa amcangyfrif sy'n anghywir yn eich barn chi, a pham. Yna rhannwch eich gwaith eich hun mewn trafodaeth newydd isod.

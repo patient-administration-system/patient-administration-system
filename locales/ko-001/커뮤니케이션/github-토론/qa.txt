@@ -1,0 +1,32 @@
+빠르게 답변을 받을 수 있는 질문 방법
+
+이 카테고리는 환자 관리 시스템의 설치, 실행, 사용에 관한 질문을 위한 곳입니다. 구체적인 질문일수록 답변이 빨리 달리므로, 아래 정보를 함께 적어 주십시오. 토론 하나에 질문 하나만 부탁드립니다.
+
+## 질문하기 전에
+
+- '질문과 답변'을 검색해 주십시오. 이미 누군가 물었을 수 있습니다.
+- 설치 가이드를 읽어 주십시오: https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- 실제로 구동하신다면 배포 가이드를 읽어 주십시오: https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## 질문 체크리스트
+
+- **제목:** 문제를 구체적으로 적어 주십시오. '도와 주세요'가 아니라, 예를 들어 '알림의 방해 금지 시간은 어떻게 설정합니까'처럼 적습니다.
+- **목적:** 하려는 일을 한 문장으로.
+- **시도한 것:** 단계를 순서대로.
+- **기대한 것:** 어떤 일이 일어나리라 생각했는지.
+- **실제로 일어난 것:** 실제로 어떤 일이 일어났는지. 오류 메시지는 코드 블록에 넣어 그대로 붙여넣어 주십시오.
+- **환경:** 버전 또는 커밋, 사용하시는 운영 체제, 실행 방식(Podman, cargo, 컨테이너 이미지).
+- **최소 재현 예:** 문제가 여전히 나타나는 가장 작은 단계 또는 명령의 나열.
+
+## 안전을 위해
+
+- **실제 환자 데이터**, 환자 식별자, 개인을 식별할 수 있는 정보는 **절대로 붙여넣지 마십시오**.
+- 로그나 설정을 붙여넣기 전에 토큰, 비밀번호, 키를 제거해 주십시오.
+
+## 다른 문의처
+
+- **무언가 고장 났고** 그것을 보여 드릴 수 있다면: https://github.com/patient-administration-system/patient-administration-system/issues 에 이슈를 등록해 주십시오.
+- **보안 문제**: 이곳에 게시하지 마시고 https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md 의 보안 정책을 따라 주십시오.
+- 질문이 아닌 **제안**: 아이디어
+
+답글로 문제가 해결되었다면, 다음 분이 쉽게 찾을 수 있도록 답변으로 표시해 주십시오.

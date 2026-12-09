@@ -104,10 +104,10 @@ pub fn plan_session(
     start_time: Time,
     slot_minutes: i32,
     lines: &[Line],
+    tz: &jiff::tz::TimeZone,
 ) -> Option<Vec<Planned>> {
     // In the service's time zone (`PAS_TIMEZONE`). A local time the clocks skip is no session; one they repeat
     // is the earlier of the two.
-    let tz = crate::inbound::messages::timezone();
     let local = tz.to_ambiguous_timestamp(DateTime::from_parts(date, start_time));
     if matches!(local.offset(), jiff::tz::AmbiguousOffset::Gap { .. }) {
         return None;
@@ -242,7 +242,7 @@ impl TemplateService {
         )?;
         if v.effective_from
             < now
-                .to_zoned_datetime(crate::inbound::messages::timezone())
+                .to_zoned_datetime(crate::inbound::messages::timezone()?)
                 .date()
         {
             return Err(Error::validation("effective_from cannot be in the past"));
@@ -428,11 +428,8 @@ impl TemplateService {
                 "generate at most {MAX_GENERATE_DAYS} days at a time"
             )));
         }
-        if from
-            < now
-                .to_zoned_datetime(crate::inbound::messages::timezone())
-                .date()
-        {
+        let tz = crate::inbound::messages::timezone()?;
+        if from < now.to_zoned_datetime(tz.clone()).date() {
             return Err(Error::validation(
                 "slots cannot be generated for a day in the past",
             ));
@@ -488,7 +485,7 @@ impl TemplateService {
                         crate::arith::add("days counted", out.days_without_approved_version, 1)?;
                 }
                 Some(v) if i16::from(day.weekday().to_monday_one_offset()) == v.weekday => {
-                    match plan_session(day, v.start_time, v.slot_minutes, &v.lines) {
+                    match plan_session(day, v.start_time, v.slot_minutes, &v.lines, &tz) {
                         None => {
                             out.days_skipped_clock_change = crate::arith::add(
                                 "days counted",
@@ -638,10 +635,14 @@ mod tests {
         ]
     }
 
+    fn london() -> jiff::tz::TimeZone {
+        crate::time::zone(crate::config::env::EXAMPLE_TIME_ZONE).unwrap()
+    }
+
     #[test]
     fn a_session_runs_back_to_back_in_the_stated_order() {
         let day = jiff::civil::date(2027, 1, 12); // a winter Tuesday: London is UTC
-        let p = plan_session(day, jiff::civil::time(9, 0, 0, 0), 20, &lines()).unwrap();
+        let p = plan_session(day, jiff::civil::time(9, 0, 0, 0), 20, &lines(), &london()).unwrap();
         let starts: Vec<_> = p
             .iter()
             .map(|s| s.start.strftime("%H:%M").to_string())
@@ -655,11 +656,20 @@ mod tests {
     #[test]
     fn summer_time_is_an_hour_ahead_of_utc_and_the_missing_hour_is_skipped() {
         let summer = jiff::civil::date(2027, 7, 13);
-        let p = plan_session(summer, jiff::civil::time(9, 0, 0, 0), 30, &lines()).unwrap();
+        let p = plan_session(
+            summer,
+            jiff::civil::time(9, 0, 0, 0),
+            30,
+            &lines(),
+            &london(),
+        )
+        .unwrap();
         assert_eq!(p[0].start.strftime("%H:%M").to_string(), "08:00");
         // 2027-03-28 01:30 London does not exist (the clocks go forward at 01:00).
         let gap = jiff::civil::date(2027, 3, 28);
-        assert!(plan_session(gap, jiff::civil::time(1, 30, 0, 0), 30, &lines()).is_none());
+        assert!(
+            plan_session(gap, jiff::civil::time(1, 30, 0, 0), 30, &lines(), &london()).is_none()
+        );
     }
 
     #[test]
@@ -667,8 +677,8 @@ mod tests {
         let day = jiff::civil::date(2027, 1, 12);
         let t = jiff::civil::time(9, 0, 0, 0);
         assert_eq!(
-            plan_session(day, t, 15, &lines()),
-            plan_session(day, t, 15, &lines())
+            plan_session(day, t, 15, &lines(), &london()),
+            plan_session(day, t, 15, &lines(), &london())
         );
     }
 
@@ -706,9 +716,107 @@ mod tests {
     fn a_session_that_would_run_past_the_last_date_held_is_no_session() {
         // The last day a timestamp holds, late in the evening: the slots cannot all fit before the calendar ends.
         let last = jiff::civil::date(9999, 12, 31);
-        assert!(plan_session(last, jiff::civil::time(23, 0, 0, 0), 600, &lines()).is_none());
+        assert!(
+            plan_session(
+                last,
+                jiff::civil::time(23, 0, 0, 0),
+                600,
+                &lines(),
+                &london()
+            )
+            .is_none()
+        );
         // The same session a day earlier is fine.
         let day = jiff::civil::date(9999, 12, 30);
-        assert!(plan_session(day, jiff::civil::time(9, 0, 0, 0), 20, &lines()).is_some());
+        assert!(
+            plan_session(day, jiff::civil::time(9, 0, 0, 0), 20, &lines(), &london()).is_some()
+        );
+    }
+
+    #[tokio::test]
+    async fn validation_guards_reject_overflow_bad_name_weekday_minutes_and_past_dates() {
+        // Line slot sum overflow is rejected cleanly.
+        assert!(
+            validate_lines(&[
+                Line {
+                    slot_type: "new".into(),
+                    slots: i32::MAX,
+                    ring_fenced: false
+                },
+                Line {
+                    slot_type: "follow_up".into(),
+                    slots: 1,
+                    ring_fenced: false
+                },
+            ])
+            .is_err()
+        );
+
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = TemplateService::new(pool);
+        let ctx = UserContext::system();
+        let now: Timestamp = "2026-06-15T12:00:00Z".parse().expect("now");
+
+        assert!(
+            svc.create(Uuid::new_v4(), "   ", "Dr Evans", &ctx)
+                .await
+                .is_err()
+        );
+        assert!(
+            svc.create(Uuid::new_v4(), &"x".repeat(101), "Dr Evans", &ctx)
+                .await
+                .is_err()
+        );
+
+        let mut input = VersionInput {
+            weekday: 0,
+            start_time: jiff::civil::time(9, 0, 0, 0),
+            slot_minutes: 20,
+            effective_from: jiff::civil::date(2026, 7, 1),
+            lines: lines(),
+            proposed_by: "Dr Evans".into(),
+        };
+        assert!(
+            svc.propose(Uuid::new_v4(), &input, now, &ctx)
+                .await
+                .is_err()
+        );
+        input.weekday = 2;
+        input.slot_minutes = 4;
+        assert!(
+            svc.propose(Uuid::new_v4(), &input, now, &ctx)
+                .await
+                .is_err()
+        );
+        input.slot_minutes = 241;
+        assert!(
+            svc.propose(Uuid::new_v4(), &input, now, &ctx)
+                .await
+                .is_err()
+        );
+        input.slot_minutes = 20;
+        input.effective_from = jiff::civil::date(2026, 6, 1);
+        assert!(
+            svc.propose(Uuid::new_v4(), &input, now, &ctx)
+                .await
+                .is_err()
+        );
+
+        // Generate in the past is rejected before DB.
+        assert!(
+            svc.generate(
+                Uuid::new_v4(),
+                jiff::civil::date(2026, 6, 1),
+                jiff::civil::date(2026, 6, 2),
+                "Dr Evans",
+                now,
+                &ctx
+            )
+            .await
+            .is_err()
+        );
     }
 }

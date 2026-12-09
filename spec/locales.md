@@ -16,6 +16,32 @@ Applies to the SvelteKit UI. Requirements NFR-4 and NFR-5 ([`07-non-functional-r
 | `fr-001` | French | ltr | AI draft, unreviewed |
 | `hi-001` | Hindi | ltr | AI draft, unreviewed |
 | `zh-001`, `zh-cn` | Simplified Chinese | ltr | AI draft, unreviewed (identical text) |
+| `ar-dz`, `ar-eg` | Arabic | **rtl** | AI draft, unreviewed (identical text to `ar-001`) |
+| `bn-001`, `bn-bd`, `bn-in` | Bengali | ltr | AI draft, unreviewed (identical text) |
+| `cy-ar`, `cy-gb` | Welsh | ltr | AI draft, unreviewed (identical text to `cy-001`) |
+| `da-001` | Danish | ltr | AI draft, unreviewed |
+| `de-at` | German | ltr | AI draft, unreviewed (identical text to `de-001`, `de-de`) |
+| `en-gb` | English | ltr | AI draft, unreviewed (identical text to `en-001`) |
+| `en-us` | English | ltr | AI draft, unreviewed |
+| `es-es` | Spanish | ltr | AI draft, unreviewed |
+| `es-mx` | Spanish | ltr | AI draft, unreviewed |
+| `fr-ca` | French | ltr | AI draft, unreviewed |
+| `fr-fr` | French | ltr | AI draft, unreviewed (identical text to `fr-001`) |
+| `hi-in` | Hindi | ltr | AI draft, unreviewed (identical text to `hi-001`) |
+| `hi-np` | Hindi | ltr | AI draft, unreviewed |
+| `id-001`, `id-id`, `id-my` | Indonesian | ltr | AI draft, unreviewed (identical text) |
+| `it-001`, `it-it` | Italian | ltr | AI draft, unreviewed (identical text) |
+| `ja-001`, `ja-jp` | Japanese | ltr | AI draft, unreviewed (identical text) |
+| `ko-001`, `ko-kr` | Korean | ltr | AI draft, unreviewed (identical text) |
+| `nl-001`, `nl-nl` | Dutch | ltr | AI draft, unreviewed (identical text) |
+| `pt-001`, `pt-br` | Portuguese | ltr | AI draft, unreviewed (identical text) |
+| `pt-pt` | Portuguese | ltr | AI draft, unreviewed |
+| `ru-001`, `ru-by`, `ru-ru` | Russian | ltr | AI draft, unreviewed (identical text) |
+| `sv-001`, `sv-se` | Swedish | ltr | AI draft, unreviewed (identical text) |
+| `sw-001`, `sw-tz` | Swahili | ltr | AI draft, unreviewed (identical text) |
+| `ur-001` | Urdu | **rtl** | AI draft, unreviewed |
+| `vi-001`, `vi-vn` | Vietnamese | ltr | AI draft, unreviewed (identical text) |
+| `zh-tw` | Traditional Chinese | ltr | AI draft, unreviewed |
 
 Review status is tracked in [`../governance/translation-review.md`](../governance/translation-review.md). Welsh must be reviewed by a first-language speaker before patients see it.
 
@@ -23,7 +49,7 @@ Review status is tracked in [`../governance/translation-review.md`](../governanc
 
 Every page lives under its locale: `/cy-001/my/appointments`. The routes are not moved: the universal `reroute` hook strips a supported prefix before matching, so `/cy-001/signin` is served by `/signin`.
 
-- A bare GET (`/signin`) is redirected (302) to the prefixed URL, choosing the locale from the `locale` cookie, then `Accept-Language` (nearest supported language: `de-DE` gives `de-de`, `es-MX` gives `es-001`), then `en-001`.
+- A bare GET (`/signin`) is redirected (302) to the prefixed URL, choosing the locale from the `locale` cookie, then `Accept-Language` (the exact locale, else the language's first: `de-DE` gives `de-de`, `de-CH` gives `de-001`), then `en-001`.
 - A two-letter prefix (`/en/signin`) is **not** a locale: it is an ordinary path that gains `/en-001` and then finds no page.
 - Never localized: `/api/*`, `/_app/*`, `/assets/*`, `/signout`, `/signin/oidc`, `/signin/oidc/callback`, static files. The OIDC provider needs one fixed callback address, so the language is carried in the login transaction.
 - The root layout derives the locale from the URL in a universal load, so a client-side navigation to another language re-renders in it. (A server-only layout load would not re-run.)

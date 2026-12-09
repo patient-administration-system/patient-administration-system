@@ -4,12 +4,13 @@
 //! REST API (so audit + outbox stay in the system of record) rather than
 //! writing to the shared database directly.
 
-/// Install ring as the process's rustls provider, once. reqwest is built with `rustls-no-provider` (so only ring
-/// is compiled) and panics when a client is built with no provider installed.
+/// Install aws-lc-rs as the process's rustls provider, once: it offers the hybrid `X25519MLKEM768` first
+/// (NFR-39). reqwest is built with `rustls-no-provider` and panics when a client is built with no provider
+/// installed. The database connection is sqlx's own, on the same provider (`tls-rustls-aws-lc-rs`).
 pub fn ensure_tls_provider() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     });
 }
 

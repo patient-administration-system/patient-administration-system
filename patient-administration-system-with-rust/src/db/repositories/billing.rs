@@ -124,6 +124,29 @@ impl BillingRepository {
         m.map(invoice_from_model).transpose()
     }
 
+    pub async fn select_invoice_for_update<C: Conn>(conn: &C, id: Uuid) -> Result<Option<Invoice>> {
+        let m = conn
+            .one_as::<invoice::Model>(Stmt::new(
+                "SELECT * FROM invoices WHERE id = $1 LIMIT 1 FOR UPDATE",
+                [id.into()],
+            ))
+            .await?;
+        m.map(invoice_from_model).transpose()
+    }
+
+    pub async fn list_invoices_for_account<C: Conn>(
+        conn: &C,
+        account_id: Uuid,
+    ) -> Result<Vec<Invoice>> {
+        let rows = conn
+            .all_as::<invoice::Model>(Stmt::new(
+                "SELECT * FROM invoices WHERE account_id = $1",
+                [account_id.into()],
+            ))
+            .await?;
+        rows.into_iter().map(invoice_from_model).collect()
+    }
+
     pub async fn update_invoice<C: Conn>(conn: &C, i: &Invoice) -> Result<Invoice> {
         invoice_to_row(i)?.update_row(conn).await?;
         Ok(i.clone())
@@ -404,5 +427,37 @@ mod conversion_tests {
         assert!(account_status_from_str("frozen").is_err());
         assert!(invoice_status_from_str("lost").is_err());
         assert!(payment_method_from_str("barter").is_err());
+
+        let now = jiff::Timestamp::now();
+        let bad_charge = charge::Model {
+            id: Uuid::new_v4(),
+            account_id: Uuid::new_v4(),
+            encounter_id: None,
+            appointment_id: None,
+            code: "C1".into(),
+            description: "x".into(),
+            amount_value: "not-a-decimal".into(),
+            amount_currency: "GBP".into(),
+            posted_at: now,
+            created_at: now,
+        };
+        assert!(charge_from_model(bad_charge).is_err());
+
+        let bad_inv = invoice::Model {
+            id: Uuid::new_v4(),
+            account_id: Uuid::new_v4(),
+            status: "draft".into(),
+            total_value: "not-a-decimal".into(),
+            total_currency: "GBP".into(),
+            charge_ids: serde_json::json!([]),
+            finalized_at: None,
+            created_at: now,
+            updated_at: now,
+        };
+        assert!(invoice_from_model(bad_inv.clone()).is_err());
+        let mut bad_ids = bad_inv;
+        bad_ids.total_value = "10.00".into();
+        bad_ids.charge_ids = serde_json::json!("not-an-array");
+        assert!(invoice_from_model(bad_ids).is_err());
     }
 }

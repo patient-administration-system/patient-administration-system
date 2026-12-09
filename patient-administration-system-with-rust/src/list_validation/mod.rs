@@ -49,3 +49,80 @@ impl ListValidationService {
         Self { db, waits }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn start_and_step_validation_rejects_bad_inputs_before_db() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc =
+            ListValidationService::new(pool.clone(), std::sync::Arc::new(WaitsService::new(pool)));
+        let ctx = UserContext::system();
+        let base = || NewCampaign {
+            name: "Autumn review".into(),
+            started_by: "Dr Evans".into(),
+            service_type: Some("cardiology".into()),
+            min_weeks: Some(12),
+            limit: 10,
+            reply_in_days: 14,
+            final_wait_days: 14,
+        };
+
+        let mut c = base();
+        c.name = "  ".into();
+        assert!(svc.start(c, &ctx).await.is_err());
+
+        let mut c = base();
+        c.service_type = Some("".into());
+        assert!(svc.start(c, &ctx).await.is_err());
+
+        let mut c = base();
+        c.service_type = Some("x".repeat(201));
+        assert!(svc.start(c, &ctx).await.is_err());
+
+        let mut c = base();
+        c.limit = 0;
+        assert!(svc.start(c, &ctx).await.is_err());
+
+        let mut c = base();
+        c.reply_in_days = -1;
+        assert!(svc.start(c, &ctx).await.is_err());
+
+        let mut c = base();
+        c.final_wait_days = 0;
+        assert!(svc.start(c, &ctx).await.is_err());
+
+        let mut c = base();
+        c.min_weeks = Some(0);
+        assert!(svc.start(c, &ctx).await.is_err());
+
+        // service_type: None + min_weeks: None reaches DB (fails on closed pool).
+        let mut c = base();
+        c.service_type = None;
+        c.min_weeks = None;
+        assert!(svc.start(c, &ctx).await.is_err());
+
+        // steps.rs: invalid channel and invalid answer rejected before DB.
+        assert!(
+            svc.mark_asked(
+                Uuid::new_v4(),
+                Uuid::new_v4(),
+                "Clerk",
+                "carrier_pigeon",
+                &ctx
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            svc.record_answer(Uuid::new_v4(), Uuid::new_v4(), "maybe_later", "Clerk", &ctx)
+                .await
+                .is_err()
+        );
+    }
+}

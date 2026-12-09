@@ -312,3 +312,41 @@ impl PrintService {
 .await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn display_name_handles_array_and_string_given_and_export_requires_person_client() {
+        let p_arr = crate::upstream::Person {
+            id: Uuid::new_v4(),
+            data: serde_json::json!({ "name": [{ "given": "Sian", "family": "Davies" }] })
+                .as_object()
+                .cloned()
+                .unwrap(),
+        };
+        assert_eq!(display_name(&p_arr), "Sian Davies");
+
+        let p_no_given = crate::upstream::Person {
+            id: Uuid::new_v4(),
+            data: serde_json::json!({ "name": { "family": "Evans" } })
+                .as_object()
+                .cloned()
+                .unwrap(),
+        };
+        assert_eq!(display_name(&p_no_given), "Evans");
+
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = PrintService::new(pool);
+        assert!(matches!(
+            svc.export_batch(10, "Clerk", &UserContext::system())
+                .await
+                .unwrap_err(),
+            Error::Upstream(_)
+        ));
+    }
+}

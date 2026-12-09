@@ -1,0 +1,32 @@
+Cómo hacer una pregunta que reciba una respuesta rápida
+
+Esta categoría es para preguntas sobre la instalación, la ejecución o el uso del Sistema de Administración de Pacientes. Las preguntas específicas se responden más rápido, así que proporcione los detalles siguientes. Una pregunta por discusión, por favor.
+
+## Antes de preguntar
+
+- Busque en Preguntas y respuestas por si alguien ya preguntó.
+- Lea la guía de instalación: https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- Para ejecutarlo de verdad, lea la guía de despliegue: https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## Lista de verificación para su pregunta
+
+- **Título:** nombre el problema, por ejemplo «¿Cómo configuro las horas de silencio de los recordatorios?» en lugar de «Ayuda».
+- **Objetivo:** qué intenta hacer, en una frase.
+- **Qué intenté:** los pasos, en orden.
+- **Esperado:** qué pensó que ocurriría.
+- **Real:** qué ocurrió, con cualquier mensaje de error pegado exactamente, en un bloque de código.
+- **Entorno:** la versión o el commit, su sistema operativo y cómo lo ejecuta (Podman, cargo o las imágenes de contenedor).
+- **Ejemplo mínimo:** el conjunto más pequeño de pasos o comandos que todavía muestre el problema.
+
+## Manténgalo seguro
+
+- **Nunca pegue datos reales de pacientes**, identificadores de pacientes ni nada que identifique a una persona.
+- Elimine los tokens, contraseñas y claves de los registros y de la configuración antes de pegarlos.
+
+## A dónde más acudir
+
+- **Algo no funciona** y puede demostrarlo: abra un issue en https://github.com/patient-administration-system/patient-administration-system/issues
+- **Un problema de seguridad**: no lo publique aquí. Siga la política de seguridad en https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+- **Una sugerencia** en lugar de una pregunta: Ideas
+
+Cuando una respuesta resuelva su problema, márquela como la respuesta, para que la siguiente persona pueda encontrarla.

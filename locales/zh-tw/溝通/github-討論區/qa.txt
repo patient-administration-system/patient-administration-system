@@ -1,0 +1,32 @@
+如何提出能快速得到解答的問題
+
+此分類用於提出關於安裝、執行或使用病患管理系統的問題。問題越具體，回答越快，因此請提供下列詳細資訊。每個討論請只提一個問題。
+
+## 提問之前
+
+- 搜尋問答，看看是否已有人問過。
+- 閱讀安裝指南：https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- 若要正式執行，請閱讀部署指南：https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## 提問清單
+
+- **標題：**寫明問題，例如「如何設定提醒的勿擾時段？」，而不是「求助」。
+- **目標：**用一句話說明您想做什麼。
+- **我嘗試過的：**依序列出步驟。
+- **預期：**您認為會發生什麼。
+- **實際：**實際發生了什麼，並將任何錯誤訊息原樣貼在程式碼區塊中。
+- **環境：**版本或提交、您的作業系統，以及您執行它的方式（Podman、cargo 或容器映像檔）。
+- **最小範例：**仍能重現問題的最少步驟或指令。
+
+## 注意安全
+
+- **切勿貼上真實的病患資料**、病患識別碼，或任何能識別個人的資訊。
+- 貼上之前，請從日誌和設定中刪除權杖、密碼和金鑰。
+
+## 其他求助管道
+
+- **有東西壞了**，而且您能示範：請在 https://github.com/patient-administration-system/patient-administration-system/issues 新增議題
+- **資安問題**：請勿在此張貼。請遵循資安政策：https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+- **建議**而非問題：創意
+
+當某則回覆解決了您的問題時，請將其標記為答案，以便下一個人能夠找到。

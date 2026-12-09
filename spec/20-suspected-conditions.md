@@ -33,7 +33,7 @@ A profile is chosen with `PAS_SUSPICION_PROFILE`: a built-in name, or the path o
 | `generic` (the default) | cancer, obstructive sleep apnoea, diabetes, cardiovascular disease, Parkinson's disease, dementia | diabetes: type 1, type 2, gestational, other; dementia: Alzheimer's, vascular, Lewy bodies, frontotemporal, mixed, not yet known (descriptive lists, not national code sets) | None | Cancer | None |
 | `wales` | the same | as `generic`, and cancer: the Welsh primary cancer site list (required) | Cancer: 62 days | Cancer | Cancer: `urgent` |
 
-The files are in `patient-administration-system-with-rust/profiles/suspected-conditions/`. The default names no country's code list and sets no target, because no country is the core (NFR-26). It still holds a suspected cancer's cancel for a person, because a missed cancer appointment is a safety matter wherever the PAS runs.
+The files are in `patient-administration-system-with-rust/domain/profiles/suspected-conditions/`. The default names no country's code list and sets no target, because no country is the core (NFR-26). It still holds a suspected cancer's cancel for a person, because a missed cancer appointment is a safety matter wherever the PAS runs.
 
 **Where the Welsh rules come from:**
 

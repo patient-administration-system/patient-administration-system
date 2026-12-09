@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Stmt};
+use crate::db::sql::{Conn, Stmt, Transact};
 
 crate::string_enum! {
     /// What a no-show model review looks at, as `noshow_reviews.kind` stores it (QUAL-28).
@@ -141,13 +141,21 @@ impl NoShowService {
             return Err(Error::validation("notes must be 1 to 1000 characters"));
         }
         let id = Uuid::new_v4();
-        self.db
-            .run(Stmt::new("INSERT INTO noshow_reviews (id, kind, reviewer, outcome, notes, model_version) VALUES ($1,$2,$3,$4,$5,$6)",
-                [id.into(), kind.as_str().into(), reviewer.into(), outcome.as_str().into(), notes.into(), MODEL_VERSION.into()],
-            ))
-.await?;
+        let txn = self.db.begin_txn().await?;
+        txn.run(Stmt::new(
+            "INSERT INTO noshow_reviews (id, kind, reviewer, outcome, notes, model_version) VALUES ($1,$2,$3,$4,$5,$6)",
+            [
+                id.into(),
+                kind.as_str().into(),
+                reviewer.into(),
+                outcome.as_str().into(),
+                notes.into(),
+                MODEL_VERSION.into(),
+            ],
+        ))
+        .await?;
         AuditLogRepository::log_with(
-            &self.db,
+            &txn,
             "noshow_model",
             Uuid::new_v5(&Uuid::NAMESPACE_OID, MODEL_VERSION.as_bytes()),
             &format!("review_{outcome}"),
@@ -157,6 +165,7 @@ impl NoShowService {
             None,
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await.map_err(Error::Database)
     }
 }

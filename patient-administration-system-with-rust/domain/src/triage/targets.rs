@@ -182,5 +182,6 @@ mod tests {
         ] {
             assert!(Targets::from_json(bad).is_err(), "{bad}");
         }
+        assert!(Targets::from_env().is_ok());
     }
 }

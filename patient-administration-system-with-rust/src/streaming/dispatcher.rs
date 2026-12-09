@@ -118,7 +118,26 @@ pub async fn tick_with_limit(
         };
         match publisher.publish(ev).await {
             Ok(()) => {
-                OutboxRepository::mark_published(db, row.id).await?;
+                // Published and, where it names someone, disclosed under them, together (OEMR-3).
+                let recipients = publisher.recipients(&row.event_type);
+                let (id, event_type, payload) =
+                    (row.id, row.event_type.clone(), row.payload.clone());
+                db.in_txn(|txn| {
+                    Box::pin(async move {
+                        OutboxRepository::mark_published(txn, id).await?;
+                        crate::disclosures::record(
+                            txn,
+                            &payload,
+                            "event",
+                            &event_type,
+                            &recipients,
+                            id,
+                        )
+                        .await?;
+                        Ok(())
+                    })
+                })
+                .await?;
                 delivered += 1;
                 crate::metrics::outbox_delivered();
             }
@@ -247,5 +266,19 @@ mod backoff_tests {
         assert_eq!(backoff(1, Some(120)), Duration::from_secs(120));
         assert_eq!(backoff(1, Some(0)), Duration::ZERO);
         assert_eq!(backoff(1, Some(u64::MAX)), BACKOFF_CAP);
+    }
+
+    #[tokio::test]
+    async fn run_logs_and_sleeps_on_tick_error_until_aborted() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let publisher: Arc<dyn EventPublisher> =
+            Arc::new(crate::streaming::InMemoryEventPublisher::new());
+        let handle = tokio::spawn(run(pool, publisher, Duration::from_secs(60), 3));
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        handle.abort();
+        let _ = handle.await;
     }
 }

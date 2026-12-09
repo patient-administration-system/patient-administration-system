@@ -114,6 +114,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/admin/jobs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * `GET /api/admin/jobs`: when each background job last ran, how it ended, when it last succeeded, its runs and
+     *     failures, and whether it is stale (OEMR-5). No error text. Administrators only.
+     */
+    get: operations["get_api_admin_jobs"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/admin/metrics": {
     parameters: {
       query?: never;
@@ -1622,7 +1642,8 @@ export interface paths {
      *     so a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`
      *     when the outbox dispatcher has stalled (no finished tick for three intervals) or is failing (its last three
      *     ticks or more ended in an error, a panic or no database connection), when the oldest undelivered
-     *     event is older than `PAS_OUTBOX_STALE_SECONDS`, or when an MLLP listener this process started has stopped:
+     *     event is older than `PAS_OUTBOX_STALE_SECONDS`, when an MLLP listener this process started has stopped, or when
+     *     a job this process runs has not succeeded for twice its interval, at least a minute (`stale_jobs`, OEMR-5):
      *     a health check that stays green while nothing is delivered is the failure this guards against. A worker
      *     with no data yet says `unknown`, never `ok`.
      */
@@ -3115,6 +3136,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/patients/{id}/disclosures": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** What left this service about a patient, and to whom */
+    get: operations["get_api_patients__id__disclosures"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/patients/{id}/encounters": {
     parameters: {
       query?: never;
@@ -3323,6 +3361,23 @@ export interface paths {
      *     answer carries the adjustment as a FHIR `Flag`.
      */
     post: operations["post_api_patients__id__reasonable_adjustments"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/patients/{id}/subject-access": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Everything this service holds about a patient */
+    get: operations["get_api_patients__id__subject_access"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -5754,6 +5809,58 @@ export interface paths {
      */
     post: operations["post_fhir"];
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fhir/$export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Start a bulk export */
+    get: operations["get_fhir__export"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fhir/$export-file/{id}/{seq}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Download a bulk export file */
+    get: operations["get_fhir__export_file__id___seq"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fhir/$export-status/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Poll a bulk export */
+    get: operations["get_fhir__export_status__id"];
+    put?: never;
+    post?: never;
+    /** Cancel a bulk export */
+    delete: operations["delete_fhir__export_status__id"];
     options?: never;
     head?: never;
     patch?: never;
@@ -8988,6 +9095,41 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_Vec_JobStatus: {
+      data?: {
+        /**
+         * Format: int32
+         * @description How often it is meant to run, once a run has said so.
+         */
+        every_seconds?: number | null;
+        /** Format: int64 */
+        failures: number;
+        /** Format: date-time */
+        last_finished_at?: string | null;
+        /** @description `ran`, `failed` or `panicked`. */
+        last_outcome?: string | null;
+        /**
+         * Format: date-time
+         * @description When the last run started.
+         */
+        last_started_at: string;
+        /** Format: date-time */
+        last_success_at?: string | null;
+        name: string;
+        /** @description A run holds it now. */
+        running: boolean;
+        /** Format: int64 */
+        runs: number;
+        /** @description It has not succeeded for twice its interval (at least [`STALE_FLOOR`]). */
+        stale: boolean;
+      }[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_Vec_KindRefusal: {
       data?: {
         kind: components["schemas"]["OptionalKind"];
@@ -11213,6 +11355,34 @@ export interface components {
      * @enum {string}
      */
     ItemState: "selected" | "asked" | "answered" | "letter_sent" | "kept" | "removed" | "reinstated";
+    /** @description A job's run record, as an administrator reads it (OEMR-5). It holds no error text. */
+    JobStatus: {
+      /**
+       * Format: int32
+       * @description How often it is meant to run, once a run has said so.
+       */
+      every_seconds?: number | null;
+      /** Format: int64 */
+      failures: number;
+      /** Format: date-time */
+      last_finished_at?: string | null;
+      /** @description `ran`, `failed` or `panicked`. */
+      last_outcome?: string | null;
+      /**
+       * Format: date-time
+       * @description When the last run started.
+       */
+      last_started_at: string;
+      /** Format: date-time */
+      last_success_at?: string | null;
+      name: string;
+      /** @description A run holds it now. */
+      running: boolean;
+      /** Format: int64 */
+      runs: number;
+      /** @description It has not succeeded for twice its interval (at least [`STALE_FLOOR`]). */
+      stale: boolean;
+    };
     /** @description One kind of message a patient has refused (TSC-11). */
     KindRefusal: {
       kind: components["schemas"]["OptionalKind"];
@@ -13669,6 +13839,40 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ApiResponse_Vec_Coverage"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_admin_jobs: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_JobStatus"];
         };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
@@ -20295,6 +20499,43 @@ export interface operations {
       };
     };
   };
+  get_api_patients__id__disclosures: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The person's id */
+        id: string;
+        /** @description At most 1000; default 200. The newest sends are listed. */
+        limit: number | null;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   get_api_patients__id__encounters: {
     parameters: {
       query?: never;
@@ -20844,6 +21085,41 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["ApiResponse_Adjustment"];
         };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_patients__id__subject_access: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The person's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -26509,6 +26785,159 @@ export interface operations {
         content?: never;
       };
       /** @description Server or upstream error; an OperationOutcome */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_fhir__export: {
+    parameters: {
+      query?: {
+        /** @description Comma-separated: Appointment, Encounter, Slot, Schedule (default all) */
+        _type?: string;
+        /** @description Only resources changed after this instant */
+        _since?: string;
+        /** @description application/fhir+ndjson (the default and only format) */
+        _outputFormat?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Queued; Content-Location is the status URL */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error; an OperationOutcome */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server error, or no PAS_EXPORT_KEY; an OperationOutcome */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_fhir__export_file__id___seq: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The export */
+        id: string;
+        /** @description The file, from the manifest */
+        seq: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description application/fhir+ndjson */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unknown, cancelled or expired; an OperationOutcome */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server error; an OperationOutcome */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_fhir__export_status__id: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The export */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The manifest: transactionTime, request, requiresAccessToken and one output entry per file */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Still being built; X-Progress and Retry-After */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unknown, cancelled (404) or expired (410); an OperationOutcome */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The export failed; an OperationOutcome */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  delete_fhir__export_status__id: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The export */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Cancelled; its files are deleted */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unknown or already ended; an OperationOutcome */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server error; an OperationOutcome */
       "5XX": {
         headers: {
           [name: string]: unknown;

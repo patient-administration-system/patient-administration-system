@@ -11,11 +11,11 @@ publish = false
 
 [dependencies]
 # Shared service plumbing: routes, middleware, configuration, logging, shutdown, the command line.
-axa = { version = "0.24.1", features = ["postgres-sqlx", "tracing"] }
+axa = { version = "0.25.0", features = ["postgres-sqlx", "tracing"] }
 axum = { version = "0.8", default-features = false }
 
 # HTML templates (`views`), and the files under `/static`.
-tera = { version = "2.1", features = ["glob_fs"] }
+tera = { version = "2.4", features = ["glob_fs"] }
 tower-http = { version = "0.6", features = ["fs"] }
 
 # Cookie-based CSRF token storage for the write-flow forms (`csrf` module).
@@ -39,8 +39,8 @@ serde_json = "1.0"
 # wants behavior that lives in the PAS service layer rather than read
 # straight from the DB.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "query", "form"] }
-# ring provider; reqwest's `rustls` feature would build aws-lc-rs.
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# aws-lc-rs provider, for the hybrid key exchange (NFR-39); installed by services::ensure_tls_provider.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
 
 # Utilities.
 uuid = { version = "1.29", features = ["v4", "serde"] }
@@ -52,9 +52,9 @@ tracing = "0.1"
 
 [dev-dependencies]
 clap = { version = "4", features = ["derive"] }
-axa = { version = "0.24.1", features = ["postgres-sqlx", "tracing"] }
+axa = { version = "0.25.0", features = ["postgres-sqlx", "tracing"] }
 # The request-level test helpers, their own crate since axa 0.10.
-axa-test = "0.15.1"
+axa-test = "0.16.0"
 serial_test = "4.0"
 
 [[bin]]

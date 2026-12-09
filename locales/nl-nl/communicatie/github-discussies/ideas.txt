@@ -1,0 +1,37 @@
+Zo doet u een voorstel voor het Patient Administration System
+
+Deze categorie is bedoeld om wijzigingen of functies voor te stellen voordat er code wordt geschreven. Een idee is het gemakkelijkst te beoordelen als het uitgaat van het probleem dat het oplost, dus gebruik het onderstaande sjabloon. Kopieer het naar een nieuwe discussie en schrijf één idee per discussie.
+
+## Zo doet u een voorstel
+
+Kopieer de tekst en vervang elke regel tussen rechte haken.
+
+```
+## Probleem
+[Wat er nu misgaat of ontbreekt. Voor wie, en in welke situatie.]
+
+## Voorstel
+[Wat u wilt dat er gebeurt. In eenvoudige woorden; een korte opsomming is prima.]
+
+## Alternatieven
+[Andere manieren om het probleem op te lossen, de noodoplossing die u nu gebruikt, en wat er gebeurt als we niets doen.]
+
+## Kosten en risico's
+[Wat moeilijker kan worden: complexiteit, compatibiliteit, privacy, beveiliging, onderhoud.]
+
+## Open vragen
+[Waar u onzeker over bent en waar u graag anderen naar laat kijken.]
+```
+
+## Voordat u publiceert
+
+- **Zoek eerst.** Iemand kan het al hebben voorgesteld; voeg in dat geval uw situatie toe aan die discussie.
+- **Controleer wat buiten het bereik valt.** Het systeem is administratief, niet klinisch: het slaat geen diagnoses, voorschriften of vitale functies op. De identiteit van patiënten en de gegevens van medewerkers staan in twee andere diensten, niet hier.
+- **Denk aan patiëntveiligheid en privacy.** Als het idee verandert wat een patiënt te weten krijgt, wanneer de patiënt wordt benaderd of welke gegevens worden opgeslagen, vermeld dat dan onder 'Kosten en risico's'.
+
+## Wat er daarna gebeurt
+
+De beheerder leest het idee en antwoordt met vragen. Ideeën waaraan de beheerder wil werken, komen op de werklijst, `tasks.md`, samen met een test die laat zien dat ze klaar zijn.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/tasks.md
+
+Een idee publiceren betekent niet dat het wordt uitgevoerd; soms is het antwoord nee, met een toelichting. Het meest helpt het als u bij een idee aangeeft of het uw situatie oplost en waarom.

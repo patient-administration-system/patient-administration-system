@@ -1,0 +1,32 @@
+Como fazer uma pergunta que seja respondida rapidamente
+
+Esta categoria é para perguntas sobre como instalar, operar e usar o Patient Administration System. Uma pergunta concreta é respondida mais depressa; por isso, informe os dados abaixo. Faça apenas uma pergunta por discussão.
+
+## Antes de perguntar
+
+- Pesquise em Perguntas e respostas; talvez ela já tenha sido feita.
+- Leia o guia de instalação: https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- Se pretende uma implementação séria, leia o guia de implementação: https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## Lista de verificação para a sua pergunta
+
+- **Título:** descreva o problema com precisão. Não "Socorro", mas, por exemplo, "Como configuro as horas de silêncio para os lembretes?"
+- **Objetivo:** o que quer alcançar, numa frase.
+- **O que o utilizador tentou:** os passos, na ordem.
+- **O que o utilizador esperava:** o que achava que deveria acontecer.
+- **O que aconteceu:** o que de fato aconteceu. Cole as mensagens de erro literalmente, num bloco de código.
+- **Ambiente:** versão ou commit, sistema operacional e como o utilizador executa o sistema (Podman, cargo, imagem de contentor).
+- **Exemplo mínimo:** a menor lista de passos ou comandos que ainda mostra o problema.
+
+## Por segurança
+
+- **Nunca cole dados reais de pacientes**, nem a identidade de um paciente, nem nada que permita reconhecer uma pessoa.
+- Remova tokens, palavras-passe e chaves antes de colar registos ou configurações.
+
+## Onde publicar todo o resto
+
+- **Algo está quebrado** e o utilizador consegue demonstrar: abra uma issue em https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Problemas de segurança**: não os publique aqui; siga a política de segurança em https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+- **Uma sugestão** em vez de uma pergunta: Ideias
+
+Se uma resposta resolver o seu problema, marque-a como resposta, para que outras pessoas a encontrem com mais facilidade.

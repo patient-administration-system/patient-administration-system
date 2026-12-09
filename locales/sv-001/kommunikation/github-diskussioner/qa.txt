@@ -1,0 +1,32 @@
+Så ställer ni en fråga som får svar snabbt
+
+Den här kategorin är till för frågor om att installera, köra och använda Patient Administration System. En konkret fråga får svar snabbare, så ta med uppgifterna nedan. En fråga per diskussion.
+
+## Innan ni frågar
+
+- Sök i Frågor och svar; någon kan redan ha frågat.
+- Läs installationsguiden: https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- Om ni driftsätter på allvar, läs driftsättningsguiden: https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## Checklista för frågan
+
+- **Rubrik:** beskriv problemet exakt. Inte "Hjälp", utan till exempel "Hur ställer jag in tysta timmar för påminnelser?"
+- **Mål:** vad ni försöker göra, i en mening.
+- **Vad ni har provat:** stegen i ordning.
+- **Vad ni väntade er:** vad ni trodde skulle hända.
+- **Vad som hände:** vad som faktiskt hände. Klistra in felmeddelandet ordagrant, i ett kodblock.
+- **Miljö:** version eller commit, operativsystem och hur ni kör det (Podman, cargo, containeravbild).
+- **Minimalt exempel:** den kortaste lista med steg eller kommandon som fortfarande visar problemet.
+
+## För säkerhets skull
+
+- **Klistra aldrig in riktiga patientuppgifter**, patientidentiteter eller annan information som kan identifiera en person.
+- Ta bort tokens, lösenord och nycklar innan ni klistrar in loggar eller konfiguration.
+
+## Vart ni ska vända er annars
+
+- **Något är trasigt** och ni kan visa det: öppna ett ärende (issue) på https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Säkerhetsfråga**: skriv den inte här; följ säkerhetspolicyn på https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+- **Förslag** i stället för fråga: Idéer
+
+Om ett svar löser ert problem, markera det som svaret så att nästa person hittar det lätt.

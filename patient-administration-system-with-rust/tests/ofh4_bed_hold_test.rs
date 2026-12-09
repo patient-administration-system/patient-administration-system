@@ -279,3 +279,65 @@ async fn a_bad_hold_time_is_refused_and_a_bed_has_one_hold() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(v["data"].as_array().unwrap().len(), 1);
 }
+
+async fn encounter_status(s: &AppState, id: &str) -> String {
+    s.db.one(Stmt::new(
+        "SELECT status FROM encounters WHERE id = $1::uuid",
+        [id.into()],
+    ))
+    .await
+    .unwrap()
+    .unwrap()
+    .col::<String>("status")
+    .unwrap()
+}
+
+/// FR-200, FR-30: cancelling one bed's pre-admission cancels the encounter that bed was reserved for, not the
+/// patient's latest one, and nobody can cancel a bed reserved for someone else.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_cancel_ends_that_beds_encounter_and_only_for_its_patient() {
+    let (s, app) = world().await;
+    let b = beds(&app, 2).await;
+    let (first, second) = (b[0], b[1]);
+    let person = Uuid::new_v4();
+    let mut encounters = Vec::new();
+    for bed in [first, second] {
+        let (st, v) = call(
+            &app,
+            "POST",
+            "/api/admissions/pre-admit",
+            serde_json::json!({"person_id": person, "bed_id": bed}),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{v}");
+        encounters.push(v["data"]["id"].as_str().unwrap().to_string());
+    }
+
+    let (st, v) = call(
+        &app,
+        "POST",
+        "/api/admissions/cancel-pre-admit",
+        serde_json::json!({"person_id": Uuid::new_v4(), "bed_id": first}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{v}");
+    assert!(!v.to_string().contains(&person.to_string()), "{v}");
+    assert_eq!(bed_status(&s, first).await, BedStatus::Reserved);
+
+    let (st, v) = call(
+        &app,
+        "POST",
+        "/api/admissions/cancel-pre-admit",
+        serde_json::json!({"person_id": person, "bed_id": first}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["data"]["id"].as_str(), Some(encounters[0].as_str()));
+    assert_eq!(bed_status(&s, first).await, BedStatus::Available);
+    assert_eq!(bed_status(&s, second).await, BedStatus::Reserved);
+    assert_eq!(encounter_status(&s, &encounters[0]).await, "cancelled");
+    assert_eq!(encounter_status(&s, &encounters[1]).await, "planned");
+    assert_eq!(events(&app, first).await, ["reserved", "cancelled"]);
+    assert_eq!(events(&app, second).await, ["reserved"]);
+}

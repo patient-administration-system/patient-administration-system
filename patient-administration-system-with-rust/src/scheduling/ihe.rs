@@ -302,3 +302,43 @@ impl SchedulingService {
         Ok((self.proposal(id).await?, appt))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn find_proposals_validates_window_order_and_90_day_limit() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = SchedulingService::new(
+            pool,
+            std::sync::Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+        let now = crate::time::utc(2026, 6, 1, 9, 0, 0);
+        let q_rev = FindQuery {
+            patient: Uuid::new_v4(),
+            start: now,
+            end: now,
+            practitioner: None,
+            location: None,
+            count: 5,
+        };
+        assert!(matches!(
+            svc.find_proposals(&q_rev, now, &UserContext::system())
+                .await,
+            Err(Error::Validation(_))
+        ));
+        let q_long = FindQuery {
+            end: crate::time::plus(now, crate::time::days(91)).expect("end"),
+            ..q_rev
+        };
+        assert!(matches!(
+            svc.find_proposals(&q_long, now, &UserContext::system())
+                .await,
+            Err(Error::Validation(_))
+        ));
+    }
+}

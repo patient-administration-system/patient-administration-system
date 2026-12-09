@@ -365,3 +365,40 @@ async fn a_booking_that_ends_after_the_last_date_held_is_refused_not_a_panic() {
     assert_eq!(code(&book), "AE", "{book:?}");
     assert!(book.contains("last date"), "{book:?}");
 }
+
+/// FR-101 (AUD-4): two messages for one patient at one time, arriving together, book once; so do two moves onto one time.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn messages_arriving_together_cannot_double_book_a_patient() {
+    let w = world().await;
+    let book = async |start: &str| {
+        post(
+            &w,
+            "/api/hl7/v2/schedule-book",
+            &siu(&w, "S12", None, Some(start)),
+        )
+        .await
+    };
+    let moved = async |id: &str, start: &str| {
+        post(
+            &w,
+            "/api/hl7/v2/schedule-reschedule",
+            &siu(&w, "S13", Some(id), Some(start)),
+        )
+        .await
+    };
+    for day in 1..=20 {
+        let at = format!("202801{day:02}090000");
+        let (a, b) = tokio::join!(book(&at), book(&at));
+        let wins = [&a, &b].iter().filter(|t| code(t) == "AA").count();
+        assert_eq!(wins, 1, "day {day}: {a:?} {b:?}");
+
+        let first = book(&format!("202802{day:02}090000")).await;
+        let second = book(&format!("202802{day:02}110000")).await;
+        let (first, second) = (uuid_in(&first).unwrap(), uuid_in(&second).unwrap());
+        let to = format!("202802{day:02}150000");
+        let (a, b) = tokio::join!(moved(&first, &to), moved(&second, &to));
+        let wins = [&a, &b].iter().filter(|t| code(t) == "AA").count();
+        assert_eq!(wins, 1, "move, day {day}: {a:?} {b:?}");
+    }
+}

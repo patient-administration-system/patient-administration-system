@@ -13,7 +13,7 @@ The v0.3.1 dep audit removed 15 unused direct deps (`loco-rs`, `fluvio`, `tonic`
 | **Web Framework**    | Axum 0.7 (`macros`)                         | HTTP server and routing                  |
 | **HTTP middleware**  | tower (`util`), tower-http (`cors`, `trace`, `compression-full`) | CORS / trace / compression / `ServiceExt::oneshot` |
 | **Templates**        | Tera 1.20                                   | Server-side rendering for letters + dashboard |
-| **Database**         | PostgreSQL 18+                              | Persistence                              |
+| **Database**         | PostgreSQL 19+                              | Persistence                              |
 | **Database**         | sqlx 0.9, through `src/db/sql.rs`           | Async ORM (sqlx-postgres, rustls runtime, uuid/json types; times through jiff-sqlx) |
 | **Migrations**       | SQL files, `sqlx::migrate`, `pas-migrate`   | Schema management                        |
 | **Streaming**        | `InMemoryEventPublisher` (production + tests) + `Hl7v2MllpPublisher` (outbound ADT over MLLP) + `FluvioEventPublisher` stub | Event publishing |

@@ -225,7 +225,7 @@ mod tests {
     fn dates_in_utc_and_in_a_zone() {
         let late = utc(2026, 7, 7, 23, 30, 0);
         assert_eq!(utc_date(late), jiff::civil::date(2026, 7, 7));
-        let london = zone(crate::config::env::DEFAULT_TIME_ZONE).unwrap();
+        let london = zone(crate::config::env::EXAMPLE_TIME_ZONE).unwrap();
         assert_eq!(
             date_in(late, &london),
             jiff::civil::date(2026, 7, 8),

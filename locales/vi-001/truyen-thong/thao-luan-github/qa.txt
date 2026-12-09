@@ -1,0 +1,32 @@
+Cách đặt câu hỏi để nhanh chóng nhận được câu trả lời
+
+Mục này dành cho các câu hỏi về việc cài đặt, chạy và sử dụng Patient Administration System. Một câu hỏi cụ thể sẽ được trả lời nhanh hơn, vì vậy xin cung cấp các thông tin dưới đây. Mỗi cuộc thảo luận chỉ nêu một câu hỏi.
+
+## Trước khi hỏi
+
+- Hãy tìm trong mục Hỏi và đáp; có thể ai đó đã hỏi rồi.
+- Đọc hướng dẫn cài đặt: https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- Nếu quý vị định đưa hệ thống vào sử dụng nghiêm túc, hãy đọc hướng dẫn triển khai: https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## Danh sách kiểm tra cho câu hỏi của quý vị
+
+- **Tiêu đề:** mô tả chính xác vấn đề. Không phải "Giúp với", mà chẳng hạn "Làm thế nào để đặt giờ yên tĩnh cho lời nhắc?"
+- **Mục tiêu:** điều quý vị đang cố làm, trong một câu.
+- **Những gì quý vị đã thử:** các bước theo thứ tự.
+- **Điều quý vị mong đợi:** điều quý vị nghĩ sẽ xảy ra.
+- **Điều đã xảy ra:** điều thực sự xảy ra. Dán nguyên văn thông báo lỗi, trong một khối mã.
+- **Môi trường:** phiên bản hoặc commit, hệ điều hành và cách quý vị chạy hệ thống (Podman, cargo, container image).
+- **Ví dụ tối thiểu:** danh sách bước hoặc lệnh ngắn nhất mà vẫn tái hiện được vấn đề.
+
+## Để bảo đảm an toàn
+
+- **Tuyệt đối không dán dữ liệu bệnh nhân thật**, danh tính bệnh nhân hay bất kỳ thông tin nào có thể nhận ra một người.
+- Hãy xóa token, mật khẩu và khóa trước khi dán nhật ký hoặc cấu hình.
+
+## Nơi dành cho những việc khác
+
+- **Có gì đó bị hỏng** và quý vị có thể minh họa: hãy mở một issue tại https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Vấn đề bảo mật**: xin đừng đăng tại đây; hãy làm theo chính sách bảo mật tại https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+- **Đề xuất** thay vì câu hỏi: Ý tưởng
+
+Nếu một câu trả lời giải quyết được vấn đề của quý vị, xin đánh dấu nó là câu trả lời để người sau dễ tìm thấy.

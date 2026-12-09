@@ -257,4 +257,143 @@ mod tests {
         assert_eq!(b, b"SECOND");
         assert!(eof.is_none());
     }
+
+    struct FailAfterReader {
+        data: Vec<u8>,
+        pos: usize,
+        fail_at_call: usize,
+        calls: usize,
+    }
+
+    impl tokio::io::AsyncRead for FailAfterReader {
+        fn poll_read(
+            mut self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+            buf: &mut tokio::io::ReadBuf<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            let call = self.calls;
+            self.calls += 1;
+            if call == self.fail_at_call {
+                return std::task::Poll::Ready(Err(std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    "read failed",
+                )));
+            }
+            if self.pos < self.data.len() && buf.remaining() > 0 {
+                let b = self.data[self.pos];
+                self.pos += 1;
+                buf.put_slice(&[b]);
+            }
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+
+    struct FailWriter {
+        fail_write_at: Option<usize>,
+        writes: usize,
+        fail_flush: bool,
+    }
+
+    impl tokio::io::AsyncWrite for FailWriter {
+        fn poll_write(
+            mut self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+            buf: &[u8],
+        ) -> std::task::Poll<std::io::Result<usize>> {
+            let w = self.writes;
+            self.writes += 1;
+            if self.fail_write_at == Some(w) {
+                return std::task::Poll::Ready(Err(std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    "write failed",
+                )));
+            }
+            std::task::Poll::Ready(Ok(buf.len()))
+        }
+
+        fn poll_flush(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            if self.fail_flush {
+                return std::task::Poll::Ready(Err(std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    "flush failed",
+                )));
+            }
+            std::task::Poll::Ready(Ok(()))
+        }
+
+        fn poll_shutdown(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn test_read_and_write_error_and_truncation_paths() {
+        // read_frame_checked: EOF before EB, EOF before CR, bad CR byte.
+        assert!(
+            read_frame_checked(&mut Cursor::new(vec![SB, b'A']))
+                .await
+                .is_err()
+        );
+        assert!(
+            read_frame_checked(&mut Cursor::new(vec![SB, b'A', EB]))
+                .await
+                .is_err()
+        );
+        assert!(
+            read_frame_checked(&mut Cursor::new(vec![SB, b'A', EB, b'X']))
+                .await
+                .is_err()
+        );
+
+        // read_frame: EOF before CR, oversized frame.
+        assert!(
+            read_frame(&mut Cursor::new(vec![SB, b'A', EB]))
+                .await
+                .is_err()
+        );
+        let mut oversized = vec![SB];
+        oversized.extend(std::iter::repeat_n(b'A', MAX_FRAME_BYTES + 1));
+        assert!(read_frame(&mut Cursor::new(oversized)).await.is_err());
+
+        // I/O errors at SB (call 0), body (call 1), and CR (call 3) for both readers.
+        let frame = vec![SB, b'A', EB, CR];
+        for fail_at in [0, 1, 3] {
+            let mut r1 = FailAfterReader {
+                data: frame.clone(),
+                pos: 0,
+                fail_at_call: fail_at,
+                calls: 0,
+            };
+            assert!(read_frame_checked(&mut r1).await.is_err());
+            let mut r2 = FailAfterReader {
+                data: frame.clone(),
+                pos: 0,
+                fail_at_call: fail_at,
+                calls: 0,
+            };
+            assert!(read_frame(&mut r2).await.is_err());
+        }
+
+        // write_frame I/O errors at SB, body, EB+CR, and flush.
+        for fail_at in [0, 1, 2] {
+            let mut w = FailWriter {
+                fail_write_at: Some(fail_at),
+                writes: 0,
+                fail_flush: false,
+            };
+            assert!(write_frame(&mut w, b"MSH|x").await.is_err());
+        }
+        let mut wf = FailWriter {
+            fail_write_at: None,
+            writes: 0,
+            fail_flush: true,
+        };
+        assert!(write_frame(&mut wf, b"MSH|x").await.is_err());
+    }
 }

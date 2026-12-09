@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 한국어. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Names without "mobile_" reuse the web UI 한국어 (ko-001.json); the "mobile_" names, status_other and modality_* are new drafts. -->
+<resources>
+    <string name="app_name">환자 관리 시스템</string>
+    <string name="myAppointments_title">내 예약</string>
+    <string name="myAppointments_empty">예약이 없습니다.</string>
+    <string name="mobile_upcoming">예정된 예약</string>
+    <string name="mobile_past">지난 예약</string>
+    <string name="mobile_when">일시</string>
+    <string name="mobile_how">방법</string>
+    <string name="mobile_status">상태</string>
+    <string name="mobile_loading">예약을 불러오는 중입니다</string>
+    <string name="mobile_retry">다시 시도</string>
+    <string name="mobile_demoNotice">이 예약은 예시이며 고객님의 예약이 아닙니다. 이 버전의 앱은 NHS에 연결되어 있지 않습니다.</string>
+    <string name="mobile_error_title">문제가 발생했습니다</string>
+    <string name="mobile_error_unreachable">예약 서비스에 연결할 수 없었습니다. 연결 상태를 확인하신 후 다시 시도해 주십시오.</string>
+    <string name="error_401">계속하려면 로그인해 주십시오.</string>
+    <string name="error_403">이 페이지에 접근할 권한이 없습니다.</string>
+    <string name="error_502">이 페이지가 의존하는 서비스를 사용할 수 없습니다.</string>
+    <string name="status_proposed">제안됨</string>
+    <string name="status_booked">예약됨</string>
+    <string name="status_arrived">도착함</string>
+    <string name="status_fulfilled">완료됨</string>
+    <string name="status_cancelled">취소됨</string>
+    <string name="status_no_show">불참</string>
+    <string name="status_other">기타</string>
+    <string name="modality_in_person">대면</string>
+    <string name="modality_video">화상</string>
+    <string name="modality_phone">전화</string>
+    <string name="modality_other">기타</string>
+</resources>

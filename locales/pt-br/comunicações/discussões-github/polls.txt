@@ -1,0 +1,26 @@
+Qual canal de comunicação com os pacientes deve ser conectado primeiro?
+
+## Descrição
+
+**Contexto.** O Patient Administration System sabe redigir lembretes e outras mensagens aos pacientes, mas ainda não envia nada por um provedor real. Cada provedor é conectado atrás da mesma interface; portanto, escolher o primeiro é uma questão de ordem, não de projeto. Uma plataforma nacional de mensagens da saúde poderia substituir os contratos com provedores individuais, mas cada canal exige um acordo de integração com quem o opera. A situação atual está no Caminho para a produção.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**O que se decide.** Qual canal será conectado e testado primeiro.
+
+**Como o resultado será usado.** Os mantenedores leem os votos e, sobretudo, os comentários, junto com o que cada opção exige (contrato, acordo de integração, ambiente de testes). O resultado é um indicativo, não um compromisso.
+
+**Data de encerramento.** A enquete termina em [inserir a data].
+
+A enquete mostra *o que* se quer; os comentários explicam *por quê*. Conte-nos para que você precisa do canal.
+
+## Pergunta da enquete
+
+Qual canal de comunicação com os pacientes deve ser conectado primeiro?
+
+## Opções
+
+1. E-mail
+2. SMS por meio de um provedor comercial
+3. WhatsApp Business
+4. Plataforma nacional de mensagens da saúde
+5. Outro (descreva em um comentário)

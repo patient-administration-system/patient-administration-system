@@ -136,9 +136,11 @@ Each of these runs on every push to `main` and on every pull request unless it s
 is named in `spec/07-non-functional-requirements.md` or in the workflow that runs it.
 
 - **Memory safety.** Production code forbids `unsafe` (`#![forbid(unsafe_code)]`, NFR-8).
-- **Dependencies.** `cargo deny` refuses any known advisory, any yanked crate, any licence not on the
-  allow-list, and any source other than crates.io ([`deny.toml`](deny.toml), NFR-9); no advisory is
-  currently accepted. `pnpm audit` fails the UI build on a high or critical advisory. Dependabot
+- **Dependencies.** `cargo deny` refuses any known vulnerability advisory, any yanked crate, any licence not on the
+  allow-list, and any source other than crates.io ([`deny.toml`](deny.toml), NFR-9). One vulnerability advisory is
+  accepted, RUSTSEC-2026-0620 for `curve25519-dalek` 4.1.3, which affects only nightly builds on AVX-512 CPUs while
+  this project builds on stable (owner's decision, 2026-12-05). Separately, three unmaintained-crate advisories for `chrono`, `chrono-tz`, and `chrono-tz-build`
+  pulled in transitively by `tera 1` are documented and temporarily ignored in `deny.toml`. `pnpm audit` fails the UI build on a high or critical advisory. Dependabot
   proposes updates weekly for Cargo, npm, GitHub Actions and the development images. The UI's package
   manager takes no version less than a day old (`minimumReleaseAge`), and Rust updates wait the
   same by practice, unless the maintainer approves an exception.

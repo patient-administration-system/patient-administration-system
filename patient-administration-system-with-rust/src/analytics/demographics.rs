@@ -220,3 +220,41 @@ impl AnalyticsService {
         Ok(n)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn set_demographics_validates_source_and_quintile_and_propagates_db_errors() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = AnalyticsService::new(pool);
+        let ctx = UserContext::system();
+        let pid = uuid::Uuid::new_v4();
+
+        assert!(
+            svc.set_demographics(pid, Some("25-34"), Some(3), "   ", &ctx)
+                .await
+                .is_err()
+        );
+        assert!(
+            svc.set_demographics(pid, Some("25-34"), Some(0), "wimd", &ctx)
+                .await
+                .is_err()
+        );
+        assert!(
+            svc.set_demographics(pid, Some("25-34"), Some(6), "wimd", &ctx)
+                .await
+                .is_err()
+        );
+        // Valid inputs propagate non-constraint DB error.
+        assert!(
+            svc.set_demographics(pid, Some("25-34"), Some(3), "wimd", &ctx)
+                .await
+                .is_err()
+        );
+    }
+}

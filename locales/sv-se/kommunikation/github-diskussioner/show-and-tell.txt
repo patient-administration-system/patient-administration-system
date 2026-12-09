@@ -1,0 +1,44 @@
+Visa upp: vad har ni byggt eller provat med Patient Administration System?
+
+Den här kategorin är till för att dela det ni har gjort med projektet: en provdriftsättning med påhittade data, en integration, ett skript, en rapport, en översättning eller något ni lärde er på vägen. Nedan finns en mall och mitt eget exempel.
+
+## Mall
+
+Kopiera till en ny diskussion.
+
+```
+## Vad det är
+[En mening.]
+
+## Varför ni byggde det
+[Två eller tre meningar.]
+
+## Visa oss
+[Skärmbilder, ett kort kodexempel eller en länk.]
+
+## Så provar ni det
+[Några få steg.]
+
+## Vad som var svårt eller överraskande
+[En sak.]
+
+## Vad ni önskar er
+[Synpunkter, bidrag eller användning från andra.]
+```
+
+Använd bara påhittade data. Dela aldrig uppgifter om en verklig patient, inte ens i en skärmbild.
+
+## Mitt exempel: vägen till produktion, med ett reglage för varje punkt
+
+**Vad det är.** En förteckning över allt som systemet ännu behöver innan det kan användas för riktiga patienter, med en uppskattning från 0 % till 100 % av hur långt varje punkt har kommit.
+
+**Varför jag byggde det.** "Inte redo för produktion" talar inte om för läsaren vad som saknas eller hur långt det är kvar. En förteckning med en ärlig siffra för varje punkt förklarar båda, och visar dessutom att det mesta av det som återstår kräver människor, inte kod: en klinisk säkerhetsansvarig, godkännande av dataskyddet, ett externt penetrationstest och användbarhetstester.
+
+**Visa oss.** Förteckningen och grunden för varje siffra.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Så provar ni det.** Öppna länken, välj en punkt ni känner väl och bedöm om siffran stämmer.
+
+**Vad som var svårt eller överraskande.** När jag skrev den upptäckte jag att den gamla förteckningen låg efter verkligheten: fem punkter som redan var byggda saknade fortfarande markering som klara.
+
+**Vad jag önskar.** Berätta vilka uppskattningar ni anser är fel, och varför; dela sedan det ni har byggt i en ny diskussion nedan.

@@ -11,6 +11,32 @@ All non-English catalogues in `patient-administration-system-ui-with-svelte/src/
 | `fr-001` French | AI draft, then edited | | | Unreviewed |
 | `hi-001` Hindi | AI draft, then edited | | | Unreviewed |
 | `zh-001`, `zh-cn` Simplified Chinese | AI draft, then edited | | | Unreviewed |
+| `ar-dz`, `ar-eg` Arabic (identical text to `ar-001`) | AI (Claude), first draft | | | Unreviewed |
+| `bn-001`, `bn-bd`, `bn-in` Bengali (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `cy-ar`, `cy-gb` Welsh (identical text to `cy-001`) | AI (Claude), first draft | | | Unreviewed |
+| `da-001` Danish | AI (Claude), first draft | | | Unreviewed |
+| `de-at` German (identical text to `de-001`, `de-de`) | AI (Claude), first draft | | | Unreviewed |
+| `en-gb` English (identical text to `en-001`) | AI (Claude), first draft | | | Unreviewed |
+| `en-us` English | AI (Claude), first draft | | | Unreviewed |
+| `es-es` Spanish | AI (Claude), first draft | | | Unreviewed |
+| `es-mx` Spanish | AI (Claude), first draft | | | Unreviewed |
+| `fr-ca` French | AI (Claude), first draft | | | Unreviewed |
+| `fr-fr` French (identical text to `fr-001`) | AI (Claude), first draft | | | Unreviewed |
+| `hi-in` Hindi (identical text to `hi-001`) | AI (Claude), first draft | | | Unreviewed |
+| `hi-np` Hindi | AI (Claude), first draft | | | Unreviewed |
+| `id-001`, `id-id`, `id-my` Indonesian (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `it-001`, `it-it` Italian (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `ja-001`, `ja-jp` Japanese (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `ko-001`, `ko-kr` Korean (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `nl-001`, `nl-nl` Dutch (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `pt-001`, `pt-br` Portuguese (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `pt-pt` Portuguese | AI (Claude), first draft | | | Unreviewed |
+| `ru-001`, `ru-by`, `ru-ru` Russian (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `sv-001`, `sv-se` Swedish (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `sw-001`, `sw-tz` Swahili (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `ur-001` Urdu | AI (Claude), first draft | | | Unreviewed |
+| `vi-001`, `vi-vn` Vietnamese (identical text) | AI (Claude), first draft | | | Unreviewed |
+| `zh-tw` Traditional Chinese | AI (Claude), first draft | | | Unreviewed |
 
 ## Doubts raised while drafting (for the reviewer)
 
@@ -31,10 +57,14 @@ All non-English catalogues in `patient-administration-system-ui-with-svelte/src/
 - **Appointment and message pages (PA-14, 2026-11-27).** `myAppointments.upcoming`, `.past`, `.older`, `.noUpcoming` and `myMessages.older`: the headings for visits to come and earlier ones, and the links to older pages. First drafts.
 
 - **Clinic time zone note (PA-13, 2026-11-27).** `time.zoneNote`: "Times are shown on the clinic's clock ({zone})", with the zone's IANA name (for example `Europe/London`) untranslated. First drafts.
+- **No time zone set (NFR-41, 2026-12-05).** `error.timeZone`: "No time zone is set, so times cannot be shown or entered. Ask your system administrator to set one." First drafts in every language.
 
 - **Privacy page (UI-4, 2026-11-16).** `privacy.*` and `app.privacy`, in the UI and as a page on the public website in five languages. It names the cookies (`theme`, `locale`) and storage keys as code, untranslated. A reviewer should check that each translation says no more and no less than the English about what is kept and for how long. First drafts.
 
 - **Work queue (TSC-1, 2026-11-18).** `work.*` and `nav.work`: first drafts, by the AI, of the staff work queue page and its reminders. "Queue" is rendered as a list in German ("Arbeitsliste", "Liste") and Welsh uses "ciw"; check both read naturally to staff. The five kinds of work repeat terms already in the catalogues (call, follow-up, waiting-list validation, communication needs, tolerance), so they should match the reviewer's choices there.
+- **Transport, call kinds and saved views in the other languages (REC-1, 2026-12-05).** `home.transport*`, `work.kind.absence_rebook`, `work.kind.unreached`, `work.saved*`, `work.done.*`, `work.error.name`, and the appointment, message and time-zone strings above: added by the AI, as first drafts, to the languages that GitHub's `main` did not yet have. Regional variants copy their base language; `pt-pt` differs slightly from `pt-br`.
+- **The no-outcome work item in every language (OEMR-4, 2026-12-09).** `work.kind.no_outcome`: added by the AI, as first drafts, to every language. Regional variants copy their base language; `pt-pt` and `zh-tw` differ from `pt-br` and `zh-cn`.
+- **The overdue follow-up work item in every language (OEMR-13, 2026-12-09).** `work.kind.follow_up_overdue`: added by the AI, as first drafts, to every language. Regional variants copy their base language; `pt-pt` and `zh-tw` differ from `pt-br` and `zh-cn`.
 
 ## How to record a review
 Fill in the table above, commit, and keep the reviewer's name out of the repository if they prefer (initials and a date are enough).

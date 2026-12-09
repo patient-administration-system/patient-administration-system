@@ -254,3 +254,33 @@ async fn remove_patient(
     .await?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn decide_rejects_note_over_500_chars_before_db() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = ListValidationService::new(
+            pool.clone(),
+            std::sync::Arc::new(crate::waits::WaitsService::new(pool)),
+        );
+        let long_note = "a".repeat(501);
+        let err = svc
+            .decide(
+                Uuid::new_v4(),
+                Uuid::new_v4(),
+                "keep",
+                "Dr A",
+                Some(&long_note),
+                &UserContext::system(),
+            )
+            .await
+            .expect_err("overlong note must fail");
+        assert!(matches!(err, Error::Validation(_)));
+    }
+}

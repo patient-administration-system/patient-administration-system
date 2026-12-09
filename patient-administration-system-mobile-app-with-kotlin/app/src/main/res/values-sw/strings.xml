@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kiswahili. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Names without "mobile_" reuse the web UI Kiswahili (sw-001.json); the "mobile_" names, status_other and modality_* are new drafts. -->
+<resources>
+    <string name="app_name">Mfumo wa Usimamizi wa Wagonjwa</string>
+    <string name="myAppointments_title">Miadi yangu</string>
+    <string name="myAppointments_empty">Huna miadi.</string>
+    <string name="mobile_upcoming">Miadi ijayo</string>
+    <string name="mobile_past">Miadi iliyopita</string>
+    <string name="mobile_when">Lini</string>
+    <string name="mobile_how">Njia</string>
+    <string name="mobile_status">Hali</string>
+    <string name="mobile_loading">Inapakia miadi yako</string>
+    <string name="mobile_retry">Jaribu tena</string>
+    <string name="mobile_demoNotice">Hii ni miadi ya mfano, si miadi yako. Toleo hili la programu bado halijaunganishwa na NHS.</string>
+    <string name="mobile_error_title">Kuna tatizo</string>
+    <string name="mobile_error_unreachable">Hatukuweza kufikia huduma ya miadi. Tafadhali angalia muunganisho wako kisha ujaribu tena.</string>
+    <string name="error_401">Tafadhali ingia ili kuendelea.</string>
+    <string name="error_403">Huna ruhusa ya kufikia ukurasa huu.</string>
+    <string name="error_502">Huduma ambayo ukurasa huu unaitegemea haipatikani.</string>
+    <string name="status_proposed">Imependekezwa</string>
+    <string name="status_booked">Imepangwa</string>
+    <string name="status_arrived">Amefika</string>
+    <string name="status_fulfilled">Imekamilika</string>
+    <string name="status_cancelled">Imeghairiwa</string>
+    <string name="status_no_show">Hakuhudhuria</string>
+    <string name="status_other">Nyingine</string>
+    <string name="modality_in_person">Ana kwa ana</string>
+    <string name="modality_video">Video</string>
+    <string name="modality_phone">Simu</string>
+    <string name="modality_other">Nyingine</string>
+</resources>

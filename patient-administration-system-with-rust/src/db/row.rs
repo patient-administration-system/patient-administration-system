@@ -96,3 +96,14 @@ impl RowExt for Row {
             .map_err(|e| Error::Database(sqlx::Error::Protocol(format!("column {name}: {e}"))))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_column_round_trips_through_from_db() {
+        let j = <sqlx::types::Json<i32> as Column>::from_db(sqlx::types::Json(42));
+        assert_eq!(j.0, 42);
+    }
+}

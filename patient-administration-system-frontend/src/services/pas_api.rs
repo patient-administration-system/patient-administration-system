@@ -5,6 +5,7 @@
 //! audit row, persist the generated letter, and emit a `LetterGenerated`
 //! outbox event.
 
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -16,11 +17,34 @@ fn base_url() -> String {
     std::env::var("PAS_API_URL").unwrap_or_else(|_| "http://localhost:8080".to_string())
 }
 
-fn client() -> Result<reqwest::Client, reqwest::Error> {
+/// Optional bearer credential for calling an authenticated PAS API (`PAS_API_TOKEN_FILE`,
+/// matching the SvelteKit BFF's rotating token file, else `PAS_API_TOKEN`).
+fn bearer_token() -> Option<String> {
+    if let Ok(path) = std::env::var("PAS_API_TOKEN_FILE") {
+        let trimmed = path.trim();
+        if !trimmed.is_empty() {
+            return std::fs::read_to_string(trimmed)
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+        }
+    }
+    std::env::var("PAS_API_TOKEN")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn client() -> Result<&'static reqwest::Client, PasApiError> {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    if let Some(c) = CLIENT.get() {
+        return Ok(c);
+    }
     super::ensure_tls_provider();
-    reqwest::Client::builder()
+    let built = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
-        .build()
+        .build()?;
+    Ok(CLIENT.get_or_init(|| built))
 }
 
 #[derive(Debug, Serialize)]
@@ -70,23 +94,25 @@ async fn post_envelope<B: Serialize>(
     body: &B,
 ) -> Result<serde_json::Value, PasApiError> {
     let url = format!("{}{path}", base_url());
-    let resp = client()?
-        .post(&url)
-        .headers(super::request_id())
-        .json(body)
-        .send()
-        .await?;
+    let mut req = client()?.post(&url).headers(super::request_id());
+    if let Some(token) = bearer_token() {
+        req = req.bearer_auth(token);
+    }
+    let resp = req.json(body).send().await?;
     let status = resp.status();
-    let payload: serde_json::Value = resp.json().await?;
+    let raw = resp.text().await?;
+    let payload: Option<serde_json::Value> = serde_json::from_str(&raw).ok();
     if !status.is_success() {
+        let message = payload
+            .map(problem_detail)
+            .unwrap_or_else(|| "(no message)".to_string());
         return Err(PasApiError::Status {
             status: status.as_u16(),
-            message: problem_detail(payload),
+            message,
         });
     }
     payload
-        .get("data")
-        .cloned()
+        .and_then(|v| v.get("data").cloned())
         .ok_or(PasApiError::MalformedResponse)
 }
 
@@ -147,28 +173,8 @@ pub async fn book_slot(
 
 /// `POST /api/letters/generate` on the PAS Axum binary.
 pub async fn generate_letter(req: &GenerateLetterRequest) -> Result<GeneratedLetter, PasApiError> {
-    let url = format!("{}/api/letters/generate", base_url());
-    let resp = client()?
-        .post(&url)
-        .headers(super::request_id())
-        .json(req)
-        .send()
-        .await?;
-    let status = resp.status();
-    let body: serde_json::Value = resp.json().await?;
-    if !status.is_success() {
-        return Err(PasApiError::Status {
-            status: status.as_u16(),
-            message: problem_detail(body),
-        });
-    }
-    let data = body
-        .get("data")
-        .ok_or(PasApiError::MalformedResponse)?
-        .clone();
-    let letter: GeneratedLetter =
-        serde_json::from_value(data).map_err(|_| PasApiError::MalformedResponse)?;
-    Ok(letter)
+    let data = post_envelope("/api/letters/generate", req).await?;
+    serde_json::from_value(data).map_err(|_| PasApiError::MalformedResponse)
 }
 
 #[cfg(test)]
@@ -189,5 +195,42 @@ mod tests {
     fn an_answer_that_is_not_a_problem_still_says_so() {
         let not_a_problem = serde_json::json!({ "oops": true });
         assert_eq!(problem_detail(not_a_problem), "(no message)");
+    }
+
+    #[test]
+    fn bearer_token_prefers_token_file_and_falls_back_to_env() {
+        let dir = std::env::temp_dir().join(format!("pas-api-tok-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let file = dir.join("tok");
+        std::fs::write(&file, "  from-file\n").expect("write");
+
+        let prev_f = std::env::var("PAS_API_TOKEN_FILE").ok();
+        let prev_t = std::env::var("PAS_API_TOKEN").ok();
+        // SAFETY: unit test restores both env vars before returning.
+        unsafe {
+            std::env::set_var("PAS_API_TOKEN", "from-env");
+            std::env::set_var("PAS_API_TOKEN_FILE", &file);
+        }
+        assert_eq!(bearer_token().as_deref(), Some("from-file"));
+
+        std::fs::write(&file, "  \n").expect("write blank");
+        assert_eq!(bearer_token(), None);
+
+        // SAFETY: remove file var to exercise env fallback.
+        unsafe { std::env::remove_var("PAS_API_TOKEN_FILE") };
+        assert_eq!(bearer_token().as_deref(), Some("from-env"));
+
+        // SAFETY: restore.
+        unsafe {
+            match prev_f {
+                Some(v) => std::env::set_var("PAS_API_TOKEN_FILE", v),
+                None => std::env::remove_var("PAS_API_TOKEN_FILE"),
+            }
+            match prev_t {
+                Some(v) => std::env::set_var("PAS_API_TOKEN", v),
+                None => std::env::remove_var("PAS_API_TOKEN"),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

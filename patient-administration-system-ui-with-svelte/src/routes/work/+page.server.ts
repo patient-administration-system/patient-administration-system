@@ -17,6 +17,7 @@ import {
   type WorkQueue,
 } from "#lib/server/pas.js";
 import { fromPas, pageFromPas, pasFailure, signedInFetch } from "#lib/server/route.js";
+import { requireClinicTimeZone } from "#lib/server/config.js";
 import { isUuid } from "#lib/access.js";
 
 const VIEWS = ["mine", "unassigned", "overdue", "all"] as const;
@@ -36,6 +37,7 @@ const filterOf = (view: View, queue: WorkQueue | null): WorkFilter => ({
  * (TSC-7). */
 export const load: PageServerLoad = async ({ locals, fetch, url }) => {
   const session = requireStaff(locals, "/work");
+  const timeZone = requireClinicTimeZone();
   const askedQueue = url.searchParams.get("queue");
   const queue = isQueue(askedQueue) ? askedQueue : null;
   const askedView = url.searchParams.get("view");
@@ -48,6 +50,7 @@ export const load: PageServerLoad = async ({ locals, fetch, url }) => {
     saved ? workViewItems(f, saved.id, cursor) : workItems(f, filterOf(view, queue), cursor),
   );
   return {
+    timeZone,
     me: session.user.sub,
     queue,
     queues: WORK_QUEUES,

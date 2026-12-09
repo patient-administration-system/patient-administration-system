@@ -575,3 +575,52 @@ async fn retries_of_a_cut_off_claim_have_one_effect() {
     assert_eq!(o.status, "reschedule_requested");
     assert_eq!(w.s.reply_links.info(&t).await.unwrap().state, "used");
 }
+
+/// FR-62 (AUD-8): a time held for someone else, or whose room or clinician is busy elsewhere, is not offered,
+/// even from an offer that already stands; the patient's own hold does not hide a time from them.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn held_and_owner_busy_times_are_not_offered() {
+    use patient_administration_system::db::repositories::schedule::ScheduleRepository;
+    use patient_administration_system::models::schedule::Schedule;
+    let w = world().await;
+    let held = w.add(6, 9).await;
+    let busy = w.add(7, 14).await;
+    let own = w.add(8, 20).await;
+    let free = w.add(9, 9).await;
+    let hold = async |slot_id: Uuid, person: Uuid| {
+        w.s.db
+            .run(Stmt::new(
+                "INSERT INTO slot_proposals (id, slot_id, person_id, status, expires_at, held_at) \
+                 VALUES ($1, $2, $3, 'held', now() + interval '1 hour', now())",
+                [Uuid::new_v4().into(), slot_id.into(), person.into()],
+            ))
+            .await
+            .unwrap();
+    };
+    let offered = async || {
+        let o = w.s.rebooking.offer(w.appt.id).await.unwrap();
+        o.options.iter().map(|x| x.slot_id).collect::<Vec<_>>()
+    };
+    // An offer standing before the times are taken.
+    assert_eq!(offered().await, vec![held.id, busy.id, own.id]);
+
+    hold(held.id, Uuid::new_v4()).await;
+    hold(own.id, w.person).await;
+    let owner = ScheduleRepository::find_by_id(&w.s.db, w.schedule)
+        .await
+        .unwrap()
+        .unwrap()
+        .owner;
+    let other = ScheduleRepository::create(&w.s.db, &Schedule::new(owner, "other-work".into()))
+        .await
+        .unwrap()
+        .id;
+    let elsewhere = slot(&w.s, other, busy.start_datetime, 15).await;
+    w.s.scheduling
+        .book_slot(elsewhere.id, Uuid::new_v4(), &sys())
+        .await
+        .unwrap();
+
+    assert_eq!(offered().await, vec![own.id, free.id]);
+}

@@ -9,8 +9,55 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **`ring` is no longer a TLS provider (PQC-6):** `authentication-verifier` 0.10.0 fetches its key set over `rustls` on `aws-lc-rs`, so nothing in the build selects `ring` for TLS. `ring` is still compiled for `rusty_paseto`. `scripts/check-crypto-inventory.py` now allows no crate to select it.
+- **FHIR bulk export (FR-243, OEMR-7, OFH-9):** `GET /fhir/$export` queues an export of appointments, encounters, slots and schedules as NDJSON, with polling, cancel and download routes. Files are sealed at rest with AES-256-GCM under `PAS_EXPORT_KEY`, expire after `PAS_EXPORT_HOURS`, and every request, download, cancellation and expiry is logged. Patients are pseudonymised and free text left out (migration 81).
+- **Follow-up past its target (FR-242, OEMR-13):** a waiting-list entry past its follow-up target date with nothing booked opens a work item in the booking queue, which closes when the entry is booked, leaves the list or gets a later target (migration 80).
+- **Conformance evidence (OEMR-10):** `spec/conformance-evidence.md`, generated from the FHIR validator script, the FHIR sample dump, the HL7 v2 golden tests and the IHE Scheduling test, and checked in CI; `just conformance-release` writes a copy naming the released commit.
+- **DTAC self-assessment review date (OEMR-9):** the self-assessment states the version it assessed and a review-by date, and `just docs-scripts` fails once the date has passed or the server's major version has moved on (`scripts/check-dtac-review.py`).
+- **Scheduled job status (FR-241, OEMR-5):** each background job's last run, outcome, last success, runs and failures are recorded for every replica to read (migration 79); `GET /api/admin/jobs` shows them to an administrator, and `/api/health` is `degraded` with the job named in `stale_jobs` when a job has not succeeded for twice its interval.
+- **Appointments still without an outcome (FR-240, OEMR-4):** an appointment that has ended still booked or arrived opens a `no_outcome` item in the booking work queue, due by the next working day, and closes when the outcome is recorded. Migration 78 widens the work-item kinds and adds an index.
+- **Disclosure log (FR-239, OEMR-3):** `GET /api/patients/{id}/disclosures` lists what left the PAS about one person and to whom: outbox events and subscriber deliveries, carrier messages, postal print batches and transport bookings, with no content. Events are recorded as they are sent, so the log starts with this release.
+- **Subject access export (FR-238, OEMR-2):** `GET /api/patients/{id}/subject-access` returns every row the PAS holds about one person, one array per table, with the tables not exported and why. Administrator only, audited as an `export` with its counts. Which tables are read is checked against the personal-data inventory, so a new table that names a person fails the build until it is decided.
+- **Licence:** `CECILL-B` (CeCILL-B Free Software License Agreement, a permissive licence under French law) joins the choice of licences, in every manifest, both container image labels, `LICENSE.md`, `LICENSES/cecill-b/index.md`, `CITATION.cff` and the READMEs.
+- **Security, sign-in guessing (NFR-43, OEMR-1):** the development Keycloak realm now locks an account for a growing, never permanent, wait after five failed passwords or codes; `scripts/check-realm.py` keeps it so. **An existing development Keycloak keeps its old realm** until the realm is re-imported. A production realm must set the same (`governance/mfa-plan.md`).
+## Release 0.51.0 (2026-12-07)
+
+Server and domain crates 0.51.0, migrations crate 0.3.0. Tag `v0.51.0`. **Before upgrading:** set `PAS_TIMEZONE`, and move a PostgreSQL 18 data volume to 19.
+
+- **Fixed, packaging:** the built-in suspected-condition profiles moved into the domain crate (`domain/profiles/`); from outside it, the crate could not be published.
+- **Breaking, clinic activity report (FR-110):** with nothing to compute them from, `utilization` and the `mean`, `median`, `p90` and `max` of the statistics are `null` (an empty CSV cell), where they were `0`. A reader that expects a number must allow for that.
+- **PostgreSQL 19 replaces 18** in the development stack, the compose files and CI. **An existing 18 data volume will not start under 19**: move it first (`operations/deployment.md`, "Upgrading PostgreSQL").
+- **Spec, NFR-40:** organisations, clinicians and patients may be in multiple time zones. Not built (TZ-1).
+- **"Now" (NFR-42, TZ-3):** wherever the API, FHIR, CSV or HL7 v2 take an instant, `now` is accepted and saved as the UTC instant of receipt. Not for a session template's time of day.
+- **Breaking, time zone (NFR-41, TZ-2): set `PAS_TIMEZONE` before upgrading.** There is no longer a Europe/London default. Unset, time entry is refused (API, HL7 v2 and the web UI), reminders and offers are not sent, and reads that need a clock fail. An unrecognised name is an error.
+- **Migration 76, referrals lost by an earlier move (AUD-2a, FR-237):** given back where the move was recorded; what could not be told is recorded for a person to check. Count both after upgrading (`operations/runbook.md`).
+- **Fixed, restore drill (AUD-6):** a database with no tables no longer passes the drill by comparing two empty lists.
+- **Merged:** GitHub's `main` and the work that existed only in this checkout are one history (REC-1). Where both had fixed the same audit finding, GitHub's fix is the one kept.
+- **Changed, UI server log:** an identity-proofing subject is always hidden in a logged route.
 - **Changed, HL7 v2 over HTTP (HUB-11, audit PA-16, DEV-4):** each mutating `/api/hl7/v2/` path takes only the MSH-9 type the MLLP routing table sends to it; any other type is answered AR, changes nothing and is not remembered. A sender that posted another type to a path must be corrected.
 - **Changed, releases (REL-3, audit PA-08):** a tag publishes images only when `ci-ok` passed for that exact commit (`scripts/release-gate.py`, waiting up to an hour for a running CI) and the SBOMs are built; a dry run is gated the same way and still publishes nothing.
+
+- **Dependencies:** `curve25519-dalek` 5.1.0 (RUSTSEC-2026-0620), `sha2` 0.11.3 and `pin-project-lite` 0.2.19 (both had been yanked).
+- **Security policy:** RUSTSEC-2026-0620 is accepted in `deny.toml` for `curve25519-dalek` 4.1.3 only because builds use stable Rust (GATE-1).
+
+- **Fixed, appointments calendar (FR-10):** the month, week and four-week views showed no appointments; only the agenda did.
+
+- **Fixed, staff schedule (FR-10):** the four weeks start at the clinic's midnight, not UTC's, are 28 days on the clinic's calendar, and are shown whole even when empty.
+
+- **Fixed, patient rebooking (FR-62):** times held for another patient, or whose room or clinician is busy elsewhere, are no longer offered.
+
+- **Changed, waiting list (FR-108):** `POST /api/waitlist` with a `referral_id` now refuses a referral that is unknown, another patient's, or already ended or listed, and marks it waitlisted.
+- **Fixed, referral booking (FR-106):** a later free slot is no longer missed when the first 25 cannot be taken.
+
+- **Fixed, referral waiting list (FR-108, FR-220):** listing a referral is one transaction, so it can no longer leave a duplicate entry, reopen a closed referral, or leave a suspected cancer waiting at routine priority.
+
+- **Fixed, double-booking (FR-101):** writes arriving together for one patient (slot booking, rebooking, series, HL7 S12 and S13) could each pass the overlap check; they now run one at a time per patient.
+
+- **Fixed, rebooking (FR-20):** a move refused while booking (room busy, slot held for someone else) no longer cancels the original appointment.
+- **Fixed, urgent pathways (FR-214):** the hold on a patient's own cancel now follows a moved appointment and covers waiting-list bookings. Appointments moved before this fix are not repaired (AUD-2a).
+- **Fixed, pre-admission (FR-200):** cancelling a reserved bed ends that bed's encounter, not the patient's latest, and is refused for another patient.
+
+- **Changed, TLS key exchange (NFR-39):** the server, front-end, migrator and load generator use the `aws-lc-rs` provider, which offers the hybrid `X25519MLKEM768` first; classical peers still connect. This includes connections to PostgreSQL, since `axa` 0.25.0 and `axa-postgres-sqlx` 0.2.2 (the server must set `ssl_groups`). The MLLP listener counts the group each handshake negotiated (`pas_hl7_tls_handshakes_total`). Building now compiles `aws-lc-sys` (a C compiler is needed). New: [cryptography inventory](governance/cryptography-inventory.md), `just crypto`, `scripts/check-pg-tls-groups.sh`.
 
 ## Release 0.50.0 (2026-11-24)
 
@@ -23,7 +70,7 @@ Server crate 0.50.0 and the domain crate 0.50.0. Tag `v0.50.0`. **Licence:** `CC
 - **New, tooling:** `make test-benchmarks` and `make test-coverage` (`bin/test-benchmarks`, `bin/test-coverage`); `make ci-minimum-supported-rust-version` also checks the pinned toolchain.
 
 - **Fixed, TLS:** with reqwest built as `rustls-no-provider` (so only ring is compiled, not aws-lc-rs), no rustls crypto provider was installed, and building any HTTP client panicked ("No rustls crypto provider is configured"): webhooks, subscriptions, the upstream person and worker clients, the OTLP exporter, the key fetch for user authentication, the front end's API clients and the load generator. Each now installs ring once (`tls::ensure_provider` in the server, `services::ensure_tls_provider` in the front end) before it builds a client, and each `main` does so at start-up.
-- **Changed, coverage (QUAL-53):** Rust coverage is measured with cargo-tarpaulin (LLVM engine) in one run of the unit and database tests; the CI run page shows line coverage per crate (84.8% in total on the first run).
+- **Changed, coverage (QUAL-53):** Rust coverage is measured with cargo-llvm-cov (LLVM source-based coverage; cargo-tarpaulin until 2026-11-29) in one run of the unit and database tests; the CI run page shows line coverage per crate (84.8% in total on the first run).
 - **New, benchmarks (PERF-3):** the HL7 hub, the outbox backlog, HL7 de-duplication, the working-day calendar and the work queue are measured; the weekly job writes a table of medians to its run page. The work queue's sync, found slow by them, now writes only what changed (0.8 s to 25 ms at 1,000 open items).
 - **New, staff work queue (TSC-1):** one queue of the work the PAS already makes for people (calls, follow-ups, list validation, communication-needs reviews, tolerance alerts), each item with a team, a priority, a due date and an owner, at `/api/work-items` and `/api/work-queues/{queue}/next`; items close when their source closes. The UI has a Work page in the staff navigation, with the signed-in person's reminders (past due, and due by the end of the working day), take, give back and take the next.
 - **Fixed, messaging (TSC-2):** a reminder or a reminder-ladder step is checked again just before it goes, so an appointment cancelled or moved after the scan found it is no longer reminded and gets no call task; the ladder logs `skipped_not_booked`.

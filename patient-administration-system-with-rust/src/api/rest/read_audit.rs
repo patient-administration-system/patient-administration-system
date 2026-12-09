@@ -42,6 +42,7 @@ pub fn patient_read_target(method: &Method, path: &str) -> Option<(Uuid, String)
     }
     let rest = path
         .strip_prefix("/api/patients/")
+        .or_else(|| path.strip_prefix("/api/proxy/patients/"))
         .or_else(|| path.strip_prefix("/fhir/Patient/"))?;
     let (id, tail) = match rest.split_once('/') {
         Some((id, tail)) => (id, Some(tail)),
@@ -56,6 +57,35 @@ pub fn patient_read_target(method: &Method, path: &str) -> Option<(Uuid, String)
             None => format!("{prefix}{{id}}"),
         },
     ))
+}
+
+/// A response that names one patient (`person_id`) on a non-`/api/patients/{id}` GET route (e.g.
+/// `/api/appointments/{id}`, `/api/encounters/{id}`, `/api/referrals/{id}`), so single-record reads are
+/// audited under that patient (FR-190 / FR-196).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PatientRead(pub Uuid);
+
+/// `Some(id)` when `value` is a JSON object carrying a valid `person_id` UUID.
+pub fn person_in(value: &serde_json::Value) -> Option<Uuid> {
+    value
+        .as_object()?
+        .get("person_id")?
+        .as_str()
+        .and_then(|s| Uuid::parse_str(s).ok())
+}
+
+/// Replace UUID path segments with `{id}` so single-record read audit routes stay template-shaped.
+pub fn redact_path_uuids(path: &str) -> String {
+    path.split('/')
+        .map(|seg| {
+            if Uuid::parse_str(seg).is_ok() {
+                "{id}"
+            } else {
+                seg
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// A response that lists people, and how many when that is known (OFH-2). The audit middleware writes one
@@ -136,6 +166,7 @@ pub async fn read_audit_middleware(
     req: Request<Body>,
     next: Next,
 ) -> Response {
+    let is_read = req.method() == Method::GET || req.method() == Method::HEAD;
     let target = patient_read_target(req.method(), req.uri().path());
     let search = search_read_target(req.method(), req.uri().path(), req.uri().query());
     let ctx = request_audit_ctx(req.headers());
@@ -147,14 +178,17 @@ pub async fn read_audit_middleware(
     }
     let status = res.status().as_u16();
     let listed = res.extensions().get::<PeopleListed>().copied();
-    let (res, entity_type, entity_id, context) = match (target, search, listed) {
-        (Some((patient, route)), _, _) => (
+    let single_patient = is_read
+        .then(|| res.extensions().get::<PatientRead>().copied())
+        .flatten();
+    let (res, entity_type, entity_id, context) = match (target, search, listed, single_patient) {
+        (Some((patient, route)), _, _, _) => (
             res,
             "patient",
             patient,
             serde_json::json!({ "route": route, "status": status }),
         ),
-        (None, Some((route, params)), _) => {
+        (None, Some((route, params)), _, _) => {
             // The count is in the body, so read it and put it back.
             let (parts, body) = res.into_parts();
             let (res, returned) = match axum::body::to_bytes(body, MAX_COUNTED_BODY).await {
@@ -180,7 +214,7 @@ pub async fn read_audit_middleware(
                 }),
             )
         }
-        (None, None, Some(PeopleListed(returned))) => (
+        (None, None, Some(PeopleListed(returned)), _) => (
             res,
             "patient_search",
             Uuid::nil(),
@@ -191,7 +225,13 @@ pub async fn read_audit_middleware(
                 "returned": returned,
             }),
         ),
-        (None, None, None) => return res,
+        (None, None, None, Some(PatientRead(patient))) => (
+            res,
+            "patient",
+            patient,
+            serde_json::json!({ "route": redact_path_uuids(&path), "status": status }),
+        ),
+        (None, None, None, None) => return res,
     };
     let logged = AuditLogRepository::log_with(
         &state.db,
@@ -291,5 +331,31 @@ mod tests {
         assert!(get(&format!("/api/practitioners/{ID}")).is_none());
         assert!(patient_read_target(&Method::POST, &format!("/api/patients/{ID}/pifu")).is_none());
         assert!(patient_read_target(&Method::PUT, &format!("/fhir/Patient/{ID}")).is_none());
+    }
+
+    #[test]
+    fn proxy_patient_reads_are_also_audited() {
+        let (id, route) = patient_read_target(
+            &Method::GET,
+            &format!("/api/proxy/patients/{ID}/appointments"),
+        )
+        .unwrap();
+        assert_eq!(id.to_string(), ID);
+        assert_eq!(route, "/api/proxy/patients/{id}/appointments");
+    }
+
+    #[test]
+    fn single_record_patient_reads_extract_person_id_and_redact_route_uuids() {
+        use serde_json::json;
+        assert_eq!(
+            person_in(&json!({ "id": ID, "person_id": ID })).map(|u| u.to_string()),
+            Some(ID.to_string())
+        );
+        assert_eq!(person_in(&json!({ "person_id": "not-a-uuid" })), None);
+        assert_eq!(person_in(&json!([{ "person_id": ID }])), None);
+        assert_eq!(
+            redact_path_uuids(&format!("/api/appointments/{ID}")),
+            "/api/appointments/{id}"
+        );
     }
 }

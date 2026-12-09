@@ -1031,6 +1031,22 @@ http
     if (url.pathname === "/api/letter-templates") return res.end(envelope([template]));
     const tpl = /^\/api\/letter-templates\/([0-9a-f-]{36})$/.exec(url.pathname);
     if (tpl && req.method === "PUT") {
+      const ifMatch = req.headers["if-match"];
+      if (!ifMatch) {
+        res.statusCode = 428;
+        return res.end(
+          JSON.stringify({ type: "about:blank", code: "precondition_required", detail: "If-Match is required" }),
+        );
+      }
+      const expected = String(ifMatch)
+        .replace(/^W\/|"$/g, "")
+        .replace(/^"/, "");
+      if (expected !== "*" && expected !== template.updated_at) {
+        res.statusCode = 412;
+        return res.end(
+          JSON.stringify({ type: "about:blank", code: "precondition_failed", detail: "template changed" }),
+        );
+      }
       const body = await readBody(req);
       if (tpl[1] !== template.id) {
         res.statusCode = 404;

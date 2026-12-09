@@ -52,9 +52,17 @@ pub struct LimitQuery {
     pub limit: Option<i64>,
 }
 
-/// `200` with `value` in the `ApiResponse` envelope.
+/// `200` with `value` in the `ApiResponse` envelope. Single-object responses carrying `person_id`
+/// attach [`crate::api::rest::read_audit::PatientRead`] so `GET` reads of patient-owned resources are
+/// audited automatically (FR-190 / FR-196).
 pub fn ok(value: Value) -> HandlerResult {
-    (StatusCode::OK, Json(ApiResponse::ok(value))).into_response()
+    let patient = crate::api::rest::read_audit::person_in(&value);
+    let mut res = (StatusCode::OK, Json(ApiResponse::ok(value))).into_response();
+    if let Some(person_id) = patient {
+        res.extensions_mut()
+            .insert(crate::api::rest::read_audit::PatientRead(person_id));
+    }
+    res
 }
 
 /// `200` with `value` serialized into the envelope. A value that cannot be serialized is a logged `500`,
@@ -72,12 +80,7 @@ pub fn ok_json<T: serde::Serialize>(value: T) -> HandlerResult {
 /// service for [`crate::paging::ask_for`]`(limit)` rows so there is one to tell the difference.
 pub fn ok_page<T: serde::Serialize>(rows: Vec<T>, limit: i64) -> HandlerResult {
     let (rows, meta) = crate::paging::cut(rows, limit);
-    match serde_json::to_value(rows) {
-        Ok(v) => (StatusCode::OK, Json(ApiResponse::ok_page(v, meta))).into_response(),
-        Err(e) => error_to_response(Error::internal(format!(
-            "response could not be serialized: {e}"
-        ))),
-    }
+    ok_json_page(rows, meta)
 }
 
 /// `200` with one page of a list (see [`crate::paging`]): at most the page's limit, `meta` saying whether there
@@ -152,7 +155,8 @@ pub fn audit_ctx(uc: &crate::upstream::UserContext) -> crate::db::repositories::
 /// so a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`
 /// when the outbox dispatcher has stalled (no finished tick for three intervals) or is failing (its last three
 /// ticks or more ended in an error, a panic or no database connection), when the oldest undelivered
-/// event is older than `PAS_OUTBOX_STALE_SECONDS`, or when an MLLP listener this process started has stopped:
+/// event is older than `PAS_OUTBOX_STALE_SECONDS`, when an MLLP listener this process started has stopped, or when
+/// a job this process runs has not succeeded for twice its interval, at least a minute (`stale_jobs`, OEMR-5):
 /// a health check that stays green while nothing is delivered is the failure this guards against. A worker
 /// with no data yet says `unknown`, never `ok`.
 #[utoipa::path(
@@ -177,7 +181,30 @@ pub async fn health(State(state): State<AppState>) -> HandlerResult {
     let outbox = outbox_health(&state, db_ok).await;
     let mllp = crate::hl7v2::listener::listener_state();
     let (hl7_quiet, outbox_quiet) = crate::metrics::silence_at(jiff::Timestamp::now().as_second());
-    let status = if db_ok && !upstream.is_degraded() && !outbox.degraded && mllp != "stopped" {
+    // A job this process runs that has not succeeded for twice its interval, by the record every replica shares
+    // (OEMR-5). Jobs it does not run (a retired one, another replica's) are not its to answer for.
+    let stale_jobs: Vec<String> = if db_ok {
+        let here = crate::metrics::registered_jobs();
+        match crate::jobs::statuses(&state.db).await {
+            Ok(all) => all
+                .into_iter()
+                .filter(|j| j.stale && here.contains(&j.name))
+                .map(|j| j.name)
+                .collect(),
+            Err(e) => {
+                tracing::error!(error = %e, "the job records could not be read for health");
+                Vec::new()
+            }
+        }
+    } else {
+        Vec::new()
+    };
+    let status = if db_ok
+        && !upstream.is_degraded()
+        && !outbox.degraded
+        && mllp != "stopped"
+        && stale_jobs.is_empty()
+    {
         "ok"
     } else {
         "degraded"
@@ -195,6 +222,7 @@ pub async fn health(State(state): State<AppState>) -> HandlerResult {
             "dead_letters": outbox.dead_letters,
         },
         "mllp_listener": mllp,
+        "stale_jobs": stale_jobs,
         // Information for silence alarms, never a fault here: how quiet is normal depends on the hour.
         "hl7_last_received_seconds_ago": hl7_quiet,
         "outbox_last_delivered_seconds_ago": outbox_quiet,
@@ -374,5 +402,55 @@ mod serialization_tests {
                 assert!(!body.contains("secret detail"), "{body}");
             }
         }
+    }
+
+    struct BadSerialize;
+    impl serde::Serialize for BadSerialize {
+        fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("boom"))
+        }
+    }
+
+    #[tokio::test]
+    async fn serialization_failures_and_bad_outbox_stale_setting_return_safe_responses() {
+        assert_eq!(
+            ok_json(BadSerialize).status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(
+            ok_json_page(
+                BadSerialize,
+                crate::paging::PageMeta {
+                    limit: 10,
+                    returned: 0,
+                    truncated: false,
+                    next: None,
+                },
+            )
+            .status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let state = AppState::new(
+            pool,
+            std::sync::Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+        let _lock = crate::config::TEST_ENV_LOCK.lock().await;
+        let prev = std::env::var("PAS_OUTBOX_STALE_SECONDS").ok();
+        // SAFETY: unit test restores env var before returning.
+        unsafe { std::env::set_var("PAS_OUTBOX_STALE_SECONDS", "not-a-number") };
+        let h = outbox_health(&state, false).await;
+        // SAFETY: restore.
+        unsafe {
+            match prev {
+                Some(v) => std::env::set_var("PAS_OUTBOX_STALE_SECONDS", v),
+                None => std::env::remove_var("PAS_OUTBOX_STALE_SECONDS"),
+            }
+        }
+        assert!(h.degraded);
     }
 }

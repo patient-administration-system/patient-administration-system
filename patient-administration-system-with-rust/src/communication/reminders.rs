@@ -15,6 +15,8 @@ use crate::db::sql::{Conn, Pool, Stmt};
 use jiff::{SignedDuration, Timestamp};
 use std::sync::Arc;
 
+mod wording;
+
 use super::CommunicationService;
 use crate::db::repositories::appointment::AppointmentRepository;
 use crate::db::repositories::audit::UserContext;
@@ -159,6 +161,8 @@ impl ReminderService {
         appointments: Vec<Appointment>,
         now: Timestamp,
     ) -> Result<ReminderReport> {
+        // Without a zone no reminder can say when, so nothing is claimed or sent (NFR-41).
+        crate::inbound::messages::timezone()?;
         let required = super::templates::required_locales();
         let ids: Vec<uuid::Uuid> = templates.iter().map(|t| t.id).collect();
         let mut report = ReminderReport {
@@ -263,12 +267,13 @@ impl ReminderService {
         ctx: &UserContext,
     ) -> Result<Tried> {
         let lang = crate::inbound::messages::Lang::from_preference(Some(&template.locale));
+        let zone = crate::inbound::messages::timezone()?;
         let extra = serde_json::json!({
             "appointment": {
                 "id": a.id,
                 "start": a.start_datetime.to_string(),
                 "end": a.end_datetime.to_string(),
-                "when": crate::inbound::messages::when(a.start_datetime, lang, crate::inbound::messages::timezone()),
+                "when": crate::inbound::messages::when(a.start_datetime, lang, zone.clone()),
                 "reason": a.reason,
             }
         });
@@ -305,7 +310,7 @@ impl ReminderService {
             if super::consent::is_intrusive(*channel)
                 && self
                     .quiet_hours
-                    .is_some_and(|q| q.contains(now, crate::inbound::messages::timezone()))
+                    .is_some_and(|q| q.contains(now, zone.clone()))
             {
                 deferred = true;
                 break;
@@ -398,7 +403,7 @@ fn default_wording(name: &str, locale: &str) -> Option<(&'static str, &'static s
             "Apwyntiad yfory",
             "Nodyn atgoffa: mae eich apwyntiad ar {{ appointment.when }}. Atebwch CYMORTH os oes angen siarad â ni.",
         )),
-        _ => None,
+        _ => wording::translated(name, lang.as_str()),
     }
 }
 
@@ -535,5 +540,74 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out, "Hello Ada, at 2026-10-20T09:00:00Z");
+        assert!(default_wording("unknown_template", "en").is_none());
+    }
+
+    /// One message in one language: a subject, the English's variables, the reply words the inbound parser
+    /// reads, and valid Tera.
+    fn check_wording(name: &str, lang: &str) {
+        let en = default_wording(name, "en-001").unwrap();
+        let (subject, body) =
+            default_wording(name, lang).unwrap_or_else(|| panic!("{name} has no {lang}"));
+        assert!(!subject.trim().is_empty(), "{name}/{lang} has no subject");
+        assert_ne!(en.1, body, "{name}/{lang}: the English copied");
+        for var in [
+            "reply_url",
+            "offer_url",
+            "appointment.when",
+            "offer.when",
+            "offer.minutes",
+            "patient.name.given",
+        ] {
+            assert_eq!(
+                en.1.contains(var),
+                body.contains(var),
+                "{name}/{lang}: {var} differs from English"
+            );
+        }
+        let has = |word: &str| {
+            body.split(|c: char| !c.is_ascii_alphabetic())
+                .any(|w| w == word)
+        };
+        if name == REMINDER_TEMPLATE_NAME || name == "appointment_reminder_second" {
+            assert!(
+                has("Y") && has("N") && has("R"),
+                "{name}/{lang} lacks a reply word"
+            );
+        }
+        if name == "appointment_reminder_final" {
+            assert!(has("HELP"), "{name}/{lang} lacks HELP");
+        }
+        let mut ctx = tera::Context::new();
+        ctx.insert(
+            "patient",
+            &serde_json::json!({ "name": { "given": "Ada" } }),
+        );
+        ctx.insert("appointment", &serde_json::json!({ "when": "W" }));
+        ctx.insert("offer", &serde_json::json!({ "when": "O", "minutes": 30 }));
+        ctx.insert("offer_url", "https://x");
+        ctx.insert("reply_url", "https://y");
+        tera::Tera::one_off(body, &ctx, false).unwrap_or_else(|e| panic!("{name}/{lang}: {e}"));
+    }
+
+    /// Every default message exists, with the same variables and reply words, in every language the
+    /// server writes (not only English and Welsh), and regional codes use their language's wording.
+    #[test]
+    fn test_every_default_message_exists_in_every_written_language() {
+        for lang in wording::languages() {
+            for name in [
+                REMINDER_TEMPLATE_NAME,
+                "appointment_reminder_second",
+                "appointment_reminder_final",
+                "slot_offer",
+            ] {
+                check_wording(name, lang);
+            }
+        }
+        assert_eq!(
+            default_wording(REMINDER_TEMPLATE_NAME, "pt-BR"),
+            default_wording(REMINDER_TEMPLATE_NAME, "pt-001")
+        );
+        assert!(default_wording(REMINDER_TEMPLATE_NAME, "tr").is_none());
     }
 }

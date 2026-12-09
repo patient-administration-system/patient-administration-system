@@ -285,14 +285,44 @@ pub fn parse_ft1(ft1: &Segment) -> crate::Result<Ft1> {
     })
 }
 
-/// Parse `YYYYMMDDHHMMSS` (or shorter `YYYYMMDDHHMM` / `YYYYMMDD`) into
-/// UTC. Returns `None` on malformed input.
+/// Parse `YYYYMMDDHHMMSS[±HHMM]` (or shorter `YYYYMMDDHHMM[±HHMM]` / `YYYYMMDD`) into
+/// a UTC [`jiff::Timestamp`]. Honours explicit HL7 timezone offsets instead of stripping them,
+/// and returns `None` on malformed date, time, or offset values.
 pub fn parse_hl7_datetime(raw: &str) -> Option<jiff::Timestamp> {
     use jiff::civil::{Date, DateTime, Time};
-    let s = raw.split(['+', '-']).next().unwrap_or("");
-    if s.is_empty() || !s.is_ascii() {
+    let raw = raw.trim();
+    // NFR-42: "now" is the instant the message was received.
+    if crate::entry_time::is_now(raw) {
+        return Some(crate::entry_time::received());
+    }
+    if raw.is_empty() || !raw.is_ascii() {
         return None;
     }
+    let (s, offset) = match raw.find(['+', '-']) {
+        Some(idx) => {
+            let base = raw.get(..idx)?;
+            let sign: i32 = if raw.as_bytes().get(idx) == Some(&b'-') {
+                -1
+            } else {
+                1
+            };
+            let tz_digits = raw.get(idx.checked_add(1)?..)?;
+            if tz_digits.len() != 4 {
+                return None;
+            }
+            let hours: i32 = tz_digits.get(0..2)?.parse().ok()?;
+            let mins: i32 = tz_digits.get(2..4)?.parse().ok()?;
+            if hours > 23 || mins > 59 {
+                return None;
+            }
+            let secs = hours
+                .checked_mul(3600)?
+                .checked_add(mins.checked_mul(60)?)?
+                .checked_mul(sign)?;
+            (base, jiff::tz::Offset::from_seconds(secs).ok()?)
+        }
+        None => (raw, jiff::tz::Offset::UTC),
+    };
     let num = |a: usize, b: usize| s.get(a..b)?.parse::<i16>().ok();
     let small = |a: usize, b: usize| i8::try_from(num(a, b)?).ok();
     let (hour, minute, second) = match s.len() {
@@ -303,11 +333,7 @@ pub fn parse_hl7_datetime(raw: &str) -> Option<jiff::Timestamp> {
     };
     let date = Date::new(num(0, 4)?, small(4, 6)?, small(6, 8)?).ok()?;
     let time = Time::new(hour, minute, second, 0).ok()?;
-    // Read as UTC, as before: the offset in the field is ignored.
-    DateTime::from_parts(date, time)
-        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
-        .ok()
-        .map(|z| z.timestamp())
+    offset.to_timestamp(DateTime::from_parts(date, time)).ok()
 }
 
 /// Parsed SCH (Schedule Activity Information) segment fields the PAS
@@ -784,6 +810,21 @@ mod tests {
         // Found by the chaos monkey: byte slicing a date field that holds a multi-byte character.
         assert!(parse_hl7_datetime("💥🔥ñ").is_none());
         assert!(parse_hl7_datetime("2026💥1020").is_none());
+        // HL7 timezone offsets must convert to the true UTC instant rather than being stripped.
+        assert_eq!(
+            parse_hl7_datetime("20260701100000+0100").unwrap(),
+            crate::time::utc(2026, 7, 1, 9, 0, 0)
+        );
+        assert_eq!(
+            parse_hl7_datetime("202601151000-0500").unwrap(),
+            crate::time::utc(2026, 1, 15, 15, 0, 0)
+        );
+        assert_eq!(
+            parse_hl7_datetime("20260701100000+0000").unwrap(),
+            crate::time::utc(2026, 7, 1, 10, 0, 0)
+        );
+        assert!(parse_hl7_datetime("20260701100000+9900").is_none());
+        assert!(parse_hl7_datetime("20260701100000+01").is_none());
         let pid = seg(
             "PID",
             &["1", "", "MRN1", "", "Name^Given", "", "💥🔥ñ💥🔥ñ"],
@@ -872,5 +913,75 @@ mod tests {
         assert!(parse_mfe_loc(&mfe("MUP", "x"), &seg("LOC", &["WARD1^R2"])).is_err());
         assert!(parse_mfe_loc(&mfe("MUP", "x"), &seg("LOC", &["WARD1^R2^ "])).is_err());
         assert!(parse_mfe_loc(&mfe("???", "x"), &loc).is_err());
+    }
+
+    #[test]
+    fn test_pid_mrg_and_ft1_cover_optional_name_address_sex_and_error_branches() {
+        // Blank first component in PID-3 and MRG-1 returns None.
+        let blank_pid = seg("PID", &["1", "", "^check^scheme"]);
+        assert_eq!(extract_mrn_from_pid(&blank_pid), None);
+        let blank_mrg = seg("MRG", &["^check^scheme"]);
+        assert_eq!(extract_mrn_from_mrg(&blank_mrg), None);
+
+        // Full name with middle/suffix/prefix, sex O and U, and full 6-part address.
+        let full_pid = seg(
+            "PID",
+            &[
+                "1",
+                "",
+                "MRN-77",
+                "",
+                "Jones^Gareth^Owen^Jr^Dr",
+                "",
+                "19750412",
+                "O",
+                "",
+                "",
+                "1 High St^Flat 2^TownA^RegionB^10001^ZZ",
+            ],
+        );
+        let created = pid_to_person_create(&full_pid);
+        assert_eq!(created.fields["gender"], "other");
+        assert_eq!(created.fields["name"]["prefix"][0], "Dr");
+        assert_eq!(created.fields["name"]["suffix"][0], "Jr");
+        assert_eq!(created.fields["addresses"][0]["line2"], "Flat 2");
+        assert_eq!(created.fields["addresses"][0]["state"], "RegionB");
+        assert_eq!(created.fields["addresses"][0]["country"], "ZZ");
+
+        // Sex U -> unknown; whitespace-only name and address components are omitted.
+        let sparse_pid = seg(
+            "PID",
+            &["1", "", "", "", "^^^^", "", "", "U", "", "", "^^^^^"],
+        );
+        let sparse = pid_to_person_create(&sparse_pid);
+        assert_eq!(sparse.fields["gender"], "unknown");
+        assert!(!sparse.fields.contains_key("name"));
+        assert!(!sparse.fields.contains_key("addresses"));
+
+        // FT1 missing currency and label() with None set_id.
+        let missing_currency = seg(
+            "FT1",
+            &["", "", "", "", "", "CG", "C01", "Exam", "", "", "45.00"],
+        );
+        assert!(parse_ft1(&missing_currency).is_err());
+        let ok_ft1 = seg(
+            "FT1",
+            &[
+                "",
+                "",
+                "",
+                "20260102030405-0500",
+                "",
+                "CG",
+                "C01",
+                "Exam",
+                "",
+                "",
+                "45.00^GBP",
+            ],
+        );
+        let parsed = parse_ft1(&ok_ft1).expect("valid FT1");
+        assert_eq!(parsed.label(), "?");
+        assert!(parsed.posted_at.is_some());
     }
 }

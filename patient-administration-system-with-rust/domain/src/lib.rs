@@ -35,6 +35,7 @@ pub mod calendar;
 pub mod clock;
 pub mod communication;
 pub mod config;
+pub mod entry_time;
 pub mod error;
 pub mod identifiers;
 pub mod inbound;

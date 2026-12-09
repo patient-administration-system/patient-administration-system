@@ -199,4 +199,31 @@ mod tests {
         assert_eq!(required_per_week(40.0, Some(1.0)), 40.0);
         assert_eq!(required_per_week(40.0, Some(-0.2)), 40.0);
     }
+
+    #[tokio::test]
+    async fn report_validates_window_and_lookback_before_querying() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let from: Timestamp = "2026-06-01T00:00:00Z".parse().expect("ts");
+        let to: Timestamp = "2026-06-29T00:00:00Z".parse().expect("ts");
+
+        assert!(matches!(
+            capacity_report(&pool, "   ", from, to, 28).await,
+            Err(Error::Validation(_))
+        ));
+        assert!(matches!(
+            capacity_report(&pool, "cardiology", to, from, 28).await,
+            Err(Error::Validation(_))
+        ));
+        assert!(matches!(
+            capacity_report(&pool, "cardiology", from, to, 3).await,
+            Err(Error::Validation(_))
+        ));
+        assert!(matches!(
+            capacity_report(&pool, "cardiology", from, to, 400).await,
+            Err(Error::Validation(_))
+        ));
+    }
 }

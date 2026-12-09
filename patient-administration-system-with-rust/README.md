@@ -31,7 +31,7 @@ The PAS owns the administrative *who, when, where, what visit type, what bed, wh
 ### Prerequisites
 
 - Rust 1.100.0, the version pinned in `rust-toolchain.toml`. The crates declare `rust-version = "1.98"` (two releases behind, the oldest Axa 0.20 builds with) and build with it
-- PostgreSQL 18+
+- PostgreSQL 19+
 - Podman (optional, recommended for local Postgres)
 
 ### Bootstrap a working server
@@ -99,7 +99,7 @@ A summary. `Cargo.toml` is the source of truth.
 | **Web Framework**    | Axum 0.8 (`macros`)                         | HTTP server and routing                  |
 | **HTTP middleware**  | tower (`util`), tower-http (`cors`, `trace`, `compression-full`, `request-id`) | CORS / trace / compression / request id |
 | **Templates**        | Tera 1.20                                   | Server-side rendering for letters + dashboard |
-| **Database**         | PostgreSQL 18+                              | Persistence                              |
+| **Database**         | PostgreSQL 19+                              | Persistence                              |
 | **Database**         | sqlx 0.9 (`postgres`, `runtime-tokio`), through `src/db/sql.rs` | Literal SQL, checked by a test that prepares every statement |
 | **Migrations**       | SQL files under `sqlx::migrate` + `pas-migrate` CLI | Schema management |
 | **Streaming**        | InMemoryEventPublisher (production + tests) + `Hl7v2MllpPublisher` (outbound ADT) + `WebhookEventPublisher` (v0.14, HMAC-signed HTTP POST) + `CompositePublisher` fan-out + `FluvioEventPublisher` stub | Event publishing |
@@ -145,6 +145,8 @@ patient-administration-system-with-rust/
 ## API Endpoint Reference
 
 User context for audit logging is taken from headers: `X-User-Id`, `X-User-Ip`, `X-User-Agent`. When `API_TOKEN` is set, all `/api/*` endpoints (except `/api/health`) require `Authorization: Bearer <token>`. With `PAS_REQUIRE_AUTH=true` they need a per-user token; `../scripts/dev-auth.sh` sets that up for development.
+
+**"Now".** Wherever a request takes an instant (a JSON or CSV field, a FHIR `dateTime` or `instant`, an HL7 v2 date-time), the word `now` is accepted in its place. It means the instant the request was received, and is saved in UTC. It needs no time zone. The OpenAPI document and the FHIR specification do not say so: it is this server's addition. A time of day on its own (a session template's `start_time`) does not take it.
 
 The table lists the main routes. [`spec/openapi.json`](../spec/openapi.json) has all 298, and Swagger UI serves the same document at `/swagger-ui/`.
 
@@ -586,10 +588,10 @@ cargo fmt --check --all                                   # formatting clean
 
 ## Status
 
-**Version:** v0.50.0 — library + `patient-administration-system` binary + `pas-seed` binary + `pas-migrate` binary. See [`CHANGELOG.md`](CHANGELOG.md) for the per-release summary.
+**Version:** v0.51.0 — library + `patient-administration-system` binary + `pas-seed` binary + `pas-migrate` binary. See [`CHANGELOG.md`](CHANGELOG.md) for the per-release summary.
 
 What is built and what is not changes with every release, so it is generated rather than written here: see [`spec/14-implementation-status.md`](../spec/14-implementation-status.md), and [`tasks.md`](../tasks.md) for the open work.
 
 ## License
 
-Available under any one of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-only, OGL-UK-3.0 or CC-BY-SA-4.0, at your choice. See [`LICENSE.md`](../LICENSE.md).
+Available under any one of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-only, OGL-UK-3.0, CC-BY-SA-4.0 or CECILL-B, at your choice. See [`LICENSE.md`](../LICENSE.md).

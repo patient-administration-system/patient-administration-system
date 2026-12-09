@@ -1,0 +1,31 @@
+Bienvenue dans les Discussions du Système d'administration des patients
+
+Les Discussions sont désormais ouvertes pour le Système d'administration des patients (Patient Administration System) : un système administratif (non clinique) open source pour les hôpitaux et les cliniques, qui gère les rendez-vous, les rappels et les réponses, les listes d'attente, les orientations, ainsi que les demandes de transport et de visites virtuelles. C'est ici que vous pouvez poser vos questions, proposer des modifications et partager ce que vous construisez avec le système.
+
+## Ce que cela signifie pour vous
+
+- Vous pouvez poser une question sans ouvrir de ticket (issue).
+- Vous pouvez proposer une idée et recevoir des retours avant que quiconque n'écrive du code.
+- Les mainteneurs publieront ici les nouveautés, comme les nouvelles versions et les changements de cap.
+
+## Où nous en sommes aujourd'hui
+
+Le système est construit et testé, mais il **n'est pas utilisé avec de vrais patients**. Presque tout ce qui reste exige des personnes ou des tiers : un responsable de la sécurité clinique, l'approbation de l'analyse d'impact relative à la protection des données, de vrais fournisseurs de messagerie, un test d'intrusion externe, des tests d'utilisabilité avec des patients et des agents, et la relecture des traductions par des locuteurs natifs. Le chemin vers la production recense chaque point avec une estimation de son avancement :
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+## Où aller selon votre besoin
+
+- **Questions** sur l'exécution ou l'utilisation du système : Questions et réponses (Q&R)
+- **Suggestions** de fonctionnalités ou de changements : Idées
+- **Décisions** pour lesquelles nous souhaitons votre vote : Sondages
+- **Quelque chose que vous avez construit** ou essayé avec le système : Montrer et raconter
+- **Tout autre sujet**, y compris les présentations : Général
+- **Bogues** : Issues, sur https://github.com/patient-administration-system/patient-administration-system/issues
+- **Problèmes de sécurité** : pas ici. Suivez la politique de sécurité sur https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+Avant de proposer du code, lisez le guide de contribution :
+https://github.com/patient-administration-system/patient-administration-system/blob/main/CONTRIBUTING.md
+
+## Que faire ensuite
+
+Rendez-vous dans Général et présentez-vous : dites-nous qui vous êtes et ce qui vous a amené au projet. Les commentaires de ce message sont également ouverts ; répondez ici si le fonctionnement des Discussions n'est pas clair pour vous.

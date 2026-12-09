@@ -1,0 +1,31 @@
+欢迎来到患者管理系统讨论区
+
+患者管理系统的讨论区现已开放。该系统是面向医院和诊所的开源行政（非临床）系统，负责处理预约、提醒与回复、候诊名单、转诊，以及交通和线上就诊请求。您可以在这里提问、建议修改，并分享您用它构建的成果。
+
+## 这对您意味着什么
+
+- 无需新建议题（issue），即可提出问题。
+- 在任何人编写代码之前，您就可以提出想法并获得反馈。
+- 维护者会在这里发布新闻，例如版本发布和方向调整。
+
+## 目前进展
+
+该系统已构建并经过测试，但**尚未用于真实患者**。剩下的大部分工作需要人员或外部机构参与：临床安全官、数据保护影响评估的签署、真实的消息运营商、外部渗透测试、由患者和员工参与的可用性测试，以及由母语人士审校译文。投产路径列出了每一项，并估计了各项的完成程度：
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+## 各类内容该去哪里
+
+- **问题**，关于运行或使用：问答
+- **建议**，关于功能或修改：创意
+- **需要您投票的选择**：投票
+- **您构建或尝试过的成果**：展示与分享
+- **其他任何内容**，包括自我介绍：综合
+- **缺陷**：议题（Issues），网址为 https://github.com/patient-administration-system/patient-administration-system/issues
+- **安全问题**：请勿在此发布。请遵循安全政策：https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+在贡献代码之前，请阅读贡献指南：
+https://github.com/patient-administration-system/patient-administration-system/blob/main/CONTRIBUTING.md
+
+## 接下来做什么
+
+请前往“综合”，做个自我介绍：告诉我们您是谁，以及是什么让您关注这个项目。本帖的评论也已开放，如果对讨论区的使用方式有任何不清楚之处，请在此回复。

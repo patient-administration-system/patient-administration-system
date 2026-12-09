@@ -100,13 +100,13 @@ impl Report {
 }
 
 pub(super) fn csv_field(v: &str) -> String {
-    // Also stops a value starting with = + - @ from running as a formula in a spreadsheet.
-    let v = if v.starts_with(['=', '+', '-', '@']) {
+    // Also stops a value starting with = + - @ tab or CR from running as a formula in a spreadsheet.
+    let v = if v.starts_with(['=', '+', '-', '@', '\t', '\r']) {
         format!("'{v}")
     } else {
         v.to_string()
     };
-    if v.contains([',', '"', '\n']) {
+    if v.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", v.replace('"', "\"\""))
     } else {
         v
@@ -266,6 +266,7 @@ mod tests {
             Dim::Notice,
         ] {
             assert_eq!(Dim::parse(d.name()), Some(d));
+            assert!(!d.sql().is_empty());
         }
         for d in [
             RefillDim::NoticeBand,
@@ -276,6 +277,7 @@ mod tests {
             RefillDim::DeprivationQuintile,
         ] {
             assert_eq!(RefillDim::parse(d.name()), Some(d));
+            assert!(!d.sql().is_empty());
         }
         assert_eq!(Dim::parse("shoe_size"), None);
         assert_eq!(RefillDim::parse("shoe_size"), None);

@@ -13,8 +13,9 @@
 //! `tests/qual6_settings_test.rs` fails if any other file under `src/` (outside tests and `src/bin`) reads
 //! the environment.
 
-/// The service time zone when `PAS_TIMEZONE` is unset: the one place it is named (QUAL-40 counts it once).
-pub const DEFAULT_TIME_ZONE: &str = "Europe/London";
+/// A zone name shown as an example, and used by tests: the one place it is named (QUAL-40 counts it once). It is
+/// not a default: with `PAS_TIMEZONE` unset there is no zone (NFR-41).
+pub const EXAMPLE_TIME_ZONE: &str = "Europe/London";
 
 /// What a variable holds and what is acceptable.
 #[derive(Debug, Clone, Copy)]
@@ -92,6 +93,7 @@ pub const VARS: &[Var] = &[
     // Timers and windows.
     int_var("PAS_TOLERANCE_CHECK_MINUTES", 60, 0, 10_080),
     int_var("PAS_FOLLOW_UP_HOURS", 48, 1, 8_760),
+    int_var("PAS_EXPORT_HOURS", 24, 1, 168),
     int_var("PAS_OFFER_MINUTES", 30, 1, 10_080),
     int_var("PAS_REMINDER_MAX_TOUCHES", 4, 1, 50),
     int_var("PAS_REBOOK_HORIZON_DAYS", 42, 1, 365),
@@ -264,7 +266,7 @@ pub fn problem(v: &Var, raw: &str) -> Option<String> {
             .then(|| "must be valid JSON".to_string()),
         Kind::TimeZone => crate::time::zone(raw)
             .is_none()
-            .then(|| format!("must be a time zone name such as {DEFAULT_TIME_ZONE}")),
+            .then(|| format!("must be a time zone name such as {EXAMPLE_TIME_ZONE}")),
         Kind::Text => None,
     }
 }
@@ -324,7 +326,7 @@ mod tests {
         assert!(problem(weights, "{\"lead_time\": 0.1}").is_none());
         assert!(problem(weights, "{lead_time").is_some());
         let zone = var("PAS_TIMEZONE").expect("registered");
-        assert!(problem(zone, DEFAULT_TIME_ZONE).is_none());
+        assert!(problem(zone, EXAMPLE_TIME_ZONE).is_none());
         assert!(problem(zone, "London").is_some());
         let switch = var("PAS_REQUIRE_AUTH").expect("registered");
         assert!(problem(switch, "yes").is_none());
@@ -483,5 +485,23 @@ mod tests {
             }
         }
         assert!(checked > 20, "only {checked} numeric settings were checked");
+
+        // Runtime calls to the const helpers + Kind::Text branch.
+        let f = flag_var("PAS_TEST_FLAG");
+        assert!(matches!(f.kind, Kind::Flag { default: false }));
+        let i = int_var("PAS_TEST_INT", 5, 1, 10);
+        assert!(matches!(
+            i.kind,
+            Kind::Int {
+                default: 5,
+                min: 1,
+                max: 10
+            }
+        ));
+        let t = Var {
+            name: "PAS_TEST_TEXT",
+            kind: Kind::Text,
+        };
+        assert!(problem(&t, "anything").is_none());
     }
 }

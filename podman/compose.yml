@@ -7,7 +7,7 @@
 #
 # Postgres:  postgres://pas:pas_dev_password@localhost:${PAS_PG_PORT:-5432}/pas
 # Keycloak:  http://localhost:${PAS_KEYCLOAK_PORT:-8180}  (admin / admin, development only)
-# Redis:     redis://localhost:${PAS_REDIS_PORT:-6379}  (no password, development only; nothing in the PAS uses it yet)
+# Redis:     redis://localhost:${PAS_REDIS_PORT:-6379}  (no password, development only; used by UI when OIDC_SESSION_STORE=redis)
 #
 # Ports listen on 127.0.0.1 only: the passwords here are published, so nothing else on the network may reach
 # them. Ports are overridable when another stack already holds them, e.g.
@@ -16,7 +16,7 @@
 
 services:
   postgres:
-    image: docker.io/library/postgres:18
+    image: docker.io/library/postgres:19
     environment:
       POSTGRES_USER: pas
       POSTGRES_PASSWORD: pas_dev_password

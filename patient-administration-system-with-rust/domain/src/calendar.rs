@@ -339,6 +339,39 @@ mod tests {
         )
         .unwrap();
         assert!(c.add_working_days(d(2026, 1, 1), 1).is_err());
+
+        // `WorkingCalendar::new` refuses all seven days off directly, and `from_env` returns a valid calendar.
+        assert!(
+            WorkingCalendar::new(
+                [
+                    Weekday::Monday,
+                    Weekday::Tuesday,
+                    Weekday::Wednesday,
+                    Weekday::Thursday,
+                    Weekday::Friday,
+                    Weekday::Saturday,
+                    Weekday::Sunday,
+                ],
+                [],
+            )
+            .is_err()
+        );
+        assert!(WorkingCalendar::from_env().is_ok());
+
+        // Walking past MAX_STEPS during the `left > 0` loop also returns an out-of-range error.
+        let mon_only = WorkingCalendar::new(
+            [
+                Weekday::Tuesday,
+                Weekday::Wednesday,
+                Weekday::Thursday,
+                Weekday::Friday,
+                Weekday::Saturday,
+                Weekday::Sunday,
+            ],
+            [],
+        )
+        .unwrap();
+        assert!(mon_only.add_working_days(d(2026, 1, 5), 2000).is_err());
     }
 
     #[test]

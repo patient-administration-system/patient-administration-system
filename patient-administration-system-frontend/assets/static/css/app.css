@@ -14,6 +14,8 @@
 body { margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
+.skip-link { position: absolute; inset-inline-start: -9999px; top: 8px; padding: 6px 12px; background: var(--accent); color: #ffffff; border-radius: 4px; z-index: 100; }
+.skip-link:focus { inset-inline-start: 12px; }
 
 /* Lily `header` / `footer` — page chrome. */
 .header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 24px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
@@ -37,11 +39,11 @@ a:hover { text-decoration: underline; }
 .data-table-body .data-table-row:last-child .data-table-td { border-bottom: none; }
 .num { font-variant-numeric: tabular-nums; text-align: right; }
 
-/* Lily `badge`. */
+/* Lily `badge` (contrast >= 4.5:1 for WCAG 2.2 AA). */
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #f1f5f9; color: var(--fg); }
-.badge[data-status="ok"] { background: #dcfce7; color: var(--ok); }
-.badge[data-status="warn"] { background: #fef3c7; color: var(--warn); }
-.badge[data-status="error"] { background: #fee2e2; color: var(--error); }
+.badge[data-status="ok"] { background: #dcfce7; color: #166534; }
+.badge[data-status="warn"] { background: #fef3c7; color: #92400e; }
+.badge[data-status="error"] { background: #fee2e2; color: #991b1b; }
 
 /* Lily `alert` — used for empty states + inline diagnostics. */
 .alert { color: var(--muted); font-style: italic; padding: 8px 0; }

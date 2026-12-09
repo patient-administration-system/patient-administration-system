@@ -413,5 +413,24 @@ mod tests {
         }
         assert!(delivery_channel_from_str("pigeon").is_err());
         assert!(letter_status_from_str("lost").is_err());
+
+        let now = jiff::Timestamp::now();
+        let bad_vars = letter_template::Model {
+            id: Uuid::new_v4(),
+            name: "t".into(),
+            subject: "s".into(),
+            body_tera: "b".into(),
+            required_variables: serde_json::json!(123),
+            channels: serde_json::json!(["sms"]),
+            active: true,
+            locale: "en".into(),
+            created_at: now,
+            updated_at: now,
+        };
+        assert!(template_from_model(bad_vars.clone()).is_err());
+        let mut bad_ch = bad_vars;
+        bad_ch.required_variables = serde_json::json!([]);
+        bad_ch.channels = serde_json::json!(123);
+        assert!(template_from_model(bad_ch).is_err());
     }
 }

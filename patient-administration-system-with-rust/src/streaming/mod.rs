@@ -71,6 +71,13 @@ pub trait EventPublisher: Send + Sync {
     /// Publish a single event. Backends are expected to either persist the
     /// event durably or hand it to a transport such as Fluvio.
     async fn publish(&self, event: DomainEvent) -> Result<()>;
+
+    /// Who an event of this type reaches when [`Self::publish`] succeeds, for the disclosure log (OEMR-3): a
+    /// short name and the receiver's address, never a credential. A publisher that sends nowhere answers
+    /// nothing, which is the default.
+    fn recipients(&self, _event_type: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// A publisher that keeps nothing (audit PA-05, PA-11). Two uses:
@@ -124,6 +131,10 @@ impl EventPublisher for InMemoryEventPublisher {
     async fn publish(&self, event: DomainEvent) -> Result<()> {
         self.events.lock().await.push(event);
         Ok(())
+    }
+
+    fn recipients(&self, _event_type: &str) -> Vec<String> {
+        vec!["in-memory test publisher".to_string()]
     }
 }
 
@@ -238,6 +249,18 @@ impl EventPublisher for CompositePublisher {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .forget(id, self.children.len());
         Ok(())
+    }
+
+    fn recipients(&self, event_type: &str) -> Vec<String> {
+        let mut all: Vec<String> = Vec::new();
+        for child in &self.children {
+            for r in child.recipients(event_type) {
+                if !all.contains(&r) {
+                    all.push(r);
+                }
+            }
+        }
+        all
     }
 }
 
@@ -450,5 +473,34 @@ mod tests {
         // IDs from different calls differ.
         let e2 = DomainEvent::new("X", json!({}));
         assert_ne!(e.id, e2.id);
+    }
+
+    #[tokio::test]
+    async fn test_default_publishers_and_composite_is_empty() {
+        let mem = Arc::new(InMemoryEventPublisher::default());
+        let composite = CompositePublisher::new(vec![mem]);
+        assert!(!composite.is_empty());
+        assert_eq!(composite.len(), 1);
+
+        #[expect(
+            clippy::default_constructed_unit_structs,
+            reason = "explicitly exercises the Default impl for FluvioEventPublisher"
+        )]
+        let fluvio = FluvioEventPublisher::default();
+        assert!(
+            fluvio
+                .publish(DomainEvent::new("Test", json!({})))
+                .await
+                .is_err()
+        );
+
+        // Delivered cache evicts oldest entries once it passes DELIVERED_CAP.
+        let mut d = Delivered::default();
+        let first = uuid::Uuid::new_v4();
+        d.add((first, 0));
+        for _ in 0..DELIVERED_CAP {
+            d.add((uuid::Uuid::new_v4(), 0));
+        }
+        assert!(!d.has((first, 0)));
     }
 }

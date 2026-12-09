@@ -53,3 +53,29 @@ macro_rules! json {
     ($($t:tt)*) => { $crate::tpl::Plain($crate::tpl::PlainValue(serde_json::json!($($t)*))) };
 }
 pub(crate) use json;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_value_serializes_all_json_variants_and_number_forms() {
+        let payload = Plain(PlainValue(serde_json::json!({
+            "null": null,
+            "bool": true,
+            "i64": -42,
+            "u64": u64::MAX,
+            "f64": 3.5,
+            "str": "ok",
+            "arr": [1, "two", false]
+        })));
+        let rendered = serde_json::to_string(&payload).expect("serialize");
+        assert!(rendered.contains("-42"), "{rendered}");
+        assert!(rendered.contains(&u64::MAX.to_string()), "{rendered}");
+        assert!(rendered.contains("3.5"), "{rendered}");
+        if let Ok(huge) = serde_json::from_str::<Value>("1e500") {
+            let huge_rendered = serde_json::to_string(&Plain(PlainValue(huge))).expect("serialize");
+            assert!(huge_rendered.contains("500"), "{huge_rendered}");
+        }
+    }
+}

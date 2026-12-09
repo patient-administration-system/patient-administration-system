@@ -292,3 +292,571 @@ struct ResolvedHeader {
 // ─── /api/hl7/v2/mfn-location (MFN^M05) ────────────────────────────────
 
 // ─── /api/hl7/v2/batch (FHS/BHS envelope dispatcher) ───────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::upstream::{
+        MergeOutcome, Person, PersonCreate, PersonMatch, StubPersonClient, UpstreamAuditEntry,
+        Worker, WorkerMatch,
+    };
+    use async_trait::async_trait;
+    use axum::response::IntoResponse;
+    use std::sync::Arc;
+    use uuid::Uuid;
+
+    async fn closed_state(with_person: bool) -> AppState {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let state = AppState::new(
+            pool,
+            Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+        if with_person {
+            state.with_person_client(Arc::new(StubPersonClient::new()))
+        } else {
+            state
+        }
+    }
+
+    async fn ack_body(resp: impl IntoResponse) -> String {
+        let r = resp.into_response();
+        let bytes = axum::body::to_bytes(r.into_body(), 1024 * 1024)
+            .await
+            .expect("body");
+        String::from_utf8(bytes.to_vec()).expect("utf8")
+    }
+
+    struct FailingPersonClient;
+
+    #[async_trait]
+    impl PersonClient for FailingPersonClient {
+        async fn ping(&self) -> crate::Result<()> {
+            Err(crate::Error::upstream("down"))
+        }
+        async fn create(&self, _: PersonCreate, _: &UpstreamUserContext) -> crate::Result<Person> {
+            Err(crate::Error::upstream("create down"))
+        }
+        async fn get(&self, _: Uuid, _: &UpstreamUserContext) -> crate::Result<Person> {
+            Err(crate::Error::upstream("get down"))
+        }
+        async fn update(
+            &self,
+            _: Uuid,
+            _: PersonCreate,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<Person> {
+            Err(crate::Error::upstream("update down"))
+        }
+        async fn delete(&self, _: Uuid, _: &UpstreamUserContext) -> crate::Result<()> {
+            Err(crate::Error::upstream("delete down"))
+        }
+        async fn search(
+            &self,
+            _: &str,
+            _: u32,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<Vec<Person>> {
+            Err(crate::Error::upstream("search down"))
+        }
+        async fn match_persons(
+            &self,
+            _: PersonCreate,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<Vec<PersonMatch>> {
+            Err(crate::Error::upstream("match down"))
+        }
+        async fn check_duplicates(
+            &self,
+            _: PersonCreate,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<Vec<PersonMatch>> {
+            Err(crate::Error::upstream("dup down"))
+        }
+        async fn merge(
+            &self,
+            _: Uuid,
+            _: Uuid,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<MergeOutcome> {
+            Err(crate::Error::upstream("merge down"))
+        }
+        async fn masked(&self, _: Uuid, _: &UpstreamUserContext) -> crate::Result<Person> {
+            Err(crate::Error::upstream("masked down"))
+        }
+        async fn export(
+            &self,
+            _: Uuid,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<serde_json::Value> {
+            Err(crate::Error::upstream("export down"))
+        }
+        async fn audit(
+            &self,
+            _: Uuid,
+            _: u32,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<Vec<UpstreamAuditEntry>> {
+            Err(crate::Error::upstream("audit down"))
+        }
+        async fn bulk_export(
+            &self,
+            _: &str,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<(String, Vec<u8>)> {
+            Err(crate::Error::upstream("bulk_export down"))
+        }
+        async fn bulk_import(
+            &self,
+            _: &str,
+            _: Vec<u8>,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<serde_json::Value> {
+            Err(crate::Error::upstream("bulk_import down"))
+        }
+    }
+
+    struct ConfigurableWorkerClient {
+        fail_search: bool,
+        fail_mutate: bool,
+        existing: Option<Worker>,
+    }
+
+    #[async_trait]
+    impl WorkerClient for ConfigurableWorkerClient {
+        async fn ping(&self) -> crate::Result<()> {
+            Ok(())
+        }
+        async fn create(&self, _: WorkerCreate, _: &UpstreamUserContext) -> crate::Result<Worker> {
+            if self.fail_mutate {
+                return Err(crate::Error::upstream("create down"));
+            }
+            Ok(Worker {
+                id: Uuid::new_v4(),
+                data: serde_json::Map::new(),
+            })
+        }
+        async fn get(&self, _: Uuid, _: &UpstreamUserContext) -> crate::Result<Worker> {
+            Err(crate::Error::upstream("unused"))
+        }
+        async fn update(
+            &self,
+            id: Uuid,
+            _: WorkerCreate,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<Worker> {
+            if self.fail_mutate {
+                return Err(crate::Error::upstream("update down"));
+            }
+            Ok(Worker {
+                id,
+                data: serde_json::Map::new(),
+            })
+        }
+        async fn delete(&self, _: Uuid, _: &UpstreamUserContext) -> crate::Result<()> {
+            if self.fail_mutate {
+                return Err(crate::Error::upstream("delete down"));
+            }
+            Ok(())
+        }
+        async fn search(
+            &self,
+            _: &str,
+            _: u32,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<Vec<Worker>> {
+            if self.fail_search {
+                return Err(crate::Error::upstream("search down"));
+            }
+            Ok(self.existing.clone().into_iter().collect())
+        }
+        async fn match_workers(
+            &self,
+            _: WorkerCreate,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<Vec<WorkerMatch>> {
+            Ok(Vec::new())
+        }
+        async fn check_duplicates(
+            &self,
+            _: WorkerCreate,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<Vec<WorkerMatch>> {
+            Ok(Vec::new())
+        }
+        async fn merge(
+            &self,
+            _: Uuid,
+            _: Uuid,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<MergeOutcome> {
+            Err(crate::Error::upstream("unused"))
+        }
+        async fn masked(&self, _: Uuid, _: &UpstreamUserContext) -> crate::Result<Worker> {
+            Err(crate::Error::upstream("unused"))
+        }
+        async fn export(
+            &self,
+            _: Uuid,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<serde_json::Value> {
+            Err(crate::Error::upstream("unused"))
+        }
+        async fn audit(
+            &self,
+            _: Uuid,
+            _: u32,
+            _: &UpstreamUserContext,
+        ) -> crate::Result<Vec<UpstreamAuditEntry>> {
+            Ok(Vec::new())
+        }
+    }
+
+    #[tokio::test]
+    async fn adt_and_adt_changes_return_ae_acks_on_db_and_upstream_errors() {
+        let state = closed_state(true).await;
+        let no_person = closed_state(false).await;
+        let failing_person = closed_state(false)
+            .await
+            .with_person_client(Arc::new(FailingPersonClient));
+        let headers = HeaderMap::new();
+
+        let msg_pv1 = "MSH|^~\\&|S|F|P|H|20260101120000||ADT^A01|M1|P|2.5\rPID|1||MRN1||Doe^Jane\rPV1|1|I|W1^R1^B1";
+        // Missing person client on transfer and discharge.
+        assert!(
+            ack_body(transfer(State(no_person.clone()), headers.clone(), msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(discharge(State(no_person), headers.clone(), msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+
+        // Failing person client on add_person, admit, transfer, discharge.
+        assert!(
+            ack_body(
+                add_person(
+                    State(failing_person.clone()),
+                    headers.clone(),
+                    msg_pv1.into()
+                )
+                .await
+            )
+            .await
+            .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(
+                admit(
+                    State(failing_person.clone()),
+                    headers.clone(),
+                    msg_pv1.into()
+                )
+                .await
+            )
+            .await
+            .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(
+                transfer(
+                    State(failing_person.clone()),
+                    headers.clone(),
+                    msg_pv1.into()
+                )
+                .await
+            )
+            .await
+            .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(discharge(State(failing_person), headers.clone(), msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+
+        // Closed DB error branches across admit, transfer, discharge, register, and every adt_changes handler.
+        assert!(
+            ack_body(admit(State(state.clone()), headers.clone(), msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(transfer(State(state.clone()), headers.clone(), msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(discharge(State(state.clone()), headers.clone(), msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(register(State(state.clone()), headers.clone(), msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(pre_admit(State(state.clone()), headers.clone(), msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(cancel_pre_admit(State(state.clone()), headers.clone(), msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(
+                change_to_inpatient(State(state.clone()), headers.clone(), msg_pv1.into()).await
+            )
+            .await
+            .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(
+                change_to_outpatient(State(state.clone()), headers.clone(), msg_pv1.into()).await
+            )
+            .await
+            .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(cancel_admit(State(state.clone()), headers.clone(), msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(cancel_transfer(State(state.clone()), headers.clone(), msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(cancel_discharge(State(state.clone()), headers.clone(), msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(leave_start(State(state.clone()), headers.clone(), msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(leave_end(State(state), headers, msg_pv1.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+    }
+
+    #[tokio::test]
+    async fn master_and_scheduling_handlers_cover_validation_and_upstream_error_branches() {
+        let state = closed_state(true).await;
+        let headers = HeaderMap::new();
+
+        // mfn_staff without worker_client.
+        let staff_mad = "MSH|^~\\&|S|F|P|H|20260101120000||MFN^M02|S1|P|2.5\rMFI|PRA||UPD\rMFE|MAD|||STF1\rSTF|STF1||Jones^Gareth^Owen||M|19800101|A";
+        assert!(
+            ack_body(mfn_staff(State(state.clone()), headers.clone(), staff_mad.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+
+        // mfn_staff with failing search, failing create, failing update, failing delete.
+        let existing_worker = Worker {
+            id: Uuid::new_v4(),
+            data: serde_json::json!({"identifiers": [{"value": "STF1"}]})
+                .as_object()
+                .cloned()
+                .unwrap(),
+        };
+        let s_search_fail = state
+            .clone()
+            .with_worker_client(Arc::new(ConfigurableWorkerClient {
+                fail_search: true,
+                fail_mutate: false,
+                existing: None,
+            }));
+        assert!(
+            ack_body(mfn_staff(State(s_search_fail), headers.clone(), staff_mad.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+
+        let s_create_fail = state
+            .clone()
+            .with_worker_client(Arc::new(ConfigurableWorkerClient {
+                fail_search: false,
+                fail_mutate: true,
+                existing: None,
+            }));
+        assert!(
+            ack_body(mfn_staff(State(s_create_fail), headers.clone(), staff_mad.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+
+        let s_mut_fail = state
+            .clone()
+            .with_worker_client(Arc::new(ConfigurableWorkerClient {
+                fail_search: false,
+                fail_mutate: true,
+                existing: Some(existing_worker),
+            }));
+        let staff_mup = staff_mad.replace("MFE|MAD|", "MFE|MUP|");
+        let staff_mdl = staff_mad.replace("MFE|MAD|", "MFE|MDL|");
+        assert!(
+            ack_body(mfn_staff(State(s_mut_fail.clone()), headers.clone(), staff_mup).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        assert!(
+            ack_body(mfn_staff(State(s_mut_fail), headers.clone(), staff_mdl).await)
+                .await
+                .contains("MSA|AE|")
+        );
+
+        // worker_has_identifier without identifiers + apply_staff_item unsupported event code.
+        let bare_worker = Worker {
+            id: Uuid::new_v4(),
+            data: serde_json::Map::new(),
+        };
+        assert!(!master::worker_has_identifier(&bare_worker, "STF1"));
+        let full_item = crate::hl7v2::pid_translation::StaffItem {
+            event_code: "BAD".into(),
+            staff_id: "STF1".into(),
+            family: "Jones".into(),
+            given: "Gareth".into(),
+            middle: Some("Owen".into()),
+            gender: Some("male".into()),
+            birth_date: Some("1980-01-01".into()),
+            active: true,
+        };
+        let wc = master::staff_item_to_worker_create(&full_item);
+        assert_eq!(wc.fields["gender"], "male");
+        assert_eq!(wc.fields["birth_date"], "1980-01-01");
+        let up = UpstreamUserContext {
+            user_id: None,
+            user_ip: None,
+            user_agent: None,
+        };
+        let ok_wc = ConfigurableWorkerClient {
+            fail_search: false,
+            fail_mutate: false,
+            existing: None,
+        };
+        assert!(
+            master::apply_staff_item(&ok_wc, &full_item, &up)
+                .await
+                .is_err()
+        );
+
+        // mfn_location validation: LOC without MFE and empty pairs.
+        let loc_orphan =
+            "MSH|^~\\&|S|F|P|H|20260101120000||MFN^M05|L1|P|2.5\rMFI|LOC||UPD\rLOC|W1^R1^B1";
+        assert!(
+            ack_body(mfn_location(State(state.clone()), headers.clone(), loc_orphan.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        let loc_empty = "MSH|^~\\&|S|F|P|H|20260101120000||MFN^M05|L2|P|2.5\rMFI|LOC||UPD";
+        assert!(
+            ack_body(mfn_location(State(state.clone()), headers.clone(), loc_empty.into()).await)
+                .await
+                .contains("MSA|AE|")
+        );
+
+        // scheduling: missing SCH-11, end overflow, missing SCH on modify, closed DB on reschedule/modify.
+        let fid = Uuid::new_v4();
+        let s13_no_start = format!(
+            "MSH|^~\\&|S|F|P|H|20260101120000||SIU^S13|R1|P|2.5\rSCH||{fid}\rPID|1||MRN1||Doe^Jane"
+        );
+        assert!(
+            ack_body(
+                schedule_reschedule(State(state.clone()), headers.clone(), s13_no_start).await
+            )
+            .await
+            .contains("MSA|AE|")
+        );
+        let s13_overflow = format!(
+            "MSH|^~\\&|S|F|P|H|20260101120000||SIU^S13|R2|P|2.5\rSCH||{fid}|||||||999999999|MIN|^^^99991231235959\rPID|1||MRN1||Doe^Jane"
+        );
+        assert!(
+            ack_body(
+                schedule_reschedule(State(state.clone()), headers.clone(), s13_overflow).await
+            )
+            .await
+            .contains("MSA|AE|")
+        );
+        let s13_db = format!(
+            "MSH|^~\\&|S|F|P|H|20260101120000||SIU^S13|R3|P|2.5\rSCH||{fid}|||||||30|MIN|^^^20260601100000\rPID|1||MRN1||Doe^Jane"
+        );
+        assert!(
+            ack_body(schedule_reschedule(State(state.clone()), headers.clone(), s13_db).await)
+                .await
+                .contains("MSA|AE|")
+        );
+        let s14_no_sch =
+            "MSH|^~\\&|S|F|P|H|20260101120000||SIU^S14|R4|P|2.5\rPID|1||MRN1||Doe^Jane";
+        assert!(
+            ack_body(
+                schedule_modify(State(state.clone()), headers.clone(), s14_no_sch.into()).await
+            )
+            .await
+            .contains("MSA|AE|")
+        );
+        let s14_db = format!(
+            "MSH|^~\\&|S|F|P|H|20260101120000||SIU^S14|R5|P|2.5\rSCH||{fid}\rPID|1||MRN1||Doe^Jane"
+        );
+        assert!(
+            ack_body(schedule_modify(State(state), headers, s14_db).await)
+                .await
+                .contains("MSA|AE|")
+        );
+    }
+
+    #[tokio::test]
+    async fn empty_staff_item_and_no_msh_batch_and_merge_delete_errors_are_handled() {
+        let bare_item = crate::hl7v2::pid_translation::StaffItem {
+            event_code: "MAD".into(),
+            staff_id: "STF2".into(),
+            family: String::new(),
+            given: String::new(),
+            middle: None,
+            gender: None,
+            birth_date: None,
+            active: false,
+        };
+        let wc = master::staff_item_to_worker_create(&bare_item);
+        assert!(!wc.fields.contains_key("name"));
+        assert!(!wc.fields.contains_key("gender"));
+        assert!(!wc.fields.contains_key("birth_date"));
+
+        let state = closed_state(true).await;
+        let headers = HeaderMap::new();
+        // Empty message (no MSH) in batch dispatch returns AR ACK.
+        let empty_msg = crate::hl7v2::Message {
+            separators: Default::default(),
+            segments: vec![],
+        };
+        let batch_ack = batches::dispatch_inner_to_ack_body(&state, &headers, &empty_msg).await;
+        assert!(batch_ack.contains("MSA|AR|"), "{batch_ack}");
+
+        // A08 update and A23 delete with StubPersonClient succeed; A40 merge hits closed DB propagation error.
+        let stub = Arc::new(StubPersonClient::new());
+        let src_id = Uuid::new_v4();
+        stub.insert(Person {
+            id: src_id,
+            data: serde_json::json!({"identifiers": [{"value": "SRC-MRN"}]})
+                .as_object()
+                .cloned()
+                .unwrap(),
+        });
+        let merge_state = closed_state(false).await.with_person_client(stub);
+        let a40 = "MSH|^~\\&|S|F|P|H|20260101120000||ADT^A40|MG1|P|2.5\rPID|1||TGT-MRN||Doe^Jane\rMRG|SRC-MRN";
+        let merge_ack = ack_body(merge(State(merge_state), headers, a40.into()).await).await;
+        assert!(merge_ack.contains("MSA|AE|"), "{merge_ack}");
+    }
+}

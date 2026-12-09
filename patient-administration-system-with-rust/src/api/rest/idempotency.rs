@@ -294,4 +294,57 @@ mod tests {
             assert!(!valid_key(bad), "{bad:?}");
         }
     }
+
+    #[tokio::test]
+    async fn idempotency_middleware_rejects_oversize_and_surfaces_closed_db_errors() {
+        use axum::Router;
+        use axum::routing::post;
+        use tower::ServiceExt;
+
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let state = AppState::new(
+            pool,
+            std::sync::Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+        let app = Router::new().route("/test", post(|| async { "ok" })).layer(
+            axum::middleware::from_fn_with_state(state, idempotency_middleware),
+        );
+
+        // Closed DB on claim returns 500 problem.
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/test")
+                    .header("idempotency-key", "key-1")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+
+        // Body exceeding MAX_BODY returns 413.
+        let big = vec![b'a'; MAX_BODY + 16];
+        let resp_big = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/test")
+                    .header("idempotency-key", "key-2")
+                    .body(Body::from(big))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_big.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            problem(StatusCode::INTERNAL_SERVER_ERROR, "boom").status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
 }

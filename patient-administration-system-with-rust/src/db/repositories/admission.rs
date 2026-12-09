@@ -399,4 +399,27 @@ mod tests {
         assert_eq!(back.encounter_id, a.encounter_id);
         assert_eq!(back.bed_id, a.bed_id);
     }
+
+    #[tokio::test]
+    async fn admission_queries_surface_closed_pool_errors() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        assert!(
+            AdmissionRepository::list_by_patient(&pool, Uuid::new_v4())
+                .await
+                .is_err()
+        );
+        assert!(
+            AdmissionRepository::release_bed_assignment(&pool, Uuid::new_v4())
+                .await
+                .is_err()
+        );
+        assert!(
+            AdmissionRepository::lock_and_bump_if_current(&pool, Uuid::new_v4(), None)
+                .await
+                .is_err()
+        );
+    }
 }

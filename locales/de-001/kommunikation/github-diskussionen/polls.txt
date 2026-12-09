@@ -1,0 +1,26 @@
+Welcher Kommunikationskanal zu Patientinnen und Patienten soll zuerst angebunden werden?
+
+## Beschreibung
+
+**Hintergrund.** Das Patient Administration System kann Erinnerungen und andere Nachrichten an Patientinnen und Patienten verfassen, versendet aber bisher nichts über einen echten Anbieter. Jeder Anbieter wird hinter derselben Schnittstelle angebunden; die Wahl des ersten ist also eine Frage der Reihenfolge, nicht des Entwurfs. Eine nationale Nachrichtenplattform des Gesundheitswesens könnte die Verträge mit einzelnen Anbietern ersetzen, doch jeder Kanal erfordert eine Anbindungsvereinbarung mit der Stelle, die ihn betreibt. Der aktuelle Stand steht im Weg in den Betrieb.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Was zu entscheiden ist.** Welcher Kanal als Erstes angebunden und erprobt wird.
+
+**Wie das Ergebnis verwendet wird.** Die Betreuenden lesen die Stimmen und vor allem die Kommentare, zusammen mit dem, was jede Option erfordert (Vertrag, Anbindungsvereinbarung, Testumgebung). Das Ergebnis ist ein Hinweis, keine Bindung.
+
+**Enddatum.** Die Umfrage endet am [Datum eintragen].
+
+Die Umfrage zeigt, *was* gewünscht wird; die Kommentare erklären, *warum*. Schreiben Sie uns gern, wofür Sie den Kanal brauchen.
+
+## Umfragefrage
+
+Welcher Kommunikationskanal zu Patientinnen und Patienten soll zuerst angebunden werden?
+
+## Optionen
+
+1. E-Mail
+2. SMS über einen kommerziellen Anbieter
+3. WhatsApp Business
+4. Nationale Nachrichtenplattform des Gesundheitswesens
+5. Sonstiges (bitte in einem Kommentar beschreiben)

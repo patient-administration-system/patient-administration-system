@@ -1,7 +1,7 @@
 # compose.yml — local development stack.
 #
 # Brings up:
-#   - postgres: PostgreSQL 18 with a named volume for persistence.
+#   - postgres: PostgreSQL 19 with a named volume for persistence.
 #   - pas-server: the PAS server, built from ./Containerfile, waiting for the
 #     database healthcheck before starting.
 #
@@ -12,7 +12,7 @@
 
 services:
   postgres:
-    image: docker.io/library/postgres:18
+    image: docker.io/library/postgres:19
     environment:
       POSTGRES_USER: pas
       POSTGRES_PASSWORD: pas_dev_password
@@ -36,6 +36,8 @@ services:
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: 8080
       RUST_LOG: info
+      # The clinic's time zone, an IANA name. No default (NFR-41): without it, time entry is refused.
+      PAS_TIMEZONE: ${PAS_TIMEZONE:-}
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,7 +1,7 @@
 //! Part of [`super`]: cancelling.
 
 use super::*;
-use crate::db::sql::Transact;
+use crate::db::sql::{Conn, Stmt, Transact};
 
 impl SchedulingService {
     /// Cancel an appointment, free its slot, and record the facts of CAP-1.
@@ -78,9 +78,11 @@ impl SchedulingService {
         Ok(appt)
     }
 
-    /// Move a patient from `appointment_id` to `new_slot_id`: everything is checked first, then
-    /// the old appointment is released as `rescheduled` and the new one booked, so a refusal
-    /// leaves the patient exactly where they were. Returns `(old, new)`.
+    /// Move a patient from `appointment_id` to `new_slot_id`: the old appointment is released as
+    /// `rescheduled` and the new one booked, inside a savepoint, so a refusal leaves the patient exactly
+    /// where they were even when the caller commits its transaction to record the refusal. Some checks (the
+    /// room, another patient's hold) are made only while booking, after the release. The new appointment
+    /// keeps the referral and the waiting-list entry of the old one. Returns `(old, new)`.
     pub(crate) async fn rebook_tx(
         txn: &crate::db::sql::Txn,
         appointment_id: Uuid,
@@ -99,6 +101,8 @@ impl SchedulingService {
                 old.status
             )));
         }
+        // Before the new slot is locked, in the order `book_inner` takes them.
+        AppointmentRepository::lock_patient(txn, old.person_id).await?;
         if old.slot_id == Some(new_slot_id) {
             return Err(Error::conflict(
                 "that is the slot the appointment is already in",
@@ -125,9 +129,31 @@ impl SchedulingService {
                 "patient already has an overlapping appointment",
             ));
         }
+        txn.run(Stmt::text("SAVEPOINT rebook".to_string())).await?;
+        match Self::release_and_book(txn, &old, new_slot_id, ctx).await {
+            Ok(moved) => {
+                txn.run(Stmt::text("RELEASE SAVEPOINT rebook".to_string()))
+                    .await?;
+                Ok(moved)
+            }
+            Err(refusal) => {
+                txn.run(Stmt::text("ROLLBACK TO SAVEPOINT rebook".to_string()))
+                    .await?;
+                Err(refusal)
+            }
+        }
+    }
+
+    /// The writes of a move. Only [`Self::rebook_tx`] calls it, inside its savepoint.
+    async fn release_and_book(
+        txn: &crate::db::sql::Txn,
+        old: &Appointment,
+        new_slot_id: Uuid,
+        ctx: &UserContext,
+    ) -> Result<(Appointment, Appointment)> {
         let cancelled = Self::cancel_tx(
             txn,
-            appointment_id,
+            old.id,
             CancelDetails {
                 cancelled_by: CancelledBy::Patient,
                 barrier_code: None,
@@ -140,6 +166,13 @@ impl SchedulingService {
             .from_waitlist_entry_id
             .map_or(EntryLink::None, EntryLink::Inherit);
         let booked = Self::book_inner(txn, new_slot_id, old.person_id, link, ctx).await?;
+        // The referral is not part of the appointment model, so it is carried over here (FR-214).
+        txn.run(Stmt::new(
+            "UPDATE appointments SET referral_id = \
+             (SELECT referral_id FROM appointments WHERE id = $1) WHERE id = $2",
+            [old.id.into(), booked.id.into()],
+        ))
+        .await?;
         Ok((cancelled, booked))
     }
 
@@ -283,5 +316,31 @@ impl SchedulingService {
         self.publish_cancelled(&old).await;
         self.publish_booked(&new).await;
         Ok((old, new))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cancel_maps_system_reasons_before_hitting_database() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = SchedulingService::new(
+            pool,
+            std::sync::Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+        let err = svc
+            .cancel(
+                Uuid::new_v4(),
+                CancellationReason::Other,
+                &UserContext::system(),
+            )
+            .await
+            .expect_err("closed pool");
+        assert!(matches!(err, Error::Database(_)));
     }
 }

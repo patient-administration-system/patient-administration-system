@@ -1,0 +1,37 @@
+So schlagen Sie dem Patient Administration System eine Idee vor
+
+Diese Rubrik ist für Änderungs- und Funktionsvorschläge gedacht, bevor Code geschrieben wird. Eine Idee lässt sich am besten beurteilen, wenn sie mit dem Problem beginnt, das sie löst; verwenden Sie daher die folgende Vorlage. Kopieren Sie sie in eine neue Diskussion, und behandeln Sie pro Diskussion nur eine Idee.
+
+## So gehen Sie vor
+
+Kopieren Sie den Text und ersetzen Sie jede Zeile in eckigen Klammern.
+
+```
+## Problem
+[Was kaputt ist oder fehlt. Für wen, und in welcher Lage.]
+
+## Vorschlag
+[Was Ihrer Ansicht nach geschehen soll. In einfachen Worten; eine kurze Liste genügt.]
+
+## Alternativen
+[Andere Wege, das Problem zu lösen, die Notlösung, die Sie heute verwenden, und was geschieht, wenn wir nichts tun.]
+
+## Kosten und Risiken
+[Was schwieriger werden könnte: Komplexität, Kompatibilität, Datenschutz, Sicherheit, Wartung.]
+
+## Offene Fragen
+[Was Sie nicht sicher wissen und von anderen prüfen lassen möchten.]
+```
+
+## Bevor Sie posten
+
+- **Suchen Sie zuerst.** Vielleicht hat jemand es schon vorgeschlagen; ergänzen Sie dann Ihren Fall in dieser Diskussion.
+- **Prüfen Sie, was nicht dazugehört.** Das System ist administrativ, nicht klinisch: Es speichert keine Diagnosen, Verordnungen oder Vitalwerte. Die Identität der Patientinnen und Patienten sowie die Personalakten liegen in zwei anderen Diensten, nicht hier.
+- **Denken Sie an Patientensicherheit und Datenschutz.** Wenn die Idee ändert, was Patientinnen und Patienten erfahren, wann sie kontaktiert werden oder welche Daten gespeichert werden, sagen Sie das unter „Kosten und Risiken“.
+
+## Was dann geschieht
+
+Die Betreuenden lesen die Idee und antworten mit Rückfragen. Ideen, die sie umsetzen möchten, kommen in die Aufgabenliste `tasks.md`, zusammen mit einem Test, der zeigt, dass die Arbeit erledigt ist.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/tasks.md
+
+Wer eine Idee postet, bekommt keine Zusage, dass sie umgesetzt wird; manchmal lautet die Antwort Nein, mit Begründung. Am hilfreichsten ist es, wenn Sie uns sagen, ob die Idee Ihre Lage löst und warum.

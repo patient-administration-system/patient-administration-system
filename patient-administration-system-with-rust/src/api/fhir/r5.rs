@@ -827,4 +827,19 @@ mod tests {
         let empty = person("Patient", Uuid::new_v4(), &Map::new());
         assert_eq!(empty.as_object().unwrap().len(), 2);
     }
+
+    #[test]
+    fn base_url_honors_env_override_and_trims_trailing_slash() {
+        let prev = std::env::var("PAS_FHIR_R5_BASE_URL").ok();
+        // SAFETY: unit test restores env var before returning.
+        unsafe { std::env::set_var("PAS_FHIR_R5_BASE_URL", "https://fhir.example.wales/r5/") };
+        assert_eq!(base_url(&HeaderMap::new()), "https://fhir.example.wales/r5");
+        // SAFETY: restore.
+        unsafe {
+            match prev {
+                Some(v) => std::env::set_var("PAS_FHIR_R5_BASE_URL", v),
+                None => std::env::remove_var("PAS_FHIR_R5_BASE_URL"),
+            }
+        }
+    }
 }

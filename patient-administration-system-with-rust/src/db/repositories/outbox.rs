@@ -274,4 +274,17 @@ mod tests {
         });
         assert!(v.is_object());
     }
+
+    #[tokio::test]
+    async fn test_dead_letter_find_by_id_on_closed_pool_returns_err() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        assert!(
+            DeadLetterRepository::find_by_id(&pool, Uuid::new_v4())
+                .await
+                .is_err()
+        );
+    }
 }

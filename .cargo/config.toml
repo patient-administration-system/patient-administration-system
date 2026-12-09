@@ -1,0 +1,4 @@
+# For `cargo run` and `cargo test` only. The server has no default time zone (NFR-41): with none set it refuses
+# time entry. This gives development and the tests one; a value already in the environment wins.
+[env]
+PAS_TIMEZONE = "Europe/London"

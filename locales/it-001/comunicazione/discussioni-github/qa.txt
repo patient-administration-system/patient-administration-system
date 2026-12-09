@@ -1,0 +1,32 @@
+Come porre una domanda che riceva una risposta rapida
+
+Questa categoria serve per le domande sull'installazione, l'esecuzione e l'uso di Patient Administration System. Una domanda concreta riceve risposta più in fretta, quindi includa le informazioni qui sotto. Una domanda per discussione.
+
+## Prima di chiedere
+
+- Cerchi in Domande e risposte; qualcuno potrebbe aver già chiesto.
+- Legga la guida all'installazione: https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- Se sta effettuando un'installazione seria, legga la guida alla messa in esercizio: https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## Elenco di controllo per la domanda
+
+- **Titolo:** descriva il problema con precisione. Non "Aiuto", ma ad esempio "Come imposto le ore di silenzio per i promemoria?"
+- **Obiettivo:** cosa sta cercando di fare, in una frase.
+- **Cosa ha provato:** i passaggi, in ordine.
+- **Cosa si aspettava:** cosa pensava sarebbe successo.
+- **Cosa è successo:** cosa è accaduto davvero. Incolli il messaggio di errore alla lettera in un blocco di codice.
+- **Ambiente:** versione o commit, sistema operativo e come lo esegue (Podman, cargo, immagine del contenitore).
+- **Esempio minimo:** la sequenza più breve di passaggi o comandi che mostri ancora il problema.
+
+## Per sicurezza
+
+- **Non incolli mai dati di pazienti reali**, identità di pazienti o altre informazioni che permettano di identificare una persona.
+- Rimuova token, password e chiavi prima di incollare registri o configurazioni.
+
+## Dove rivolgersi per altro
+
+- **Qualcosa non funziona** e può mostrarlo: apra una segnalazione (issue) su https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Questioni di sicurezza**: non le scriva qui; segua la politica di sicurezza su https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+- **Proposte** anziché domande: Idee
+
+Se una risposta risolve il Suo problema, la contrassegni come risposta, così il prossimo la troverà facilmente.

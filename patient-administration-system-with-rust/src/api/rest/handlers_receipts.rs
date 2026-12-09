@@ -23,7 +23,7 @@ pub struct ReceiptBody {
     /// A short reason code for a bounce.
     #[serde(default)]
     pub detail: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::entry_time::optional")]
     pub occurred_at: Option<Timestamp>,
 }
 

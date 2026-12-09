@@ -141,11 +141,15 @@ pub struct WorkQueueService {
     /// The working calendar, or why the setting for it cannot be used (start-up refuses it; a service built
     /// anyway reports it on first use instead of using a made-up calendar, RCA-IN-2).
     calendar: std::result::Result<WorkingCalendar, String>,
-    tz: TimeZone,
+    tz: std::result::Result<TimeZone, String>,
 }
 
 /// How far back a fact makes an `unreached` item: older than this, it is history, not work.
 const UNREACHED_DAYS: i64 = 90;
+
+/// How far back an ended appointment with no outcome opens an item (OEMR-4). Older ones were left before this
+/// check existed; a person can still find them in the clinic reports. An item already open stays open.
+const NO_OUTCOME_DAYS: i64 = 14;
 
 /// TSC-8: each time every route to a patient was tried and nothing came back, since `$1`: the ladder's call
 /// that went unanswered (or found a wrong number), a message that bounced, a validation letter past its
@@ -182,11 +186,17 @@ impl WorkQueueService {
         self.calendar.as_ref().map_err(|e| Error::config(e.clone()))
     }
 
+    fn tz(&self) -> Result<&jiff::tz::TimeZone> {
+        self.tz
+            .as_ref()
+            .map_err(|e| Error::Unprocessable(e.clone()))
+    }
+
     pub fn new(db: Pool) -> Self {
         Self {
             db,
             calendar: WorkingCalendar::from_env().map_err(|e| e.to_string()),
-            tz: crate::inbound::messages::timezone(),
+            tz: crate::inbound::messages::timezone().map_err(|e| e.to_string()),
         }
     }
 
@@ -264,6 +274,38 @@ impl WorkQueueService {
                     ))
                     .await?
             }
+            // Opened for an appointment that ended in the last NO_OUTCOME_DAYS; once open, kept until the outcome is
+            // recorded, however long that takes, so an item never closes by growing old.
+            WorkKind::NoOutcome => {
+                let from = now
+                    .checked_sub(jiff::SignedDuration::from_hours(NO_OUTCOME_DAYS * 24))
+                    .map_err(|e| Error::internal(format!("the no-outcome window: {e}")))?;
+                self.db
+                    .all(Stmt::new(
+                        "SELECT a.id, a.person_id, a.end_datetime FROM appointments a \
+                         WHERE a.deleted_at IS NULL AND a.status IN ('booked','arrived') \
+                           AND a.end_datetime < $1 AND a.end_datetime >= $2 \
+                         UNION \
+                         SELECT a.id, a.person_id, a.end_datetime FROM work_items w \
+                         JOIN appointments a ON a.id = w.source_id \
+                         WHERE w.kind = 'no_outcome' AND w.status <> 'closed' \
+                           AND a.deleted_at IS NULL AND a.status IN ('booked','arrived')",
+                        [now.into(), from.into()],
+                    ))
+                    .await?
+            }
+            // A waiting entry whose follow-up target day has passed, in the service's time zone (OEMR-13). An entry
+            // booked, removed or given a later target leaves this set, which closes its item.
+            WorkKind::FollowUpOverdue => {
+                let today = crate::time::date_in(now, self.tz()?);
+                self.db
+                    .all(Stmt::new(
+                        "SELECT id, person_id, follow_up_target FROM waitlist_entries \
+                         WHERE status = 'waiting' AND follow_up_target < $1",
+                        [today.into()],
+                    ))
+                    .await?
+            }
             WorkKind::Unreached => {
                 let from = now
                     .checked_sub(jiff::SignedDuration::from_hours(UNREACHED_DAYS * 24))
@@ -304,7 +346,10 @@ impl WorkQueueService {
                     person_id: r.col("person_id")?,
                     subject_kind: Some("pathway"),
                     subject_id: r.col("pathway_id")?,
-                    due: final_by.map(|d| end_of(d, &self.tz)).transpose()?,
+                    due: match final_by {
+                        Some(d) => Some(end_of(d, self.tz()?)?),
+                        None => None,
+                    },
                     since: now,
                     priority: kind.priority(),
                 }
@@ -325,8 +370,8 @@ impl WorkQueueService {
             WorkKind::AbsenceRebook => {
                 let since: Timestamp = r.col("recorded_at")?;
                 let starts: Timestamp = r.col("start_datetime")?;
-                let due =
-                    due_after(since, kind.working_days(), self.calendar()?, &self.tz)?.min(starts);
+                let due = due_after(since, kind.working_days(), self.calendar()?, self.tz()?)?
+                    .min(starts);
                 Open {
                     source_id: r.col("id")?,
                     person_id: r.col("person_id")?,
@@ -350,6 +395,42 @@ impl WorkQueueService {
                     subject_id: r.col("subject_id")?,
                     due: None,
                     since: r.col("since")?,
+                    priority: kind.priority(),
+                }
+            }
+            // Due by the end of the next working day after the appointment ended.
+            WorkKind::NoOutcome => {
+                let id: Uuid = r.col("id")?;
+                Open {
+                    source_id: id,
+                    person_id: r.col("person_id")?,
+                    subject_kind: Some("appointment"),
+                    subject_id: Some(id),
+                    due: None,
+                    since: r.col("end_datetime")?,
+                    priority: kind.priority(),
+                }
+            }
+            // Overdue since the day after its target; due by the end of the next working day.
+            WorkKind::FollowUpOverdue => {
+                let id: Uuid = r.col("id")?;
+                let target: jiff::civil::Date = r.col("follow_up_target")?;
+                let tz = self.tz()?.clone();
+                let since = target
+                    .tomorrow()
+                    .and_then(|d| {
+                        d.to_datetime(jiff::civil::Time::midnight())
+                            .to_zoned_datetime(tz)
+                    })
+                    .map_err(|e| Error::internal(format!("the follow-up target {target}: {e}")))?
+                    .timestamp();
+                Open {
+                    source_id: id,
+                    person_id: r.col("person_id")?,
+                    subject_kind: Some("waitlist_entry"),
+                    subject_id: Some(id),
+                    due: None,
+                    since,
                     priority: kind.priority(),
                 }
             }
@@ -401,7 +482,7 @@ impl WorkQueueService {
         for o in open {
             let due = match o.due {
                 Some(d) => d,
-                None => due_after(o.since, kind.working_days(), self.calendar()?, &self.tz)?,
+                None => due_after(o.since, kind.working_days(), self.calendar()?, self.tz()?)?,
             };
             match known
                 .get(&o.source_id)
@@ -524,11 +605,11 @@ impl WorkQueueService {
     /// day's), split into those already past due and the rest: the reminder shown before an item is due.
     pub async fn reminders(&self, owner: &str, now: Timestamp) -> Result<Reminders> {
         let owner = crate::validation::named_person(owner, "reminders are for a signed-in person")?;
-        let today = crate::time::date_in(now, &self.tz);
-        let mut due_by = end_of(self.calendar()?.add_working_days(today, 0)?, &self.tz)?;
+        let today = crate::time::date_in(now, self.tz()?);
+        let mut due_by = end_of(self.calendar()?.add_working_days(today, 0)?, self.tz()?)?;
         if due_by <= now {
             // After 17:00: the next working day's end.
-            due_by = due_after(now, 1, self.calendar()?, &self.tz)?;
+            due_by = due_after(now, 1, self.calendar()?, self.tz()?)?;
         }
         let items = self
             .db

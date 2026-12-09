@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Indonesia. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Names without "mobile_" reuse the web UI Indonesia (id-001.json); the "mobile_" names, status_other and modality_* are new drafts. -->
+<resources>
+    <string name="app_name">Sistem Administrasi Pasien</string>
+    <string name="myAppointments_title">Janji temu saya</string>
+    <string name="myAppointments_empty">Anda tidak memiliki janji temu.</string>
+    <string name="mobile_upcoming">Mendatang</string>
+    <string name="mobile_past">Sebelumnya</string>
+    <string name="mobile_when">Kapan</string>
+    <string name="mobile_how">Bagaimana</string>
+    <string name="mobile_status">Status</string>
+    <string name="mobile_loading">Memuat janji temu Anda</string>
+    <string name="mobile_retry">Coba lagi</string>
+    <string name="mobile_demoNotice">Ini adalah janji temu contoh, bukan milik Anda. Versi aplikasi ini belum terhubung ke NHS.</string>
+    <string name="mobile_error_title">Terjadi kesalahan</string>
+    <string name="mobile_error_unreachable">Layanan janji temu tidak dapat dihubungi. Periksa koneksi Anda, lalu coba lagi.</string>
+    <string name="error_401">Silakan masuk untuk melanjutkan.</string>
+    <string name="error_403">Anda tidak memiliki akses ke halaman ini.</string>
+    <string name="error_502">Layanan yang diandalkan halaman ini tidak tersedia.</string>
+    <string name="status_proposed">Diusulkan</string>
+    <string name="status_booked">Terjadwal</string>
+    <string name="status_arrived">Telah tiba</string>
+    <string name="status_fulfilled">Selesai</string>
+    <string name="status_cancelled">Dibatalkan</string>
+    <string name="status_no_show">Tidak hadir</string>
+    <string name="status_other">Lainnya</string>
+    <string name="modality_in_person">Tatap muka</string>
+    <string name="modality_video">Video</string>
+    <string name="modality_phone">Telepon</string>
+    <string name="modality_other">Lainnya</string>
+</resources>

@@ -1,0 +1,26 @@
+Ni njia gani ya kuwasiliana na wagonjwa itakayounganishwa kwanza?
+
+## Maelezo
+
+**Usuli.** Mfumo wa Usimamizi wa Wagonjwa unaweza kuandaa vikumbusho na jumbe nyingine kwa wagonjwa, lakini bado haujazituma kupitia mtoa huduma halisi. Watoa huduma wote huunganishwa kwenye kiolesura kimoja, kwa hiyo kuchagua kipi kitangulie ni suala la mfuatano, si la usanifu. Msingi wa ujumbe wa huduma ya afya ya taifa unaweza kuchukua nafasi ya mikataba ya watoa huduma mmoja mmoja, lakini njia yoyote inahitaji kujiunga na shirika linaloiendesha. Hali ya hivi karibuni iko kwenye ramani ya kuelekea uzalishaji.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Kinachoamuliwa.** Njia ipi ya kuunganisha na kujaribu kwanza.
+
+**Jinsi matokeo yatakavyotumika.** Msimamizi atasoma idadi ya kura, na hasa maoni, pamoja na kile ambacho kila chaguo linahitaji (mkataba, kujiunga, mazingira ya majaribio). Matokeo ni ushauri tu; hayamfungi mtu.
+
+**Tarehe ya kufunga.** Kura hii inafungwa tarehe [andika tarehe].
+
+Kura inaonyesha *nini*; maoni yanaeleza *kwa nini*. Tafadhali tuambieni mnachotaka kuitumia kwa ajili ya nini.
+
+## Swali la kura
+
+Ni njia gani ya kuwasiliana na wagonjwa inayopaswa kuunganishwa kwanza?
+
+## Chaguzi
+
+1. Barua pepe
+2. SMS kupitia mtoa huduma wa kibiashara
+3. WhatsApp Business
+4. Msingi wa ujumbe wa huduma ya afya ya taifa
+5. Nyingine (ieleezeni kwenye maoni)

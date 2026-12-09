@@ -1,0 +1,17 @@
+Sig goddag, og fortæl, hvad der bragte Dem til Patient Administration System
+
+Velkommen! Dette er stedet for samtaler, der ikke passer andre steder: præsentationer, anvendelsestilfælde, meninger og almindelig snak om Patient Administration System, et administrativt system med åben kildekode til hospitaler og klinikker.
+
+Jeg begynder med at præsentere mig selv. Jeg er projektets vedligeholder og er her for at besvare spørgsmål og høre, hvordan De ville bruge systemet. Meget af arbejdet indtil nu er skrevet med en AI-assistent under min ledelse, og AI-erklæringen beskriver, hvordan.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/AI_STATEMENT.md
+
+**Et spørgsmål til Dem.** Hvordan endte De her? Måske arbejder De på en klinik eller i en sundhedsmyndighed, bygger sundhedsapps, interesserer Dem for, hvordan patienter bestiller tid, eller er blot nysgerrig. En eller to sætninger er nok.
+
+## Hvor De skal henvende Dem med andet
+
+- **Spørgsmål** om at køre eller bruge systemet: Spørgsmål og svar
+- **Forslag** til funktioner eller ændringer: Idéer
+- **Fejl**: opret en sag (issue) på https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Sikkerhedsspørgsmål**: sikkerhedspolitikken på https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+Vær venlig at være konstruktiv. Tak, fordi De kiggede forbi. Jeg svarer selv på hver første kommentar.

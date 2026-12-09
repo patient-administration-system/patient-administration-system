@@ -1,0 +1,44 @@
+Onyesha Mlichounda: mmejenga au kujaribu nini kwa Mfumo wa Usimamizi wa Wagonjwa?
+
+Kategoria hii ni ya kushiriki mlichofanya na mradi huu: usambazaji wa majaribio wenye data bandia, muunganisho, hati za kiotomatiki, ripoti, tafsiri, au mliyojifunza njiani. Hapa chini kuna kiolezo na mfano wangu.
+
+## Kiolezo
+
+Nakilini kwenye majadiliano mapya.
+
+```
+## Hiki ni nini
+[Sentensi moja.]
+
+## Kwa nini mlikijenga
+[Sentensi mbili au tatu.]
+
+## Mtuonyeshe
+[Picha za skrini, mfano mfupi wa msimbo, au kiungo.]
+
+## Jinsi ya kukijaribu
+[Hatua chache.]
+
+## Kilichokuwa kigumu au cha kushangaza
+[Kimoja.]
+
+## Mnachotaka
+[Maoni, michango au matumizi kutoka kwa wengine.]
+```
+
+Tumieni data bandia pekee. Msishiriki kamwe maelezo ya mgonjwa halisi, hata kwenye picha ya skrini.
+
+## Mfano wangu: ramani ya kuelekea uzalishaji, yenye kitelezi kwa kila kipengele
+
+**Hiki ni nini.** Orodha ya kila kitu ambacho mfumo bado unahitaji kabla ya kutumika kwa wagonjwa halisi, ikiwa na makadirio ya 0% hadi 100% ya jinsi kila kipengele kilivyofikia.
+
+**Kwa nini nilikijenga.** "Haujawa tayari kwa uzalishaji" haimwambii msomaji kinachokosekana wala umbali uliobaki. Orodha yenye namba ya kweli kwa kila kipengele inaeleza yote mawili, na pia inaonyesha kuwa kazi nyingi zilizobaki zinahitaji watu, si msimbo: Afisa wa Usalama wa Kitabibu, idhini ya ulinzi wa data, jaribio la nje la kupenya mfumo, na majaribio ya urahisi wa matumizi.
+
+**Mtuonyeshe.** Orodha na msingi wa kila namba.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Jinsi ya kukijaribu.** Fungueni kiungo, chagueni kipengele mnachokijua vizuri, na mkague kama namba ina mantiki.
+
+**Kilichokuwa kigumu au cha kushangaza.** Nikiiandika niligundua kuwa orodha ya zamani ilikuwa nyuma ya ukweli: vipengele vitano ambavyo tayari vilikuwa vimejengwa bado havikuwa na alama ya kukamilika.
+
+**Mnachotaka.** Niambieni makadirio gani mnadhani si sahihi, na kwa nini; kisha shirikini mlichojenga kwenye majadiliano mapya hapa chini.

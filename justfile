@@ -33,13 +33,17 @@ hooks:
     @echo "pre-push hook on. To turn it off: git config --unset core.hooksPath"
 
 # The `rust` job: format, lint, and the tests that need no database.
-rust: fmt clippy rca test
+rust: fmt clippy rca crypto test
 
 fmt:
     cargo fmt --all -- --check
 
 clippy:
     cargo clippy --workspace --all-targets -- -D warnings
+
+# The cryptography inventory is complete, only the listed crates select ring, and nothing pins TLS groups (NFR-39).
+crypto:
+    python3 scripts/check-crypto-inventory.py
 
 # The review greps of spec/rust-checked-arithmetic (RCA-ENF-5, RCA-ENF-7); the second is a ratchet.
 rca:
@@ -70,11 +74,11 @@ rust-db-fresh:
     podman exec "${PG_CONTAINER:-podman-postgres-1}" psql -U "${PGUSER:-pas}" -d postgres -c "DROP DATABASE IF EXISTS pas_fresh" -c "CREATE DATABASE pas_fresh"
     DATABASE_URL="${DATABASE_URL%/*}/pas_fresh" just rust-db
 
-# The `rust-db` job as CI runs it: the database and unit tests in one run under coverage (cargo-tarpaulin, its
-# LLVM engine), written to lcov.info (QUAL-17). One thread, because the database tests share one database; up to
+# The `rust-db` job as CI runs it: the database and unit tests in one run under coverage (cargo-llvm-cov, LLVM
+# source-based coverage), written to lcov.info (QUAL-17). One thread, because the database tests share one database; up to
 # 15 minutes a test binary, because some database suites take over a minute under coverage.
 rust-db-coverage: migrate
-    DB_URL="${DB_URL:-$DATABASE_URL}" cargo tarpaulin --workspace --engine llvm --skip-clean --timeout 900 --out Lcov --output-dir . --exclude-files 'patient-administration-system-with-rust/fuzz/*' -- --include-ignored --test-threads=1
+    DB_URL="${DB_URL:-$DATABASE_URL}" cargo llvm-cov --workspace --lcov --output-path lcov.info --ignore-filename-regex 'patient-administration-system-with-rust/fuzz/' -- --include-ignored --test-threads=1
 
 # The line coverage of the last `rust-db-coverage`, per crate, from lcov.info.
 coverage-summary:
@@ -187,6 +191,10 @@ docs: docs-scripts script-tests
       echo "lychee is not installed: the offline link check was NOT run (CI runs it)" >&2
     fi
 
+# The conformance evidence for a release, naming its commit (OEMR-10): target/conformance/evidence-<commit>.md.
+conformance-release:
+    python3 scripts/generate-conformance.py --release
+
 [private]
 docs-scripts:
     python3 scripts/check-links.py
@@ -195,16 +203,24 @@ docs-scripts:
     python3 scripts/generate-schema-map.py --check
     python3 scripts/check-hazard-log.py
     python3 scripts/check-nfr-tests.py
+    python3 scripts/check-realm.py
+    python3 scripts/check-dtac-review.py
+    python3 scripts/generate-conformance.py --check
 
 # Tests of the local gate and the hook; no database or build needed.
 script-tests:
     scripts/ci-local-test.sh
     scripts/backup-test.sh
+    scripts/restore-drill-test.sh
     python3 scripts/check-hazard-log.py --self-test
     python3 scripts/check-nfr-tests.py --self-test
     python3 scripts/criterion-summary.py --self-test
     python3 scripts/coverage-summary.py --self-test
+    python3 scripts/check-crypto-inventory.py --self-test
     python3 scripts/release-gate.py --self-test
+    python3 scripts/check-realm.py --self-test
+    python3 scripts/check-dtac-review.py --self-test
+    python3 scripts/generate-conformance.py --self-test
 
 # The hazard log against a base commit: no hazard row deleted, closures only appended (SAFE-2);
 # then the hazards whose code or tests the change since the base touches, for the CSO (SAFE-6).
@@ -244,7 +260,7 @@ restore-up name="pg" port="5432":
     #!/usr/bin/env bash
     set -euo pipefail
     podman run -d --name "{{ name }}" -e POSTGRES_USER=pas -e POSTGRES_PASSWORD=pas_dev_password \
-      -e POSTGRES_DB=pas -p "{{ port }}:5432" docker.io/library/postgres:18
+      -e POSTGRES_DB=pas -p "127.0.0.1:{{ port }}:5432" docker.io/library/postgres:19
     for _ in $(seq 1 30); do
       if podman exec "{{ name }}" pg_isready -U pas; then exit 0; fi
       sleep 2

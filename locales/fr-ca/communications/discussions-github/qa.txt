@@ -1,0 +1,32 @@
+Comment poser une question qui obtient une réponse rapide
+
+Cette catégorie est destinée aux questions sur l'installation, l'exécution ou l'utilisation du Système d'administration des patients. Les questions précises obtiennent des réponses plus rapides ; fournissez donc les éléments ci-dessous. Une question par discussion, s'il vous plaît.
+
+## Avant de demander
+
+- Cherchez dans Questions et réponses au cas où quelqu'un aurait déjà posé la question.
+- Lisez le guide d'installation : https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- Pour l'exécuter réellement, lisez le guide de déploiement : https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## Liste de vérification pour votre question
+
+- **Titre :** nommez le problème, par exemple « Comment configurer les heures de silence des rappels ? » plutôt que « Aide ».
+- **Objectif :** ce que vous essayez de faire, en une phrase.
+- **Ce que j'ai essayé :** les étapes, dans l'ordre.
+- **Attendu :** ce que vous pensiez voir se produire.
+- **Réel :** ce qui s'est produit, avec tout message d'erreur collé tel quel, dans un bloc de code.
+- **Environnement :** la version ou le commit, votre système d'exploitation et la façon dont vous l'exécutez (Podman, cargo ou les images de conteneur).
+- **Exemple minimal :** le plus petit ensemble d'étapes ou de commandes qui montre encore le problème.
+
+## Restez prudent
+
+- **Ne collez jamais de renseignements réels de patients**, d'identifiants de patients ni rien qui permette d'identifier une personne.
+- Retirez les jetons, les mots de passe et les clés des journaux et de la configuration avant de les coller.
+
+## Où aller ailleurs
+
+- **Quelque chose ne fonctionne pas** et vous pouvez le démontrer : ouvrez une issue sur https://github.com/patient-administration-system/patient-administration-system/issues
+- **Un problème de sécurité** : ne le publiez pas ici. Suivez la politique de sécurité sur https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+- **Une suggestion** plutôt qu'une question : Idées
+
+Lorsqu'une réponse résout votre problème, marquez-la comme la réponse, afin que la personne suivante puisse la trouver.

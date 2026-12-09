@@ -1,0 +1,32 @@
+如何提出能快速得到解答的问题
+
+此类别用于提出关于安装、运行或使用患者管理系统的问题。问题越具体，回答越快，因此请提供下列详细信息。每个讨论请只提一个问题。
+
+## 提问之前
+
+- 搜索问答，看看是否已有人问过。
+- 阅读安装指南：https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- 若要正式运行，请阅读部署指南：https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## 提问清单
+
+- **标题：**写明问题，例如“如何设置提醒的免打扰时段？”，而不是“求助”。
+- **目标：**用一句话说明您想做什么。
+- **我尝试过的：**按顺序列出步骤。
+- **预期：**您认为会发生什么。
+- **实际：**实际发生了什么，并将任何错误信息原样粘贴在代码块中。
+- **环境：**版本或提交、您的操作系统，以及您运行它的方式（Podman、cargo 或容器镜像）。
+- **最小示例：**仍能重现问题的最少步骤或命令。
+
+## 注意安全
+
+- **切勿粘贴真实的患者数据**、患者标识符，或任何能识别个人的信息。
+- 粘贴之前，请从日志和配置中删除令牌、密码和密钥。
+
+## 其他求助渠道
+
+- **有东西坏了**，并且您能演示：请在 https://github.com/patient-administration-system/patient-administration-system/issues 新建议题
+- **安全问题**：请勿在此发布。请遵循安全政策：https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+- **建议**而非问题：创意
+
+当某个回复解决了您的问题时，请将其标记为答案，以便下一个人能够找到。

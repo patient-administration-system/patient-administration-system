@@ -234,5 +234,8 @@ mod tests {
         assert_eq!(back.end_date, c.end_date);
         // snake_case rename should be in the wire.
         assert!(json.contains("self_pay"));
+        assert_eq!(CoverageKind::Insurance.as_str(), "insurance");
+        assert_eq!(CoverageKind::SelfPay.as_str(), "self_pay");
+        assert_eq!(CoverageKind::Other.as_str(), "other");
     }
 }

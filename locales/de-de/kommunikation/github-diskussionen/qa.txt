@@ -1,0 +1,32 @@
+So stellen Sie eine Frage, die schnell beantwortet wird
+
+Diese Rubrik ist für Fragen zur Installation, zum Betrieb und zur Nutzung des Patient Administration System. Eine konkrete Frage wird schneller beantwortet; bitte nennen Sie daher die folgenden Angaben. Stellen Sie pro Diskussion nur eine Frage.
+
+## Bevor Sie fragen
+
+- Durchsuchen Sie Fragen und Antworten; vielleicht wurde es schon gefragt.
+- Lesen Sie die Installationsanleitung: https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- Wenn Sie einen ernsthaften Einsatz planen, lesen Sie die Anleitung zur Bereitstellung: https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## Checkliste für Ihre Frage
+
+- **Titel:** Beschreiben Sie das Problem genau. Nicht „Hilfe“, sondern etwa „Wie stelle ich ruhige Stunden für Erinnerungen ein?“
+- **Ziel:** Was Sie erreichen möchten, in einem Satz.
+- **Was Sie versucht haben:** Die Schritte in der richtigen Reihenfolge.
+- **Was Sie erwartet haben:** Was Ihrer Ansicht nach geschehen sollte.
+- **Was geschehen ist:** Was tatsächlich geschah. Fügen Sie Fehlermeldungen wortgetreu in einem Codeblock ein.
+- **Umgebung:** Version oder Commit, Betriebssystem und wie Sie das System ausführen (Podman, cargo, Container-Image).
+- **Minimales Beispiel:** Die kürzeste Liste von Schritten oder Befehlen, die das Problem noch zeigt.
+
+## Zur Sicherheit
+
+- **Fügen Sie niemals echte Patientendaten ein**, keine Patientenidentität und nichts, woran sich eine Person erkennen ließe.
+- Entfernen Sie Token, Passwörter und Schlüssel, bevor Sie Protokolle oder Konfigurationen einfügen.
+
+## Wohin mit allem anderen
+
+- **Etwas ist kaputt** und Sie können es zeigen: Eröffnen Sie ein Issue unter https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Sicherheitsprobleme**: Bitte nicht hier posten; folgen Sie der Sicherheitsrichtlinie unter https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+- **Ein Vorschlag** statt einer Frage: Ideen
+
+Wenn eine Antwort Ihr Problem löst, markieren Sie sie bitte als Antwort, damit andere sie leichter finden.

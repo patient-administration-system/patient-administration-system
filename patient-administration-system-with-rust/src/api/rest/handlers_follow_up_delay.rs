@@ -90,11 +90,11 @@ pub async fn delay_report(
         Err(e) => return error_to_response(e),
     };
     let k = q.k.unwrap_or(0).max(min_k);
-    let today = state
-        .clock
-        .now()
-        .to_zoned_datetime(crate::inbound::messages::timezone())
-        .date();
+    let tz = match crate::inbound::messages::timezone() {
+        Ok(tz) => tz,
+        Err(e) => return error_to_response(e),
+    };
+    let today = state.clock.now().to_zoned_datetime(tz).date();
     match FollowUpDelayService::new(state.db.clone())
         .report(today, k)
         .await

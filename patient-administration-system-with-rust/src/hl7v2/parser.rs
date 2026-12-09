@@ -116,4 +116,11 @@ PV1|1|I|WARD1^ROOM1^BED1|||||||||||||||VISIT001\r";
         let bad = "MSH#$%@&|X|Y\r";
         assert!(matches!(parse_message(bad), Err(Error::Validation(_))));
     }
+
+    #[test]
+    fn test_parse_rejects_fhs_header_and_maps_bad_path_reason() {
+        let fhs = "FHS|^~\\&|SEND|FAC|RECV|FAC\r";
+        assert!(matches!(parse_message(fhs), Err(Error::Validation(_))));
+        assert!(parse_reason(&er7::Error::BadPath("PID-1".into())).contains("field path"));
+    }
 }

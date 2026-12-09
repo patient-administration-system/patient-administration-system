@@ -220,8 +220,8 @@ pub async fn export_patient(
         Err(e) => return error_to_response(e),
     };
     let ctx = user_context_from_headers(&headers);
-    // Returns just the upstream's GDPR export. It does not yet add the PAS-owned rows for the person
-    // (encounters, appointments, billing, consents).
+    // Returns just the upstream's GDPR export; the rows the PAS itself holds for the person are
+    // `GET /api/patients/{id}/subject-access` (OEMR-2).
     match client.export(id, &ctx).await {
         Ok(value) => ok(value),
         Err(e) => error_to_response(e),

@@ -3,14 +3,16 @@ import { fail } from "@sveltejs/kit";
 import { requireStaff } from "#lib/server/guard.js";
 import { askStillNeeded, dueChecks } from "#lib/server/pas.js";
 import { actorName, pageFromPas, pasFailure, signedInFetch } from "#lib/server/route.js";
+import { requireClinicTimeZone } from "#lib/server/config.js";
 import { isUuid } from "#lib/access.js";
 
 /** CAP-8: long waiters nobody has asked recently whether they still need the appointment. */
 export const load: PageServerLoad = async ({ locals, fetch, url }) => {
   requireStaff(locals, "/waits");
+  const timeZone = requireClinicTimeZone();
   const f = signedInFetch(fetch, locals);
   const due = await pageFromPas(url, (cursor) => dueChecks(f, cursor));
-  return { due: due.rows, cutAt: due.cutAt, nextHref: due.nextHref, firstHref: due.firstHref };
+  return { timeZone, due: due.rows, cutAt: due.cutAt, nextHref: due.nextHref, firstHref: due.firstHref };
 };
 
 export const actions: Actions = {

@@ -57,7 +57,7 @@ pub struct InboundText {
     /// that channel.
     #[serde(default)]
     pub channel: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::entry_time::optional")]
     pub received_at: Option<Timestamp>,
 }
 
@@ -442,7 +442,7 @@ impl InboundService {
         let who = Who {
             person,
             lang: lang.unwrap_or(Lang::En),
-            tz: messages::timezone(),
+            tz: messages::timezone()?,
         };
 
         // Work out what is being asked of which appointment.

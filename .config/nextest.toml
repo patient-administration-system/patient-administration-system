@@ -1,6 +1,6 @@
 # cargo-nextest: each test runs in its own process, so the tests that set environment variables cannot race, and
 # tests with no database run in parallel across every core. `cargo test` is still the reference (it runs the
-# doctests, and `rust-db-coverage` runs under cargo-tarpaulin); nextest runs the same tests faster, none skipped.
+# doctests, and `rust-db-coverage` runs under cargo-llvm-cov); nextest runs the same tests faster, none skipped.
 #
 #   just test      the tests with no database, in parallel, then the doctests
 #   just rust-db   the tests marked #[ignore] (they fail, not skip, without a database), one at a time

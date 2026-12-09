@@ -141,5 +141,9 @@ mod tests {
             (c.value.as_str(), c.formatted.as_str()),
             ("9434765919", "943 476 5919")
         );
+        let summary = IdentifierScheme::from(&gb_nhs_number::SCHEME);
+        assert_eq!(summary.code, gb_nhs_number::SCHEME.code);
+        assert_eq!(summary.system, system);
+        assert_eq!(summary.name, gb_nhs_number::SCHEME.name);
     }
 }

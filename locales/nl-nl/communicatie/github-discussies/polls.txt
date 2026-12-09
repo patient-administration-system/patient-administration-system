@@ -1,0 +1,26 @@
+Welk communicatiekanaal naar patiënten moet het eerst worden gekoppeld?
+
+## Beschrijving
+
+**Achtergrond.** Het Patient Administration System kan herinneringen en andere berichten aan patiënten voorbereiden, maar heeft nog niets via een echte aanbieder verstuurd. Alle aanbieders worden achter dezelfde interface gekoppeld, dus de keuze welke het eerst komt gaat over volgorde, niet over ontwerp. Het nationale berichtenplatform van de gezondheidszorg kan contracten met afzonderlijke aanbieders vervangen, maar elk kanaal vereist een koppeling met de organisatie die het beheert. De actuele stand staat in de weg naar productie.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Wat er besloten moet worden.** Welk kanaal als eerste wordt gekoppeld en uitgeprobeerd.
+
+**Hoe de uitslag wordt gebruikt.** De beheerder leest het aantal stemmen, en vooral de reacties, samen met wat elk alternatief vereist (contract, koppeling, testomgeving). De uitslag is richtinggevend; hij is niet bindend.
+
+**Einddatum.** De peiling sluit op [datum invullen].
+
+De peiling laat zien *wat*; de reacties leggen uit *waarom*. Vertel gerust waarvoor u het kanaal nodig hebt.
+
+## Vraag in de peiling
+
+Welk communicatiekanaal naar patiënten moet het eerst worden gekoppeld?
+
+## Opties
+
+1. E-mail
+2. SMS via een commerciële aanbieder
+3. WhatsApp Business
+4. Het nationale berichtenplatform van de gezondheidszorg
+5. Anders (beschrijf het in een reactie)

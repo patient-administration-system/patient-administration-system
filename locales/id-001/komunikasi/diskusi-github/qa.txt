@@ -1,0 +1,32 @@
+Cara mengajukan pertanyaan agar cepat terjawab
+
+Kategori ini untuk pertanyaan tentang memasang, menjalankan, atau menggunakan Sistem Administrasi Pasien. Pertanyaan yang spesifik lebih cepat terjawab, jadi mohon sertakan rincian di bawah. Satu pertanyaan per diskusi.
+
+## Sebelum Anda bertanya
+
+- Cari di Tanya Jawab, siapa tahu sudah ada yang bertanya.
+- Baca panduan pemasangan: https://github.com/patient-administration-system/patient-administration-system/blob/main/INSTALL.md
+- Untuk menjalankannya secara nyata, baca panduan penerapan: https://github.com/patient-administration-system/patient-administration-system/blob/main/operations/deployment.md
+
+## Daftar periksa untuk pertanyaan Anda
+
+- **Judul:** sebutkan masalahnya, misalnya "Bagaimana cara mengatur jam tenang pengingat?" dan bukan "Tolong".
+- **Tujuan:** apa yang ingin Anda lakukan, dalam satu kalimat.
+- **Yang saya coba:** langkah-langkahnya, berurutan.
+- **Yang diharapkan:** apa yang Anda kira akan terjadi.
+- **Yang terjadi:** apa yang sebenarnya terjadi, dengan pesan kesalahan ditempel persis seperti aslinya, dalam blok kode.
+- **Lingkungan:** versi atau commit, sistem operasi Anda, dan cara Anda menjalankannya (Podman, cargo, atau citra kontainer).
+- **Contoh minimal:** rangkaian langkah atau perintah terkecil yang masih memperlihatkan masalahnya.
+
+## Jaga keamanan
+
+- **Jangan pernah menempelkan data pasien yang nyata**, pengenal pasien, atau apa pun yang mengidentifikasi seseorang.
+- Hapus token, kata sandi, dan kunci dari log dan konfigurasi sebelum menempelkannya.
+
+## Ke mana lagi
+
+- **Ada yang rusak**, dan Anda dapat memperlihatkannya: buka isu di https://github.com/patient-administration-system/patient-administration-system/issues
+- **Masalah keamanan**: jangan diposting di sini. Ikuti kebijakan keamanan di https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+- **Usulan**, bukan pertanyaan: Gagasan
+
+Jika sebuah balasan memecahkan masalah Anda, mohon tandai sebagai jawaban, agar orang berikutnya dapat menemukannya.

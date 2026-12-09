@@ -366,4 +366,33 @@ mod tests {
                 .starts_with("v4.public.")
         );
     }
+
+    #[test]
+    fn serve_refuses_invalid_bind_address_after_minting_initial_token() {
+        let dir = scratch();
+        run_with(args(&[
+            "keygen",
+            "--dir",
+            dir.to_str().unwrap(),
+            "--kid",
+            "k1",
+        ]))
+        .unwrap();
+        let token_file = dir.join("token");
+        let err = run_with(args(&[
+            "serve",
+            "--key",
+            dir.join("private.key").to_str().unwrap(),
+            "--kid",
+            "k1",
+            "--sub",
+            "svc",
+            "--token-file",
+            token_file.to_str().unwrap(),
+            "--bind",
+            "not-a-valid-bind-address",
+        ]))
+        .expect_err("bad bind must fail");
+        assert!(err.contains("cannot bind"), "{err}");
+    }
 }

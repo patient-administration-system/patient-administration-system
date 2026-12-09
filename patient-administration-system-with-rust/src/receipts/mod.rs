@@ -305,4 +305,26 @@ mod tests {
             "never shorter than before"
         );
     }
+
+    #[tokio::test]
+    async fn record_rejects_control_characters_in_detail_before_db() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = ReceiptService::new(pool);
+        let err = svc
+            .record(
+                "delivered",
+                "notify",
+                Uuid::new_v4(),
+                "r-1",
+                Some("bad\x07detail"),
+                None,
+                &UserContext::system(),
+            )
+            .await
+            .expect_err("control char must fail");
+        assert!(matches!(err, Error::Validation(_)));
+    }
 }

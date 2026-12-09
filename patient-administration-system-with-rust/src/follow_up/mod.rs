@@ -268,3 +268,22 @@ impl FollowUpService {
         .await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn approve_policy_rejects_blank_service_type_before_db() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = FollowUpService::new(pool);
+        let err = svc
+            .approve_policy("   ", "Dr A", &UserContext::system())
+            .await
+            .expect_err("blank service_type must fail");
+        assert!(matches!(err, Error::Validation(_)));
+    }
+}

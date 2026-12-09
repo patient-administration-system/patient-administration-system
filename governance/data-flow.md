@@ -22,9 +22,11 @@ flowchart LR
 | Event consumers | Event type and ids, per the outbox payload | Every state change | Payloads can contain personal data (see inventory: `free-text`) |
 | Browser | Pages for the signed-in role only | A request | Tokens never leave the UI server |
 
-## What the PAS does not hold
+## What the PAS does and does not hold
 
-Patient demographics, contact details and staff records live in `person-service` and `worker-service`. The PAS stores their ids. The contact point used for a message is fetched at send time and not stored (the rendered text is).
+Core patient demographics, contact lists and staff records live in `person-service` and `worker-service`. The PAS stores opaque `person_id` and `worker_id` UUIDs plus specific operational communication/equity tables documented in [`personal-data-inventory.csv`](personal-data-inventory.csv): `patient_communication_profiles` (language preference and verified mobile number), `person_demographics` (coarse age/deprivation/ethnicity bands for privacy-safe analytics), `message_optouts`, `whatsapp_optins`, `reasonable_adjustments`, `identity_proofings`, and rendered `generated_letters`.
+
+The iOS and Android patient apps hold demo data only and make no network calls until `NFR-35` is satisfied ([`../spec/mobile-apps/index.md`](../spec/mobile-apps/index.md)).
 
 ## Open
 

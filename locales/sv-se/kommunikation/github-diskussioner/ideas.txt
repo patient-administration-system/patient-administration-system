@@ -1,0 +1,37 @@
+Så föreslår ni en idé för Patient Administration System
+
+Den här kategorin är till för att föreslå ändringar eller funktioner innan någon kod skrivs. En idé är lättast att bedöma om den utgår från problemet den löser, så använd mallen nedan. Kopiera den till en ny diskussion och skriv en idé per diskussion.
+
+## Så föreslår ni en idé
+
+Kopiera texten och ersätt varje rad inom hakparentes.
+
+```
+## Problem
+[Vad som går fel eller saknas i dag. För vem, och i vilken situation.]
+
+## Förslag
+[Vad ni vill ska hända. Med enkla ord; en kort punktlista går bra.]
+
+## Alternativ
+[Andra sätt att lösa problemet, den tillfälliga lösning ni använder nu, och vad som händer om vi inte gör något.]
+
+## Kostnader och risker
+[Vad som kan bli svårare: komplexitet, kompatibilitet, integritet, säkerhet, underhåll.]
+
+## Öppna frågor
+[Sådant ni är osäkra på och gärna vill att andra tittar på.]
+```
+
+## Innan ni publicerar
+
+- **Sök först.** Någon kan redan ha föreslagit det; i så fall, lägg till er situation i den tråden.
+- **Kontrollera vad som ligger utanför omfånget.** Systemet är administrativt, inte kliniskt: det lagrar inga diagnoser, ordinationer eller vitala parametrar. Patienters identitet och personaluppgifter finns i två andra tjänster, inte här.
+- **Tänk på patientsäkerhet och integritet.** Om idén ändrar vad en patient får veta, när patienten kontaktas eller vilka uppgifter som lagras, ange det under "Kostnader och risker".
+
+## Vad som händer sedan
+
+Underhållaren läser idén och svarar med frågor. Idéer som underhållaren går med på att arbeta med läggs till i arbetslistan, `tasks.md`, tillsammans med ett test som visar att de är klara.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/tasks.md
+
+Att publicera en idé innebär inte att den genomförs; ibland är svaret nej, med en motivering. Det som hjälper mest när ni svarar på en idé är att säga om den löser er situation och varför.

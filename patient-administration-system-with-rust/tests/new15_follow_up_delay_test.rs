@@ -55,7 +55,7 @@ async fn entry(
 async fn overdue_and_on_time_follow_ups_are_counted_apart_booked_and_not() {
     let state = common::build_state(&common::database_url().unwrap()).await;
     let svc = FollowUpDelayService::new(state.db.clone());
-    let tz = patient_administration_system::inbound::messages::timezone();
+    let tz = patient_administration_system::inbound::messages::timezone().unwrap();
     let today = Timestamp::now().to_zoned_datetime(tz.clone()).date();
     let before = svc.report(today, 10).await.unwrap();
 

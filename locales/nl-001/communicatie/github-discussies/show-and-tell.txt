@@ -1,0 +1,44 @@
+Laat zien: wat hebt u gebouwd of uitgeprobeerd met het Patient Administration System?
+
+Deze categorie is bedoeld om te delen wat u met het project hebt gedaan: een proefimplementatie met verzonnen gegevens, een koppeling, een script, een rapport, een vertaling of iets wat u onderweg hebt geleerd. Hieronder staan een sjabloon en mijn eigen voorbeeld.
+
+## Sjabloon
+
+Kopieer het naar een nieuwe discussie.
+
+```
+## Wat het is
+[Eén zin.]
+
+## Waarom u het bouwde
+[Twee of drie zinnen.]
+
+## Laat het zien
+[Schermafbeeldingen, een kort codevoorbeeld of een link.]
+
+## Zo probeert u het uit
+[Een paar stappen.]
+
+## Wat moeilijk of verrassend was
+[Eén ding.]
+
+## Wat u zich wenst
+[Reacties, bijdragen of gebruik door anderen.]
+```
+
+Gebruik alleen verzonnen gegevens. Deel nooit gegevens van een echte patiënt, ook niet in een schermafbeelding.
+
+## Mijn voorbeeld: de weg naar productie, met een schuifregelaar voor elk onderdeel
+
+**Wat het is.** Een lijst van alles wat het systeem nog nodig heeft voordat het voor echte patiënten kan worden gebruikt, met een schatting van 0 % tot 100 % van hoever elk onderdeel is.
+
+**Waarom ik het bouwde.** 'Niet klaar voor productie' vertelt de lezer niet wat er ontbreekt of hoe ver het nog is. Een lijst met een eerlijk cijfer per onderdeel verklaart beide, en laat bovendien zien dat het meeste van wat nog moet gebeuren om mensen vraagt, niet om code: een klinisch veiligheidsfunctionaris, goedkeuring van de gegevensbescherming, een externe penetratietest en gebruiksvriendelijkheidstests.
+
+**Laat het zien.** De lijst en de grondslag van elk cijfer.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Zo probeert u het uit.** Open de link, kies een onderdeel dat u goed kent en beoordeel of het cijfer klopt.
+
+**Wat moeilijk of verrassend was.** Toen ik de lijst schreef, ontdekte ik dat de oude lijst achterliep op de werkelijkheid: vijf onderdelen die al klaar waren, waren nog niet als klaar gemarkeerd.
+
+**Wat ik hoop.** Vertel welke schattingen u onjuist vindt, en waarom; deel daarna wat u hebt gebouwd in een nieuwe discussie hieronder.

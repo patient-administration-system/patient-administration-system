@@ -16,7 +16,7 @@ An item that needs a person or an outside party stays low however much code surr
 
 | Item | Estimate | Done | Not done |
 |---|---:|---|---|
-| Clinical Safety Officer and DCB0129 safety case | 15% | Hazard log drafted ([`clinical-safety.md`](clinical-safety.md), 21 hazards, all open); closure rules checked in CI (SAFE-2, SAFE-3) | No Clinical Safety Officer named (SAFE-1); hazards not scored; no Clinical Safety Case Report (DTAC-1) |
+| Clinical Safety Officer and DCB0129 safety case | 15% | Hazard log drafted ([`clinical-safety.md`](clinical-safety.md), 22 hazards, all open); closure rules checked in CI (SAFE-2, SAFE-3) | No Clinical Safety Officer named (SAFE-1); hazards not scored; no Clinical Safety Case Report (DTAC-1); mobile NFR-35/NFR-38 hazards not yet added |
 | Data protection impact assessment signed off | 40% | Draft DPIA, data flow, record of processing and retention schedule ([`dpia.md`](dpia.md)) | No review by a Data Protection Officer; the controller's decisions are open (DTAC-2) |
 | External penetration test | 0% | Security headers, CSRF and access rules are tested by the project itself | No external test has been done (DTAC-10) |
 | Cyber Essentials and the supplier Cyber Security Charter | 0% | | Neither has been sought (DTAC-10) |

@@ -24,11 +24,11 @@ pub const DEFAULT: &str = "generic";
 const BUILT_IN: [(&str, &str); 2] = [
     (
         "generic",
-        include_str!("../../../profiles/suspected-conditions/generic.json"),
+        include_str!("../../profiles/suspected-conditions/generic.json"),
     ),
     (
         "wales",
-        include_str!("../../../profiles/suspected-conditions/wales.json"),
+        include_str!("../../profiles/suspected-conditions/wales.json"),
     ),
 ];
 
@@ -337,5 +337,42 @@ mod tests {
             Profile::load("/no/such/profile.json").is_err(),
             "a missing file"
         );
+    }
+
+    #[test]
+    fn test_profile_file_loading_env_fallback_and_additional_validation() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!("pas-profile-{}.json", uuid::Uuid::new_v4()));
+        let doc = r#"{"name":"custom_test","title":"Custom","conditions":[{"code":"cardiac","name":"Cardiac"}]}"#;
+        std::fs::write(&path, doc).unwrap();
+        let loaded = Profile::load(path.to_str().unwrap()).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded.name, "custom_test");
+        assert_eq!(loaded.condition_codes(), vec!["cardiac"]);
+
+        // Additional validation branches: hyphen in condition code, blank condition name, empty subtype codes.
+        for bad in [
+            r#"{"name":"x","title":"X","conditions":[{"code":"bad-code","name":"A"}]}"#,
+            r#"{"name":"x","title":"X","conditions":[{"code":"a","name":"   "}]}"#,
+            r#"{"name":"x","title":"X","conditions":[{"code":"a","name":"A","subtypes":{"scheme":"s","title":"t","source":"s","codes":[]}}]}"#,
+            r#"{"name":"x","title":"X","conditions":[{"code":"a","name":"A","subtypes":{"scheme":"s","title":"t","source":"","codes":[{"code":"1","name":"One"}]}}]}"#,
+        ] {
+            assert!(Profile::from_json(bad).is_err(), "{bad}");
+        }
+
+        // `from_env` reads a valid profile and falls back cleanly to the default if misconfigured.
+        let p = Profile::from_env();
+        assert!(!p.conditions.is_empty());
+        let before = std::env::var(SETTING).ok();
+        // SAFETY: test-only env check, restored immediately.
+        unsafe { std::env::set_var(SETTING, "nonexistent_profile_name") };
+        let fallback = Profile::from_env();
+        unsafe {
+            match before {
+                Some(v) => std::env::set_var(SETTING, v),
+                None => std::env::remove_var(SETTING),
+            }
+        }
+        assert_eq!(fallback.name, DEFAULT);
     }
 }

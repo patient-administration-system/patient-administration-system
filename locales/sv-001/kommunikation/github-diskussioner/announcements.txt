@@ -1,0 +1,31 @@
+Välkommen till diskussionerna om Patient Administration System
+
+Vi har öppnat diskussionerna för Patient Administration System. Det är ett administrativt system med öppen källkod (inte ett kliniskt system) för sjukhus och kliniker, som hanterar bokade besök, påminnelser och svar på dem, väntelistor, remisser, överflyttningar och förfrågningar om videobesök. Här kan ni ställa frågor, föreslå ändringar och dela det ni har byggt med hjälp av systemet.
+
+## Vad ni kan göra här
+
+- Ställa en fråga utan att öppna ett ärende (issue).
+- Föreslå en idé och få synpunkter innan någon kod skrivs.
+- Underhållaren av projektet kungör här sådant som nya utgåvor och ändrad inriktning.
+
+## Hur läget är just nu
+
+Systemet är byggt och testat, men **det används ännu inte för riktiga patienter**. Det mesta av det som återstår kräver människor eller externa parter: att utse en klinisk säkerhetsansvarig, att godkänna konsekvensbedömningen avseende dataskydd, att ansluta riktiga meddelandeleverantörer, ett externt penetrationstest, användbarhetstester med patienter och personal samt granskning av översättningarna av personer med språket som modersmål. Vägen till produktion förtecknar varje punkt med en uppskattning av hur långt arbetet har kommit.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+## Vart ni ska vända er
+
+- **Frågor** om att köra eller använda systemet: Frågor och svar
+- **Förslag** på funktioner eller ändringar: Idéer
+- **Val** där era synpunkter behövs: Omröstningar
+- **Det ni har byggt eller provat** med systemet: Visa upp
+- **Övrigt samtal**, presentationer med mera: Allmänt
+- **Fel**: öppna ett ärende (issue) på https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Säkerhetsfrågor**: publicera dem inte här; följ säkerhetspolicyn på https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+
+Läs riktlinjerna för bidrag innan ni bidrar med kod.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/CONTRIBUTING.md
+
+## Nästa steg
+
+Presentera er gärna under Allmänt: vilka är ni, och hur hamnade ni här? Ni kan också kommentera det här inlägget; om något om diskussionerna är oklart, fråga i ett svar.

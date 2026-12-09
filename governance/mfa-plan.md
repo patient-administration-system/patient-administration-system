@@ -30,6 +30,17 @@ The file is a **development** realm. A production realm must:
 - decide which authenticators are acceptable (an authenticator app, or a hardware key through WebAuthn as a stronger second factor) and how a lost authenticator is recovered (an identity check by a second administrator, recorded), because "reset my second factor" is the usual way in for an attacker;
 - keep at least two administrators able to recover each other.
 
+## Guessing is limited (NFR-43, OEMR-1)
+
+A second factor does not stop guessing by itself: a six-digit code has a million values. The realm turns on Keycloak's brute-force detection:
+
+- after **5** failures (`failureFactor`) for one account, that account is refused for **60 seconds**, growing by 60 seconds for each further run of failures (`waitIncrementSeconds`) up to **15 minutes** (`maxFailureWaitSeconds`); failures are forgotten after 12 hours (`maxDeltaTimeSeconds`) or at a successful sign-in;
+- two failures within a second lock for a minute (`quickLoginCheckMilliSeconds`, `minimumQuickLoginWaitSeconds`);
+- the lock is **never permanent** (`permanentLockout: false`, `maxTemporaryLockouts: 0`): a permanent lock would let anyone who knows a username lock a member of staff out until an administrator acts;
+- a locked account sees the same message as a wrong password, so the form does not confirm that an account exists.
+
+`scripts/check-realm.py` fails the docs job if the realm loses any of this, and `sign-in.spec.ts` proves the right password is refused after five wrong ones (using a seeded `lockout` user that no other test uses). **A production realm must set the same**, and its operators should watch Keycloak's `LOGIN_ERROR` events: the lock is per account, so guessing spread across many accounts from one address is not stopped by it and needs a rate limit in front of the identity provider.
+
 ## Not covered
 
 - Patients are not asked for a second factor. Their portal shows the secure messages and appointments of one person and is gated by identity proofing (DTAC-9) instead; if a deploying organisation wants more, a digital identity scheme that proves identity and asks for a second factor provides it.

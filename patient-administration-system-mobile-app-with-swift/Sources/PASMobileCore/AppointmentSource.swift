@@ -46,7 +46,18 @@ public protocol Transport: Sendable {
 
 public struct URLSessionTransport: Transport {
     private let session: URLSession
-    public init(session: URLSession = .shared) { self.session = session }
+
+    /// Ephemeral session with no disk cache or cookie store so record text is never written to storage (NFR-38).
+    public static func ephemeralSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        return URLSession(configuration: config)
+    }
+
+    public init(session: URLSession = URLSessionTransport.ephemeralSession()) { self.session = session }
     public func send(_ request: URLRequest) async throws -> (Int, Data) {
         let (data, response) = try await session.data(for: request)
         return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
@@ -80,6 +91,7 @@ public struct HTTPAppointmentSource: AppointmentSource {
     }
 
     public func appointments() async throws(LoadProblem) -> [Appointment] {
+        guard baseURL.scheme?.lowercased() == "https" else { throw .unavailable }
         guard let token = await credential() else { throw .signedOut }
         var request = self.request
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

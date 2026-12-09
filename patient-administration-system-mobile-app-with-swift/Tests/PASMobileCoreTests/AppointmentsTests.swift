@@ -93,6 +93,10 @@ private func source(status: Int = 200, body: Data = Data(), fail: Bool = false, 
         (source(status: 404, body: serverText), .notFound),
         (source(status: 500, body: serverText), .unavailable),
         (source(status: 200, body: serverText), .unavailable),
+        (HTTPAppointmentSource(baseURL: URL(string: "http://pas.example/")!,
+                               personId: UUID(uuidString: "6F1A3E0B-0000-4000-8000-000000000042")!,
+                               transport: StubTransport(status: 200, body: Data(), fail: false) { _ in },
+                               credential: { "t0ken" }), .unavailable),
     ]
     for (src, expected) in cases {
         do {

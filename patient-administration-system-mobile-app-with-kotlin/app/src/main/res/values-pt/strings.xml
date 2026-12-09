@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Português. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Names without "mobile_" reuse the web UI Português (pt-001.json); the "mobile_" names, status_other and modality_* are new drafts. -->
+<resources>
+    <string name="app_name">Sistema de Administração de Pacientes</string>
+    <string name="myAppointments_title">Minhas consultas</string>
+    <string name="myAppointments_empty">O senhor ou a senhora não tem consultas.</string>
+    <string name="mobile_upcoming">Consultas futuras</string>
+    <string name="mobile_past">Consultas anteriores</string>
+    <string name="mobile_when">Quando</string>
+    <string name="mobile_how">Modalidade</string>
+    <string name="mobile_status">Estado</string>
+    <string name="mobile_loading">A carregar as suas consultas</string>
+    <string name="mobile_retry">Tentar novamente</string>
+    <string name="mobile_demoNotice">Estas são consultas de exemplo, não as suas. Esta versão da aplicação não está ligada ao NHS.</string>
+    <string name="mobile_error_title">Algo correu mal</string>
+    <string name="mobile_error_unreachable">Não foi possível contactar o serviço de consultas. Verifique a sua ligação e tente novamente.</string>
+    <string name="error_401">Entre no sistema para continuar.</string>
+    <string name="error_403">O senhor ou a senhora não tem acesso a esta página.</string>
+    <string name="error_502">Um serviço de que esta página depende não está disponível.</string>
+    <string name="status_proposed">Proposta</string>
+    <string name="status_booked">Marcada</string>
+    <string name="status_arrived">Chegou</string>
+    <string name="status_fulfilled">Concluída</string>
+    <string name="status_cancelled">Cancelada</string>
+    <string name="status_no_show">Não compareceu</string>
+    <string name="status_other">Outro</string>
+    <string name="modality_in_person">Presencial</string>
+    <string name="modality_video">Vídeo</string>
+    <string name="modality_phone">Telefone</string>
+    <string name="modality_other">Outro</string>
+</resources>

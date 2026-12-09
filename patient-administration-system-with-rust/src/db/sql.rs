@@ -60,6 +60,7 @@ pub enum Param {
     Json(Option<serde_json::Value>),
     TextArray(Option<Vec<String>>),
     UuidArray(Option<Vec<Uuid>>),
+    Bytes(Option<Vec<u8>>),
 }
 
 /// `impl From<T>` and `From<Option<T>>` for a [`Param`] variant, through a conversion to what the variant holds.
@@ -97,6 +98,7 @@ param_from! {
     serde_json::Value => Json(|v| v),
     Vec<String> => TextArray(|v| v),
     Vec<Uuid> => UuidArray(|v| v),
+    Vec<u8> => Bytes(|v| v),
 }
 
 impl Param {
@@ -116,6 +118,7 @@ impl Param {
             Param::Json(v) => args.add(v),
             Param::TextArray(v) => args.add(v),
             Param::UuidArray(v) => args.add(v),
+            Param::Bytes(v) => args.add(v),
         }
     }
 }
@@ -442,4 +445,18 @@ pub fn is_unique_violation(error: &Error) -> bool {
 /// Did the server reject the statement itself (a check constraint, say), rather than the connection fail?
 pub fn is_rejected_statement(error: &Error) -> bool {
     matches!(error, Error::Database(sqlx::Error::Database(_)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn param_conversions_cover_string_ref_and_u64_saturation() {
+        let s = String::from("hello");
+        assert!(matches!(Param::from(&s), Param::Text(Some(ref v)) if v == "hello"));
+        assert!(matches!(Param::from(42u64), Param::Int8(Some(42))));
+        assert!(matches!(Param::from(u64::MAX), Param::Int8(Some(i64::MAX))));
+        assert!(!is_rejected_statement(&Error::validation("bad")));
+    }
 }

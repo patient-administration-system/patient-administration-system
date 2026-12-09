@@ -51,6 +51,22 @@ where
     F: FnOnce() -> Fut,
     Fut: Future<Output = crate::Result<()>> + Send + 'static,
 {
+    run_recorded(db, name, None, work).await
+}
+
+/// [`run_exclusive`], recording the run on the job's lease row (OEMR-5): when it finished, how it ended, when it
+/// last succeeded, how many runs and failures, and `every`, how often it is meant to run. The error itself is only
+/// logged, never stored, so no client can be shown it.
+pub async fn run_recorded<F, Fut>(
+    db: &Pool,
+    name: &str,
+    every: Option<Duration>,
+    work: F,
+) -> Outcome
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = crate::Result<()>> + Send + 'static,
+{
     let holder = uuid::Uuid::new_v4();
     let lease_secs = i64::try_from(LEASE.as_secs()).unwrap_or(i64::MAX);
     let taken = db
@@ -86,11 +102,21 @@ where
             Outcome::Panicked
         }
     };
-    // Give the job back at once; if this fails the lease lapses on its own.
+    let ended = match outcome {
+        Outcome::Ran => "ran",
+        Outcome::Failed => "failed",
+        _ => "panicked",
+    };
+    let every_secs: Option<i32> = every.and_then(|d| i32::try_from(d.as_secs().max(1)).ok());
+    // Give the job back at once, with what came of the run; if this fails the lease lapses on its own.
     if let Err(e) = db
         .run(Stmt::new(
-            "UPDATE job_leases SET held_until = now() WHERE name = $1 AND holder = $2",
-            [name.into(), holder.into()],
+            "UPDATE job_leases SET held_until = now(), last_finished_at = now(), last_outcome = $3, \
+               runs = runs + 1, failures = failures + CASE WHEN $3 = 'ran' THEN 0 ELSE 1 END, \
+               last_success_at = CASE WHEN $3 = 'ran' THEN now() ELSE last_success_at END, \
+               every_seconds = coalesce($4, every_seconds) \
+             WHERE name = $1 AND holder = $2",
+            [name.into(), holder.into(), ended.into(), every_secs.into()],
         ))
         .await
     {
@@ -133,7 +159,7 @@ impl Jobs {
                     _ = stop.changed() => break,
                     _ = tick.tick() => {}
                 }
-                let outcome = run_exclusive(&db, name, &work).await;
+                let outcome = run_recorded(&db, name, Some(every), &work).await;
                 crate::metrics::job_finished(name, outcome);
             }
             tracing::info!(target: "pas::jobs", job = name, "job stopped");
@@ -150,6 +176,64 @@ impl Jobs {
             }
         }
     }
+}
+
+/// A job's run record, as an administrator reads it (OEMR-5). It holds no error text.
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
+pub struct JobStatus {
+    pub name: String,
+    /// How often it is meant to run, once a run has said so.
+    pub every_seconds: Option<i32>,
+    /// When the last run started.
+    #[schema(value_type = String, format = DateTime)]
+    pub last_started_at: jiff::Timestamp,
+    #[schema(value_type = Option<String>, format = DateTime)]
+    pub last_finished_at: Option<jiff::Timestamp>,
+    /// `ran`, `failed` or `panicked`.
+    pub last_outcome: Option<String>,
+    #[schema(value_type = Option<String>, format = DateTime)]
+    pub last_success_at: Option<jiff::Timestamp>,
+    pub runs: i64,
+    pub failures: i64,
+    /// A run holds it now.
+    pub running: bool,
+    /// It has not succeeded for twice its interval (at least [`STALE_FLOOR`]).
+    pub stale: bool,
+}
+
+/// The shortest time without a success that makes a job stale, so a job that runs every few seconds is not
+/// called stale for one slow run.
+pub const STALE_FLOOR: Duration = Duration::from_secs(60);
+
+/// Every job's run record, by name.
+pub async fn statuses<C: Conn>(db: &C) -> crate::Result<Vec<JobStatus>> {
+    use crate::db::row::RowExt;
+    let floor = i64::try_from(STALE_FLOOR.as_secs()).unwrap_or(60);
+    db.all(Stmt::new(
+        "SELECT name, every_seconds, taken_at, last_finished_at, last_outcome, last_success_at, runs, failures, \
+           held_until > now() AS running, \
+           (every_seconds IS NOT NULL AND coalesce(last_success_at, recorded_since) \
+              < now() - make_interval(secs => greatest(every_seconds * 2, $1))) AS stale \
+         FROM job_leases ORDER BY name",
+        [floor.into()],
+    ))
+    .await?
+    .iter()
+    .map(|r| {
+        Ok(JobStatus {
+            name: r.col("name")?,
+            every_seconds: r.col("every_seconds")?,
+            last_started_at: r.col("taken_at")?,
+            last_finished_at: r.col("last_finished_at")?,
+            last_outcome: r.col("last_outcome")?,
+            last_success_at: r.col("last_success_at")?,
+            runs: r.col("runs")?,
+            failures: r.col("failures")?,
+            running: r.col("running")?,
+            stale: r.col("stale")?,
+        })
+    })
+    .collect()
 }
 
 /// Resolves on Ctrl-C or, on Unix, SIGTERM (what a container runtime sends).
@@ -171,5 +255,20 @@ pub async fn shutdown_signal() {
     tokio::select! {
         _ = ctrl_c => {}
         _ = term => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn run_exclusive_is_unavailable_when_the_pool_is_closed() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let outcome = run_exclusive(&pool, "closed-test", || async { Ok(()) }).await;
+        assert_eq!(outcome, Outcome::Unavailable);
     }
 }

@@ -48,7 +48,10 @@ pub enum RecurrenceEnd {
     Count { count: u32 },
     /// Stop after this datetime (inclusive — occurrences whose start
     /// is `<= until` are kept). Must be `>= series.start_datetime`.
-    Until { until: Timestamp },
+    Until {
+        #[serde(deserialize_with = "crate::entry_time::required")]
+        until: Timestamp,
+    },
 }
 
 /// One recurrence rule. Mirrors RFC 5545 fields but in struct form
@@ -529,6 +532,29 @@ mod tests {
             assert!(
                 out.len() < 5,
                 "{frequency:?}: the series stops at the end of the calendar"
+            );
+        }
+    }
+
+    #[test]
+    fn until_ranges_exceeding_max_occurrences_are_rejected_for_every_frequency() {
+        for (frequency, until) in [
+            (Frequency::Daily, dt(2028, 1, 1, 9)),
+            (Frequency::Weekly, dt(2035, 1, 1, 9)),
+            (Frequency::Monthly, dt(2060, 1, 1, 9)),
+        ] {
+            let rule = RecurrenceRule {
+                frequency,
+                interval: 1,
+                by_weekday: None,
+                end: RecurrenceEnd::Until { until },
+            };
+            assert!(
+                matches!(
+                    compute_occurrences(&rule, dt(2026, 6, 1, 9)),
+                    Err(Error::Validation(_))
+                ),
+                "{frequency:?}"
             );
         }
     }

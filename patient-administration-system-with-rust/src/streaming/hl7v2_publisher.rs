@@ -134,24 +134,11 @@ impl Hl7v2MllpPublisher {
         let control_id = event.id.to_string();
         let now = jiff::Timestamp::now();
 
-        match event.event_type.as_str() {
-            "EncounterRegistered" => self.adt(event, "A04", &control_id, now, &ctx).await,
-            "EncounterAdmitted" => self.adt(event, "A01", &control_id, now, &ctx).await,
-            "EncounterPreAdmitted" => self.adt(event, "A05", &control_id, now, &ctx).await,
-            "EncounterPreAdmitCancelled" => self.adt(event, "A38", &control_id, now, &ctx).await,
-            "EncounterPromotedToInpatient" => self.adt(event, "A06", &control_id, now, &ctx).await,
-            "EncounterDemotedToOutpatient" => self.adt(event, "A07", &control_id, now, &ctx).await,
-            "EncounterCancelled" => self.adt(event, "A11", &control_id, now, &ctx).await,
-            "EncounterTransferred" => self.adt(event, "A02", &control_id, now, &ctx).await,
-            "EncounterTransferCancelled" => self.adt(event, "A12", &control_id, now, &ctx).await,
-            "EncounterDischarged" => self.adt(event, "A03", &control_id, now, &ctx).await,
-            "EncounterDischargeCancelled" => self.adt(event, "A13", &control_id, now, &ctx).await,
-            "AppointmentBooked" => self.siu(event, "S12", &control_id, now, &ctx).await,
-            "AppointmentRescheduled" => self.siu(event, "S13", &control_id, now, &ctx).await,
-            "AppointmentModified" => self.siu(event, "S14", &control_id, now, &ctx).await,
-            "AppointmentCancelled" => self.siu(event, "S15", &control_id, now, &ctx).await,
-            "AppointmentNoShow" => self.siu(event, "S26", &control_id, now, &ctx).await,
-            other => {
+        match wire_trigger(&event.event_type) {
+            Some(Wire::Adt(trigger)) => self.adt(event, trigger, &control_id, now, &ctx).await,
+            Some(Wire::Siu(trigger)) => self.siu(event, trigger, &control_id, now, &ctx).await,
+            None => {
+                let other = &event.event_type;
                 tracing::debug!(
                     event_type = %other,
                     event_id = %event.id,
@@ -247,6 +234,46 @@ impl EventPublisher for Hl7v2MllpPublisher {
         let ack = self.send_frame(frame.as_bytes()).await?;
         Self::check_ack(&ack)
     }
+
+    /// Only the event types with an HL7 v2 message reach the peer.
+    fn recipients(&self, event_type: &str) -> Vec<String> {
+        match wire_trigger(event_type) {
+            Some(_) => vec![format!("hl7v2 {}", self.peer)],
+            None => Vec::new(),
+        }
+    }
+}
+
+/// The HL7 v2 message an event becomes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wire {
+    /// An ADT message with this trigger.
+    Adt(&'static str),
+    /// A SIU message with this trigger.
+    Siu(&'static str),
+}
+
+/// The HL7 v2 message an event of this type is sent as, or `None` for one that is not sent over MLLP.
+pub fn wire_trigger(event_type: &str) -> Option<Wire> {
+    Some(match event_type {
+        "EncounterRegistered" => Wire::Adt("A04"),
+        "EncounterAdmitted" => Wire::Adt("A01"),
+        "EncounterPreAdmitted" => Wire::Adt("A05"),
+        "EncounterPreAdmitCancelled" => Wire::Adt("A38"),
+        "EncounterPromotedToInpatient" => Wire::Adt("A06"),
+        "EncounterDemotedToOutpatient" => Wire::Adt("A07"),
+        "EncounterCancelled" => Wire::Adt("A11"),
+        "EncounterTransferred" => Wire::Adt("A02"),
+        "EncounterTransferCancelled" => Wire::Adt("A12"),
+        "EncounterDischarged" => Wire::Adt("A03"),
+        "EncounterDischargeCancelled" => Wire::Adt("A13"),
+        "AppointmentBooked" => Wire::Siu("S12"),
+        "AppointmentRescheduled" => Wire::Siu("S13"),
+        "AppointmentModified" => Wire::Siu("S14"),
+        "AppointmentCancelled" => Wire::Siu("S15"),
+        "AppointmentNoShow" => Wire::Siu("S26"),
+        _ => return None,
+    })
 }
 
 fn extract_uuid(v: &serde_json::Value, key: &str) -> Option<Uuid> {
@@ -259,6 +286,14 @@ fn extract_uuid(v: &serde_json::Value, key: &str) -> Option<Uuid> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_an_event_with_a_wire_message_reaches_the_peer() {
+        assert_eq!(wire_trigger("AppointmentBooked"), Some(Wire::Siu("S12")));
+        assert_eq!(wire_trigger("EncounterAdmitted"), Some(Wire::Adt("A01")));
+        assert_eq!(wire_trigger("SlotReleased"), None);
+        assert_eq!(wire_trigger("LetterGenerated"), None);
+    }
 
     #[test]
     fn test_check_ack_accepts_aa() {
@@ -308,5 +343,42 @@ mod tests {
         fn cls_check_ack(ack: &str) -> Result<()> {
             Self::check_ack(ack)
         }
+    }
+
+    #[tokio::test]
+    async fn dispatch_handles_unmapped_event_and_missing_clients_or_ids() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+
+        let pub_no_client =
+            Hl7v2MllpPublisher::new(pool.clone(), "127.0.0.1:1".to_string(), "PAS", "EMR");
+        let unmapped = DomainEvent::new("ChargeRecorded", json!({ "id": Uuid::new_v4() }));
+        let sub = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::DEBUG)
+            .with_test_writer()
+            .finish();
+        let _guard = tracing::subscriber::set_default(sub);
+        assert_eq!(
+            pub_no_client.dispatch(&unmapped).await.expect("unmapped"),
+            None
+        );
+        // publish() on unmapped event succeeds without opening a socket.
+        pub_no_client.publish(unmapped).await.expect("publish noop");
+
+        let adt_ev = DomainEvent::new("EncounterAdmitted", json!({}));
+        assert!(pub_no_client.dispatch(&adt_ev).await.is_err());
+
+        let siu_ev = DomainEvent::new("AppointmentBooked", json!({}));
+        assert!(pub_no_client.dispatch(&siu_ev).await.is_err());
+
+        let pc: Arc<dyn PersonClient> = Arc::new(crate::upstream::StubPersonClient::new());
+        let pub_with_client = pub_no_client.with_person_client(pc);
+        assert!(pub_with_client.dispatch(&adt_ev).await.is_err());
+        assert!(pub_with_client.dispatch(&siu_ev).await.is_err());
+
+        let bad_code = "MSH|^~\\&|PAS|FAC|EMR|FAC|20260531120000||ACK|MSG5|P|2.5\rMSA|ZZ|MSG5\r";
+        assert!(Hl7v2MllpPublisher::cls_check_ack(bad_code).is_err());
     }
 }

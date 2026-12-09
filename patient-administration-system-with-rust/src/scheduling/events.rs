@@ -50,3 +50,52 @@ impl SchedulingService {
             .log_warn("in-process event");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn publish_booked_and_cancelled_swallow_downstream_errors() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let pub_: Arc<dyn EventPublisher> =
+            Arc::new(crate::streaming::InMemoryEventPublisher::new());
+        let state = crate::api::rest::AppState::new(pool, pub_);
+        let svc = &state.scheduling;
+        let start = jiff::Timestamp::now();
+        let appt = Appointment::new(
+            Uuid::new_v4(),
+            start,
+            crate::time::plus(start, jiff::SignedDuration::from_mins(30)).expect("end"),
+        );
+
+        // Unreadable PAS_NOSHOW_SCORE logs warning and does not panic.
+        let prev = std::env::var("PAS_NOSHOW_SCORE").ok();
+        // SAFETY: unit test restores env var before returning.
+        unsafe { std::env::set_var("PAS_NOSHOW_SCORE", "maybe") };
+        svc.publish_booked(&appt).await;
+        // SAFETY: restore.
+        unsafe {
+            match prev {
+                Some(v) => std::env::set_var("PAS_NOSHOW_SCORE", v),
+                None => std::env::remove_var("PAS_NOSHOW_SCORE"),
+            }
+        }
+
+        // Closed pool causes backfill + transport on_cancelled errors, both logged and swallowed.
+        let prev_bf = std::env::var("PAS_BACKFILL_OFFERS").ok();
+        // SAFETY: unit test restores env var before returning.
+        unsafe { std::env::set_var("PAS_BACKFILL_OFFERS", "true") };
+        svc.publish_cancelled(&appt).await;
+        // SAFETY: restore.
+        unsafe {
+            match prev_bf {
+                Some(v) => std::env::set_var("PAS_BACKFILL_OFFERS", v),
+                None => std::env::remove_var("PAS_BACKFILL_OFFERS"),
+            }
+        }
+    }
+}

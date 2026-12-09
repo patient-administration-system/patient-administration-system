@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Stmt};
+use crate::db::sql::{Conn, Stmt, Transact};
 use patient_administration_system_domain::arith::in_range;
 
 crate::string_enum! {
@@ -111,16 +111,17 @@ impl NoShowService {
                 )));
             }
         }
-        self.db
-            .run(Stmt::new("INSERT INTO noshow_rollout (service_type, stage, changed_by, note, live_since) \
-                 VALUES ($1,$2,$3,$4, CASE WHEN $2 = 'live' THEN now() END) \
-                 ON CONFLICT (service_type) DO UPDATE SET stage = $2, changed_by = $3, note = $4, changed_at = now(), \
-                   live_since = CASE WHEN $2 = 'live' THEN COALESCE(noshow_rollout.live_since, now()) ELSE noshow_rollout.live_since END",
-                [svc.into(), stage.as_str().into(), by.into(), note.into()],
-            ))
-.await?;
+        let txn = self.db.begin_txn().await?;
+        txn.run(Stmt::new(
+            "INSERT INTO noshow_rollout (service_type, stage, changed_by, note, live_since) \
+             VALUES ($1,$2,$3,$4, CASE WHEN $2 = 'live' THEN now() END) \
+             ON CONFLICT (service_type) DO UPDATE SET stage = $2, changed_by = $3, note = $4, changed_at = now(), \
+               live_since = CASE WHEN $2 = 'live' THEN COALESCE(noshow_rollout.live_since, now()) ELSE noshow_rollout.live_since END",
+            [svc.into(), stage.as_str().into(), by.into(), note.into()],
+        ))
+        .await?;
         AuditLogRepository::log_with(
-            &self.db,
+            &txn,
             "noshow_model",
             Uuid::new_v5(&Uuid::NAMESPACE_OID, svc.as_bytes()),
             &format!("rollout_{stage}"),
@@ -130,7 +131,8 @@ impl NoShowService {
             None,
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await.map_err(Error::Database)
     }
 
     /// Is it working? Two views, both with small cells withheld and no identifiers:

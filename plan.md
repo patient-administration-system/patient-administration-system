@@ -6,10 +6,10 @@ Research and reasoning behind [`tasks.md`](tasks.md). Tasks are the commitments;
 
 | Part | What it is | State (2026-10-21) |
 |---|---|---|
-| `patient-administration-system-with-rust` | Axum 0.8 + sqlx + Postgres 18 server: ADT, appointments, waitlist and RTT, wards and beds, letters, billing, consent, audit, outbox, FHIR R5, HL7 v2, the reminder ladder, replies, links, offers, virtual visits, transport requests, analytics, the no-show score. Identity and workforce are delegated over HTTP | Built; database tests run in CI and on a fresh database; chaos tests; 40 migrations; tolerances (TOL-1). The no-show score is off until named people approve it |
+| `patient-administration-system-with-rust` | Axum 0.8 + sqlx + Postgres 19 server: ADT, appointments, waitlist and RTT, wards and beds, letters, billing, consent, audit, outbox, FHIR R5, HL7 v2, the reminder ladder, replies, links, offers, virtual visits, transport requests, analytics, the no-show score. Identity and workforce are delegated over HTTP | Built; database tests run in CI and on a fresh database; chaos tests; 40 migrations; tolerances (TOL-1). The no-show score is off until named people approve it |
 | `patient-administration-system-frontend` | Loco 1.2 server-rendered operator pages (Tera + HTMX) | Starts and passes its smoke tests on an empty database; the ward and RTT pages read a table that no longer exists (BUG-8) |
 | `patient-administration-system-ui-with-svelte` | SvelteKit 3 backend-for-frontend: Keycloak sign-in with one-time codes for staff, patient and staff pages, template editor, history and long-wait views | Built; 10 locales; axe, keyboard, reflow, text-spacing and chaos browser tests |
-| `podman/` | PostgreSQL 18, Keycloak 26.8 and Redis 8 for development | Working; ports overridable |
+| `podman/` | PostgreSQL 19, Keycloak 26.8 and Redis 8 for development | Working; ports overridable |
 | `docs/…/digital-technology-assessment-criteria/2.0` | NHS DTAC v2.0 self-assessment | Still says the product would not pass today: the gaps left are people and contracts (see `tasks.md`) |
 
 **The most useful discovery of this round is a pattern, not a bug.** Four separate defects (BUG-1, BUG-2, BUG-3, BUG-5) had been invisible because the database tests skip silently when `DATABASE_URL` is unset, and `cargo test` therefore looked green. Making those tests impossible to skip in CI (REF-1, REF-3) is worth more than any single fix.
@@ -433,3 +433,21 @@ Source: the whole of <https://docs.tellescope.com/api-documentation> (94 section
 - **Folded into existing tasks.** The work queue is pulled ("take the next") and a closed item creates its follow-on (TSC-1); a reply stops the prompts that asked for it (TSC-2); partial answers saved per field and a translation per language (TSC-4); a forward-only "not before" for revoking tokens (TSC-5).
 - **Not taken.** Silent changes (`dontSendWebhook`, bulk assign without webhooks), webhook payloads with a partial cache of related records, append-and-merge updates by default, arbitrary database aggregations and proxied integration calls over the API, restore-from-audit (the PAS does not hard-delete), and everything clinical, commercial or telephony.
 - **Order.** TSC-13 and TSC-9 first (security and governance, both small); TSC-12 with them; TSC-11 before any survey or experiment message goes out widely; TSC-10 after TSC-1, since it creates work items.
+
+## 22. OpenEMR: research and advice 2026-12-09
+
+Source: <https://www.open-emr.org/wiki/index.php/Release_Features> (one page, features by release from 4.0.0 to 8.0.0; the GitHub releases from 8.2.0 were not read). Full comparison: [`spec/compare/openemr/index.md`](spec/compare/openemr/index.md). Tasks: `OEMR-1` to `OEMR-12`.
+
+- **What it is.** A mature, ONC-certified, open-source EHR and practice-management system for US ambulatory care, in PHP and MariaDB: calendar, flow board, recall board, portal, messaging, plus encounters, e-prescribing, labs, quality measures and US claims. Its certification is tied to a major version: version 7's was retired on 2026-02-27.
+- **Not a model to copy whole.** Most of each release is clinical, US-billing or US-regulatory work (USCDI, US Core, X12, NPI, USPS, Direct), which is out of scope or belongs to another service.
+- **Worth using as a checklist.** A mature system is expected to have things we lack, and four expose real gaps:
+  - **No brute-force protection in the realm we ship** (`bruteForceProtected` absent from `podman/keycloak/pas-realm.json`). OpenEMR has had it since 5.0.2 (OEMR-1).
+  - **No whole-record export.** OpenEMR's EHI export (ONC b10) is the US form of a UK subject access request; our patient export returns demographics only, not what this service holds (OEMR-2).
+  - **No accounting of disclosures:** nothing answers "who has been sent this person's data?" across the outbox, HL7 publisher, carriers, print batches and transport client (OEMR-3).
+  - **No end-of-day close:** appointments still without an outcome are an NHS data-quality and RTT problem (OEMR-4).
+- **Smaller ideas.** A status view of the scheduled jobs (OEMR-5); a recall view, if FR-170 and PIFU do not already cover it (OEMR-6); a dated, versioned DTAC self-assessment (OEMR-9) and per-release conformance evidence, our version of Real World Testing (OEMR-10).
+- **Decisions, not code.** FHIR Bulk export (OEMR-7, with OFH-9), SMART app launch and scopes (OEMR-8, with TSC-5 and open question 20), stored referral documents (OEMR-11), several organisations on one installation (OEMR-12). The flow board strengthens the case for OFH-5.
+- **Not taken.** Clinical modules, US billing, demographics (person-service), an in-app layout editor or language editor (both bypass review: the personal-data inventory and the translation review), birthday messages.
+- **Where we lead.** Appointments as a safety process, waiting lists and RTT clocks, optimistic concurrency, assurance as code, not American-shaped, delegated identity.
+- **Order.** OEMR-1 first (security, small); OEMR-2 and OEMR-3 next (data protection); then OEMR-4, OEMR-5, OEMR-6; OEMR-9 and OEMR-10 with the next release; the four decisions wait for the owner.
+- **Limit.** One page read; "not found" means a text search.

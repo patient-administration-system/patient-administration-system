@@ -1,0 +1,17 @@
+Zeg hallo en vertel wat u naar het Patient Administration System bracht
+
+Welkom! Dit is de plek voor gesprekken die nergens anders passen: kennismakingen, gebruiksscenario's, meningen en algemene praat over het Patient Administration System, een administratief systeem met open broncode voor ziekenhuizen en klinieken.
+
+Ik begin met mijn eigen voorstelling. Ik ben de beheerder van het project en ben hier om vragen te beantwoorden en te horen hoe u het systeem zou gebruiken. Een groot deel van het werk tot nu toe is geschreven met een AI-assistent onder mijn leiding; de AI-verklaring beschrijft hoe.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/AI_STATEMENT.md
+
+**Een vraag aan u.** Hoe bent u hier terechtgekomen? Misschien werkt u in een kliniek of bij een gezondheidsautoriteit, bouwt u gezondheidsapps, bent u geïnteresseerd in hoe patiënten afspraken maken, of bent u gewoon nieuwsgierig. Een of twee zinnen volstaan.
+
+## Waar u voor het overige terechtkunt
+
+- **Vragen** over het draaien of gebruiken van het systeem: Vraag en antwoord
+- **Voorstellen** voor functies of wijzigingen: Ideeën
+- **Fouten**: open een issue op https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Beveiligingskwesties**: het beveiligingsbeleid op https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+Wees constructief, alstublieft. Dank u voor uw bezoek. Ik antwoord zelf op elke eerste reactie.

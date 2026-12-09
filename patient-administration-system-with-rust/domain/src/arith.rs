@@ -116,4 +116,29 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn add_to_f64_ratio_and_narrow_check_bounds_without_leaking_operands() {
+        assert_eq!(add("rows", 2_i64, 3).unwrap(), 5);
+        let add_err = add("rows", i64::MAX, 1).unwrap_err().to_string();
+        assert!(add_err.contains("rows"), "{add_err}");
+
+        let limit: i64 = 1 << 53;
+        assert_eq!(to_f64(limit), Some(limit as f64));
+        assert_eq!(to_f64(-limit), Some((-limit) as f64));
+        assert_eq!(to_f64(limit + 1), None);
+        assert_eq!(to_f64(-limit - 1), None);
+
+        assert_eq!(ratio(1_i64, 4_i64), Some(0.25));
+        assert_eq!(ratio(1_i64, 0_i64), None);
+        assert_eq!(ratio(1_i64, -2_i64), None);
+        assert_eq!(ratio(u64::MAX, 1_u64), None);
+        assert_eq!(ratio(limit + 1, 2_i64), None);
+
+        assert_eq!(narrow::<i32, i64>("limit", 42).unwrap(), 42);
+        let narrow_err = narrow::<i32, i64>("limit", i64::MAX)
+            .unwrap_err()
+            .to_string();
+        assert!(narrow_err.contains("limit"), "{narrow_err}");
+    }
 }

@@ -1,0 +1,26 @@
+Vilken kommunikationskanal till patienter ska anslutas först?
+
+## Beskrivning
+
+**Bakgrund.** Patient Administration System kan förbereda påminnelser och andra meddelanden till patienter, men har ännu inte skickat något via en riktig leverantör. Alla leverantörer ansluts bakom ett och samma gränssnitt, så valet av vilken som kommer först gäller ordningsföljd, inte konstruktion. Sjukvårdens nationella meddelandeplattform kan ersätta avtal med enskilda leverantörer, men varje kanal kräver anslutning till den organisation som driver den. Aktuellt läge finns i vägen till produktion.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Vad som ska avgöras.** Vilken kanal som ska anslutas och provas först.
+
+**Hur resultatet används.** Underhållaren läser antalet röster, och framför allt kommentarerna, tillsammans med vad varje alternativ kräver (avtal, anslutning, testmiljö). Resultatet är vägledande; det binder ingen.
+
+**Sista dag.** Omröstningen stänger den [ange datum].
+
+Omröstningen visar *vad*; kommentarerna förklarar *varför*. Berätta gärna vad ni behöver kanalen till.
+
+## Fråga i omröstningen
+
+Vilken kommunikationskanal till patienter ska anslutas först?
+
+## Alternativ
+
+1. E-post
+2. SMS via en kommersiell leverantör
+3. WhatsApp Business
+4. Sjukvårdens nationella meddelandeplattform
+5. Annat (beskriv i en kommentar)

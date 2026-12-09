@@ -1,0 +1,31 @@
+Chào mừng đến với phần thảo luận về Patient Administration System
+
+Chúng tôi đã mở phần thảo luận cho Patient Administration System. Đây là một hệ thống hành chính mã nguồn mở (không phải hệ thống lâm sàng) dành cho bệnh viện và phòng khám, quản lý lịch hẹn, lời nhắc và các phản hồi, danh sách chờ, giấy giới thiệu, việc chuyển viện và yêu cầu khám qua video. Tại đây, quý vị có thể đặt câu hỏi, đề xuất thay đổi và chia sẻ những gì quý vị đã xây dựng với hệ thống.
+
+## Quý vị có thể làm gì ở đây
+
+- Đặt câu hỏi mà không cần mở một issue.
+- Đề xuất ý tưởng và nhận ý kiến phản hồi trước khi viết mã.
+- Người bảo trì dự án đăng thông báo tại đây, chẳng hạn các bản phát hành mới và thay đổi định hướng.
+
+## Hiện trạng
+
+Hệ thống đã được xây dựng và kiểm thử, nhưng **chưa được dùng cho bệnh nhân thật**. Phần lớn công việc còn lại cần đến con người hoặc các bên bên ngoài: chỉ định một cán bộ an toàn lâm sàng, phê duyệt đánh giá tác động bảo vệ dữ liệu, kết nối với các nhà cung cấp dịch vụ nhắn tin thật, kiểm thử xâm nhập độc lập, kiểm thử khả năng sử dụng với bệnh nhân và nhân viên, và việc người bản ngữ rà soát các bản dịch. Lộ trình đưa vào vận hành liệt kê từng hạng mục cùng ước tính mức độ hoàn thành.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+## Nên đến đâu
+
+- **Câu hỏi** về việc chạy hoặc sử dụng hệ thống: Hỏi và đáp
+- **Đề xuất** tính năng hoặc thay đổi: Ý tưởng
+- **Lựa chọn** cần ý kiến của quý vị: Thăm dò ý kiến
+- **Những gì quý vị đã xây dựng hoặc thử nghiệm** với hệ thống: Trình diễn
+- **Trò chuyện chung**, giới thiệu bản thân và những việc khác: Chung
+- **Lỗi**: hãy mở một issue tại https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Vấn đề bảo mật**: xin đừng đăng tại đây; hãy làm theo chính sách bảo mật tại https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+
+Trước khi đóng góp mã, xin đọc hướng dẫn đóng góp.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/CONTRIBUTING.md
+
+## Bước tiếp theo
+
+Xin mời quý vị tự giới thiệu trong mục Chung: quý vị là ai và đã biết đến dự án này như thế nào? Quý vị cũng có thể trả lời bài đăng này; nếu có điều gì về phần thảo luận chưa rõ, xin cứ hỏi trong phần bình luận.

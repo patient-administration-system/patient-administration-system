@@ -63,4 +63,15 @@ mod tests {
         let v = serde_json::to_value(error("made-up", "x")).expect("serialize");
         assert_eq!(v["issue"][0]["code"], "made-up");
     }
+
+    #[test]
+    fn test_operation_outcome_exception_and_no_diagnostics() {
+        let ex = serde_json::to_value(exception("boom")).expect("serialize");
+        assert_eq!(ex["issue"][0]["code"], "exception");
+        assert_eq!(ex["issue"][0]["diagnostics"], "boom");
+
+        let bare = serde_json::to_value(outcome("processing", None)).expect("serialize");
+        assert_eq!(bare["issue"][0]["code"], "processing");
+        assert!(bare["issue"][0].get("diagnostics").is_none());
+    }
 }
