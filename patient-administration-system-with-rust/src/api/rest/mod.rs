@@ -42,6 +42,7 @@ pub mod handlers_resources;
 pub mod handlers_scheduling;
 pub mod handlers_series;
 pub mod handlers_standby;
+pub mod handlers_subject_access;
 pub mod handlers_subscriptions;
 pub mod handlers_support;
 pub mod handlers_suspicions;

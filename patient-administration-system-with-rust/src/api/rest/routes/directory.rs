@@ -162,6 +162,10 @@ pub(super) fn people() -> Router<AppState> {
             get(handlers_audit::list_local_for_person),
         )
         .route(
+            "/api/patients/{id}/subject-access",
+            get(handlers_subject_access::subject_access),
+        )
+        .route(
             "/api/patients/{id}/letters",
             get(handlers_letters::list_patient_letters),
         )

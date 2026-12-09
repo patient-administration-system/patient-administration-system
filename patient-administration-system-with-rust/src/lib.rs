@@ -91,6 +91,7 @@ pub mod scheduling;
 pub mod seed;
 pub mod standby;
 pub mod streaming;
+pub mod subject_access;
 pub mod subscriptions;
 pub mod support;
 pub mod suspicions;

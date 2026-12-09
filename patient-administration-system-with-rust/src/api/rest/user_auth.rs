@@ -358,8 +358,11 @@ pub fn administrator_only(method: &Method, path: &str) -> bool {
             || rest.starts_with("/api/virtual-ok-services/")
             || rest == "/api/analytics/deprivation-lookup"
             || rest.starts_with("/api/identity-proofings/"));
+    // A subject access export (OEMR-2) is everything held about one person, so it is an export too.
     let audit_or_export = *method == Method::GET
-        && (rest.starts_with("/api/audit/") || rest.starts_with("/api/patients/export."));
+        && (rest.starts_with("/api/audit/")
+            || rest.starts_with("/api/patients/export.")
+            || (rest.starts_with("/api/patients/") && rest.ends_with("/subject-access")));
     (tolerance && matches!(*method, Method::PUT | Method::DELETE))
         || (ack && *method == Method::POST)
         || metrics
@@ -632,6 +635,7 @@ mod tests {
             (Method::GET, "/api/audit/recent"),
             (Method::GET, "/api/audit/balp"),
             (Method::GET, "/api/patients/export.csv"),
+            (Method::GET, "/api/patients/abc/subject-access"),
         ] {
             assert!(administrator_only(&m, p), "{m} {p}");
         }
@@ -643,6 +647,7 @@ mod tests {
             (Method::GET, "/api/admin/outbox/unpublished"),
             (Method::POST, "/api/admin/metrics"),
             (Method::PUT, "/api/letter-templates/1"),
+            (Method::GET, "/api/patients/abc/export"),
         ] {
             assert!(!administrator_only(&m, p), "{m} {p}");
         }
