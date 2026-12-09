@@ -1330,9 +1330,9 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "fhir"
-version = "4.2.5"
+version = "4.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "682b7da738483ca97ec2d98ea9538613644b25e0cd659c27ea849f115b1981bc"
+checksum = "8d2e8be0fa09d16920b91584e61767bd9e33d8035fe9fcbf97a14defa4e02c0a"
 dependencies = [
  "convert_case",
  "fhir-core",
@@ -2017,12 +2017,12 @@ dependencies = [
 
 [[package]]
 name = "jiff"
-version = "1.0.3"
+version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "107f2e89536b6818514025f6787b0d94d819e54fe3b40365275fc753de485b3f"
+checksum = "379ed44bd4e16d3926160e2b3a78b79ca0952ef5c037f124f554842ba272ef92"
 dependencies = [
- "jiff-core 1.0.2",
- "jiff-static 1.0.3",
+ "jiff-core 1.1.1",
+ "jiff-static 1.1.0",
  "jiff-tzdb 1.0.0",
  "jiff-tzdb-platform 1.0.0",
  "log",
@@ -2043,9 +2043,9 @@ dependencies = [
 
 [[package]]
 name = "jiff-core"
-version = "1.0.2"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d44c923edf2bf456a982253f1a9ee1f6e89e421dffd0065d9b9a581da0def58f"
+checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
 dependencies = [
  "log",
 ]
@@ -2056,7 +2056,7 @@ version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a4996ad290ff7f7081becdda47e28556fbebb81618c599eac5d09182b5a60e38"
 dependencies = [
- "jiff 1.0.3",
+ "jiff 1.1.0",
  "serde",
  "sqlx",
 ]
@@ -2075,11 +2075,11 @@ dependencies = [
 
 [[package]]
 name = "jiff-static"
-version = "1.0.3"
+version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4996f71e569e3a3e32b925c28ef8f0027dc30bb1d594b33eeda409eea185f5c8"
+checksum = "27b729c549d3efb5855b3c80b0ee8ee1850d56330a127382fe2760965741c1f3"
 dependencies = [
- "jiff-core 1.0.2",
+ "jiff-core 1.1.1",
  "proc-macro2",
  "quote",
  "syn 3.0.10",
@@ -2620,7 +2620,7 @@ dependencies = [
  "er7",
  "fhir",
  "hmac",
- "jiff 1.0.3",
+ "jiff 1.1.0",
  "jiff-sqlx",
  "opentelemetry",
  "opentelemetry-otlp",
@@ -2656,7 +2656,7 @@ dependencies = [
 name = "patient-administration-system-domain"
 version = "0.51.0"
 dependencies = [
- "jiff 1.0.3",
+ "jiff 1.1.0",
  "rust_decimal",
  "serde",
  "serde_json",
@@ -2675,7 +2675,7 @@ dependencies = [
  "axum",
  "axum-extra",
  "clap",
- "jiff 1.0.3",
+ "jiff 1.1.0",
  "jiff-sqlx",
  "patient-administration-system-migrations",
  "reqwest",
@@ -2696,7 +2696,7 @@ dependencies = [
 name = "patient-administration-system-load"
 version = "0.1.0"
 dependencies = [
- "jiff 1.0.3",
+ "jiff 1.1.0",
  "patient-administration-system",
  "reqwest",
  "rustls",
@@ -3188,9 +3188,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.46"
+version = "0.23.48"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
+checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "aws-lc-rs",
  "log",
@@ -3449,7 +3449,7 @@ dependencies = [
  "indexmap 1.9.3",
  "indexmap 2.14.2",
  "jiff 0.2.46",
- "jiff 1.0.3",
+ "jiff 1.1.0",
  "schemars 0.9.0",
  "schemars 1.2.3",
  "serde_core",
