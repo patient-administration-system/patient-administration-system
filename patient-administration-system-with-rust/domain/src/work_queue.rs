@@ -33,6 +33,9 @@ crate::string_enum! {
         /// A booked appointment a clinician's or room's absence touches (TSC-10): rebook it with the patient.
         /// Nothing was cancelled; the patient hears nothing until a person acts.
         AbsenceRebook = "absence_rebook",
+        /// An appointment that has ended still booked or arrived, with no outcome recorded (OEMR-4): record
+        /// what happened. The item records nothing itself; it closes when a person records the outcome.
+        NoOutcome = "no_outcome",
     }
 }
 
@@ -71,9 +74,11 @@ impl WorkKind {
     /// The queue (team) that works this kind of item.
     pub fn queue(self) -> &'static str {
         match self {
-            WorkKind::Call | WorkKind::FollowUp | WorkKind::Unreached | WorkKind::AbsenceRebook => {
-                "booking"
-            }
+            WorkKind::Call
+            | WorkKind::FollowUp
+            | WorkKind::Unreached
+            | WorkKind::AbsenceRebook
+            | WorkKind::NoOutcome => "booking",
             WorkKind::Validation => "validation",
             WorkKind::NeedsReview => "communication",
             WorkKind::ToleranceAlert => "operations",
@@ -86,7 +91,8 @@ impl WorkKind {
             WorkKind::ToleranceAlert
             | WorkKind::Call
             | WorkKind::FollowUp
-            | WorkKind::AbsenceRebook => 1,
+            | WorkKind::AbsenceRebook
+            | WorkKind::NoOutcome => 1,
             WorkKind::Unreached => 2,
             WorkKind::Validation | WorkKind::NeedsReview => 10,
         }
@@ -96,7 +102,9 @@ impl WorkKind {
     pub fn priority(self) -> i16 {
         match self {
             WorkKind::ToleranceAlert | WorkKind::AbsenceRebook => HIGH,
-            WorkKind::Call | WorkKind::FollowUp | WorkKind::Unreached => NORMAL,
+            WorkKind::Call | WorkKind::FollowUp | WorkKind::Unreached | WorkKind::NoOutcome => {
+                NORMAL
+            }
             WorkKind::Validation | WorkKind::NeedsReview => LOW,
         }
     }
@@ -113,6 +121,7 @@ impl WorkKind {
             WorkKind::AbsenceRebook => {
                 "Rebook with the patient: the clinician or room is unavailable"
             }
+            WorkKind::NoOutcome => "Record the outcome of an appointment that has ended",
         }
     }
 

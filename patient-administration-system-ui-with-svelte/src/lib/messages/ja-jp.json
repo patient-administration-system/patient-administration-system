@@ -408,6 +408,7 @@
   "work.kind.needs_review": "患者さまと意思疎通のニーズを見直す",
   "work.kind.tolerance_alert": "診療科の指標が許容範囲を外れています",
   "work.kind.absence_rebook": "患者と予約を取り直す：担当者または部屋が利用できません",
+  "work.kind.no_outcome": "終了した予約の結果を記録する",
   "work.kind.unreached": "患者に電話する：こちらから送ったものに返答がありません",
   "work.claim": "受け取る",
   "work.release": "戻す",

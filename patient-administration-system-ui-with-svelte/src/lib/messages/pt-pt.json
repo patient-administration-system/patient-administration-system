@@ -408,6 +408,7 @@
   "work.kind.needs_review": "Revisar com o utente as necessidades de comunicação",
   "work.kind.tolerance_alert": "Uma medida do serviço está fora da tolerância",
   "work.kind.absence_rebook": "Remarcar com o doente: o profissional ou a sala não está disponível",
+  "work.kind.no_outcome": "Registar o resultado de uma consulta que já terminou",
   "work.kind.unreached": "Tentar telefonar ao doente: nada do que enviámos teve resposta",
   "work.claim": "Ficar com ele",
   "work.release": "Devolver",

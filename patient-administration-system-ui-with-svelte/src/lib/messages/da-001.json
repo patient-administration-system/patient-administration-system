@@ -408,6 +408,7 @@
   "work.kind.needs_review": "Gennemgå patientens kommunikationsbehov sammen med vedkommende",
   "work.kind.tolerance_alert": "Et ydelsesmål ligger uden for sin tolerance",
   "work.kind.absence_rebook": "Find en ny tid sammen med patienten: behandleren eller lokalet er ikke til rådighed",
+  "work.kind.no_outcome": "Registrér udfaldet af en aftale, der er afsluttet",
   "work.kind.unreached": "Prøv at ringe til patienten: intet af det, vi har sendt, er blevet besvaret",
   "work.claim": "Tag den",
   "work.release": "Giv den tilbage",

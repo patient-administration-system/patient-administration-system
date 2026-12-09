@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Appointments still without an outcome (FR-240, OEMR-4):** an appointment that has ended still booked or arrived opens a `no_outcome` item in the booking work queue, due by the next working day, and closes when the outcome is recorded. Migration 78 widens the work-item kinds and adds an index.
 - **Disclosure log (FR-239, OEMR-3):** `GET /api/patients/{id}/disclosures` lists what left the PAS about one person and to whom: outbox events and subscriber deliveries, carrier messages, postal print batches and transport bookings, with no content. Events are recorded as they are sent, so the log starts with this release.
 - **Subject access export (FR-238, OEMR-2):** `GET /api/patients/{id}/subject-access` returns every row the PAS holds about one person, one array per table, with the tables not exported and why. Administrator only, audited as an `export` with its counts. Which tables are read is checked against the personal-data inventory, so a new table that names a person fails the build until it is decided.
 - **Licence:** `CECILL-B` (CeCILL-B Free Software License Agreement, a permissive licence under French law) joins the choice of licences, in every manifest, both container image labels, `LICENSE.md`, `LICENSES/cecill-b/index.md`, `CITATION.cff` and the READMEs.

@@ -408,6 +408,7 @@
   "work.kind.needs_review": "De communicatiebehoeften van de patiënt met hem of haar doornemen",
   "work.kind.tolerance_alert": "Een maatstaf van de dienst valt buiten zijn tolerantie",
   "work.kind.absence_rebook": "Maak met de patiënt een nieuwe afspraak: de behandelaar of kamer is niet beschikbaar",
+  "work.kind.no_outcome": "Leg de uitkomst vast van een afspraak die voorbij is",
   "work.kind.unreached": "Probeer de patiënt te bellen: op niets wat we stuurden is gereageerd",
   "work.claim": "Nemen",
   "work.release": "Teruggeven",

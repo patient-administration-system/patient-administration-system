@@ -408,6 +408,7 @@
   "work.kind.needs_review": "Cùng bệnh nhân xem xét nhu cầu giao tiếp của họ",
   "work.kind.tolerance_alert": "Một chỉ số dịch vụ nằm ngoài ngưỡng dung sai",
   "work.kind.absence_rebook": "Hẹn lại với bệnh nhân: bác sĩ hoặc phòng không sẵn sàng",
+  "work.kind.no_outcome": "Ghi lại kết quả của cuộc hẹn đã kết thúc",
   "work.kind.unreached": "Thử gọi điện cho bệnh nhân: không có phản hồi cho bất cứ điều gì chúng tôi đã gửi",
   "work.claim": "Nhận việc",
   "work.release": "Trả lại",

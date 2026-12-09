@@ -63,6 +63,7 @@ All non-English catalogues in `patient-administration-system-ui-with-svelte/src/
 
 - **Work queue (TSC-1, 2026-11-18).** `work.*` and `nav.work`: first drafts, by the AI, of the staff work queue page and its reminders. "Queue" is rendered as a list in German ("Arbeitsliste", "Liste") and Welsh uses "ciw"; check both read naturally to staff. The five kinds of work repeat terms already in the catalogues (call, follow-up, waiting-list validation, communication needs, tolerance), so they should match the reviewer's choices there.
 - **Transport, call kinds and saved views in the other languages (REC-1, 2026-12-05).** `home.transport*`, `work.kind.absence_rebook`, `work.kind.unreached`, `work.saved*`, `work.done.*`, `work.error.name`, and the appointment, message and time-zone strings above: added by the AI, as first drafts, to the languages that GitHub's `main` did not yet have. Regional variants copy their base language; `pt-pt` differs slightly from `pt-br`.
+- **The no-outcome work item in every language (OEMR-4, 2026-12-09).** `work.kind.no_outcome`: added by the AI, as first drafts, to every language. Regional variants copy their base language; `pt-pt` and `zh-tw` differ from `pt-br` and `zh-cn`.
 
 ## How to record a review
 Fill in the table above, commit, and keep the reviewer's name out of the repository if they prefer (initials and a date are enough).

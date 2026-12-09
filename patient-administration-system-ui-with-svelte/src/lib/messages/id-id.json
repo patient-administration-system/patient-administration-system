@@ -408,6 +408,7 @@
   "work.kind.needs_review": "Tinjau kebutuhan komunikasi pasien bersama pasien",
   "work.kind.tolerance_alert": "Ukuran layanan berada di luar toleransinya",
   "work.kind.absence_rebook": "Jadwalkan ulang bersama pasien: dokter atau ruangan tidak tersedia",
+  "work.kind.no_outcome": "Catat hasil janji temu yang sudah berakhir",
   "work.kind.unreached": "Coba hubungi pasien lewat telepon: tidak satu pun kiriman kami dijawab",
   "work.claim": "Ambil",
   "work.release": "Kembalikan",

@@ -147,6 +147,10 @@ pub struct WorkQueueService {
 /// How far back a fact makes an `unreached` item: older than this, it is history, not work.
 const UNREACHED_DAYS: i64 = 90;
 
+/// How far back an ended appointment with no outcome opens an item (OEMR-4). Older ones were left before this
+/// check existed; a person can still find them in the clinic reports. An item already open stays open.
+const NO_OUTCOME_DAYS: i64 = 14;
+
 /// TSC-8: each time every route to a patient was tried and nothing came back, since `$1`: the ladder's call
 /// that went unanswered (or found a wrong number), a message that bounced, a validation letter past its
 /// reply-by date. Each is open until the patient answers after it (a text, a reply receipt, a call that
@@ -270,6 +274,26 @@ impl WorkQueueService {
                     ))
                     .await?
             }
+            // Opened for an appointment that ended in the last NO_OUTCOME_DAYS; once open, kept until the outcome is
+            // recorded, however long that takes, so an item never closes by growing old.
+            WorkKind::NoOutcome => {
+                let from = now
+                    .checked_sub(jiff::SignedDuration::from_hours(NO_OUTCOME_DAYS * 24))
+                    .map_err(|e| Error::internal(format!("the no-outcome window: {e}")))?;
+                self.db
+                    .all(Stmt::new(
+                        "SELECT a.id, a.person_id, a.end_datetime FROM appointments a \
+                         WHERE a.deleted_at IS NULL AND a.status IN ('booked','arrived') \
+                           AND a.end_datetime < $1 AND a.end_datetime >= $2 \
+                         UNION \
+                         SELECT a.id, a.person_id, a.end_datetime FROM work_items w \
+                         JOIN appointments a ON a.id = w.source_id \
+                         WHERE w.kind = 'no_outcome' AND w.status <> 'closed' \
+                           AND a.deleted_at IS NULL AND a.status IN ('booked','arrived')",
+                        [now.into(), from.into()],
+                    ))
+                    .await?
+            }
             WorkKind::Unreached => {
                 let from = now
                     .checked_sub(jiff::SignedDuration::from_hours(UNREACHED_DAYS * 24))
@@ -359,6 +383,19 @@ impl WorkQueueService {
                     subject_id: r.col("subject_id")?,
                     due: None,
                     since: r.col("since")?,
+                    priority: kind.priority(),
+                }
+            }
+            // Due by the end of the next working day after the appointment ended.
+            WorkKind::NoOutcome => {
+                let id: Uuid = r.col("id")?;
+                Open {
+                    source_id: id,
+                    person_id: r.col("person_id")?,
+                    subject_kind: Some("appointment"),
+                    subject_id: Some(id),
+                    due: None,
+                    since: r.col("end_datetime")?,
                     priority: kind.priority(),
                 }
             }

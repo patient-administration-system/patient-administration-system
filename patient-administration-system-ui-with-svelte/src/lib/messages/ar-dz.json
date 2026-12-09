@@ -408,6 +408,7 @@
   "work.kind.needs_review": "راجع احتياجات التواصل مع المريض",
   "work.kind.tolerance_alert": "مقياس خدمة خارج الحد المسموح به",
   "work.kind.absence_rebook": "أعد حجز الموعد مع المريض: الطبيب أو الغرفة غير متاح",
+  "work.kind.no_outcome": "سجّل نتيجة موعد انتهى",
   "work.kind.unreached": "حاول الاتصال بالمريض هاتفيًا: لم يرد على أي شيء أرسلناه",
   "work.claim": "خذه",
   "work.release": "أعده",
