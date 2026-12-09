@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Licence:** `CECILL-B` (CeCILL-B Free Software License Agreement, a permissive licence under French law) joins the choice of licences, in every manifest, both container image labels, `LICENSE.md`, `LICENSES/cecill-b/index.md`, `CITATION.cff` and the READMEs.
 - **Security, sign-in guessing (NFR-43, OEMR-1):** the development Keycloak realm now locks an account for a growing, never permanent, wait after five failed passwords or codes; `scripts/check-realm.py` keeps it so. **An existing development Keycloak keeps its old realm** until the realm is re-imported. A production realm must set the same (`governance/mfa-plan.md`).
 ## Release 0.51.0 (2026-12-07)
 
