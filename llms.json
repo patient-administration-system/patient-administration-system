@@ -132,7 +132,7 @@
         {
           "title": "Development stack",
           "path": "podman/compose.yml",
-          "description": "PostgreSQL 18 and Keycloak 26 under Podman"
+          "description": "PostgreSQL 19 and Keycloak 26 under Podman"
         },
         {
           "title": "Keycloak realm",
@@ -250,7 +250,7 @@
         {
           "title": "Licence",
           "path": "LICENSE.md",
-          "description": "Choice of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-only, OGL-UK-3.0 or CC-BY-SA-4.0"
+          "description": "Choice of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-only, OGL-UK-3.0, CC-BY-SA-4.0 or CECILL-B"
         },
         {
           "title": "Citation",

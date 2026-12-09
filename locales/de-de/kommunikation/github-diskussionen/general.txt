@@ -1,0 +1,17 @@
+Hallo, und was hat Sie zum Patient Administration System geführt?
+
+Willkommen! Hier ist Platz für Gespräche, die in keine andere Rubrik passen: Vorstellungen, Einsatzszenarien, Meinungen und allgemeiner Austausch über das Patient Administration System, ein quelloffenes Verwaltungssystem für Krankenhäuser und Praxen.
+
+Ich mache den Anfang: Ich betreue das Projekt und bin hier, um Fragen zu beantworten und zu hören, wie Sie das System einsetzen würden. Der größte Teil der bisherigen Arbeit wurde unter meiner Anleitung mit einem KI-Assistenten geschrieben; die KI-Erklärung beschreibt, wie das geschieht.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/AI_STATEMENT.md
+
+**Eine Frage an Sie.** Was hat Sie hierher geführt? Vielleicht arbeiten Sie in einer Praxis oder einer Gesundheitsbehörde, entwickeln eine Gesundheitsanwendung, interessieren sich dafür, wie Patientinnen und Patienten Termine buchen, oder sind einfach neugierig. Ein bis zwei Sätze genügen.
+
+## Wohin mit allem anderen
+
+- **Fragen** zum Betrieb oder zur Nutzung: Fragen und Antworten
+- **Vorschläge** für Funktionen oder Änderungen: Ideen
+- **Fehler**: Bitte eröffnen Sie ein Issue unter https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Sicherheitsprobleme**: Sicherheitsrichtlinie unter https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+Bitte bleiben Sie konstruktiv. Vielen Dank für Ihren Besuch. Ich beantworte jede erste Rückmeldung selbst.

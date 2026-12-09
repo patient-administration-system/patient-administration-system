@@ -216,6 +216,10 @@ impl AppState {
                 .with_communication(self.communication.clone()),
         );
         self.scheduling.set_backfill(self.backfill.clone());
+        self.ladder = Arc::new(crate::communication::ladder::LadderService::new(
+            self.db.clone(),
+            self.communication.clone(),
+        ));
     }
 
     /// Use this clock instead of the system's (tests fix the time so a result cannot depend on when they run).

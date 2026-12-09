@@ -453,3 +453,111 @@ pub async fn create_bed(
         Err(e) => error_to_response(e),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::StatusCode;
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn resource_handlers_return_error_responses_when_pool_is_closed() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let state = AppState::new(
+            pool,
+            Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+        let headers = HeaderMap::new();
+        let id = Uuid::new_v4();
+
+        assert_ne!(
+            ward_occupancy(State(state.clone()), Path(id))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+        assert_ne!(
+            ward_overview(State(state.clone()), Path(id)).await.status(),
+            StatusCode::OK
+        );
+        assert_ne!(
+            list_beds_by_ward(State(state.clone()), Path(id))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+        assert_ne!(
+            get_bed(State(state.clone()), Path(id)).await.status(),
+            StatusCode::OK
+        );
+        assert_ne!(
+            get_facility(State(state.clone()), Path(id)).await.status(),
+            StatusCode::OK
+        );
+        assert_ne!(
+            list_facilities(State(state.clone())).await.status(),
+            StatusCode::OK
+        );
+        assert_ne!(
+            get_ward(State(state.clone()), Path(id)).await.status(),
+            StatusCode::OK
+        );
+        assert_ne!(
+            list_wards_by_facility(State(state.clone()), Path(id))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+        assert_ne!(
+            get_room(State(state.clone()), Path(id)).await.status(),
+            StatusCode::OK
+        );
+        assert_ne!(
+            list_rooms_by_ward(State(state.clone()), Path(id))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+
+        let mut f = Facility::new(
+            "Main".into(),
+            "M1".into(),
+            crate::models::Address::default(),
+        );
+        f.id = Uuid::nil();
+        assert_ne!(
+            create_facility(State(state.clone()), headers.clone(), Json(f))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+
+        let mut w = Ward::new(id, "Ward A".into(), "WA".into(), 10);
+        w.id = Uuid::nil();
+        assert_ne!(
+            create_ward(State(state.clone()), headers.clone(), Json(w))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+
+        let mut r = Room::new(id, "Room 1".into(), "R1".into());
+        r.id = Uuid::nil();
+        assert_ne!(
+            create_room(State(state.clone()), headers.clone(), Json(r))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+
+        let mut b = Bed::new(id, "Bed 1".into(), "B1".into());
+        b.id = Uuid::nil();
+        assert_ne!(
+            create_bed(State(state), headers, Json(b)).await.status(),
+            StatusCode::OK
+        );
+    }
+}

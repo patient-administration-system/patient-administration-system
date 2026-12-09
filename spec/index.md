@@ -29,6 +29,7 @@
 | 21 | [Licenses](licenses/index.md): the licence options and the SPDX expression |
 | 22 | [Rust checked arithmetic](rust-checked-arithmetic/index.md): maths must not panic, wrap or invent a number; `checked_*`, `try_from`, declared fallbacks (`RCA-*`) |
 | 23 | [Mobile apps](mobile-apps/index.md): the iOS (Swift, SwiftUI) and Android (Kotlin, Compose) patient apps, drawn with Lily; demo data until NFR-35 holds |
+| 24 | [Post-quantum cryptography](post-quantum-cryptography/index.md): which rules and standards apply, how to find what is at risk, and an order of work (NFR-39, [inventory](../governance/cryptography-inventory.md)) |
 | — | [Deviations from the standards](deviations.md): where the PAS knowingly differs from HL7 v2, FHIR or IHE, with a decision for the owner (HUB-10) |
 
 Cross-cutting chapters: [Locales](locales.md). Safety: [Hazards, who may remove one and on what evidence](hazard/index.md).

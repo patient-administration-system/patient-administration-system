@@ -248,9 +248,140 @@ mod tests {
         assert_eq!(got.strftime("%Y%m%d%H%M%S").to_string(), "20260601090000");
     }
 
+    /// NFR-42.
+    #[test]
+    fn parse_dt_takes_now_as_the_instant_of_receipt() {
+        let at: jiff::Timestamp = "2026-06-01T09:00:00Z".parse().unwrap();
+        crate::entry_time::with_received(at, || {
+            assert_eq!(parse_dt(&json!({ "start": "now" }), "start").unwrap(), at);
+        });
+    }
+
     #[test]
     fn parse_dt_rejects_garbage() {
         let v = json!({ "start": "not a date" });
         assert!(parse_dt(&v, "start").is_err());
+    }
+
+    struct BadSerialize;
+    impl serde::Serialize for BadSerialize {
+        fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("cannot serialize"))
+        }
+    }
+
+    #[tokio::test]
+    async fn fhir_people_reads_and_helpers_cover_crud_and_error_branches() {
+        use crate::upstream::{StubPersonClient, StubWorkerClient};
+        use std::sync::Arc;
+
+        // Helper error branches in mod.rs and reads.rs.
+        assert_eq!(
+            json_of(BadSerialize).unwrap_err().0,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(
+            fhir_of("Schedule", BadSerialize).unwrap_err().0,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(
+            error_to_response(Error::conflict("dup")).0,
+            StatusCode::CONFLICT
+        );
+        assert!(body_to_fields(json!(42)).is_err());
+        assert_eq!(reads::wrap_fhir("Patient", Value::Null), Value::Null);
+
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let state = AppState::new(
+            pool,
+            Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        )
+        .with_person_client(Arc::new(StubPersonClient::new()))
+        .with_worker_client(Arc::new(StubWorkerClient::new()));
+        let headers = HeaderMap::new();
+
+        // people.rs: Patient create -> get -> update -> delete, Practitioner create -> get -> update -> delete.
+        let created_p = create_patient(
+            State(state.clone()),
+            headers.clone(),
+            Json(json!({"name": {"family": "Davies"}})),
+        )
+        .await
+        .expect("create patient");
+        let pid: Uuid = created_p.0["id"].as_str().unwrap().parse().unwrap();
+        let got_p = get_patient(State(state.clone()), Path(pid), headers.clone())
+            .await
+            .expect("get patient");
+        assert_eq!(got_p.0["resourceType"], "Patient");
+        let upd_p = update_patient(
+            State(state.clone()),
+            Path(pid),
+            headers.clone(),
+            Json(json!({"name": {"family": "Evans"}})),
+        )
+        .await
+        .expect("update patient");
+        assert_eq!(upd_p.0["id"], pid.to_string());
+        assert_eq!(
+            delete_patient(State(state.clone()), Path(pid), headers.clone())
+                .await
+                .expect("delete patient"),
+            StatusCode::NO_CONTENT
+        );
+
+        let created_w = create_practitioner(
+            State(state.clone()),
+            headers.clone(),
+            Json(json!({"name": {"family": "Jones"}})),
+        )
+        .await
+        .expect("create practitioner");
+        let wid: Uuid = created_w.0["id"].as_str().unwrap().parse().unwrap();
+        let got_w = get_practitioner(State(state.clone()), Path(wid), headers.clone())
+            .await
+            .expect("get practitioner");
+        assert_eq!(got_w.0["resourceType"], "Practitioner");
+        let upd_w = update_practitioner(
+            State(state.clone()),
+            Path(wid),
+            headers.clone(),
+            Json(json!({"name": {"family": "Price"}})),
+        )
+        .await
+        .expect("update practitioner");
+        assert_eq!(upd_w.0["id"], wid.to_string());
+        assert_eq!(
+            delete_practitioner(State(state.clone()), Path(wid), headers.clone())
+                .await
+                .expect("delete practitioner"),
+            StatusCode::NO_CONTENT
+        );
+
+        // reads.rs: DB error branches across all 6 single-resource reads + invalid Flag status + Subscription error.
+        let id = Uuid::new_v4();
+        assert!(get_encounter(State(state.clone()), Path(id)).await.is_err());
+        assert!(
+            get_appointment(State(state.clone()), Path(id))
+                .await
+                .is_err()
+        );
+        assert!(get_coverage(State(state.clone()), Path(id)).await.is_err());
+        assert!(get_schedule(State(state.clone()), Path(id)).await.is_err());
+        assert!(get_slot(State(state.clone()), Path(id)).await.is_err());
+        assert!(get_location(State(state.clone()), Path(id)).await.is_err());
+        assert!(search_subscriptions(State(state.clone())).await.is_err());
+        let mut q = std::collections::HashMap::new();
+        q.insert("patient".to_string(), format!("Patient/{id}"));
+        q.insert("status".to_string(), "invalid".to_string());
+        assert_eq!(
+            search_flags(State(state), headers, axum::extract::Query(q))
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::BAD_REQUEST
+        );
     }
 }

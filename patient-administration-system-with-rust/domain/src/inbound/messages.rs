@@ -2,7 +2,7 @@
 //!
 //! **The Welsh here is a first draft and needs review by a fluent speaker before any pilot.** Every
 //! message is short enough for one SMS segment where it can be. Times are shown in the clinic's time
-//! zone (`PAS_TIMEZONE`, default Europe/London), because a patient reads "09:30" as local time.
+//! zone (`PAS_TIMEZONE`; there is no default, NFR-41), because a patient reads "09:30" as local time.
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -29,11 +29,18 @@ impl Lang {
     }
 }
 
-pub fn timezone() -> TimeZone {
-    crate::config::env::text("PAS_TIMEZONE")
-        .and_then(|z| crate::time::zone(&z))
-        .or_else(|| crate::time::zone(crate::config::env::DEFAULT_TIME_ZONE))
-        .unwrap_or(TimeZone::UTC)
+/// What a caller is told when a time cannot be taken or shown because no zone is set (NFR-41).
+pub const TIME_ZONE_NEEDED: &str = "a time zone is needed: PAS_TIMEZONE is not set";
+
+/// The zone of `PAS_TIMEZONE`. There is no default: unset is [`TIME_ZONE_NEEDED`], and a name that is not
+/// recognised is a configuration error that names it (NFR-41).
+pub fn timezone() -> crate::Result<TimeZone> {
+    let Some(name) = crate::config::env::text("PAS_TIMEZONE") else {
+        return Err(crate::Error::unprocessable(TIME_ZONE_NEEDED));
+    };
+    crate::time::zone(name.trim()).ok_or_else(|| {
+        crate::Error::config(format!("PAS_TIMEZONE={name:?} is not a time zone name"))
+    })
 }
 
 const EN_DAY: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -307,7 +314,7 @@ mod tests {
         // 09:30 UTC in November is 09:30 in London (GMT); in July it is 10:30 (BST).
         let nov = crate::time::utc(2026, 11, 3, 9, 30, 0);
         let jul = crate::time::utc(2026, 7, 7, 9, 30, 0);
-        let tz = crate::time::zone(crate::config::env::DEFAULT_TIME_ZONE).unwrap();
+        let tz = crate::time::zone(crate::config::env::EXAMPLE_TIME_ZONE).unwrap();
         assert_eq!(when(nov, Lang::En, tz.clone()), "Tue 3 Nov 09:30");
         assert_eq!(when(nov, Lang::Cy, tz.clone()), "Maw 3 Tach 09:30");
         assert_eq!(when(jul, Lang::En, tz), "Tue 7 Jul 10:30");

@@ -363,4 +363,24 @@ mod tests {
             "\"failed\""
         );
     }
+
+    #[test]
+    fn test_patient_opt_out_channel_maps_all_variants() {
+        assert_eq!(
+            OptOutChannel::from(PatientOptOutChannel::Sms),
+            OptOutChannel::Sms
+        );
+        assert_eq!(
+            OptOutChannel::from(PatientOptOutChannel::WhatsApp),
+            OptOutChannel::WhatsApp
+        );
+        assert_eq!(
+            OptOutChannel::from(PatientOptOutChannel::AppleMessages),
+            OptOutChannel::AppleMessages
+        );
+        assert_eq!(
+            OptOutChannel::from(PatientOptOutChannel::Email),
+            OptOutChannel::Email
+        );
+    }
 }

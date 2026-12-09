@@ -79,8 +79,11 @@ async fn run(
     let mut jobs = Jobs::new(db.clone());
     spawn_jobs(&mut jobs, cfg, &db, &publisher, &state)?;
 
+    // MLLP frames arrive over the dedicated HL7 TCP/mTLS listener (not HTTP bearer auth), so hand it the
+    // internal REST router before HTTP auth and HTTP rate limiting wrap the external router.
+    let mllp_app = router(state.clone());
     let app = build_app(cfg, state).await?;
-    start_mllp(cfg, &app)?;
+    start_mllp(cfg, &mllp_app)?;
     serve(cfg, app, shutdown).await?;
     // Let a job that is mid-run finish (a half-sent reminder step is the worst case) before the process exits.
     jobs.stop(std::time::Duration::from_secs(30)).await;
@@ -316,7 +319,17 @@ fn spawn_jobs(
     spawn_work_queue(jobs, state);
     spawn_bed_holds(jobs, state);
     spawn_hl7_dedupe_purge(jobs, db);
+    spawn_exports(jobs, db);
     spawn_reminders(jobs, db, state)
+}
+
+/// Build queued exports and delete expired ones (OFH-9, OEMR-7).
+fn spawn_exports(jobs: &mut Jobs, db: &patient_administration_system::db::sql::Pool) {
+    let db = db.clone();
+    jobs.spawn("exports", std::time::Duration::from_secs(10), move || {
+        let db = db.clone();
+        async move { patient_administration_system::exports::tick(&db).await }
+    });
 }
 
 fn spawn_outbox(
@@ -556,22 +569,26 @@ fn spawn_reminders(
     Ok(())
 }
 
-/// CORS from `CORS_ORIGINS`; permissive (with a warning) when unset.
-fn cors_layer(cfg: &Config) -> tower_http::cors::CorsLayer {
+/// CORS from `CORS_ORIGINS`; permissive (with a warning) when unset. Invalid entries stop startup (NFR-20).
+fn cors_layer(cfg: &Config) -> Result<tower_http::cors::CorsLayer> {
     if cfg.cors_origins.is_empty() {
         tracing::warn!("CORS_ORIGINS unset; using permissive CORS");
-        tower_http::cors::CorsLayer::permissive()
+        Ok(tower_http::cors::CorsLayer::permissive())
     } else {
         tracing::info!("CORS restricted to origins: {:?}", cfg.cors_origins);
-        let origins: Vec<axum::http::HeaderValue> = cfg
-            .cors_origins
-            .iter()
-            .filter_map(|s| s.parse().ok())
-            .collect();
-        tower_http::cors::CorsLayer::new()
+        let mut origins: Vec<axum::http::HeaderValue> = Vec::new();
+        for origin in &cfg.cors_origins {
+            let value = origin.parse().map_err(|_| {
+                Error::Config(format!(
+                    "CORS_ORIGINS contains an invalid origin: {origin:?}"
+                ))
+            })?;
+            origins.push(value);
+        }
+        Ok(tower_http::cors::CorsLayer::new()
             .allow_origin(origins)
             .allow_methods(tower_http::cors::Any)
-            .allow_headers(tower_http::cors::Any)
+            .allow_headers(tower_http::cors::Any))
     }
 }
 
@@ -664,10 +681,11 @@ async fn build_app(cfg: &Config, state: AppState) -> Result<axum::Router> {
         ),
     );
 
+    let cors = cors_layer(cfg)?;
     let compress = tower_http::compression::CompressionLayer::new();
     Ok(
         patient_administration_system::observability::with_request_telemetry(app)
-            .layer(cors_layer(cfg))
+            .layer(cors)
             .layer(compress),
     )
 }
@@ -897,12 +915,79 @@ mod tests {
     }
 
     #[test]
+    fn cors_layer_refuses_an_invalid_origin() {
+        let mut cfg = config();
+        cfg.cors_origins = vec!["https://bad\norigin".into()];
+        assert!(cors_layer(&cfg).is_err());
+    }
+
+    #[test]
     fn required_upstreams_are_refused() {
         let mut cfg = config();
         cfg.person_service_url = None;
         cfg.worker_service_url = None;
         let _env = Env::set(&[("PAS_REQUIRE_UPSTREAMS", "true")]);
         assert!(upstream_clients(&cfg).is_err());
+    }
+
+    #[tokio::test]
+    async fn closed_pool_exercises_job_error_paths_per_user_auth_and_prod_cursor_warning() {
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        db.close().await;
+
+        let cfg = config();
+        let publisher: Publisher =
+            Arc::new(patient_administration_system::streaming::InMemoryEventPublisher::new());
+        let state = build_state(&db, sms_provider(&cfg), None, None);
+
+        // Production-like environment without PAS_CURSOR_KEY logs warning and succeeds.
+        {
+            let _env = Env::set(&[("AXA_ENV", "production")]);
+            cursor_key().expect("cursor key warning in prod");
+        }
+
+        // Per-user PASETO auth branch in build_app (with a real Ed25519 public key).
+        {
+            use base64::Engine as _;
+            let pk = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([7u8; 32]);
+            let keys_json = format!(r#"{{"keys":[{{"kid":"k1","public_key":"{pk}"}}]}}"#);
+            let _env = Env::set(&[
+                ("PAS_PASETO_KEYS_JSON", &keys_json),
+                ("PAS_PASETO_KEYS_REFRESH_SECS", "60"),
+            ]);
+            let app = build_app(&cfg, state.clone()).await.expect("per-user app");
+            drop(app);
+        }
+
+        // Spawn every background job against the closed pool so each job's error-logging
+        // branch executes immediately without requiring PostgreSQL.
+        for vars in [
+            vec![
+                ("PAS_TOLERANCE_CHECK_MINUTES", "1"),
+                ("PAS_NOSHOW_SCORE", "true"),
+                ("PAS_BACKFILL_OFFERS", "true"),
+                ("PAS_REMINDER_LADDER", "true"),
+            ],
+            vec![
+                ("PAS_TOLERANCE_CHECK_MINUTES", "0"),
+                ("PAS_REMINDERS_ENABLED", "true"),
+                ("PAS_REMINDER_LEAD_HOURS", "24"),
+            ],
+        ] {
+            let _env = Env::set(&vars);
+            let mut jobs = Jobs::new(db.clone());
+            spawn_jobs(&mut jobs, &cfg, &db, &publisher, &state).expect("spawn jobs");
+            tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+            jobs.stop(std::time::Duration::from_secs(5)).await;
+        }
+
+        // Invalid bind in start_mllp spawns the task which logs an error on bind failure.
+        let mut bad_mllp = config();
+        bad_mllp.hl7v2_mllp_bind = Some("invalid:bind:addr".into());
+        start_mllp(&bad_mllp, &axum::Router::new()).expect("start_mllp spawns");
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
     }
 
     #[tokio::test]

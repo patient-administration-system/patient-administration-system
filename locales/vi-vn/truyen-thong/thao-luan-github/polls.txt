@@ -1,0 +1,26 @@
+Nên kết nối kênh liên lạc nào với bệnh nhân trước tiên?
+
+## Mô tả
+
+**Bối cảnh.** Patient Administration System có thể soạn lời nhắc và các tin nhắn khác gửi cho bệnh nhân, nhưng chưa gửi bất cứ điều gì qua một nhà cung cấp thật. Mọi nhà cung cấp đều được kết nối sau cùng một giao diện, nên việc chọn nhà cung cấp nào trước chỉ là vấn đề thứ tự, không phải thiết kế. Nền tảng nhắn tin quốc gia của ngành y tế có thể thay thế hợp đồng với từng nhà cung cấp riêng lẻ, nhưng mỗi kênh đều cần một thỏa thuận kết nối với tổ chức vận hành kênh đó. Tình trạng hiện tại nằm trong lộ trình đưa vào vận hành.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Cần quyết định điều gì.** Kênh nào sẽ được kết nối và thử nghiệm đầu tiên.
+
+**Kết quả được sử dụng như thế nào.** Người bảo trì đọc số phiếu, và nhất là các bình luận, cùng với những gì mỗi phương án đòi hỏi (hợp đồng, thỏa thuận kết nối, môi trường thử nghiệm). Kết quả mang tính tham khảo; nó không ràng buộc.
+
+**Ngày kết thúc.** Cuộc thăm dò đóng vào [điền ngày].
+
+Cuộc thăm dò cho biết *điều gì*; các bình luận giải thích *vì sao*. Xin cứ cho biết quý vị cần kênh đó để làm gì.
+
+## Câu hỏi thăm dò
+
+Nên kết nối kênh liên lạc nào với bệnh nhân trước tiên?
+
+## Các lựa chọn
+
+1. Email
+2. SMS qua một nhà cung cấp thương mại
+3. WhatsApp Business
+4. Nền tảng nhắn tin quốc gia của ngành y tế
+5. Khác (xin mô tả trong một bình luận)

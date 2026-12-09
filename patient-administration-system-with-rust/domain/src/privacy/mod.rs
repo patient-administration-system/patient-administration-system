@@ -94,4 +94,20 @@ mod tests {
         let m = mask_contact_point(&cp);
         assert_eq!(m.value, "******4567");
     }
+
+    #[test]
+    fn test_mask_contact_point_email_without_at_and_other_system() {
+        let bad_email = ContactPoint {
+            system: ContactPointSystem::Email,
+            value: "not-an-email".into(),
+            use_type: None,
+        };
+        assert_eq!(mask_contact_point(&bad_email).value, "************");
+        let url = ContactPoint {
+            system: ContactPointSystem::Url,
+            value: "https://example.test".into(),
+            use_type: None,
+        };
+        assert_eq!(mask_contact_point(&url).value, "********************");
+    }
 }

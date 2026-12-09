@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- বাংলা. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Names without "mobile_" reuse the web UI বাংলা (bn-001.json); the "mobile_" names, status_other and modality_* are new drafts. -->
+<resources>
+    <string name="app_name">রোগী প্রশাসন ব্যবস্থা</string>
+    <string name="myAppointments_title">আমার অ্যাপয়েন্টমেন্ট</string>
+    <string name="myAppointments_empty">আপনার কোনো অ্যাপয়েন্টমেন্ট নেই।</string>
+    <string name="mobile_upcoming">আসন্ন</string>
+    <string name="mobile_past">অতীত</string>
+    <string name="mobile_when">কখন</string>
+    <string name="mobile_how">কীভাবে</string>
+    <string name="mobile_status">অবস্থা</string>
+    <string name="mobile_loading">আপনার অ্যাপয়েন্টমেন্ট লোড হচ্ছে</string>
+    <string name="mobile_retry">আবার চেষ্টা করুন</string>
+    <string name="mobile_demoNotice">এগুলো নমুনা অ্যাপয়েন্টমেন্ট, আপনার নয়। অ্যাপের এই সংস্করণ এখনও NHS-এর সঙ্গে যুক্ত নয়।</string>
+    <string name="mobile_error_title">কিছু একটা সমস্যা হয়েছে</string>
+    <string name="mobile_error_unreachable">অ্যাপয়েন্টমেন্ট সেবার সঙ্গে যোগাযোগ করা যায়নি। আপনার সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।</string>
+    <string name="error_401">চালিয়ে যেতে অনুগ্রহ করে সাইন ইন করুন।</string>
+    <string name="error_403">এই পৃষ্ঠায় আপনার প্রবেশাধিকার নেই।</string>
+    <string name="error_502">এই পৃষ্ঠা যে সেবার ওপর নির্ভর করে তা পাওয়া যাচ্ছে না।</string>
+    <string name="status_proposed">প্রস্তাবিত</string>
+    <string name="status_booked">বুক করা হয়েছে</string>
+    <string name="status_arrived">পৌঁছেছেন</string>
+    <string name="status_fulfilled">সম্পন্ন</string>
+    <string name="status_cancelled">বাতিল</string>
+    <string name="status_no_show">উপস্থিত হননি</string>
+    <string name="status_other">অন্যান্য</string>
+    <string name="modality_in_person">সশরীরে</string>
+    <string name="modality_video">ভিডিও</string>
+    <string name="modality_phone">ফোন</string>
+    <string name="modality_other">অন্যান্য</string>
+</resources>

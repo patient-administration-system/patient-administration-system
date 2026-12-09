@@ -1,0 +1,31 @@
+Bienvenidos a las Discusiones del Sistema de Administración de Pacientes
+
+Las Discusiones ya están abiertas para el Sistema de Administración de Pacientes (Patient Administration System): un sistema administrativo (no clínico) de código abierto para hospitales y clínicas que gestiona citas, recordatorios y respuestas, listas de espera, derivaciones, y solicitudes de transporte y de visitas virtuales. Este es el lugar para hacer preguntas, sugerir cambios y compartir lo que usted construya con el sistema.
+
+## Qué significa esto para usted
+
+- Puede hacer una pregunta sin abrir un reporte (issue).
+- Puede sugerir una idea y recibir comentarios antes de que alguien escriba código.
+- Los mantenedores publicarán aquí las novedades, como versiones nuevas y cambios de rumbo.
+
+## Dónde estamos hoy
+
+El sistema está construido y probado, pero **no se usa con pacientes reales**. Casi todo lo que falta requiere personas o terceros: un responsable de seguridad clínica, la aprobación de la evaluación de impacto en la protección de datos, proveedores reales de mensajería, una prueba de penetración externa, pruebas de usabilidad con pacientes y personal, y la revisión de las traducciones por hablantes nativos. El camino a producción enumera cada punto con una estimación de cuánto se ha avanzado:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+## A dónde ir según lo que necesite
+
+- **Preguntas** sobre cómo ejecutar o usar el sistema: Preguntas y respuestas (Q&A)
+- **Sugerencias** de funciones o cambios: Ideas
+- **Decisiones** en las que queremos su voto: Encuestas
+- **Algo que usted construyó** o probó con el sistema: Muestra y cuenta
+- **Cualquier otro tema**, incluidas las presentaciones: General
+- **Errores**: Issues, en https://github.com/patient-administration-system/patient-administration-system/issues
+- **Problemas de seguridad**: no aquí. Siga la política de seguridad en https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+Antes de aportar código, lea la guía de contribución:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/CONTRIBUTING.md
+
+## Qué hacer a continuación
+
+Pase a General y preséntese: cuéntenos quién es y qué lo trajo al proyecto. Los comentarios de esta publicación también están abiertos; responda aquí si algo sobre el funcionamiento de las Discusiones no le queda claro.

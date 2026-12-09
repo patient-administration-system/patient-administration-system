@@ -345,7 +345,7 @@ async fn run_with_sizes(args: Args, sizes: Sizes) -> Result<bool, Fail> {
     let phases = runner::profile(&args.profile, args.overrides)
         .ok_or_else(|| format!("unknown profile {:?}", args.profile))?;
     // reqwest is built without a bundled TLS provider: install ring before the client.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
         .pool_max_idle_per_host(512)
@@ -636,7 +636,7 @@ mod tests {
         let slot = fx.read_slots[0];
         let appointment = fx.read_appointments[0];
         fx.hot_slots = vec![slot];
-        let _provider = rustls::crypto::ring::default_provider().install_default();
+        let _provider = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let ctx = Ctx::new(reqwest::Client::new(), "http://unused".into(), None, fx);
         ctx.contention_wins
             .lock()
@@ -671,7 +671,7 @@ mod tests {
             );
             return;
         };
-        let _provider = rustls::crypto::ring::default_provider().install_default();
+        let _provider = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let (base, server) = run_server("200 OK").await;
         let report_path = std::env::temp_dir().join(format!(
             "pas-load-small-run-{}.json",
@@ -767,7 +767,7 @@ mod tests {
 
     #[tokio::test]
     async fn scenario_reporting_records_stress_knees_breaches_and_soak_windows() {
-        let _provider = rustls::crypto::ring::default_provider().install_default();
+        let _provider = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let (base, server) = run_server("200 OK").await;
         let ctx = run_context(base);
         let strict = Budgets::parse(

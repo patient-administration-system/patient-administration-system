@@ -394,4 +394,23 @@ BTS|0\r";
         }
         assert!(parse_batch("💥🔥ñ").is_err());
     }
+
+    #[test]
+    fn test_batch_limits_empty_envelope_and_default_inbound_ack() {
+        // Over MAX_BATCH_MESSAGES is rejected.
+        let mut huge = String::new();
+        for i in 0..=(MAX_BATCH_MESSAGES + 1) {
+            huge.push_str(&format!("MSH|^~\\&|S|F|P|H|20260101||ADT^A01|{i}|P|2.5\r"));
+        }
+        assert!(parse_batch(&huge).is_err());
+
+        // Only BTS/FTS without MSH/BHS/FHS is rejected.
+        assert!(parse_batch("BTS|0\rFTS|0\r").is_err());
+
+        // BatchInbound::of(None) and encode_batch_ack with empty receiving_app use PAS_APP.
+        let empty = BatchInbound::of(None);
+        assert_eq!(empty, BatchInbound::default());
+        let ack = encode_batch_ack(&empty, &[]);
+        assert!(ack.contains(crate::hl7v2::ack::PAS_APP), "{ack}");
+    }
 }

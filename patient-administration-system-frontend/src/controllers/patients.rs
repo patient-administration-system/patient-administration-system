@@ -39,9 +39,10 @@ pub async fn show(
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
     let _ = &ctx;
-    let Some(p) = find_patient_by_id(id)
-        .await
-        .map_err(|e| Error::Message(e.to_string()))?
+    let Some(p) = find_patient_by_id(id).await.map_err(|e| {
+        tracing::warn!(error = %e, "person-service lookup failed");
+        Error::Message("Unable to load patient details right now.".to_string())
+    })?
     else {
         return Err(Error::NotFound);
     };

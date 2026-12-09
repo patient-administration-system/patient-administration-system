@@ -49,7 +49,7 @@ async fn one_enquiry_shows_the_patient_and_writes_one_audit_row() {
                 subtype: None,
                 subtype_scheme: None,
                 unique_pathway_identifier: None,
-                suspected_on: today() - patient_administration_system::time::days(6),
+                suspected_on: today().unwrap() - patient_administration_system::time::days(6),
                 suspected_by: "Dr Rhian Evans".into(),
                 recorded_by: "Gareth Jones".into(),
             },

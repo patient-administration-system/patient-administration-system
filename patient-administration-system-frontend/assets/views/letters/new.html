@@ -40,7 +40,7 @@
         <label class="label s-field-label" for="template_id">Template</label>
         <select class="select s-field" id="template_id" name="template_id" required>
           {% for t in templates %}
-            <option value="{{ t.id }}">{{ t.name }} · <em>{{ t.subject }}</em></option>
+            <option value="{{ t.id }}">{{ t.name }} · {{ t.subject }}</option>
           {% endfor %}
         </select>
       </div>

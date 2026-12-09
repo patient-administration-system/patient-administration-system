@@ -1,0 +1,31 @@
+Croeso i drafodaethau'r System Gweinyddu Cleifion
+
+Mae trafodaethau'r System Gweinyddu Cleifion bellach ar agor. System ffynhonnell agored yw hon i ysbytai a chlinigau ar gyfer gweinyddu (nid gofal clinigol): apwyntiadau, nodiadau atgoffa ac atebion, rhestrau aros, atgyfeiriadau, a cheisiadau am gludiant ac ymweliadau rhithwir. Yma, gallwch ofyn cwestiynau, awgrymu newidiadau, a rhannu'r hyn rydych wedi'i adeiladu gyda hi.
+
+## Beth mae hyn yn ei olygu i chi
+
+- Gallwch ofyn cwestiwn heb agor mater (issue).
+- Gallwch awgrymu syniad a chael adborth cyn i unrhyw un ysgrifennu cod.
+- Bydd y cynhalwyr yn postio newyddion yma, megis fersiynau newydd a newidiadau cyfeiriad.
+
+## Ble rydym ni heddiw
+
+Mae'r system wedi'i hadeiladu a'i phrofi, ond **nid yw'n cael ei defnyddio gyda chleifion go iawn**. Mae angen pobl neu bartïon allanol ar gyfer y rhan fwyaf o'r gwaith sy'n weddill: swyddog diogelwch clinigol, cymeradwyaeth asesiad effaith diogelu data, cludwyr negeseuon go iawn, prawf treiddio allanol, profion defnyddioldeb gyda chleifion a staff, ac adolygiad o'r cyfieithiadau gan siaradwyr brodorol. Mae'r llwybr i gynhyrchu yn rhestru pob eitem ac yn dweud pa mor bell y mae wedi dod:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+## I ble i fynd, a pham
+
+- **Cwestiynau** am redeg neu ddefnyddio'r system: Holi ac Ateb
+- **Awgrymiadau** ar gyfer nodweddion neu newidiadau: Syniadau
+- **Penderfyniadau** yr hoffem eich pleidlais arnynt: Pleidleisiau
+- **Rhywbeth rydych wedi'i adeiladu** neu ei roi ar brawf: Dangos a Dweud
+- **Popeth arall**, gan gynnwys cyflwyno'ch hun: Cyffredinol
+- **Namau**: Materion (Issues), yn https://github.com/patient-administration-system/patient-administration-system/issues
+- **Problemau diogelwch**: nid yma. Dilynwch y polisi diogelwch yn https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+Cyn cyfrannu cod, darllenwch y canllaw cyfrannu:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/CONTRIBUTING.md
+
+## Beth i'w wneud nesaf
+
+Ewch i Cyffredinol a chyflwynwch eich hun: dywedwch wrthym pwy ydych a beth a'ch denodd at y prosiect. Mae sylwadau ar agor ar y post hwn hefyd, felly os oes unrhyw beth yn aneglur ynghylch sut y bydd y trafodaethau'n gweithio, atebwch yma.

@@ -275,12 +275,13 @@ impl ReplyLinks {
 
     /// Read-only. Never changes anything, however many times or by whom it is called.
     pub async fn info(&self, token: &str) -> Result<LinkInfo> {
+        let zone = messages::timezone()?;
         let row = self.row(token).await?;
         let lang = self.lang(row.person_id).await?;
         let appt = AppointmentRepository::find_by_id(&self.db, row.appointment_id).await?;
         let starts_at = appt.as_ref().map(|a| a.start_datetime);
         let when = appt
-            .map(|a| messages::when(a.start_datetime, lang, messages::timezone()))
+            .map(|a| messages::when(a.start_datetime, lang, zone.clone()))
             // RCA-DECL-1: an appointment that no longer exists has no time to show.
             .unwrap_or(String::new());
         let state = if row.consumed {
@@ -300,7 +301,7 @@ impl ReplyLinks {
             language: lang.code(),
             when,
             starts_at,
-            time_zone: crate::time::zone_name(&messages::timezone()),
+            time_zone: crate::time::zone_name(&zone),
             actions,
         })
     }
@@ -329,7 +330,7 @@ impl ReplyLinks {
         let row = self.row(token).await?;
         let view = View {
             lang: self.lang(row.person_id).await?,
-            tz: messages::timezone(),
+            tz: messages::timezone()?,
         };
         let help = self.help_line.as_deref();
 
@@ -519,7 +520,7 @@ impl ReplyLinks {
     ) -> Result<LinkOutcome> {
         let row = self.row(token).await?;
         let lang = self.lang(row.person_id).await?;
-        let tz = messages::timezone();
+        let tz = messages::timezone()?;
         if row.consumed {
             return Err(Error::conflict("this link has already been used"));
         }

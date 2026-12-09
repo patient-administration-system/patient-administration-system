@@ -120,6 +120,11 @@ impl RequestAuth {
     pub fn allows(&self, method: &Method, path: &str) -> bool {
         self.auth.authorize(&self.principal, method, path).is_ok()
     }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(auth: Arc<UserAuth>, principal: Principal) -> Self {
+        Self { auth, principal }
+    }
 }
 
 /// Why a request was refused.
@@ -253,6 +258,14 @@ impl UserAuth {
             // The shared token has always been all-or-nothing.
             Principal::Legacy => Ok(()),
             Principal::Verified(claims) => {
+                if path.starts_with("/api/proxy/")
+                    && !is_service(claims)
+                    && !has_attr(claims, "access", "admin")
+                {
+                    return Err(Denied::Forbidden(
+                        "acting on a patient's behalf via /api/proxy requires a trusted service or administrator credential".into(),
+                    ));
+                }
                 if administrator_only(method, path)
                     && !is_service(claims)
                     && !has_attr(claims, "access", "admin")
@@ -321,9 +334,11 @@ fn is_service(claims: &Claims) -> bool {
     has_attr(claims, "svc", "true")
 }
 
-/// Setting or clearing a tolerance, acknowledging its alert (TOL-1) and reading the metrics (QUAL-16) belong to
-/// the project administrator.
-/// Reading, and running the check, stay open to any caller the policy lets in.
+/// Setting or clearing a tolerance, acknowledging its alert (TOL-1), reading operational metrics (QUAL-16),
+/// managing event subscriptions (NEW-4), reading audit logs or bulk patient exports, and changing clinical/safety
+/// governance gates (no-show reviews/rollout, urgent follow-up policies, virtual-ok approvals, deprivation lookup,
+/// identity proofing writes) belong to the project administrator.
+/// Reading tolerances and running the tolerance check stay open to any caller the policy lets in.
 pub fn administrator_only(method: &Method, path: &str) -> bool {
     let rest = path.trim_end_matches('/');
     let tolerance = rest
@@ -331,14 +346,35 @@ pub fn administrator_only(method: &Method, path: &str) -> bool {
         .is_some_and(|m| m != "status" && m != "evaluate");
     let ack = rest.starts_with("/api/tolerance-alerts/") && rest.ends_with("/acknowledge");
     // The operational numbers (QUAL-16) are for the administrator too.
-    let metrics = rest == "/api/admin/metrics" && *method == Method::GET;
+    let metrics =
+        (rest == "/api/admin/metrics" || rest == "/api/admin/jobs") && *method == Method::GET;
     // Who may be sent notifications about patients is an administrator's decision (NEW-4).
     let subscriptions =
         rest == "/api/admin/subscriptions" || rest.starts_with("/api/admin/subscriptions/");
+    // Safety/governance gates and sensitive bulk/audit exports require administrator authority.
+    let governance_write = matches!(*method, Method::POST | Method::PUT | Method::DELETE)
+        && (rest == "/api/noshow/reviews"
+            || rest.starts_with("/api/noshow/rollout/")
+            || rest.starts_with("/api/follow-up-policies/")
+            || rest.starts_with("/api/virtual-ok-services/")
+            || rest == "/api/analytics/deprivation-lookup"
+            || rest.starts_with("/api/identity-proofings/"));
+    // A FHIR bulk export (OEMR-7) is the whole of a resource type: every route of it, a cancel included.
+    let bulk = rest == "/fhir/$export"
+        || rest.starts_with("/fhir/$export-status/")
+        || rest.starts_with("/fhir/$export-file/");
+    // A subject access export (OEMR-2) is everything held about one person, so it is an export too.
+    let audit_or_export = *method == Method::GET
+        && (rest.starts_with("/api/audit/")
+            || rest.starts_with("/api/patients/export.")
+            || (rest.starts_with("/api/patients/") && rest.ends_with("/subject-access")));
     (tolerance && matches!(*method, Method::PUT | Method::DELETE))
         || (ack && *method == Method::POST)
         || metrics
         || subscriptions
+        || governance_write
+        || audit_or_export
+        || bulk
 }
 
 /// The policy action for a request: reads, writes, deletes, and the named destructive POSTs.
@@ -592,9 +628,25 @@ mod tests {
             (Method::DELETE, "/api/tolerances/bed_occupancy"),
             (Method::POST, "/api/tolerance-alerts/abc/acknowledge"),
             (Method::GET, "/api/admin/metrics"),
+            (Method::GET, "/api/admin/jobs"),
             (Method::GET, "/api/admin/subscriptions"),
             (Method::POST, "/api/admin/subscriptions"),
             (Method::DELETE, "/api/admin/subscriptions/abc"),
+            (Method::POST, "/api/noshow/reviews"),
+            (Method::PUT, "/api/noshow/rollout/cardiology"),
+            (Method::PUT, "/api/follow-up-policies/oncology"),
+            (Method::DELETE, "/api/follow-up-policies/oncology"),
+            (Method::PUT, "/api/virtual-ok-services/dermatology"),
+            (Method::PUT, "/api/analytics/deprivation-lookup"),
+            (Method::PUT, "/api/identity-proofings/user-1"),
+            (Method::GET, "/api/audit/recent"),
+            (Method::GET, "/api/audit/balp"),
+            (Method::GET, "/api/patients/export.csv"),
+            (Method::GET, "/api/patients/abc/subject-access"),
+            (Method::GET, "/fhir/$export"),
+            (Method::GET, "/fhir/$export-status/abc"),
+            (Method::DELETE, "/fhir/$export-status/abc"),
+            (Method::GET, "/fhir/$export-file/abc/1"),
         ] {
             assert!(administrator_only(&m, p), "{m} {p}");
         }
@@ -606,6 +658,7 @@ mod tests {
             (Method::GET, "/api/admin/outbox/unpublished"),
             (Method::POST, "/api/admin/metrics"),
             (Method::PUT, "/api/letter-templates/1"),
+            (Method::GET, "/api/patients/abc/export"),
         ] {
             assert!(!administrator_only(&m, p), "{m} {p}");
         }
@@ -666,5 +719,73 @@ mod tests {
             !audit_identity(&svc, Some("a\nb")).contains('\n'),
             "control characters are dropped"
         );
+    }
+
+    #[tokio::test]
+    async fn carrier_auth_rejects_missing_headers_oversize_body_and_bad_signature() {
+        use axum::{Router, routing::post};
+        use tower::ServiceExt as _;
+
+        let auth = UserAuth::build(UserAuthConfig {
+            legacy_token: Some("legacy-tok".into()),
+            carrier_secrets: Some("twilio=super-secret-key-for-test".into()),
+            ..Default::default()
+        })
+        .await
+        .expect("build")
+        .expect("some");
+        let app = with_user_auth(
+            Router::new().route("/api/write-back/texts", post(|| async { StatusCode::OK })),
+            auth,
+        );
+
+        // Missing signature headers -> 401.
+        let r1 = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/write-back/texts")
+                    .header(carrier_auth::ID_HEADER, "twilio")
+                    .body(Body::from("{}"))
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(r1.status(), StatusCode::UNAUTHORIZED);
+
+        // Oversize body -> 413.
+        let huge = "x".repeat(MAX_CARRIER_BODY + 32);
+        let r2 = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/write-back/texts")
+                    .header(carrier_auth::ID_HEADER, "twilio")
+                    .header(carrier_auth::TIMESTAMP_HEADER, "1700000000")
+                    .header(carrier_auth::SIGNATURE_HEADER, "deadbeef")
+                    .body(Body::from(huge))
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(r2.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+        // Bad signature -> 401.
+        let r3 = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/write-back/texts")
+                    .header(carrier_auth::ID_HEADER, "twilio")
+                    .header(carrier_auth::TIMESTAMP_HEADER, "1700000000")
+                    .header(carrier_auth::SIGNATURE_HEADER, "deadbeef")
+                    .body(Body::from("{}"))
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(r3.status(), StatusCode::UNAUTHORIZED);
     }
 }

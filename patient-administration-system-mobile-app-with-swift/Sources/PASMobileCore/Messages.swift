@@ -4,7 +4,7 @@ import Foundation
 /// (`patient-administration-system-ui-with-svelte/src/lib/messages/`); app-only keys start `mobile.`.
 public enum Messages {
     /// The locales with a catalogue. English is the source; the others are first drafts awaiting fluent review.
-    public static let locales = ["en", "cy", "ar", "de", "es", "fr", "hi", "zh"]
+    public static let locales = ["en", "cy", "ar", "de", "es", "fr", "hi", "zh", "ru", "bn", "id", "ja", "ko", "sw", "sv", "nl", "vi", "pt", "ur", "da", "it"]
 
     /// The text for `key` in the person's preferred language that has a catalogue, falling back to English, then to the key.
     /// The locale is chosen here, not by the app bundle, so a host app need not list the package's languages.
@@ -21,7 +21,7 @@ public enum Messages {
         return "en"
     }
 
-    static let current = locale(for: Locale.preferredLanguages)
+    static var current: String { locale(for: Locale.preferredLanguages) }
 
     /// The locale dates are written in: the catalogue's language, so the words around a date and the date agree.
     public static var dateLocale: Locale { Locale(identifier: "\(current)_GB") }

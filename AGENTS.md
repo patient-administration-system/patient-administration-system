@@ -28,8 +28,8 @@ Current state is generated, not written: [`spec/14-implementation-status.md`](sp
 | `tasks.md`, `plan.md` | Work queue and research. `tasks.md` is current; update it with every change |
 | `governance/` | Clinical safety, DPIA, data inventory (`personal-data-inventory.csv`), model cards, chaos testing, data routes |
 | `operations/` | Deployment, runbook, backup. Every switch an operator must know is in `runbook.md` |
-| `podman/` | Postgres 18, Keycloak 26.8, Redis 8 for development; realm in `podman/keycloak/pas-realm.json` |
-| `scripts/` | `generate-status.sh`, `generate-llms.py`, `generate-schema-map.py`, `check-links.py`, `dev-auth.sh`, `chaos-podman.sh`, `ci-local.sh` (the isolated local gate) |
+| `podman/` | Postgres 19, Keycloak 26.8, Redis 8 for development; realm in `podman/keycloak/pas-realm.json` |
+| `scripts/` | `generate-status.sh`, `generate-llms.py`, `generate-schema-map.py`, `check-links.py`, `check-crypto-inventory.py` (NFR-39), `check-pg-tls-groups.sh`, `dev-auth.sh`, `chaos-podman.sh`, `ci-local.sh` (the isolated local gate) |
 | `justfile`, `.githooks/` | One recipe per CI job, which `.github/workflows/ci.yml` calls (`just ci`, `just quick`, `just gate`); an opt-in pre-push hook (`just hooks`) |
 | `llms.txt`, `llms.json` | Generated index for language models (`python3 scripts/generate-llms.py`) |
 
@@ -87,7 +87,7 @@ Before you push: all of the above is green. **After you push, check `gh run list
 
 ## Rust conventions
 
-Edition 2024 with let-chains. New tables are created with raw SQL in a migration and read with `Stmt` through `run`, `one` and `all` (`src/db/sql.rs`). Money is `Decimal`, never `f64`. Times are `DateTime<Utc>`. Multi-row changes run in one transaction with the audit row and the outbox row. **Never hold a lock guard across `.await`** (it makes the future `!Send`); clone the `Arc` out in a separate method. Do not slice a `&str` by byte offsets on untrusted text: use `.get(..n)` or check `is_ascii()` (the chaos monkey found a panic this way). Error text that reaches a client must not contain SQL, paths or stack traces. No `unwrap()` or `expect()` in production code (denied outside tests), no `dbg!`, and every `#[allow]` says why (`reason = "..."`): see `[workspace.lints]` and QUAL-12.
+Edition 2024 with let-chains. New tables are created with raw SQL in a migration and read with `Stmt` through `run`, `one` and `all` (`src/db/sql.rs`). Money is `Decimal`, never `f64`. Times are `jiff::Timestamp`. Multi-row changes run in one transaction with the audit row and the outbox row. **Never hold a lock guard across `.await`** (it makes the future `!Send`); clone the `Arc` out in a separate method. Do not slice a `&str` by byte offsets on untrusted text: use `.get(..n)` or check `is_ascii()` (the chaos monkey found a panic this way). Error text that reaches a client must not contain SQL, paths or stack traces. No `unwrap()` or `expect()` in production code (denied outside tests), no `dbg!`, and every `#[allow]` says why (`reason = "..."`): see `[workspace.lints]` and QUAL-12.
 
 ## UI conventions
 
@@ -99,7 +99,7 @@ Three tests once failed only at certain times of day or on certain dates: quiet 
 
 ## Outward actions need a person
 
-Do **not** publish to crates.io or a registry, tag, bump a version, change repository settings, or send anything to an external service without an explicit go-ahead in the current conversation (REL-1 is intentionally not done). The release workflow's `workflow_dispatch` dry run builds everything and publishes nothing. Closing a pull request is allowed only when asked. Never send a user's email address to an unrelated service.
+Do **not** publish to crates.io or a registry, tag, bump a version, change repository settings, or send anything to an external service without an explicit go-ahead in the current conversation. The release workflow's `workflow_dispatch` dry run builds everything and publishes nothing. Closing a pull request is allowed only when asked. Never send a user's email address to an unrelated service.
 
 ## Infrastructure caution
 

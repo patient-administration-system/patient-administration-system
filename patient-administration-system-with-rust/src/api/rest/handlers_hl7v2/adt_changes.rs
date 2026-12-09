@@ -542,13 +542,30 @@ pub async fn merge(
         );
     }
     match client.merge(source_id, r.person_id, &r.upstream).await {
-        Ok(_) => aa(
-            &r.inbound,
-            Some(&format!(
-                "merged source={source_id} into target={}",
-                r.person_id
-            )),
-        ),
+        Ok(_) => {
+            let event_id = uuid::Uuid::new_v5(
+                &uuid::Uuid::NAMESPACE_OID,
+                format!("hl7-a40|{source_id}|{}", r.person_id).as_bytes(),
+            );
+            let outcome = crate::upstream::MergeOutcome {
+                source_id,
+                target_id: r.person_id,
+            };
+            if let Err(e) = crate::api::rest::upstream_proxy::apply_person_merge(
+                &state.db, event_id, "hl7_a40", &outcome, &r.audit,
+            )
+            .await
+            {
+                return ae(&r.inbound, &format!("local merge propagation failed: {e}"));
+            }
+            aa(
+                &r.inbound,
+                Some(&format!(
+                    "merged source={source_id} into target={}",
+                    r.person_id
+                )),
+            )
+        }
         Err(e) => ae(&r.inbound, &client_text(&e)),
     }
 }

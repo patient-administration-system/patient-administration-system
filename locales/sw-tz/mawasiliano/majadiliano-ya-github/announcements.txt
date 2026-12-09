@@ -1,0 +1,31 @@
+Karibu kwenye Majadiliano ya Mfumo wa Usimamizi wa Wagonjwa
+
+Tumefungua Majadiliano ya Mfumo wa Usimamizi wa Wagonjwa (Patient Administration System). Huu ni mfumo huria wa kiutawala (si wa kitabibu) kwa hospitali na zahanati, unaoshughulikia miadi, vikumbusho na majibu yake, orodha za kusubiri, rufaa, uhamisho na maombi ya ziara za mtandaoni. Hapa mnaweza kuuliza maswali, kupendekeza mabadiliko na kushiriki mlichojenga kwa kutumia mfumo huu.
+
+## Mnachoweza kufanya hapa
+
+- Kuuliza swali bila kufungua tatizo (issue).
+- Kupendekeza wazo na kupata maoni kabla msimbo haujaandikwa.
+- Wasimamizi wa mradi hutangaza hapa mambo kama matoleo mapya na mabadiliko ya mwelekeo.
+
+## Hali ilivyo sasa
+
+Mfumo umejengwa na kujaribiwa, lakini **bado haujatumika kwa wagonjwa halisi**. Kazi nyingi zilizobaki zinahitaji watu au wahusika wa nje: kumteua Afisa wa Usalama wa Kitabibu, kuidhinisha Tathmini ya Athari za Ulinzi wa Data, kuunganisha watoa huduma halisi wa ujumbe, jaribio la nje la kupenya mfumo, majaribio ya urahisi wa matumizi kwa wagonjwa na wafanyakazi, na ukaguzi wa tafsiri na wazungumzaji asilia. Ramani ya kuelekea uzalishaji inaorodhesha kila kipengele pamoja na makadirio ya maendeleo.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+## Mahali pa kwenda kwa kila jambo
+
+- **Maswali** kuhusu kuendesha au kutumia mfumo: Maswali na Majibu
+- **Mapendekezo** ya kipengele au mabadiliko: Mawazo
+- **Chaguzi** ambapo maoni yenu yanahitajika: Kura za Maoni
+- **Mlichojenga au kujaribu** kwa kutumia mfumo huu: Onyesha Mlichounda
+- **Mazungumzo mengine**, kujitambulisha na mengineyo: Jumla
+- **Hitilafu**: tafadhali fungueni tatizo (issue) kwenye https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Masuala ya usalama**: msiyachapishe hapa; fuateni sera ya usalama kwenye https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+
+Tafadhali someni mwongozo wa kuchangia kabla ya kuchangia msimbo.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/CONTRIBUTING.md
+
+## Hatua inayofuata
+
+Tafadhali jitambulisheni kwenye Jumla: ninyi ni nani na mmefikaje kwenye mradi huu? Mnaweza pia kutoa maoni kwenye chapisho hili; ikiwa kuna jambo lolote kuhusu majadiliano ambalo halieleweki, liulizeni hapa kwa kujibu.

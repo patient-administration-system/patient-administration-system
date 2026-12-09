@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 日本語. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Names without "mobile_" reuse the web UI 日本語 (ja-001.json); the "mobile_" names, status_other and modality_* are new drafts. -->
+<resources>
+    <string name="app_name">患者管理システム</string>
+    <string name="myAppointments_title">自分の予約</string>
+    <string name="myAppointments_empty">予約はありません。</string>
+    <string name="mobile_upcoming">今後の予約</string>
+    <string name="mobile_past">過去の予約</string>
+    <string name="mobile_when">日時</string>
+    <string name="mobile_how">方法</string>
+    <string name="mobile_status">状況</string>
+    <string name="mobile_loading">予約を読み込んでいます</string>
+    <string name="mobile_retry">再試行</string>
+    <string name="mobile_demoNotice">これはサンプルの予約であり、お客様のものではありません。このバージョンのアプリは NHS に接続されていません。</string>
+    <string name="mobile_error_title">問題が発生しました</string>
+    <string name="mobile_error_unreachable">予約サービスに接続できませんでした。接続をご確認のうえ、もう一度お試しください。</string>
+    <string name="error_401">続行するにはサインインしてください。</string>
+    <string name="error_403">このページへのアクセス権がありません。</string>
+    <string name="error_502">このページが依存しているサービスが利用できません。</string>
+    <string name="status_proposed">提案中</string>
+    <string name="status_booked">予約済み</string>
+    <string name="status_arrived">来院済み</string>
+    <string name="status_fulfilled">完了</string>
+    <string name="status_cancelled">キャンセル</string>
+    <string name="status_no_show">来院せず</string>
+    <string name="status_other">その他</string>
+    <string name="modality_in_person">対面</string>
+    <string name="modality_video">ビデオ</string>
+    <string name="modality_phone">電話</string>
+    <string name="modality_other">その他</string>
+</resources>

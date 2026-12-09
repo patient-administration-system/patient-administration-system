@@ -113,8 +113,20 @@ pub struct AuditQuery {
 )]
 pub async fn fairness_audit(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Query(q): Query<AuditQuery>,
 ) -> HandlerResult {
+    if let Err(e) = state
+        .analytics
+        .charge_query(
+            "noshow-fairness-audit",
+            serde_json::json!({ "days": q.days, "k": q.k }),
+            &request_audit_ctx(&headers),
+        )
+        .await
+    {
+        return error_to_response(e);
+    }
     match state
         .noshow
         .fairness_audit(q.days.unwrap_or(365), q.k)
@@ -314,8 +326,20 @@ pub async fn set_stage(
 )]
 pub async fn evaluation(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Query(q): Query<AuditQuery>,
 ) -> HandlerResult {
+    if let Err(e) = state
+        .analytics
+        .charge_query(
+            "noshow-evaluation",
+            serde_json::json!({ "days": q.days, "k": q.k }),
+            &request_audit_ctx(&headers),
+        )
+        .await
+    {
+        return error_to_response(e);
+    }
     match state.noshow.evaluation(q.days.unwrap_or(180), q.k).await {
         Ok(v) => ok_json(v),
         Err(e) => error_to_response(e),

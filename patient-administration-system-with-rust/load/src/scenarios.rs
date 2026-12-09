@@ -528,7 +528,7 @@ mod tests {
 
     #[test]
     fn request_context_and_ihe_helpers_build_the_expected_wire_values() {
-        let _provider = rustls::crypto::ring::default_provider().install_default();
+        let _provider = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let at: Timestamp = "2026-11-19T08:00:00Z".parse().unwrap();
         let fx = Fixtures {
             read_slots: Vec::new(),
@@ -576,7 +576,7 @@ mod tests {
 
     #[tokio::test]
     async fn scenarios_drive_their_complete_http_flows_and_classify_failures() {
-        let _provider = rustls::crypto::ring::default_provider().install_default();
+        let _provider = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let appointment = Uuid::new_v4();
         let (base, server) = scenario_server(appointment, false).await;
         let ctx = scenario_context(base.clone());
@@ -697,5 +697,76 @@ mod tests {
         assert_eq!(empty["ihe_find_empty"].errors, 1);
         assert!(!empty.contains_key("ihe_hold"));
         empty_server.abort();
+    }
+
+    #[tokio::test]
+    async fn scenario_early_returns_cover_empty_fixtures_malformed_bodies_and_errors() {
+        let _provider = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        // 1. Empty cycle_slots -> cycle_once returns immediately (line 257).
+        let mut ctx_empty = scenario_context("http://127.0.0.1:1".into());
+        ctx_empty.fx.cycle_slots.clear();
+        let mut rec = Recorder::default();
+        cycle_once(&ctx_empty, &mut rec).await;
+        assert!(rec.summarise(Duration::from_secs(1)).is_empty());
+
+        // 2. Server returning 500 for every request -> hits error early returns in cycle/ihe/read_and_cancel/patient_cancels.
+        let l_err = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let a_err = l_err.local_addr().unwrap();
+        let s_err = tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = l_err.accept().await else {
+                    return;
+                };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let _ = sock.read(&mut buf).await;
+                    let _ = sock
+                        .write_all(b"HTTP/1.1 500 Internal Server Error\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}")
+                        .await;
+                });
+            }
+        });
+        let ctx_err = scenario_context(format!("http://{a_err}"));
+        cycle_once(&ctx_err, &mut rec).await;
+        ihe_once(&ctx_err, &mut Rng::seeded(1), &mut rec).await;
+        read_and_cancel(&ctx_err, Uuid::new_v4(), &mut rec).await;
+        patient_cancels(&ctx_err, Uuid::new_v4(), &mut rec).await;
+        s_err.abort();
+
+        // 3. Server returning 200 OK with empty JSON `{}` (no id, no etag, and $hold returns 409).
+        let l_odd = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let a_odd = l_odd.local_addr().unwrap();
+        let s_odd = tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = l_odd.accept().await else {
+                    return;
+                };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let resp = if req.contains("/$find") {
+                        let b = r#"{"entry":[{"resource":{"id":"p1"}}]}"#;
+                        format!(
+                            "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{b}",
+                            b.len()
+                        )
+                    } else if req.contains("/$hold") {
+                        "HTTP/1.1 409 Conflict\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
+                            .to_string()
+                    } else {
+                        "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
+                            .to_string()
+                    };
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+        let ctx_odd = scenario_context(format!("http://{a_odd}"));
+        cycle_once(&ctx_odd, &mut rec).await;
+        ihe_once(&ctx_odd, &mut Rng::seeded(2), &mut rec).await;
+        read_and_cancel(&ctx_odd, Uuid::new_v4(), &mut rec).await;
+        patient_cancels(&ctx_odd, Uuid::new_v4(), &mut rec).await;
+        s_odd.abort();
     }
 }

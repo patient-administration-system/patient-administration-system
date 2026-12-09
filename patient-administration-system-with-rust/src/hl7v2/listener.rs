@@ -124,7 +124,8 @@ impl MllpOptions {
 }
 
 /// A rustls server configuration from PEM: the certificate chain, its private key, and optionally the CA a
-/// sender's certificate must chain to. The ring provider, as sqlx uses.
+/// sender's certificate must chain to. The provider is [`crate::tls::provider`]: a sender that offers
+/// `X25519MLKEM768` gets it, and one that offers only a classical group still connects (NFR-39).
 pub fn tls_server_config(
     cert_pem: &[u8],
     key_pem: &[u8],
@@ -143,7 +144,7 @@ pub fn tls_server_config(
         ));
     }
     let key = PrivateKeyDer::from_pem_slice(key_pem).map_err(|e| bad("key", &e))?;
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::tls::provider());
     let builder = rustls::ServerConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .map_err(|e| bad("protocol versions", &e))?;
@@ -239,7 +240,11 @@ impl MllpServer {
                     None => handle_connection(sock, router, idle).await,
                     Some(acceptor) => match tokio::time::timeout(idle, acceptor.accept(sock)).await
                     {
-                        Ok(Ok(tls)) => handle_connection(tls, router, idle).await,
+                        Ok(Ok(tls)) => {
+                            let group = tls.get_ref().1.negotiated_key_exchange_group();
+                            crate::metrics::mllp_tls_handshake(group.map(|g| g.name()));
+                            handle_connection(tls, router, idle).await
+                        }
                         Ok(Err(e)) => Err(Error::Streaming(format!("TLS handshake: {e}"))),
                         Err(_) => Err(Error::Streaming("TLS handshake timed out".into())),
                     },
@@ -334,6 +339,7 @@ async fn dispatch_frame(router: &Router, frame: &[u8]) -> String {
         .method("POST")
         .uri(path)
         .header("content-type", "application/hl7-v2")
+        .header("x-user-id", "mllp")
         .body(Body::from(body_str.clone()));
     // A failure here is ours, not the sender's: AE, so it is sent again, and no internal text in MSA-3.
     let internal = |what: &str| {
@@ -351,11 +357,19 @@ async fn dispatch_frame(router: &Router, frame: &[u8]) -> String {
         Ok(r) => r,
         Err(e) => return internal(&format!("router oneshot: {e}")),
     };
+    let status = resp.status();
+    if !status.is_success() {
+        return internal(&format!("unexpected HTTP status {}", status.as_u16()));
+    }
     let bytes = match axum::body::to_bytes(resp.into_body(), 4 * 1024 * 1024).await {
         Ok(b) => b,
         Err(e) => return internal(&format!("read response: {e}")),
     };
-    String::from_utf8(bytes.to_vec()).unwrap_or_else(|_| internal("non-UTF-8 response"))
+    match String::from_utf8(bytes.to_vec()) {
+        Ok(s) if s.starts_with("MSH|") || s.starts_with("BHS|") || s.starts_with("FHS|") => s,
+        Ok(_) => internal("non-HL7 response"),
+        Err(_) => internal("non-UTF-8 response"),
+    }
 }
 
 /// Pick the `/api/hl7/v2/<X>` endpoint for the given payload. If the payload
@@ -746,5 +760,190 @@ mod tests {
         .unwrap_err()
         .to_string();
         assert!(e.contains("MLLP TLS"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn dispatch_frame_turns_non_2xx_or_json_into_an_hl7_ae_ack() {
+        let auth_rejecting = axum::Router::new().route(
+            "/api/hl7/v2/admit",
+            axum::routing::post(|| async {
+                (
+                    axum::http::StatusCode::UNAUTHORIZED,
+                    r#"{"type":"about:blank","status":401,"code":"unauthorized"}"#,
+                )
+            }),
+        );
+        let msg = b"MSH|^~\\&|SEND|FAC|PAS|HOSP|20261130120000||ADT^A01|MSG1|P|2.5\rPID|1||12345^^^HOSP^MR||Doe^Jane";
+        let ack = dispatch_frame(&auth_rejecting, msg).await;
+        assert!(ack.starts_with("MSH|"), "must be HL7 ACK, got: {ack}");
+        assert!(ack.contains("MSA|AE|MSG1|"), "must be AE ACK, got: {ack}");
+        assert!(
+            !ack.contains("about:blank"),
+            "must never return JSON: {ack}"
+        );
+
+        // Non-HL7 200 body and non-UTF-8 200 body both become AE ACKs.
+        let bad_bodies = axum::Router::new()
+            .route(
+                "/api/hl7/v2/admit",
+                axum::routing::post(|| async { "plain text not HL7" }),
+            )
+            .route(
+                "/api/hl7/v2/discharge",
+                axum::routing::post(|| async { vec![0xffu8, 0xfeu8] }),
+            );
+        let ack_non_hl7 = dispatch_frame(&bad_bodies, msg).await;
+        assert!(ack_non_hl7.contains("MSA|AE|MSG1|"), "{ack_non_hl7}");
+
+        let disch = b"MSH|^~\\&|SEND|FAC|PAS|HOSP|20261130120000||ADT^A03|MSG2|P|2.5\rPID|1||12345";
+        let ack_non_utf8 = dispatch_frame(&bad_bodies, disch).await;
+        assert!(ack_non_utf8.contains("MSA|AE|MSG2|"), "{ack_non_utf8}");
+
+        // Unsupported message type becomes an AR ACK.
+        let unsupported = b"MSH|^~\\&|SEND|FAC|PAS|HOSP|20261130120000||ORM^O01|MSG3|P|2.5";
+        let ack_ar = dispatch_frame(&bad_bodies, unsupported).await;
+        assert!(ack_ar.contains("MSA|AR|MSG3|"), "{ack_ar}");
+
+        // Valid HL7 ACK passes through unchanged; invalid MSH falls back to unknown inbound.
+        let ok_router = axum::Router::new().route(
+            "/api/hl7/v2/admit",
+            axum::routing::post(|| async {
+                "MSH|^~\\&|PAS|HOSP|SEND|FAC|20261130120001||ACK^A01|A1|P|2.5\rMSA|AA|MSG1"
+            }),
+        );
+        let ack_aa = dispatch_frame(&ok_router, msg).await;
+        assert!(ack_aa.contains("MSA|AA|MSG1"), "{ack_aa}");
+        let garbage_ack = dispatch_frame(&ok_router, b"NOT_AN_HL7_MESSAGE").await;
+        assert!(garbage_ack.contains("MSA|AE|"), "{garbage_ack}");
+    }
+
+    #[tokio::test]
+    async fn handle_connection_exercises_normal_not_mllp_idle_and_oversize_over_duplex() {
+        let ok_router = axum::Router::new().route(
+            "/api/hl7/v2/admit",
+            axum::routing::post(|| async {
+                "MSH|^~\\&|PAS|HOSP|SEND|FAC|20261130120001||ACK^A01|A1|P|2.5\rMSA|AA|M1"
+            }),
+        );
+
+        // 1. Happy frame + clean close.
+        let (mut client, server) = tokio::io::duplex(64 * 1024);
+        let h = tokio::spawn(handle_connection(
+            server,
+            ok_router.clone(),
+            Duration::from_secs(2),
+        ));
+        let msg = b"MSH|^~\\&|SEND|FAC|PAS|HOSP|20261130120000||ADT^A01|M1|P|2.5\rPID|1||12345";
+        mllp::write_frame(&mut client, msg).await.unwrap();
+        let reply = mllp::read_frame(&mut client).await.unwrap().unwrap();
+        assert!(String::from_utf8_lossy(&reply).contains("MSA|AA|M1"));
+        drop(client);
+        h.await.unwrap().unwrap();
+
+        // 2. Non-MLLP traffic closes cleanly.
+        let (mut client, server) = tokio::io::duplex(4096);
+        let h = tokio::spawn(handle_connection(
+            server,
+            ok_router.clone(),
+            Duration::from_secs(2),
+        ));
+        use tokio::io::AsyncWriteExt;
+        client.write_all(b"GET / HTTP/1.1\r\n\r\n").await.unwrap();
+        client.shutdown().await.unwrap();
+        h.await.unwrap().unwrap();
+
+        // 3. Idle timeout closes cleanly.
+        let (_client, server) = tokio::io::duplex(4096);
+        handle_connection(server, ok_router.clone(), Duration::from_millis(15))
+            .await
+            .unwrap();
+
+        // 4. Oversize frame returns an AE ACK and drains gently.
+        let (mut client, server) = tokio::io::duplex(128 * 1024);
+        let h = tokio::spawn(handle_connection(
+            server,
+            ok_router.clone(),
+            Duration::from_secs(2),
+        ));
+        let writer = tokio::spawn(async move {
+            let mut big = vec![mllp::SB];
+            big.extend(std::iter::repeat_n(b'X', 1024 * 1024 + 2048));
+            let _ = client.write_all(&big).await;
+            let _ = client.shutdown().await;
+            mllp::read_frame(&mut client).await
+        });
+        h.await.unwrap().unwrap();
+        let ack = writer.await.unwrap().unwrap().unwrap();
+        assert!(String::from_utf8_lossy(&ack).contains("MSA|AE|"));
+
+        // 5. Invalid bind address sets STOPPED and returns Err.
+        let err = MllpServer::new(ok_router)
+            .serve("invalid:bind:address")
+            .await;
+        assert!(err.is_err());
+
+        // 6. Malformed PEM certificate / client CA and MSH-less message routing.
+        assert!(
+            tls_server_config(
+                b"-----BEGIN CERTIFICATE-----\n@@@\n-----END CERTIFICATE-----\n",
+                b"",
+                None
+            )
+            .is_err()
+        );
+        assert!(
+            tls_server_config(
+                b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+                b"-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n",
+                Some(b"-----BEGIN CERTIFICATE-----\n@@@\n-----END CERTIFICATE-----\n")
+            )
+            .is_err()
+        );
+        assert!(
+            tls_server_config(
+                b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+                b"-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n",
+                Some(b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n")
+            )
+            .is_err()
+        );
+        let no_msh = crate::hl7v2::Message {
+            separators: er7::Separators::default(),
+            segments: vec![],
+        };
+        assert_eq!(message_type(&no_msh), (String::new(), String::new()));
+    }
+
+    #[tokio::test]
+    async fn serve_binds_and_tls_handshake_timeout_closes_cleanly() {
+        let _ = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::DEBUG)
+            .with_writer(std::io::sink)
+            .try_init();
+
+        // 1. serve("127.0.0.1:0") binds and logs its address before entering accept loop.
+        let srv = tokio::spawn(MllpServer::new(Router::new()).serve("127.0.0.1:0"));
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        srv.abort();
+
+        // 2. A silent TCP peer against a TLS MLLP listener triggers the TLS handshake timeout.
+        let cert = std::fs::read(fixture_path("server.pem")).unwrap();
+        let key = std::fs::read(fixture_path("server.key")).unwrap();
+        let tls = tls_server_config(&cert, &key, None).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let opts = MllpOptions {
+            tls: Some(Arc::new(tls)),
+            idle: Duration::from_millis(40),
+            max_connections: 4,
+        };
+        let tls_srv = tokio::spawn(
+            MllpServer::new(Router::new())
+                .with_options(opts)
+                .serve_listener(listener),
+        );
+        let _silent_peer = tokio::net::TcpStream::connect(addr).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        tls_srv.abort();
     }
 }

@@ -1,0 +1,17 @@
+Xin chào, và cho biết điều gì đã đưa quý vị đến với Patient Administration System
+
+Chào mừng quý vị! Đây là nơi dành cho những cuộc trò chuyện không thuộc mục nào khác: giới thiệu bản thân, các trường hợp sử dụng, quan điểm và trao đổi chung về Patient Administration System, một hệ thống hành chính mã nguồn mở dành cho bệnh viện và phòng khám.
+
+Tôi xin tự giới thiệu trước. Tôi là người bảo trì dự án và có mặt ở đây để trả lời câu hỏi và lắng nghe quý vị sẽ dùng hệ thống như thế nào. Phần lớn công việc cho đến nay được viết bằng một trợ lý AI dưới sự hướng dẫn của tôi; tuyên bố về AI mô tả cách làm đó.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/AI_STATEMENT.md
+
+**Một câu hỏi dành cho quý vị.** Điều gì đã đưa quý vị đến đây? Có thể quý vị làm việc tại một phòng khám hoặc một cơ quan y tế, đang xây dựng ứng dụng sức khỏe, quan tâm đến cách bệnh nhân đặt lịch hẹn, hoặc đơn giản là tò mò. Một hai câu là đủ.
+
+## Nơi dành cho những việc khác
+
+- **Câu hỏi** về việc chạy hoặc sử dụng hệ thống: Hỏi và đáp
+- **Đề xuất** tính năng hoặc thay đổi: Ý tưởng
+- **Lỗi**: hãy mở một issue tại https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Vấn đề bảo mật**: chính sách bảo mật tại https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+Xin hãy góp ý một cách xây dựng. Xin cảm ơn quý vị đã ghé thăm. Tôi sẽ tự trả lời mọi phản hồi đầu tiên.

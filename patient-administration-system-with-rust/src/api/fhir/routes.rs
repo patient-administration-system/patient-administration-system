@@ -92,6 +92,13 @@ pub fn router(state: AppState) -> Router {
             "/fhir/Subscription",
             get(super::handlers::search_subscriptions),
         )
+        // FHIR Bulk Data export (OEMR-7): queued, encrypted, expiring.
+        .route("/fhir/$export", get(super::bulk::kick_off))
+        .route(
+            "/fhir/$export-status/{id}",
+            get(super::bulk::status).delete(super::bulk::cancel),
+        )
+        .route("/fhir/$export-file/{id}/{seq}", get(super::bulk::file))
         // IHE ITI Scheduling is FHIR R4: its own prefix and CapabilityStatement (NEW-10).
         .route("/fhir/r4/metadata", get(super::ihe_scheduling::metadata))
         .route(
@@ -129,6 +136,13 @@ pub fn router(state: AppState) -> Router {
         // TSC-12: the same change sent too often is refused.
         .layer(axum::middleware::from_fn(
             crate::api::rest::loop_guard::loop_guard_middleware,
+        ))
+        // NFR-41: with no time zone set, a write that carries a time is refused.
+        .layer(axum::middleware::from_fn(
+            crate::api::rest::time_zone_guard::time_zone_guard_middleware,
+        ))
+        .layer(axum::middleware::from_fn(
+            crate::api::rest::received_at::received_at_middleware,
         ))
         .layer(axum::middleware::from_fn(fhir_media_type))
         .with_state(state)

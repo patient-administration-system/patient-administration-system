@@ -256,8 +256,10 @@ fn audit_ctx(audit: &[AuditRow]) -> Context {
 }
 
 fn render_or_error(template: &str, ctx: &Context) -> String {
-    Tera::one_off(template, ctx, true)
-        .unwrap_or_else(|e| format!("<div class=\"empty\">render error: {e}</div>"))
+    Tera::one_off(template, ctx, true).unwrap_or_else(|e| {
+        tracing::error!(target: "pas::dashboard", error = %e, "dashboard template render failed");
+        "<div class=\"empty\">Unable to display this panel right now.</div>".to_string()
+    })
 }
 
 fn short_uuid(id: Uuid) -> String {
@@ -443,5 +445,31 @@ mod tests {
         ] {
             assert!(html.contains(marker), "missing fragment marker {marker}");
         }
+    }
+
+    #[tokio::test]
+    async fn test_render_error_and_closed_db_fallbacks_return_safe_html() {
+        let broken = render_or_error("{% invalid syntax", &Context::new());
+        assert!(broken.contains("Unable to display this panel right now."));
+
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let state = AppState::new(
+            pool,
+            std::sync::Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+
+        let page = dashboard_page(State(state.clone())).await;
+        assert!(page.0.contains("Lily Design System"));
+        let wards = dashboard_wards(State(state.clone())).await;
+        assert!(wards.0.contains("No wards"));
+        let breaches = dashboard_breaches(State(state.clone())).await;
+        assert!(breaches.0.contains("empty") || breaches.0.contains("breach"));
+        let outbox = dashboard_outbox(State(state.clone())).await;
+        assert!(outbox.0.contains('0'));
+        let audit = dashboard_audit(State(state)).await;
+        assert!(audit.0.contains("No audit"));
     }
 }

@@ -12,6 +12,7 @@ const NAMES = [
   "PAS_API_URL",
   "PAS_API_TOKEN",
   "PAS_API_TOKEN_FILE",
+  "PAS_TIMEZONE",
   "OIDC_ISSUER",
   "OIDC_CLIENT_ID",
   "OIDC_CLIENT_SECRET",
@@ -73,12 +74,24 @@ describe("serviceToken", () => {
 });
 
 describe("the clinic time zone", () => {
-  it("is PAS_TIMEZONE when the runtime knows it, and Europe/London otherwise, with a warning for a bad name", async () => {
+  it("is PAS_TIMEZONE when the runtime knows it", async () => {
     expect((await withEnv({ PAS_TIMEZONE: "America/New_York" })).config.clinicTimeZone()).toBe("America/New_York");
-    expect((await withEnv({})).config.clinicTimeZone()).toBe("Europe/London");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect((await withEnv({ PAS_TIMEZONE: "Mars/Olympus" })).config.clinicTimeZone()).toBe("Europe/London");
-    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it("is nothing when unset or blank, never a default, and a page that needs it is refused (NFR-41)", async () => {
+    for (const env of [{}, { PAS_TIMEZONE: "  " }] as Record<string, string>[]) {
+      const { config } = await withEnv(env);
+      expect(config.clinicTimeZone()).toBeNull();
+      expect(() => config.requireClinicTimeZone()).toThrow(
+        expect.objectContaining({ status: 503, body: expect.objectContaining({ message: "time_zone_required" }) }),
+      );
+    }
+  });
+
+  it("is an error naming the value when the name is not recognised, not an unset zone (NFR-41)", async () => {
+    const { config } = await withEnv({ PAS_TIMEZONE: "Mars/Olympus" });
+    expect(() => config.clinicTimeZone()).toThrow(/Mars\/Olympus.*not a time zone name/);
+    expect(() => config.requireClinicTimeZone()).toThrow(/Mars\/Olympus/);
   });
 });
 
@@ -98,6 +111,21 @@ describe("OIDC settings", () => {
       tenantId: undefined,
       idpHint: undefined,
     });
+  });
+
+  it("refuses the shipped development client secret against a remote issuer", async () => {
+    const remote = await withEnv({
+      OIDC_ISSUER: "https://idp.nhs.example",
+      OIDC_CLIENT_ID: "pas-ui",
+      OIDC_CLIENT_SECRET: "pas_dev_client_secret",
+    });
+    expect(() => remote.config.oidcConfig()).toThrow(/development secret/);
+    const local = await withEnv({
+      OIDC_ISSUER: "http://localhost:8180/realms/pas",
+      OIDC_CLIENT_ID: "pas-ui",
+      OIDC_CLIENT_SECRET: "pas_dev_client_secret",
+    });
+    expect(local.config.oidcConfig()?.clientSecret).toBe("pas_dev_client_secret");
   });
 
   it("default to an 8-hour session and 30 idle minutes, and refuse nonsense", async () => {

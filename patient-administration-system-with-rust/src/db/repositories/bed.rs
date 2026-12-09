@@ -235,5 +235,6 @@ mod tests {
         assert_eq!(back.id, b.id);
         assert_eq!(back.status, BedStatus::Available);
         assert_eq!(back.name, "Bed 1");
+        assert!(bed_status_from_str("floating").is_err());
     }
 }

@@ -300,8 +300,11 @@ async fn quiet_hours_defer_the_reminder_without_losing_it() {
     let (s, _person, log) = world(&phone, &format!("{}@example.test", Uuid::new_v4())).await;
     // A window around the clinic's current time, so the test passes at any hour.
     let now = Timestamp::now();
-    let local =
-        now.to_zoned_datetime(patient_administration_system::inbound::messages::timezone().clone());
+    let local = now.to_zoned_datetime(
+        patient_administration_system::inbound::messages::timezone()
+            .unwrap()
+            .clone(),
+    );
     let around = format!(
         "{}-{}",
         (&local - SignedDuration::from_hours(1)).strftime("%H:%M"),

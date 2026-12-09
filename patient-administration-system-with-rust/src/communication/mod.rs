@@ -514,7 +514,7 @@ impl CommunicationService {
                             persisted.id,
                             &format!("send_{label}_attempt"),
                             None,
-                            Some(serde_json::json!({ "to": to })),
+                            Some(serde_json::json!({ "channel": label })),
                             ctx,
                         )
                         .await?;
@@ -526,42 +526,53 @@ impl CommunicationService {
                                 match LetterRepository::mark_sent(&self.db, persisted.id).await {
                                     Ok(updated) => {
                                         AuditLogRepository::log(
+                                            &self.db,
+                                            "generated_letter",
+                                            updated.id,
+                                            &format!("send_{label}_ok"),
+                                            None,
+                                            Some(serde_json::json!({ "channel": label })),
+                                            ctx,
+                                        )
+                                        .await
+                                        .log_error("audit log write of a send's outcome (its attempt row is already written)");
+                                        updated
+                                    }
+                                    Err(e) => {
+                                        tracing::error!(
+                                            letter_id = %persisted.id,
+                                            channel = label,
+                                            error = %e,
+                                            "message was sent but marking the letter sent in the database failed"
+                                        );
+                                        persisted
+                                    }
+                                }
+                            }
+                            Err(send_err) => {
+                                tracing::warn!(
+                                    letter_id = %persisted.id,
+                                    channel = label,
+                                    error = %send_err,
+                                    "message send failed"
+                                );
+                                AuditLogRepository::log(
                                     &self.db,
                                     "generated_letter",
-                                    updated.id,
-                                    &format!("send_{label}_ok"),
+                                    persisted.id,
+                                    &format!("send_{label}_failed"),
                                     None,
-                                    Some(serde_json::json!({ "to": to })),
+                                    Some(serde_json::json!({ "channel": label })),
                                     ctx,
                                 )
                                 .await
                                 .log_error("audit log write of a send's outcome (its attempt row is already written)");
-                                        updated
-                                    }
-                                    Err(_) => persisted,
-                                }
-                            }
-                            Err(send_err) => {
-                                AuditLogRepository::log(
-                                &self.db,
-                                "generated_letter",
-                                persisted.id,
-                                &format!("send_{label}_failed"),
-                                None,
-                                Some(serde_json::json!({
-                                    "to": to,
-                                    "error": send_err.to_string(),
-                                })),
-                                ctx,
-                            )
-                            .await
-                            .log_error("audit log write of a send's outcome (its attempt row is already written)");
                                 LetterRepository::mark_failed(&self.db, persisted.id)
-                                .await
-                                .unwrap_or_else(|e| {
-                                    tracing::error!(letter_id = %persisted.id, error = %e, "a failed send could not be recorded on the letter");
-                                    persisted
-                                })
+                                    .await
+                                    .unwrap_or_else(|e| {
+                                        tracing::error!(letter_id = %persisted.id, error = %e, "a failed send could not be recorded on the letter");
+                                        persisted
+                                    })
                             }
                         }
                     }
@@ -835,5 +846,70 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(e.contains("body_tera"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn unwired_person_client_sms_arc_and_render_errors_are_reported() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = CommunicationService::new(
+            pool,
+            Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+        assert!(!svc.sms_provider_arc().is_enabled());
+
+        let ctx = UserContext::system();
+        let pid = Uuid::new_v4();
+        let tid = Uuid::new_v4();
+        assert!(matches!(
+            svc.recipient(pid, DeliveryChannel::Sms, &ctx)
+                .await
+                .unwrap_err(),
+            Error::Upstream(_)
+        ));
+        assert!(matches!(
+            svc.preview_letter(tid, pid, serde_json::json!({}), &ctx)
+                .await
+                .unwrap_err(),
+            Error::Upstream(_)
+        ));
+        assert!(matches!(
+            svc.generate_letter_for(
+                tid,
+                pid,
+                None,
+                DeliveryChannel::Sms,
+                serde_json::json!({}),
+                "test",
+                None,
+                &ctx
+            )
+            .await
+            .unwrap_err(),
+            Error::Upstream(_)
+        ));
+
+        let bad_body = crate::models::communication::LetterTemplate::new(
+            "t".into(),
+            "ok".into(),
+            "{{ missing_var }}".into(),
+        );
+        assert!(matches!(
+            svc.render_template(&bad_body, &serde_json::json!({}), &serde_json::json!({}))
+                .unwrap_err(),
+            Error::Render(_)
+        ));
+        let bad_subj = crate::models::communication::LetterTemplate::new(
+            "t".into(),
+            "{{ missing_var }}".into(),
+            "ok".into(),
+        );
+        assert!(matches!(
+            svc.render_template(&bad_subj, &serde_json::json!({}), &serde_json::json!({}))
+                .unwrap_err(),
+            Error::Render(_)
+        ));
     }
 }

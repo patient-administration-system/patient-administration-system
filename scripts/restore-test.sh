@@ -34,7 +34,7 @@ fail() { echo "restore drill could not run: $*" >&2; exit 2; }
 
 psql_cmd() { # psql against database $1 that stops at the first error; extra arguments follow
   local d="$1"; shift
-  if [[ -n "${PG_CONTAINER:-}" ]]; then podman exec -i "$PG_CONTAINER" psql -X -U "$user" -d "$d" -v ON_ERROR_STOP=1 -q -tA "$@"
+  if [[ -n "${PG_CONTAINER:-}" ]]; then "${CONTAINER_CMD:-podman}" exec -i "$PG_CONTAINER" psql -X -U "$user" -d "$d" -v ON_ERROR_STOP=1 -q -tA "$@"
   else psql -X -d "$d" -v ON_ERROR_STOP=1 -q -tA "$@"; fi
 }
 psql_admin() { psql_cmd postgres -c "$1"; }
@@ -64,11 +64,13 @@ mode="$(stat -c %a "$dump" 2>/dev/null || stat -f %Lp "$dump")"
 a="$(psql_cmd "$db" -c "BEGIN ISOLATION LEVEL REPEATABLE READ; SET TRANSACTION SNAPSHOT '$snapshot'; $manifest_sql; COMMIT;")" \
   || fail "the source checksums could not be read"
 touch "$dir/stop"
+# Nothing to compare is not a match: the wrong database, or an empty one, would otherwise pass.
+[[ -n "$a" ]] || fail "the source has no public tables to compare"
 
 psql_admin "CREATE DATABASE \"$scratch\"" >/dev/null || fail "the scratch database could not be made"
 started="$(date +%s)"
 if [[ -n "${PG_CONTAINER:-}" ]]; then
-  podman exec -i "$PG_CONTAINER" sh -c 'pg_restore -U "$1" -d "$2" --no-owner; s=$?; cat > /dev/null; exit $s' sh "$user" "$scratch" < "$dump" \
+  "${CONTAINER_CMD:-podman}" exec -i "$PG_CONTAINER" sh -c 'pg_restore -U "$1" -d "$2" --no-owner; s=$?; cat > /dev/null; exit $s' sh "$user" "$scratch" < "$dump" \
     || fail "pg_restore failed"
 else
   pg_restore -d "$scratch" --no-owner "$dump" || fail "pg_restore failed"

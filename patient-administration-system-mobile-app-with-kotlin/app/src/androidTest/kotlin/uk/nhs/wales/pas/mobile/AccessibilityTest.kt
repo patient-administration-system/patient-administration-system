@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.lilydesignsystem.compose.themes.LilyTheme
 import io.github.lilydesignsystem.compose.themes.LilyTokens
 import java.time.Instant
@@ -31,7 +32,8 @@ class AccessibilityTest {
             LilyTheme(tokens) { AppointmentsScreen(AppointmentsModel(DemoAppointmentSource { now }, isDemo = true) { now }) }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Upcoming").assertIsDisplayed()
+        val upcoming = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.mobile_upcoming)
+        compose.onNodeWithText(upcoming).assertIsDisplayed()
         compose.onRoot().tryPerformAccessibilityChecks()
     }
 

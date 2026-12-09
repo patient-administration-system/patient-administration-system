@@ -102,6 +102,46 @@ impl AdtService {
         Self::event(txn, bed_id, "reserved", id, person_id, actor).await
     }
 
+    /// The encounter that cancelling `bed_id`'s pre-admission ends, and whether it is still `Planned`. It is the one
+    /// the bed's open hold records, and `person_id` must be the person it is held for. A bed reserved before
+    /// OFH-4 has no hold, and then it is the person's latest planned inpatient encounter. The bed is already
+    /// locked by the caller.
+    pub(super) async fn pre_admitted_encounter(
+        txn: &Txn,
+        bed_id: Uuid,
+        person_id: Uuid,
+    ) -> Result<(Encounter, bool)> {
+        let hold = txn
+            .one(Stmt::new(
+                "SELECT person_id, encounter_id FROM bed_reservations \
+                 WHERE bed_id = $1 AND released_at IS NULL FOR UPDATE",
+                [bed_id.into()],
+            ))
+            .await?;
+        let Some(hold) = hold else {
+            let enc =
+                EncounterRepository::find_latest_planned_inpatient_for_patient(txn, person_id)
+                    .await?
+                    .ok_or_else(|| {
+                        Error::not_found(format!(
+                            "patient {person_id} has no planned inpatient encounter to cancel"
+                        ))
+                    })?;
+            return Ok((enc, true));
+        };
+        if hold.col::<Uuid>("person_id")? != person_id {
+            return Err(Error::conflict(format!(
+                "bed {bed_id} is not reserved for this patient"
+            )));
+        }
+        let encounter_id: Uuid = hold.col("encounter_id")?;
+        let enc = EncounterRepository::find_by_id(txn, encounter_id)
+            .await?
+            .ok_or_else(|| Error::not_found(format!("encounter {encounter_id}")))?;
+        let planned = enc.status == EncounterStatus::Planned;
+        Ok((enc, planned))
+    }
+
     /// Close the bed's open hold, if it has one: a bed reserved before OFH-4 has none, and cancelling its
     /// pre-admission still works.
     pub(super) async fn close_reservation(

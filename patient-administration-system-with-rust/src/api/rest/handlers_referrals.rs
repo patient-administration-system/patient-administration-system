@@ -28,7 +28,7 @@ pub struct CreateBody {
     pub reason: Option<String>,
     #[serde(default)]
     pub referring_worker_id: Option<Uuid>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::entry_time::optional")]
     pub received_at: Option<Timestamp>,
 }
 

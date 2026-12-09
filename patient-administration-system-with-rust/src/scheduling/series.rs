@@ -142,6 +142,7 @@ impl SeriesService {
             .db
             .in_txn::<_, CreateSeriesResult>(|txn| {
                 Box::pin(async move {
+                    AppointmentRepository::lock_patient(txn, series_clone.person_id).await?;
                     AppointmentSeriesRepository::create(txn, &series_clone).await?;
                     let mut appointments = Vec::with_capacity(occurrences_at.len());
                     for start in occurrences_at {
@@ -365,5 +366,50 @@ mod tests {
             },
             reason: None,
         };
+    }
+
+    #[tokio::test]
+    async fn preview_and_create_validate_occurrences_and_duration_without_db() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = SeriesService::new(
+            pool,
+            Arc::new(crate::streaming::InMemoryEventPublisher::new()),
+        );
+        let start = crate::time::utc(2026, 6, 1, 9, 0, 0);
+        let mut input = CreateSeriesInput {
+            person_id: Uuid::new_v4(),
+            worker_id: None,
+            service_type: "cardiology".into(),
+            start_datetime: start,
+            duration_minutes: 30,
+            rule: RecurrenceRule {
+                frequency: Frequency::Weekly,
+                interval: 1,
+                by_weekday: None,
+                end: RecurrenceEnd::Count { count: 3 },
+            },
+            reason: None,
+        };
+        let preview = svc.preview(&input).expect("preview");
+        assert_eq!(preview.total, 3);
+        assert_eq!(preview.occurrences.len(), 3);
+
+        // Zero duration rejected before DB.
+        input.duration_minutes = 0;
+        assert!(
+            svc.create(input.clone(), &UserContext::system())
+                .await
+                .is_err()
+        );
+
+        // `until` before `start` yields zero occurrences -> rejected before DB.
+        input.duration_minutes = 30;
+        input.rule.end = RecurrenceEnd::Until {
+            until: crate::time::utc(2026, 5, 1, 9, 0, 0),
+        };
+        assert!(svc.create(input, &UserContext::system()).await.is_err());
     }
 }

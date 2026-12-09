@@ -180,7 +180,7 @@ def check_closures(text, csv_text):
                 f"{where}: closed_by must be the named CSO or deputy"
                 + ("; none is named, so nothing can be closed" if not allowed else "")
             )
-        if not r["submitted_by"] or r["submitted_by"] == r["closed_by"]:
+        if not r["submitted_by"] or r["submitted_by"].strip().casefold() == r["closed_by"].strip().casefold():
             problems.append(f"{where}: the evidence must be submitted by a different person")
         if reason in ("controlled", "accepted") and not (r["residual_likelihood"] and r["residual_severity"]):
             problems.append(f"{where}: {reason} needs the residual likelihood and severity, set by a clinician")
@@ -333,7 +333,10 @@ def self_test():
     edited = good_close.replace("2,3", "1,1")
     assert check_against_base(log, edited, log, good_close), "an edited closure line must be refused"
     assert check_against_base(log, header, None, None) == []
-    assert officers(LOG.read_text()) == [], "the real log names no CSO yet (SAFE-1)"
+    # A log with no named CSO refuses every closure (tested on a synthetic log so naming a real CSO won't break CI).
+    no_cso = log.replace("Clinical Safety Officer: Dr A Clinician", "Clinical Safety Officer: (not yet named)")
+    assert officers(no_cso) == []
+    assert any("none is named" in p for p in check_closures(no_cso.replace("| open |", "| closed |", 1), good_close))
     # The real log and closure file pass.
     assert check_closures(LOG.read_text(), CLOSURES.read_text()) == [], check_closures(LOG.read_text(), CLOSURES.read_text())
     # The acceptance case against the real log: a change to the no-show model names H-10 and H-13.

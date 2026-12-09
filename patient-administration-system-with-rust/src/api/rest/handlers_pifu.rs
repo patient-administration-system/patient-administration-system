@@ -17,6 +17,7 @@ pub struct OpenBody {
     /// The conditions, in words the patient can follow (10 to 1000 characters).
     pub conditions: String,
     /// When the window ends (at most two years ahead).
+    #[serde(deserialize_with = "crate::entry_time::required")]
     pub expires_at: Timestamp,
     pub opened_by: String,
     /// Needed when the service is on the urgent follow-up list: the clinician who says PIFU is safe for it.
@@ -236,6 +237,7 @@ pub struct ReviewBody {
     /// `discharge` or `extend`.
     pub decision: String,
     /// For `extend`: the new end of the window.
+    #[serde(default, deserialize_with = "crate::entry_time::optional")]
     pub expires_at: Option<Timestamp>,
     pub reviewed_by: String,
 }

@@ -135,7 +135,8 @@ pub fn sample_sms(
     ctx.insert(
         "appointment",
         &serde_json::json!({
-            "when": when(at, lang, crate::inbound::messages::timezone()),
+            // A made-up time, rendered only to count characters, so no zone is needed.
+            "when": when(at, lang, jiff::tz::TimeZone::UTC),
             "start": at.to_string(), "end": at.to_string(), "reason": "Knee review", "id": "00000000-0000-0000-0000-000000000000"
         }),
     );

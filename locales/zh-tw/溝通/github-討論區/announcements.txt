@@ -1,0 +1,31 @@
+歡迎來到病患管理系統討論區
+
+病患管理系統的討論區現已開放。該系統是供醫院和診所使用的開源行政（非臨床）系統，負責處理預約、提醒與回覆、候診名單、轉診，以及交通和遠距看診請求。您可以在這裡提問、建議修改，並分享您用它建構的成果。
+
+## 這對您意味著什麼
+
+- 無需新增議題（issue），即可提出問題。
+- 在任何人撰寫程式碼之前，您就可以提出想法並獲得回饋。
+- 維護者會在這裡發布消息，例如版本發行和方向調整。
+
+## 目前進展
+
+該系統已建構並經過測試，但**尚未用於真實病患**。剩下的大部分工作需要人員或外部機構參與：臨床安全官、資料保護影響評估的簽核、真實的訊息電信業者、外部滲透測試、由病患和員工參與的可用性測試，以及由母語人士審閱譯文。上線路徑列出了每一項，並估計了各項的完成程度：
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+## 各類內容該去哪裡
+
+- **問題**，關於執行或使用：問答
+- **建議**，關於功能或修改：創意
+- **需要您投票的選擇**：投票
+- **您建構或嘗試過的成果**：展示與分享
+- **其他任何內容**，包括自我介紹：綜合
+- **錯誤**：議題（Issues），網址為 https://github.com/patient-administration-system/patient-administration-system/issues
+- **資安問題**：請勿在此張貼。請遵循資安政策：https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+在貢獻程式碼之前，請閱讀貢獻指南：
+https://github.com/patient-administration-system/patient-administration-system/blob/main/CONTRIBUTING.md
+
+## 接下來做什麼
+
+請前往「綜合」，做個自我介紹：告訴我們您是誰，以及是什麼讓您關注這個專案。本篇的留言也已開放，如果對討論區的使用方式有任何不清楚之處，請在此回覆。

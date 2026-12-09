@@ -4,8 +4,9 @@
 //! one. The rules:
 //!
 //! - **Only real, safe slots are offered.** Same schedule (the same clinician or room) and the same length
-//!   as the appointment, free now, not before the minimum notice, within the horizon, and never overlapping
-//!   another appointment the patient has.
+//!   as the appointment, free now, not before the minimum notice, within the horizon, never overlapping
+//!   another appointment the patient has, not held for someone else, and with the room or clinician not busy
+//!   through another schedule.
 //! - **Spread, not clustered.** Three slots on one morning are not a choice. The offer prefers different
 //!   days and different parts of the day, soonest first.
 //! - **The offer is stored.** Choosing a slot that was not offered is refused, an offer can be used once,
@@ -15,7 +16,7 @@
 //! - It only ever adds a way to a better time: nothing here scores, ranks or limits a patient (NFR-11).
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Pool, Row, Stmt, Transact};
+use crate::db::sql::{Conn, Pool, Row, Stmt, Transact, Txn};
 use std::sync::Arc;
 
 use jiff::{SignedDuration, Timestamp};
@@ -152,6 +153,17 @@ impl RebookService {
                          WHERE a.person_id = $6 AND a.id <> $7 AND a.deleted_at IS NULL \
                            AND a.status NOT IN ('cancelled','no_show') \
                            AND a.start_datetime < s.end_datetime AND a.end_datetime > s.start_datetime) \
+                   AND NOT EXISTS (SELECT 1 FROM slot_proposals p WHERE p.slot_id = s.id \
+                         AND p.status = 'held' AND p.expires_at > now() AND p.person_id <> $6) \
+                   AND NOT EXISTS (SELECT 1 FROM schedules sc \
+                         JOIN schedules sc2 ON sc2.owner_kind = sc.owner_kind AND sc2.owner_id = sc.owner_id \
+                           AND sc2.id <> sc.id \
+                         JOIN slots s2 ON s2.schedule_id = sc2.id \
+                         WHERE sc.id = s.schedule_id AND s2.start_datetime < s.end_datetime \
+                           AND s2.end_datetime > s.start_datetime \
+                           AND (s2.status = 'busy' OR EXISTS (SELECT 1 FROM appointments b \
+                                 WHERE b.slot_id = s2.id AND b.deleted_at IS NULL \
+                                   AND b.status NOT IN ('cancelled','no_show')))) \
                  ORDER BY s.start_datetime LIMIT 300", // Enough to pick OFFER_SIZE from; nothing is reported.
                 [
                     slot_id.into(),
@@ -180,7 +192,7 @@ impl RebookService {
     pub async fn offer(&self, appointment_id: Uuid) -> Result<Offer> {
         let appt = self.movable(appointment_id).await?;
         let now = Timestamp::now();
-        let tz = messages::timezone();
+        let tz = messages::timezone()?;
         let candidates = self.candidates(&appt, now).await?;
         let empty = || Offer {
             offer_id: None,
@@ -288,57 +300,76 @@ impl RebookService {
             .db
             .in_txn::<_, (Appointment, Appointment)>(|txn| {
                 Box::pin(async move {
-                    AppointmentRepository::lock_if_current(txn, appointment_id, expected).await?;
-                    let row = txn
-                        .one(Stmt::new("SELECT appointment_id, slot_ids, expires_at, chosen_at IS NOT NULL AS used \
-                             FROM rebook_offers WHERE id = $1 FOR UPDATE",
-                            [offer_id.into()],
-                        ))
-.await?
-                        .ok_or_else(|| Error::validation("that offer does not exist"))?;
-                    let for_appt: Uuid = row.col("appointment_id")?;
-                    if for_appt != appointment_id {
-                        return Err(Error::validation(
-                            "that offer is for a different appointment",
-                        ));
-                    }
-                    let used: bool = row.col("used")?;
-                    if used {
-                        return Err(Error::conflict("that offer has already been used"));
-                    }
-                    let expires: Timestamp =
-                        row.col("expires_at")?;
-                    if expires <= Timestamp::now() {
-                        return Err(Error::validation("that offer has expired"));
-                    }
-                    if !stored_ids(&row)?.contains(&slot_id) {
-                        return Err(Error::validation("that time was not one of the times offered"));
-                    }
-                    let (old, new) =
-                        SchedulingService::rebook_tx(txn, appointment_id, slot_id, &ctx).await?;
-                    txn.run(Stmt::new("UPDATE rebook_offers SET chosen_slot_id = $2, chosen_at = now() WHERE id = $1",
-                        [offer_id.into(), slot_id.into()],
-                    ))
-.await?;
-                    AuditLogRepository::log(
-                        txn,
-                        "appointment",
-                        old.id,
-                        "rebook_offer_chosen",
-                        None,
-                        Some(serde_json::json!({
-                            "offer_id": offer_id, "slot_id": slot_id, "new_appointment_id": new.id,
-                        })),
-                        &ctx,
-                    )
-                    .await?;
-                    Ok((old, new))
+                    Self::choose_tx(txn, appointment_id, offer_id, slot_id, expected, &ctx).await
                 })
             })
-.await?;
-        self.scheduling.publish_cancelled(&old).await;
-        self.scheduling.publish_booked(&new).await;
+            .await?;
+        self.publish_rebooked(&old, &new).await;
         Ok((old, new))
+    }
+
+    /// Take the patient's choice inside a caller-owned transaction (used by [`crate::reply_links::ReplyLinks`]
+    /// so consuming a reply token and rebooking commit atomically). Call [`Self::publish_rebooked`] after commit.
+    pub(crate) async fn choose_tx(
+        txn: &Txn,
+        appointment_id: Uuid,
+        offer_id: Uuid,
+        slot_id: Uuid,
+        expected: Option<Timestamp>,
+        ctx: &UserContext,
+    ) -> Result<(Appointment, Appointment)> {
+        AppointmentRepository::lock_if_current(txn, appointment_id, expected).await?;
+        let row = txn
+            .one(Stmt::new(
+                "SELECT appointment_id, slot_ids, expires_at, chosen_at IS NOT NULL AS used \
+                 FROM rebook_offers WHERE id = $1 FOR UPDATE",
+                [offer_id.into()],
+            ))
+            .await?
+            .ok_or_else(|| Error::validation("that offer does not exist"))?;
+        let for_appt: Uuid = row.col("appointment_id")?;
+        if for_appt != appointment_id {
+            return Err(Error::validation(
+                "that offer is for a different appointment",
+            ));
+        }
+        let used: bool = row.col("used")?;
+        if used {
+            return Err(Error::conflict("that offer has already been used"));
+        }
+        let expires: Timestamp = row.col("expires_at")?;
+        if expires <= Timestamp::now() {
+            return Err(Error::validation("that offer has expired"));
+        }
+        if !stored_ids(&row)?.contains(&slot_id) {
+            return Err(Error::validation(
+                "that time was not one of the times offered",
+            ));
+        }
+        let (old, new) = SchedulingService::rebook_tx(txn, appointment_id, slot_id, ctx).await?;
+        txn.run(Stmt::new(
+            "UPDATE rebook_offers SET chosen_slot_id = $2, chosen_at = now() WHERE id = $1",
+            [offer_id.into(), slot_id.into()],
+        ))
+        .await?;
+        AuditLogRepository::log(
+            txn,
+            "appointment",
+            old.id,
+            "rebook_offer_chosen",
+            None,
+            Some(serde_json::json!({
+                "offer_id": offer_id, "slot_id": slot_id, "new_appointment_id": new.id,
+            })),
+            ctx,
+        )
+        .await?;
+        Ok((old, new))
+    }
+
+    pub(crate) async fn publish_rebooked(&self, old: &Appointment, new: &Appointment) {
+        self.scheduling.publish_cancelled(old).await;
+        self.scheduling.publish_booked(new).await;
     }
 }
 
@@ -406,7 +437,7 @@ mod tests {
         assert_eq!(
             part_of_day(
                 s.starts_at,
-                &crate::time::zone(crate::config::env::DEFAULT_TIME_ZONE).unwrap()
+                &crate::time::zone(crate::config::env::EXAMPLE_TIME_ZONE).unwrap()
             ),
             2
         );
@@ -418,7 +449,7 @@ mod tests {
         assert_eq!(
             part_of_day(
                 m.starts_at,
-                &crate::time::zone(crate::config::env::DEFAULT_TIME_ZONE).unwrap()
+                &crate::time::zone(crate::config::env::EXAMPLE_TIME_ZONE).unwrap()
             ),
             0
         );

@@ -72,6 +72,23 @@ export function knownZone(zone: string | undefined): string | null {
   }
 }
 
+const DAY_MS = 86_400_000;
+
+/** The civil date `n` days after `day` (`YYYY-MM-DD`). */
+const addDays = (day: string, n: number): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+
+/** How many civil days the staff schedule covers (FR-10). */
+const SCHEDULE_DAYS = 28;
+
+/** The staff schedule's window: from the clinic's midnight today, for four weeks on the clinic's calendar. */
+export function scheduleWindow(zone: string, now: number): { today: string; from: string; to: string } {
+  const today = todayIn(zone, now);
+  // Noon UTC names the same civil day in every zone within twelve hours of it.
+  const last = Date.parse(`${addDays(today, SCHEDULE_DAYS)}T12:00:00Z`);
+  return { today, from: startOfDayIn(zone, now).toISOString(), to: startOfDayIn(zone, last).toISOString() };
+}
+
 /** Translates a catalogue key; `t` from `i18n.svelte.ts`, or a stand-in in tests. */
 export type Translate = (key: string, values?: Record<string, string | number>) => string;
 
@@ -169,12 +186,12 @@ export function appointmentGantt(rows: AppointmentLike[], t: Translate, zone = "
   return tasks;
 }
 
-/** The inclusive `{start,end}` day range that covers the rows, padded to at least a week. */
+/** The inclusive `{start,end}` day range that covers the rows, padded to at least the schedule's four weeks. */
 export function ganttRange(rows: AppointmentLike[], today: string, zone = "UTC"): { start: string; end: string } {
   const days = rows.map((a) => dayOf(a.start_datetime, zone)).sort();
   const start = days[0] && days[0] < today ? days[0] : today;
   const last = days[days.length - 1] ?? today;
-  const minEnd = new Date(Date.parse(`${start}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10);
+  const minEnd = addDays(today, SCHEDULE_DAYS - 1);
   return { start, end: last > minEnd ? last : minEnd };
 }
 

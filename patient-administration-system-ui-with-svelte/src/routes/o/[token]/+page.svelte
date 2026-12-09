@@ -21,6 +21,7 @@
 <svelte:head>
   <title>{t("offer.title")} – {t("app.name")}</title>
   <meta name="robots" content="noindex" />
+  <link rel="stylesheet" href="/assets/themes/patient.css" />
 </svelte:head>
 
 <h1>{t("offer.title")}</h1>

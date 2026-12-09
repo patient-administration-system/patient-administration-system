@@ -30,7 +30,7 @@ export const GET: RequestHandler = async ({ url, cookies, fetch, locals }) => {
 
   const state = url.searchParams.get("state") ?? "";
   const bound = cookies.get(OIDC_TX_COOKIE) ?? "";
-  cookies.delete(OIDC_TX_COOKIE, { path: "/" });
+  cookies.delete(OIDC_TX_COOKIE, OIDC_COOKIE_OPTIONS);
   const tx = state ? await sessions().takeTransaction(state) : null;
   if (tx) language = normalizeLocale(tx.locale) ?? language;
   if (!tx || !bound || bound !== state) fail("state");
@@ -74,6 +74,8 @@ export const GET: RequestHandler = async ({ url, cookies, fetch, locals }) => {
     fail(e instanceof OidcError ? `${e.code}: ${e.message}` : "unexpected");
   }
 
+  const prior = cookies.get(OIDC_COOKIE);
+  if (prior) await sessions().delete(prior);
   cookies.set(OIDC_COOKIE, session!.id, { ...OIDC_COOKIE_OPTIONS, maxAge: oidcOptions().sessionSeconds });
   redirect(303, tx!.returnTo);
 };

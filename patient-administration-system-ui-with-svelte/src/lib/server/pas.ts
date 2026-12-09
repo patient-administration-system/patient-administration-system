@@ -49,7 +49,11 @@ const REQUEST = /^[A-Za-z0-9._-]{1,128}$/;
 export function routeOf(path: string): string {
   return (path.split("?")[0] ?? "")
     .split("/")
-    .map((s) => (s === "" || ROUTE_WORD.test(s) ? s : "{id}"))
+    .map((s, i, all) => {
+      // An identity-proofing subject is a sign-in name, which can look like a route word.
+      const subject = all[i - 1] === "identity-proofings";
+      return s === "" || (ROUTE_WORD.test(s) && !subject) ? s : "{id}";
+    })
     .join("/");
 }
 
@@ -70,7 +74,7 @@ export function failureLine(
 export async function pas<T>(
   fetchFn: FetchFn,
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; ifMatch?: string } = {},
 ): Promise<T> {
   return (await pasBody<T>(fetchFn, path, init)).data;
 }
@@ -78,12 +82,13 @@ export async function pas<T>(
 async function pasBody<T>(
   fetchFn: FetchFn,
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; ifMatch?: string } = {},
 ): Promise<{ data: T; meta?: Schemas["PageMeta"] }> {
   const headers: Record<string, string> = { accept: "application/json" };
   const token = serviceToken();
   if (token) headers.authorization = `Bearer ${token}`;
   if (init.body !== undefined) headers["content-type"] = "application/json";
+  if (init.ifMatch) headers["if-match"] = init.ifMatch;
   let res: Response;
   try {
     res = await fetchFn(`${PAS_API_URL}${path}`, {
@@ -203,11 +208,14 @@ export type LetterTemplate = Schemas["LetterTemplate"];
 
 export const letterTemplates = (f: FetchFn) => pasArray<LetterTemplate>(f, "/api/letter-templates");
 
-export const updateLetterTemplate = (f: FetchFn, t: LetterTemplate) =>
-  pas<LetterTemplate>(f, `/api/letter-templates/${encodeURIComponent(t.id)}`, {
+export const updateLetterTemplate = (f: FetchFn, t: LetterTemplate, ifMatch?: string) => {
+  const version = ifMatch ?? t.updated_at;
+  return pas<LetterTemplate>(f, `/api/letter-templates/${encodeURIComponent(t.id)}`, {
     method: "PUT",
     body: t satisfies RequestBody<"/api/letter-templates/{id}", "put">,
+    ifMatch: version ? `"${version.replace(/^W\/|^"|"$/g, "")}"` : undefined,
   });
+};
 
 export type WaitlistEntry = Schemas["WaitlistEntry"];
 

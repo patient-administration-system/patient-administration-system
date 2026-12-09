@@ -81,20 +81,16 @@ impl ToleranceService {
         };
         whole(
             "wait_p90_weeks",
-            (report.open_pathway_weeks.n > 0).then_some(report.open_pathway_weeks.p90),
+            report.open_pathway_weeks.p90,
             report.open_pathway_weeks.n,
         );
         whole(
             "lead_time_median_days",
-            (report.lead_time_days.n > 0).then_some(report.lead_time_days.median),
+            report.lead_time_days.median,
             report.lead_time_days.n,
         );
         whole("did_not_attend_rate", share(missed, seen), seen);
-        whole(
-            "slot_utilisation",
-            (report.total_slots > 0).then_some(report.utilization),
-            report.total_slots,
-        );
+        whole("slot_utilisation", report.utilization, report.total_slots);
         whole("bed_occupancy", share(occupied, beds), beds);
         whole(
             "invoice_collection_rate",
@@ -243,9 +239,9 @@ impl ToleranceService {
             };
             let seen = crate::arith::add("appointments counted", acc.attended, acc.missed)?;
             let waits = crate::reports::stats(acc.waits);
-            add("wait_p90_weeks", Some(waits.p90), waits.n);
+            add("wait_p90_weeks", waits.p90, waits.n);
             let leads = crate::reports::stats(acc.leads);
-            add("lead_time_median_days", Some(leads.median), leads.n);
+            add("lead_time_median_days", leads.median, leads.n);
             add("did_not_attend_rate", share(acc.missed, seen), seen);
             add("slot_utilisation", share(acc.busy, acc.slots), acc.slots);
         }
@@ -327,5 +323,16 @@ mod tests {
         );
         assert_eq!(keep_worst(rows.clone(), 1, |r| r.1), vec![("b", 3)]);
         assert_eq!(keep_worst(rows.clone(), 5, |r| r.1), rows, "nothing to cut");
+    }
+
+    #[tokio::test]
+    async fn status_rejects_overflowing_days_window_before_db() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = super::ToleranceService::new(pool);
+        let err = svc.status(i64::MAX).await.expect_err("overflow days");
+        assert!(matches!(err, crate::Error::Validation(_)));
     }
 }

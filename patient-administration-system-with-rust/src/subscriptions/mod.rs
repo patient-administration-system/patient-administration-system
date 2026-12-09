@@ -17,12 +17,14 @@
 //! the machine itself.
 //!
 //! **Not built:** the handshake and heartbeat notifications, `query-event` and the R4 Backport (NEW-1),
-//! `full-resource` content, filters, a referral topic (referrals publish no outbox event yet, QUAL-35), and
-//! a block on endpoints that resolve to private addresses (the administrator who registers one is trusted).
-//! An event the global publisher dead-lettered before this pass ran is not delivered.
+//! `full-resource` content, filters, and a referral topic (referrals publish no outbox event yet, QUAL-35).
+//! Private, link-local, metadata, and non-explicit loopback IP addresses are refused both at registration
+//! and after DNS resolution before delivery. An event the global publisher dead-lettered before this pass
+//! ran is not delivered.
 
 use crate::db::sql::{Conn, Pool, Row, Stmt, Transact};
 use patient_administration_system_domain::jsonx::set as json_set;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
 use jiff::Timestamp;
@@ -88,7 +90,52 @@ pub fn backoff_seconds(attempts: i32) -> i64 {
         .min(CAP)
 }
 
-/// An endpoint a subscription may use: `https`, or `http` on the machine itself.
+fn is_blocked_v4(ip: Ipv4Addr, allow_loopback: bool) -> bool {
+    let o = ip.octets();
+    let is_cgnat = o[0] == 100 && (64..=127).contains(&o[1]);
+    let is_benchmark = o[0] == 198 && (o[1] == 18 || o[1] == 19);
+    let is_this_net = o[0] == 0;
+    if ip.is_loopback() {
+        return !allow_loopback;
+    }
+    is_this_net
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+        || ip.is_documentation()
+        || ip.is_unspecified()
+        || is_cgnat
+        || is_benchmark
+}
+
+fn is_blocked_v6(ip: Ipv6Addr, allow_loopback: bool) -> bool {
+    if let Some(v4) = ip.to_ipv4_mapped() {
+        return is_blocked_v4(v4, allow_loopback);
+    }
+    if ip.is_loopback() {
+        return !allow_loopback;
+    }
+    let seg0 = ip.segments()[0];
+    let is_unique_local = (seg0 & 0xfe00) == 0xfc00;
+    let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+    let is_site_local = (seg0 & 0xffc0) == 0xfec0;
+    ip.is_unspecified() || ip.is_multicast() || is_unique_local || is_link_local || is_site_local
+}
+
+/// True when `ip` is a private, link-local, cloud-metadata, multicast, unspecified, or disallowed loopback address.
+pub fn is_blocked_ip(ip: IpAddr, allow_loopback: bool) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_blocked_v4(v4, allow_loopback),
+        IpAddr::V6(v6) => is_blocked_v6(v6, allow_loopback),
+    }
+}
+
+fn is_explicit_loopback_host(host: Option<&str>) -> bool {
+    matches!(host, Some("localhost" | "127.0.0.1" | "[::1]"))
+}
+
+/// An endpoint a subscription may use: `https` to a non-private host, or `http` on the machine itself.
 pub fn check_endpoint(endpoint: &str) -> Result<()> {
     let url = reqwest::Url::parse(endpoint)
         .map_err(|_| Error::validation("endpoint must be a full URL"))?;
@@ -100,14 +147,28 @@ pub fn check_endpoint(endpoint: &str) -> Result<()> {
             "endpoint must not carry a user name or password",
         ));
     }
-    let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    let local = is_explicit_loopback_host(url.host_str());
     match url.scheme() {
-        "https" => Ok(()),
-        "http" if local => Ok(()),
-        _ => Err(Error::validation(
-            "endpoint must be https (http is allowed only for localhost)",
-        )),
+        "https" => {}
+        "http" if local => {}
+        _ => {
+            return Err(Error::validation(
+                "endpoint must be https (http is allowed only for localhost)",
+            ));
+        }
     }
+    let Some(raw_host) = url.host_str() else {
+        return Err(Error::validation("endpoint must name a host"));
+    };
+    let bare_host = raw_host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = bare_host.parse::<IpAddr>()
+        && is_blocked_ip(ip, local)
+    {
+        return Err(Error::validation(
+            "endpoint must not target a private, link-local or reserved IP address",
+        ));
+    }
+    Ok(())
 }
 
 /// The name of the environment variable that holds a subscription's signing secret.
@@ -417,12 +478,27 @@ impl SubscriptionService {
                 .await;
             match result {
                 Ok(()) => {
+                    // Delivered and, where the event names someone, disclosed under them, together (OEMR-3).
+                    let payload: Value = r.col("payload")?;
+                    let event_type: String = r.col("event_type")?;
+                    let to = vec![format!(
+                        "subscriber {}",
+                        crate::disclosures::origin(&r.col::<String>("endpoint")?)
+                    )];
                     self.db
-                        .run(Stmt::new("UPDATE subscription_deliveries SET status = 'delivered', attempts = attempts + 1, \
-                               delivered_at = $2, last_error = NULL WHERE id = $1",
-                            [id.into(), now.into()],
-                        ))
-.await?;
+                        .in_txn(|txn| {
+                            Box::pin(async move {
+                                txn.run(Stmt::new("UPDATE subscription_deliveries SET status = 'delivered', attempts = attempts + 1, \
+                                       delivered_at = $2, last_error = NULL WHERE id = $1",
+                                    [id.into(), now.into()],
+                                ))
+                                .await?;
+                                crate::disclosures::record(txn, &payload, "subscription", &event_type, &to, id)
+                                    .await?;
+                                Ok(())
+                            })
+                        })
+                        .await?;
                     delivered += 1;
                 }
                 Err(why) => {
@@ -457,6 +533,32 @@ impl SubscriptionService {
         body: &Value,
     ) -> std::result::Result<(), String> {
         check_endpoint(endpoint).map_err(|e| e.to_string())?;
+        // Resolve the destination host and refuse private, link-local, metadata, or DNS-rebound loopback IPs.
+        let parsed =
+            reqwest::Url::parse(endpoint).map_err(|_| "endpoint must be a full URL".to_string())?;
+        let allow_loopback = is_explicit_loopback_host(parsed.host_str());
+        let host = parsed
+            .host_str()
+            .ok_or_else(|| "endpoint must name a host".to_string())?;
+        let port = parsed
+            .port_or_known_default()
+            .ok_or_else(|| "endpoint has no known port".to_string())?;
+        let lookup_host = host.trim_start_matches('[').trim_end_matches(']');
+        let addrs = tokio::net::lookup_host((lookup_host, port))
+            .await
+            .map_err(|e| format!("could not resolve the endpoint host: {e}"))?;
+        let mut saw_any = false;
+        for addr in addrs {
+            saw_any = true;
+            if is_blocked_ip(addr.ip(), allow_loopback) {
+                return Err(
+                    "endpoint resolved to a private, link-local or reserved IP address".to_string(),
+                );
+            }
+        }
+        if !saw_any {
+            return Err("endpoint host resolved to no addresses".to_string());
+        }
         let bytes = serde_json::to_vec(body)
             .map_err(|_| "could not encode the notification".to_string())?;
         let client = self
@@ -538,9 +640,32 @@ mod tests {
             "nonsense",
             "https://user:pw@partner.example/",
             "file:///etc/passwd",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://[::ffff:169.254.169.254]/latest/meta-data/",
+            "https://10.0.0.1/hook",
+            "https://172.16.0.1/hook",
+            "https://192.168.1.1/hook",
+            "https://100.64.0.1/hook",
+            "https://0.0.0.0/hook",
+            "https://[fe80::1]/hook",
+            "https://[fc00::1]/hook",
+            "https://[::]/hook",
         ] {
             assert!(check_endpoint(bad).is_err(), "{bad}");
         }
+        // DNS-rebound loopback is blocked when the URL was not an explicit localhost endpoint.
+        assert!(is_blocked_ip(IpAddr::V4(Ipv4Addr::LOCALHOST), false));
+        assert!(is_blocked_ip(IpAddr::V6(Ipv6Addr::LOCALHOST), false));
+        assert!(is_blocked_ip(
+            IpAddr::V6("::ffff:127.0.0.1".parse().unwrap()),
+            false
+        ));
+        assert!(!is_blocked_ip(IpAddr::V4(Ipv4Addr::LOCALHOST), true));
+        assert!(check_endpoint(&format!("https://example.org/{}", "a".repeat(500))).is_err());
+        assert!(!is_blocked_ip(
+            IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34)),
+            false
+        ));
     }
 
     #[test]

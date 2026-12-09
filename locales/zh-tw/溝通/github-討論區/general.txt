@@ -1,0 +1,17 @@
+打個招呼，告訴我們是什麼讓您關注病患管理系統
+
+歡迎！這裡用於討論不適合放在其他地方的話題：自我介紹、使用情境、看法，以及關於病患管理系統（一個供醫院和診所使用的開源行政系統）的一般交流。
+
+先從我開始：我是該專案的維護者，在這裡回答問題，並了解您打算如何使用它。到目前為止，大部分工作是在我的指導下借助 AI 助理撰寫的，AI 聲明說明了具體做法：
+https://github.com/patient-administration-system/patient-administration-system/blob/main/AI_STATEMENT.md
+
+**請回答一個問題：**是什麼讓您來到這裡？例如，您可能在診所或衛生局工作，開發健康類軟體，關心病患如何取得預約，或者只是好奇。一兩句話就足夠了。
+
+## 其他話題該去哪裡
+
+- **問題**，關於執行或使用：問答
+- **建議**，關於功能或修改：創意
+- **錯誤**：議題（Issues），網址為 https://github.com/patient-administration-system/patient-administration-system/issues
+- **資安問題**：請參閱資安政策：https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md
+
+請保持友善和建設性。感謝您的蒞臨。我會親自回覆最初的幾則留言。

@@ -131,6 +131,26 @@ pub(crate) fn slot_status_from_str(s: &str) -> Result<SlotStatus> {
     }
 }
 
+/// One page of slots for a bulk export (OEMR-7): changed by `until` and, when `since` is given, after it;
+/// after `after` in id order, so a page never repeats or skips a row.
+pub async fn list_for_export<C: Conn>(
+    conn: &C,
+    since: Option<Timestamp>,
+    until: Timestamp,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<Slot>> {
+    let rows = conn
+        .all_as::<slot::Model>(Stmt::new(
+            "SELECT * FROM slots WHERE updated_at <= $1 \
+               AND ($2::timestamptz IS NULL OR updated_at > $2) AND ($3::uuid IS NULL OR id > $3) \
+             ORDER BY id LIMIT $4",
+            [until.into(), since.into(), after.into(), limit.into()],
+        ))
+        .await?;
+    rows.into_iter().map(from_model).collect()
+}
+
 fn to_row(s: &Slot) -> slot::Model {
     slot::Model {
         id: s.id,
@@ -179,5 +199,21 @@ mod tests {
         assert_eq!(back.status, SlotStatus::Free);
         assert_eq!(back.start_datetime, start);
         assert_eq!(back.end_datetime, end);
+        assert!(slot_status_from_str("bogus").is_err());
+    }
+
+    #[tokio::test]
+    async fn test_find_free_in_range_on_closed_pool_returns_err() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let start = crate::time::utc(2026, 5, 20, 9, 0, 0);
+        let end = crate::time::utc(2026, 5, 20, 10, 0, 0);
+        assert!(
+            SlotRepository::find_free_in_range(&pool, Uuid::new_v4(), start, end)
+                .await
+                .is_err()
+        );
     }
 }

@@ -270,4 +270,54 @@ mod tests {
         assert_eq!(versioned_id("/api/patients/abc"), None);
         assert_eq!(versioned_id("/api/admissions/"), None);
     }
+
+    #[tokio::test]
+    async fn etag_middleware_skips_non_json_and_oversize_and_rejects_non_utf8_if_match() {
+        use axum::{Router, middleware, routing::get};
+        use tower::ServiceExt as _;
+
+        let mut bad_h = HeaderMap::new();
+        bad_h.insert(
+            header::IF_MATCH,
+            HeaderValue::from_bytes(&[0xff]).expect("raw bytes"),
+        );
+        assert!(require_if_match(&bad_h, "appointment").is_err());
+
+        let app = Router::new()
+            .route(
+                "/api/appointments/plain",
+                get(|| async { ([(header::CONTENT_TYPE, "text/plain")], "ok") }),
+            )
+            .route(
+                "/api/appointments/huge",
+                get(|| async {
+                    let big = "a".repeat(4 * 1024 * 1024 + 64);
+                    ([(header::CONTENT_TYPE, "application/json")], big)
+                }),
+            )
+            .layer(middleware::from_fn(etag_middleware));
+
+        let r1 = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/appointments/plain")
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert!(r1.headers().get(header::ETAG).is_none());
+
+        let r2 = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/appointments/huge")
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert!(r2.headers().get(header::ETAG).is_none());
+    }
 }

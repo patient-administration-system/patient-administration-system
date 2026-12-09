@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 
 <header class="header" aria-label="Site header">
   <h1>PAS</h1>
@@ -24,7 +25,9 @@
   <span class="meta s-push-right">v{{ version }}</span>
 </header>
 
+<main id="main-content">
 {% block content %}{% endblock %}
+</main>
 
 <footer class="footer" aria-label="Site footer">
   Lily Design System markup · Axum + Tera + HTMX · {{ rendered_at | default(value="") }}

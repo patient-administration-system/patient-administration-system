@@ -1,0 +1,26 @@
+Cara mengirim pesan kepada pasien manakah yang sebaiknya kita hubungkan lebih dahulu?
+
+## Deskripsi
+
+**Latar belakang.** Sistem Administrasi Pasien dapat menulis pengingat dan pesan lain untuk pasien, tetapi belum mengirimkannya melalui operator yang nyata. Setiap operator akan terhubung ke antarmuka yang sama, jadi yang pertama adalah soal urutan, bukan rancangan. Kanal pesan layanan kesehatan nasional mungkin dapat menggantikan kontrak operator yang terpisah, tetapi masing-masing memerlukan proses orientasi dengan organisasi yang menjalankannya. Keadaan terkini ada di jalur menuju produksi:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Keputusan.** Kanal mana yang dihubungkan dan diuji lebih dahulu.
+
+**Cara hasilnya digunakan.** Para pengelola akan membaca suara dan, terutama, komentar, bersama dengan apa yang dibutuhkan setiap pilihan (kontrak, proses orientasi, atau lingkungan uji coba). Hasilnya bersifat saran, tidak mengikat.
+
+**Waktu.** Jajak pendapat ini ditutup pada [tanggal yang akan diisi].
+
+Suara memberi tahu kami apa. Komentar memberi tahu kami mengapa, jadi mohon sebutkan untuk apa Anda akan menggunakannya.
+
+## Pertanyaan jajak pendapat
+
+Cara mengirim pesan kepada pasien manakah yang sebaiknya kita hubungkan lebih dahulu?
+
+## Pilihan
+
+1. Surel
+2. SMS melalui operator komersial
+3. WhatsApp Business
+4. Kanal pesan layanan kesehatan nasional
+5. Lainnya (jelaskan di komentar)

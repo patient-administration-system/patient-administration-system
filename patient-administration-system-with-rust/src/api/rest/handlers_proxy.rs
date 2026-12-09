@@ -28,6 +28,7 @@ pub struct GrantBody {
     pub basis: String,
     /// A non-empty subset of `receive`, `confirm`, `cancel`, `rebook`.
     pub scopes: Vec<String>,
+    #[serde(deserialize_with = "crate::entry_time::required")]
     pub expires_at: Timestamp,
     pub recorded_by: String,
 }

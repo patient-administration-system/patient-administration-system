@@ -22,7 +22,7 @@ flowchart LR
 | UI | SvelteKit 3, Svelte 5, Lily | 5173 |
 | iOS app | Swift 6, SwiftUI, Lily for Swift (demo data only, NFR-35; spec/mobile-apps) | n/a |
 | Android app | Kotlin, Jetpack Compose, Lily for Kotlin (demo data only, NFR-35; spec/mobile-apps) | n/a |
-| Database | PostgreSQL 18 | 5432 |
+| Database | PostgreSQL 19 | 5432 |
 | Identity provider | Keycloak 26 | 8180 |
 
 ## Rules

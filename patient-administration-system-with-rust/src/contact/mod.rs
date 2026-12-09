@@ -717,7 +717,7 @@ mod tests {
             alternate_name: Some("Sam Jones".into()),
             alternate_relationship: Some("daughter".into()),
             alternate_phone_e164: Some("+447700900999".into()),
-            alternate_email: None,
+            alternate_email: Some("sam@example.org".into()),
             alternate_is_carer: true,
             alternate_is_emergency: true,
             preferred_channel: Some("whatsapp".into()),
@@ -737,5 +737,56 @@ mod tests {
             f["extension"][0]["valueCodeableConcept"]["coding"][0]["code"],
             "large_print"
         );
+    }
+
+    #[test]
+    fn validate_rejects_control_chars_bad_language_and_normalises_alternate_phone() {
+        let mut inp = ProfileInput {
+            mobile: Some("+447700900123".into()),
+            alternate_name: Some("Bad\x07Name".into()),
+            alternate_relationship: None,
+            alternate_phone: Some("+447700900999".into()),
+            alternate_email: None,
+            alternate_is_carer: false,
+            alternate_is_emergency: false,
+            preferred_channel: None,
+            preferred_language: Some("en-001".into()),
+            accessibility_needs: vec![],
+        };
+        assert!(validate(&inp, None).is_err());
+
+        inp.alternate_name = Some("Good Name".into());
+        inp.preferred_language = Some("x".into());
+        assert!(validate(&inp, None).is_err());
+
+        inp.preferred_language = Some("en-001".into());
+        let ok = validate(&inp, None).expect("valid profile");
+        assert_eq!(ok.alternate_phone.as_deref(), Some("+447700900999"));
+
+        inp.alternate_phone = Some("not-a-phone".into());
+        assert!(validate(&inp, None).is_err());
+
+        let rich = ProfileRow {
+            person_id: Uuid::new_v4(),
+            mobile_e164: Some("+447700900123".into()),
+            mobile_verified_at: None,
+            mobile_verification_method: None,
+            alternate_name: Some("Sam Jones".into()),
+            alternate_relationship: Some("daughter".into()),
+            alternate_phone_e164: Some("+447700900999".into()),
+            alternate_email: Some("sam@example.wales".into()),
+            alternate_is_carer: true,
+            alternate_is_emergency: true,
+            preferred_channel: Some("sms".into()),
+            preferred_language: Some("cy".into()),
+            accessibility_needs: vec!["large_print".into()],
+            updated_at: Timestamp::now(),
+            updated_by: None,
+        };
+        let fhir = fhir_fragment(&rich);
+        let rel = fhir["contact"][0]["relationship"].as_array().expect("rel");
+        assert_eq!(rel.len(), 3);
+        let tel = fhir["contact"][0]["telecom"].as_array().expect("tel");
+        assert_eq!(tel.len(), 2);
     }
 }

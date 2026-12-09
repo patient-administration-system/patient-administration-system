@@ -24,10 +24,11 @@ Checked 2026-11-02 against `patient-administration-system-ui-with-svelte/src/rou
 | Tolerances: set, reset, acknowledge an alert | no | no | yes | UI: `requireAdmin`; **API: `administrator_only`** (a verified token needs `access=admin` or `svc=true`) |
 | Reminder and message templates (`/admin/reminders`) | no | no | yes | UI: `requireAdmin` |
 | Operational metrics, notification subscribers (`/api/admin/*`) | no | no | yes | **API: `administrator_only`** |
+| Audit log reads, bulk patient exports, and safety/governance gates (`/api/audit/*`, `/api/patients/export.*`, `/api/noshow/reviews`, `/api/noshow/rollout/*`, `/api/follow-up-policies/*`, `/api/virtual-ok-services/*`, `/api/analytics/deprivation-lookup`, `/api/identity-proofings/*` writes) | no | no | yes | **API: `administrator_only`** |
 
 **What this shows, plainly.**
 
-- Only the tolerance, metrics and subscriber routes are refused for a non-administrator at the API. For every other area the staff-against-administrator split is made by the UI alone, because the UI's backend-for-frontend holds a trusted service token (`svc=true`), which the API's policy lets do anything. A caller who reaches the API with a verified token that has `access=write` is limited by the token's write level, not by a staff or administrator role.
+- The tolerance writes/acknowledgements, metrics, subscriber routes, audit reads, bulk exports, and safety/governance gate writes are refused for a non-administrator at the API. For other staff-against-administrator splits the UI enforces the role, because the UI's backend-for-frontend holds a trusted service token (`svc=true`), which the API's policy lets do anything. A caller who reaches the API with a verified token that has `access=write` is limited by the token's write level, not by a staff or administrator role.
 - There is no per-area capability (scheduling, waiting list, billing, analytics, clinical data). Whether a board needs them is a question for the first deployment (OFH-6); none has been asked for.
 - The first administrator is created in the identity provider (Keycloak), not in this system, so the "once only, secret-protected bootstrap" idea has nothing to apply to here. The development realm ships an `admin` user with a development password; `governance/mfa-plan.md` and `SECURITY.md` cover production.
 - Tests: `tests/unit/guard.test.ts` and `tests/unit/route-guards.test.ts` (UI); `tests/user_auth_test.rs` (API, database). A test per row of this table was not written: the rows above are from reading the code.

@@ -20,18 +20,152 @@ const PROPER = [
   "calendar.exportCsv",
   "calendar.exportExcel",
 ];
+const CY = [
+  "condition.dementia",
+  "condition.diabetes",
+  "subtype.wales-primary-cancer-site.05",
+  ...PROPER,
+  "calendar.agenda",
+  "tol.col.ward",
+  "tol.scope.ward",
+  "adjustment.braille",
+];
+// Normal is the Spanish word too.
+const ES = [
+  "work.priority.2",
+  "condition.diabetes",
+  "subtype.wales-primary-cancer-site.05",
+  ...PROPER,
+  "error.title",
+  "calendar.agenda",
+  "adjustment.braille",
+];
+const FR = [
+  // Action is the French word too.
+  "work.col.action",
+  "subtype.generic-diabetes-type.type_1",
+  "subtype.generic-diabetes-type.type_2",
+  "condition.cancer",
+  ...PROPER,
+  "nav.patients",
+  "col.date",
+  "waitlist.service",
+  "waitlist.patient",
+  "patients.title",
+  "patients.gridLabel",
+  "admin.message",
+  "calendar.agenda",
+  "noshow.points",
+  "waits.col.patient",
+  "waits.col.service",
+  "tol.col.service",
+  "adjustment.braille",
+];
+// Canadian French says "Courriel" and "Texto".
+const FR_CA = FR.filter((k) => k !== "channel.sms");
+// Diabetes, Status, Target, Agenda, Normal and Braille are the Indonesian words too.
+const ID = [
+  "condition.diabetes",
+  "col.status",
+  "tol.col.status",
+  "tol.col.target",
+  "suspicions.col.target",
+  "calendar.agenda",
+  "work.priority.2",
+  "adjustment.braille",
+  ...PROPER,
+];
+// Braille is written the same in Swahili.
+const SW = [...PROPER, "adjustment.braille"];
+// Status, Normal, Diabetes, Cancer, Patient and Period are the Swedish words too.
+const SV = [
+  ...PROPER,
+  "col.status",
+  "tol.col.status",
+  "work.priority.2",
+  "condition.diabetes",
+  "condition.cancer",
+  "waitlist.patient",
+  "waits.col.patient",
+  "tol.window",
+];
+// Privacy, Routine, Week, Bed, Status, Normal, Diabetes, Braille, Agenda and Type 1/2 are the Dutch words too.
+const NL = [
+  ...PROPER,
+  "col.status",
+  "tol.col.status",
+  "work.priority.2",
+  "condition.diabetes",
+  "adjustment.braille",
+  "calendar.agenda",
+  "app.privacy",
+  "privacy.title",
+  "priority.routine",
+  "calendar.week",
+  "ward.col.bed",
+  "subtype.generic-diabetes-type.type_1",
+  "subtype.generic-diabetes-type.type_2",
+];
+// Sarcoma is written the same in Vietnamese.
+const VI = [...PROPER, "subtype.wales-primary-cancer-site.05"];
+// Diabetes, Braille, Agenda, Sarcoma and Normal are Portuguese words too.
+const PT = [
+  ...PROPER,
+  "condition.diabetes",
+  "adjustment.braille",
+  "calendar.agenda",
+  "subtype.wales-primary-cancer-site.05",
+  "work.priority.2",
+];
+// Status, Normal, Diabetes, Braille, Patient, Mine, Booking and Type 1/2 are the Danish words too.
+const DA = [
+  ...PROPER,
+  "col.status",
+  "tol.col.status",
+  "work.priority.2",
+  "condition.diabetes",
+  "adjustment.braille",
+  "waitlist.patient",
+  "waits.col.patient",
+  "work.view.mine",
+  "work.queue.booking",
+  "subtype.generic-diabetes-type.type_1",
+  "subtype.generic-diabetes-type.type_2",
+];
+// Privacy, Home, Braille, Sarcoma and Agenda are Italian words too.
+const IT = [
+  ...PROPER,
+  "app.privacy",
+  "privacy.title",
+  "nav.home",
+  "home.title",
+  "adjustment.braille",
+  "subtype.wales-primary-cancer-site.05",
+  "calendar.agenda",
+];
 const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
-  "cy-001": [
-    "condition.dementia",
+  "bn-001": PROPER,
+  "bn-bd": PROPER,
+  "bn-in": PROPER,
+  "cy-001": CY,
+  "cy-ar": CY,
+  "cy-gb": CY,
+  "da-001": DA,
+  "de-001": [
+    // Normal is the German word too.
+    "work.priority.2",
     "condition.diabetes",
-    "subtype.wales-primary-cancer-site.05",
     ...PROPER,
+    "col.status",
+    "col.name",
+    "waitlist.patient",
+    "priority.routine",
     "calendar.agenda",
-    "tol.col.ward",
-    "tol.scope.ward",
+    "waits.col.patient",
+    "tol.col.status",
     "adjustment.braille",
   ],
-  "de-001": [
+  "de-at": [
     // Normal is the German word too.
     "work.priority.2",
     "condition.diabetes",
@@ -59,41 +193,45 @@ const SAME_AS_ENGLISH: Partial<Record<Locale, string[]>> = {
     "tol.col.status",
     "adjustment.braille",
   ],
-  "es-001": [
-    // Normal is the Spanish word too.
-    "work.priority.2",
-    "condition.diabetes",
-    "subtype.wales-primary-cancer-site.05",
-    ...PROPER,
-    "error.title",
-    "calendar.agenda",
-    "adjustment.braille",
-  ],
-  "fr-001": [
-    // Action is the French word too.
-    "work.col.action",
-    "subtype.generic-diabetes-type.type_1",
-    "subtype.generic-diabetes-type.type_2",
-    "condition.cancer",
-    ...PROPER,
-    "nav.patients",
-    "col.date",
-    "waitlist.service",
-    "waitlist.patient",
-    "patients.title",
-    "patients.gridLabel",
-    "admin.message",
-    "calendar.agenda",
-    "noshow.points",
-    "waits.col.patient",
-    "waits.col.service",
-    "tol.col.service",
-    "adjustment.braille",
-  ],
+  "es-001": ES,
+  "es-es": ES,
+  "es-mx": ES,
+  "fr-001": FR,
+  "fr-ca": FR_CA,
+  "fr-fr": FR,
   "ar-001": PROPER,
+  "ar-dz": PROPER,
+  "ar-eg": PROPER,
   "hi-001": PROPER,
+  "hi-in": PROPER,
+  "hi-np": PROPER,
+  "id-001": ID,
+  "id-id": ID,
+  "id-my": ID,
+  "it-001": IT,
+  "it-it": IT,
+  "ja-001": PROPER,
+  "ja-jp": PROPER,
+  "ko-001": PROPER,
+  "ko-kr": PROPER,
+  "nl-001": NL,
+  "nl-nl": NL,
+  "pt-001": PT,
+  "pt-br": PT,
+  "pt-pt": PT,
+  "ru-001": PROPER,
+  "ru-by": PROPER,
+  "ru-ru": PROPER,
+  "sv-001": SV,
+  "sv-se": SV,
+  "sw-001": SW,
+  "sw-tz": SW,
+  "ur-001": PROPER,
+  "vi-001": VI,
+  "vi-vn": VI,
   "zh-001": PROPER,
   "zh-cn": PROPER,
+  "zh-tw": PROPER,
 };
 
 describe("catalogues (NFR-5)", () => {
@@ -114,7 +252,8 @@ describe("catalogues (NFR-5)", () => {
       it("has no empty string", () => {
         for (const k of Object.keys(en)) expect((c[k] ?? "").trim().length, `${locale} ${k}`).toBeGreaterThan(0);
       });
-      it("is translated: only allow-listed strings equal English", () => {
+      // en-gb and en-us are regional variants of English: they equal it except for spelling.
+      it.skipIf(locale.startsWith("en-"))("is translated: only allow-listed strings equal English", () => {
         const same = Object.keys(en).filter((k) => c[k] === en[k]);
         expect(
           same.filter((k) => !(SAME_AS_ENGLISH[locale] ?? []).includes(k)),
@@ -167,9 +306,9 @@ describe("labels for configured codes (WPAS-8)", () => {
 });
 
 describe("direction", () => {
-  it("Arabic is right-to-left and nothing else is", () => {
+  it("Arabic and Urdu are right-to-left and nothing else is", () => {
     expect(isRtl("ar-001")).toBe(true);
     expect(isRtl("cy-001")).toBe(false);
-    expect(LOCALES.filter(isRtl)).toEqual(["ar-001"]);
+    expect(LOCALES.filter(isRtl)).toEqual(["ar-001", "ar-dz", "ar-eg", "ur-001"]);
   });
 });

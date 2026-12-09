@@ -145,7 +145,10 @@ export class RedisClient {
         ? tls.connect({ host, port, servername: host }, () => resolve(s))
         : net.connect({ host, port }, () => resolve(s));
       s.once("error", reject);
-      s.setTimeout(this.timeoutMs, () => reject(new Error("Redis connect timed out")));
+      s.setTimeout(this.timeoutMs, () => {
+        s.destroy();
+        reject(new Error("Redis connect timed out"));
+      });
     });
     socket.setTimeout(0);
     socket.removeAllListeners("error");
@@ -171,10 +174,15 @@ export class RedisClient {
       }
     });
     this.socket = socket;
-    if (this.cfg.password) {
-      await this.raw(this.cfg.user ? ["AUTH", this.cfg.user, this.cfg.password] : ["AUTH", this.cfg.password]);
+    try {
+      if (this.cfg.password) {
+        await this.raw(this.cfg.user ? ["AUTH", this.cfg.user, this.cfg.password] : ["AUTH", this.cfg.password]);
+      }
+      if (this.cfg.db !== undefined) await this.raw(["SELECT", this.cfg.db]);
+    } catch (e) {
+      this.drop(e instanceof Error ? e : new Error(String(e)));
+      throw e;
     }
-    if (this.cfg.db !== undefined) await this.raw(["SELECT", this.cfg.db]);
   }
 
   private raw(args: (string | number)[]): Promise<Resp> {

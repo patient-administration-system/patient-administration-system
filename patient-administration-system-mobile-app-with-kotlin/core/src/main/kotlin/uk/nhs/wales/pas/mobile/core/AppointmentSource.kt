@@ -51,15 +51,36 @@ public fun interface Transport {
 }
 
 public object HttpUrlConnectionTransport : Transport {
+    private const val MAX_RESPONSE_BYTES: Int = 2 * 1024 * 1024
+
     override suspend fun get(url: String, headers: Map<String, String>): Pair<Int, String> = withContext(Dispatchers.IO) {
-        val connection = URI(url).toURL().openConnection() as HttpURLConnection
+        val parsed = URI(url)
+        if (!parsed.scheme.equals("https", ignoreCase = true)) {
+            throw IOException("HTTPS is required")
+        }
+        val connection = parsed.toURL().openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000
             connection.readTimeout = 30_000
+            connection.useCaches = false
+            connection.instanceFollowRedirects = false
             headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            status to (stream?.bufferedReader()?.use { it.readText() } ?: "")
+            val body = stream?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > MAX_RESPONSE_BYTES) throw IOException("response exceeds size limit")
+                    out.write(buf, 0, n)
+                }
+                out.toString(Charsets.UTF_8.name())
+            } ?: ""
+            status to body
         } finally {
             connection.disconnect()
         }
@@ -82,11 +103,25 @@ public class HttpAppointmentSource(
     public val url: String get() = baseUrl.trimEnd('/') + "/api/patients/$personId/appointments"
 
     override suspend fun appointments(): List<Appointment> {
+        val parsed = try {
+            URI(url)
+        } catch (_: IllegalArgumentException) {
+            throw LoadProblemException(LoadProblem.Unavailable)
+        } catch (_: java.net.URISyntaxException) {
+            throw LoadProblemException(LoadProblem.Unavailable)
+        }
+        if (!parsed.scheme.equals("https", ignoreCase = true)) {
+            throw LoadProblemException(LoadProblem.Unavailable)
+        }
         val token = credential() ?: throw LoadProblemException(LoadProblem.SignedOut)
         val (status, body) = try {
             transport.get(url, mapOf("Accept" to "application/json", "Authorization" to "Bearer $token"))
         } catch (_: IOException) {
             throw LoadProblemException(LoadProblem.Unreachable)
+        } catch (_: SecurityException) {
+            throw LoadProblemException(LoadProblem.Unreachable)
+        } catch (_: IllegalStateException) {
+            throw LoadProblemException(LoadProblem.Unavailable)
         }
         if (status !in 200..299) throw LoadProblemException(LoadProblem.forStatus(status))
         return try {

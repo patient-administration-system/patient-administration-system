@@ -816,4 +816,44 @@ mod tests {
         assert!(client.delete(Uuid::new_v4(), &ctx()).await.is_err());
         assert!(client.ping().await.is_err());
     }
+
+    #[tokio::test]
+    async fn stub_worker_client_default_insert_ping_match_and_duplicates() {
+        let client = StubWorkerClient::default();
+        assert!(client.is_empty());
+        assert_eq!(client.len(), 0);
+        client.ping().await.expect("ping");
+
+        let seeded_id = Uuid::new_v4();
+        client.insert(Worker {
+            id: seeded_id,
+            data: serde_json::Map::new(),
+        });
+        assert!(!client.is_empty());
+        assert_eq!(client.len(), 1);
+        assert!(
+            client
+                .match_workers(
+                    WorkerCreate {
+                        fields: serde_json::Map::new(),
+                    },
+                    &ctx()
+                )
+                .await
+                .expect("match")
+                .is_empty()
+        );
+        assert!(
+            client
+                .check_duplicates(
+                    WorkerCreate {
+                        fields: serde_json::Map::new(),
+                    },
+                    &ctx()
+                )
+                .await
+                .expect("duplicates")
+                .is_empty()
+        );
+    }
 }

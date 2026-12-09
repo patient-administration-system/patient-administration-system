@@ -53,6 +53,7 @@ export default defineConfig({
         PORT: String(PORT),
         HOST: "127.0.0.1",
         PROTOCOL_HEADER: "x-forwarded-proto",
+        PAS_TIMEZONE: "Europe/London",
         PAS_API_URL: `http://127.0.0.1:${MOCK_PORT}`,
         PAS_API_TOKEN_FILE: `${ISSUER_DIR}/service.token`,
         OIDC_ISSUER: `${KEYCLOAK}/realms/pas`,

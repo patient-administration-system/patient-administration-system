@@ -24,7 +24,8 @@ src/bin/token_issuer.rs,1
 src/clinic_templates/report.rs,2
 src/communication/consent.rs,1
 src/communication/mod.rs,1
-src/communication/reminders.rs,5
+src/communication/reminders.rs,6
+src/communication/reminders/wording.rs,1
 src/error.rs,1
 src/follow_up_delay/mod.rs,2
 src/identity/mod.rs,1

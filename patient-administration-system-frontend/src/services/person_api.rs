@@ -22,6 +22,22 @@ pub fn base_url() -> String {
     std::env::var("PERSON_SERVICE_URL").unwrap_or_else(|_| DEFAULT_BASE_URL.to_string())
 }
 
+fn bearer_token() -> Option<String> {
+    if let Ok(path) = std::env::var("PERSON_SERVICE_TOKEN_FILE") {
+        let trimmed = path.trim();
+        if !trimmed.is_empty() {
+            return std::fs::read_to_string(trimmed)
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+        }
+    }
+    std::env::var("PERSON_SERVICE_TOKEN")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
 fn client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
@@ -78,12 +94,14 @@ pub struct UpstreamPerson {
 /// `GET /api/persons?limit=N` — list active persons.
 pub async fn list_persons(limit: u32) -> Result<Vec<UpstreamPerson>, PersonApiError> {
     let url = format!("{}/api/persons", base_url());
-    let resp = client()
+    let mut req = client()
         .get(&url)
         .headers(super::request_id())
-        .query(&[("limit", limit.to_string())])
-        .send()
-        .await?;
+        .query(&[("limit", limit.to_string())]);
+    if let Some(token) = bearer_token() {
+        req = req.bearer_auth(token);
+    }
+    let resp = req.send().await?;
     let status = resp.status();
     if !status.is_success() {
         return Err(PersonApiError::Status {
@@ -107,11 +125,11 @@ pub async fn list_persons(limit: u32) -> Result<Vec<UpstreamPerson>, PersonApiEr
 /// `GET /api/persons/{id}` — fetch one person.
 pub async fn get_person(id: Uuid) -> Result<Option<UpstreamPerson>, PersonApiError> {
     let url = format!("{}/api/persons/{id}", base_url());
-    let resp = client()
-        .get(&url)
-        .headers(super::request_id())
-        .send()
-        .await?;
+    let mut req = client().get(&url).headers(super::request_id());
+    if let Some(token) = bearer_token() {
+        req = req.bearer_auth(token);
+    }
+    let resp = req.send().await?;
     let status = resp.status();
     if status.as_u16() == 404 {
         return Ok(None);
@@ -167,5 +185,46 @@ mod tests {
         let p: UpstreamPerson = serde_json::from_value(v).expect("parse");
         assert_eq!(p.active, Some(true));
         assert_eq!(p.gender.as_deref(), Some("female"));
+    }
+
+    #[test]
+    fn bearer_token_prefers_token_file_over_env_and_ignores_blank_values() {
+        let dir = std::env::temp_dir().join(format!("pas-fe-token-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let token_file = dir.join("tok");
+        std::fs::write(&token_file, "  file-secret\n").expect("write");
+
+        let prev_file = std::env::var("PERSON_SERVICE_TOKEN_FILE").ok();
+        let prev_tok = std::env::var("PERSON_SERVICE_TOKEN").ok();
+        // SAFETY: unit test restores both env vars before returning.
+        unsafe {
+            std::env::set_var("PERSON_SERVICE_TOKEN", "env-secret");
+            std::env::set_var("PERSON_SERVICE_TOKEN_FILE", &token_file);
+        }
+        assert_eq!(bearer_token().as_deref(), Some("file-secret"));
+
+        // Blank file yields None rather than falling back to env.
+        std::fs::write(&token_file, "   \n").expect("write blank");
+        assert_eq!(bearer_token(), None);
+
+        // Unset file var falls back to PERSON_SERVICE_TOKEN.
+        // SAFETY: unit test restores both env vars before returning.
+        unsafe {
+            std::env::remove_var("PERSON_SERVICE_TOKEN_FILE");
+        }
+        assert_eq!(bearer_token().as_deref(), Some("env-secret"));
+
+        // SAFETY: restore original values.
+        unsafe {
+            match prev_file {
+                Some(v) => std::env::set_var("PERSON_SERVICE_TOKEN_FILE", v),
+                None => std::env::remove_var("PERSON_SERVICE_TOKEN_FILE"),
+            }
+            match prev_tok {
+                Some(v) => std::env::set_var("PERSON_SERVICE_TOKEN", v),
+                None => std::env::remove_var("PERSON_SERVICE_TOKEN"),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

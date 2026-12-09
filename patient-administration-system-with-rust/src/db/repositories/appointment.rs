@@ -242,8 +242,20 @@ impl AppointmentRepository {
         Ok(Some(from_model(updated)?))
     }
 
+    /// Hold the patient's appointment times until the transaction ends (AUD-4). Every writer that checks for
+    /// an overlap and then writes takes this **first**, before any slot or owner lock, so two writers for one
+    /// patient run one after the other and cannot deadlock on each other. Taking it again is harmless.
+    pub async fn lock_patient<C: Conn>(conn: &C, person_id: Uuid) -> Result<()> {
+        conn.run(Stmt::new(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+            [format!("patient:{person_id}").into()],
+        ))
+        .await?;
+        Ok(())
+    }
+
     /// excluding terminal-cancelled/no-show statuses. Used to block
-    /// double-booking.
+    /// double-booking, by a writer that holds [`Self::lock_patient`].
     pub async fn find_overlapping_for_patient<C: Conn>(
         conn: &C,
         person_id: Uuid,
@@ -333,6 +345,26 @@ fn enum_str<T: serde::Serialize>(v: &T) -> String {
 fn from_enum_str<T: serde::de::DeserializeOwned>(s: &str) -> Result<T> {
     serde_json::from_value(serde_json::Value::String(s.to_string()))
         .map_err(|_| Error::internal(format!("unknown stored value: {s}")))
+}
+
+/// One page of appointments for a bulk export (OEMR-7): changed by `until` and, when `since` is given, after it;
+/// not deleted; after `after` in id order, so a page never repeats or skips a row.
+pub async fn list_for_export<C: Conn>(
+    conn: &C,
+    since: Option<Timestamp>,
+    until: Timestamp,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<Appointment>> {
+    let rows = conn
+        .all_as::<appointment::Model>(Stmt::new(
+            "SELECT * FROM appointments WHERE deleted_at IS NULL AND updated_at <= $1 \
+               AND ($2::timestamptz IS NULL OR updated_at > $2) AND ($3::uuid IS NULL OR id > $3) \
+             ORDER BY id LIMIT $4",
+            [until.into(), since.into(), after.into(), limit.into()],
+        ))
+        .await?;
+    rows.into_iter().map(from_model).collect()
 }
 
 fn to_row(a: &Appointment) -> appointment::Model {
@@ -529,5 +561,19 @@ mod tests {
         }
         assert!(cancellation_reason_from_str("weather").is_err());
         assert!(appointment_status_from_str("levitating").is_err());
+        assert!(from_enum_str::<crate::models::appointment::BarrierCode>("bogus_barrier").is_err());
+    }
+
+    #[tokio::test]
+    async fn list_by_practitioner_surfaces_closed_pool_error() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let now = jiff::Timestamp::now();
+        let err = AppointmentRepository::list_by_practitioner(&pool, Uuid::new_v4(), now, now)
+            .await
+            .expect_err("closed pool");
+        assert!(matches!(err, crate::Error::Database(_)));
     }
 }

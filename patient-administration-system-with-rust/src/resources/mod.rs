@@ -71,7 +71,7 @@ impl ResourcesService {
         use crate::db::row::RowExt;
         use crate::db::sql::{Conn, Stmt};
         let occupancy = self.ward_occupancy(ward_id).await?;
-        let tz = crate::inbound::messages::timezone();
+        let tz = crate::inbound::messages::timezone()?;
         let today = jiff::Timestamp::now().to_zoned_datetime(tz.clone()).date();
         let rows = self
             .db
@@ -246,5 +246,24 @@ mod tests {
         assert_eq!(occ.cleaning, 1);
         assert_eq!(occ.out_of_service, 1);
         assert_eq!(occ.reserved, 0);
+    }
+
+    #[tokio::test]
+    async fn set_bed_status_and_reserved_tally_paths() {
+        let occ = tally_occupancy(Uuid::new_v4(), &[make_bed(BedStatus::Reserved)]);
+        assert_eq!(occ.reserved, 1);
+
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let pub_: Arc<dyn EventPublisher> =
+            Arc::new(crate::streaming::InMemoryEventPublisher::new());
+        let svc = ResourcesService::new(pool, pub_);
+        let err = svc
+            .set_bed_status(Uuid::new_v4(), BedStatus::Cleaning, &UserContext::system())
+            .await
+            .expect_err("closed pool must fail");
+        assert!(matches!(err, crate::Error::Database(_)));
     }
 }

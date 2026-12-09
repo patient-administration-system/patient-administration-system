@@ -7981,6 +7981,99 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Vec_JobStatus": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "A job's run record, as an administrator reads it (OEMR-5). It holds no error text.",
+              "properties": {
+                "every_seconds": {
+                  "description": "How often it is meant to run, once a run has said so.",
+                  "format": "int32",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "failures": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "last_finished_at": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_outcome": {
+                  "description": "`ran`, `failed` or `panicked`.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_started_at": {
+                  "description": "When the last run started.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_success_at": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "running": {
+                  "description": "A run holds it now.",
+                  "type": "boolean"
+                },
+                "runs": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "stale": {
+                  "description": "It has not succeeded for twice its interval (at least [`STALE_FLOOR`]).",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "last_started_at",
+                "runs",
+                "failures",
+                "running",
+                "stale"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Vec_KindRefusal": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -14309,6 +14402,73 @@
           "reinstated"
         ],
         "type": "string"
+      },
+      "JobStatus": {
+        "description": "A job's run record, as an administrator reads it (OEMR-5). It holds no error text.",
+        "properties": {
+          "every_seconds": {
+            "description": "How often it is meant to run, once a run has said so.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "failures": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_outcome": {
+            "description": "`ran`, `failed` or `panicked`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_started_at": {
+            "description": "When the last run started.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_success_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "running": {
+            "description": "A run holds it now.",
+            "type": "boolean"
+          },
+          "runs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stale": {
+            "description": "It has not succeeded for twice its interval (at least [`STALE_FLOOR`]).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "last_started_at",
+          "runs",
+          "failures",
+          "running",
+          "stale"
+        ],
+        "type": "object"
       },
       "KindRefusal": {
         "description": "One kind of message a patient has refused (TSC-11).",
@@ -20660,11 +20820,11 @@
     },
     "description": "Administrative (not clinical) API for appointments, waiting lists, reminders and replies, transport and virtual-visit requests, analytics and tolerances. Every REST response is an `ApiResponse` envelope. Identity and workforce are held by person-service and worker-service; /api/patients and /api/practitioners proxy them. Request bodies and query parameters of the REST routes are described (QUAL-34); typed responses are not yet.",
     "license": {
-      "identifier": "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0",
-      "name": "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0"
+      "identifier": "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0 OR CECILL-B",
+      "name": "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0 OR CECILL-B"
     },
     "title": "Patient Administration System",
-    "version": "0.50.0"
+    "version": "0.51.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -21026,6 +21186,38 @@
         "summary": "`GET /api/accounts/:id/coverages` — coverages linked to a billing account.",
         "tags": [
           "Accounts"
+        ]
+      }
+    },
+    "/api/admin/jobs": {
+      "get": {
+        "operationId": "get_api_admin_jobs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_JobStatus"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/admin/jobs`: when each background job last ran, how it ended, when it last succeeded, its runs and\nfailures, and whether it is stale (OEMR-5). No error text. Administrators only.",
+        "tags": [
+          "Admin"
         ]
       }
     },
@@ -25144,7 +25336,7 @@
     },
     "/api/health": {
       "get": {
-        "description": "`status` is `degraded` when the database or a configured service is not answering, still with HTTP 200,\nso a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`\nwhen the outbox dispatcher has stalled (no finished tick for three intervals) or is failing (its last three\nticks or more ended in an error, a panic or no database connection), when the oldest undelivered\nevent is older than `PAS_OUTBOX_STALE_SECONDS`, or when an MLLP listener this process started has stopped:\na health check that stays green while nothing is delivered is the failure this guards against. A worker\nwith no data yet says `unknown`, never `ok`.",
+        "description": "`status` is `degraded` when the database or a configured service is not answering, still with HTTP 200,\nso a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`\nwhen the outbox dispatcher has stalled (no finished tick for three intervals) or is failing (its last three\nticks or more ended in an error, a panic or no database connection), when the oldest undelivered\nevent is older than `PAS_OUTBOX_STALE_SECONDS`, when an MLLP listener this process started has stopped, or when\na job this process runs has not succeeded for twice its interval, at least a minute (`stale_jobs`, OEMR-5):\na health check that stays green while nothing is delivered is the failure this guards against. A worker\nwith no data yet says `unknown`, never `ok`.",
         "operationId": "get_api_health",
         "responses": {
           "200": {
@@ -28702,6 +28894,55 @@
         ]
       }
     },
+    "/api/patients/{id}/disclosures": {
+      "get": {
+        "operationId": "get_api_patients__id__disclosures",
+        "parameters": [
+          {
+            "description": "The person's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "At most 1000; default 200. The newest sends are listed.",
+            "in": "path",
+            "name": "limit",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What left this service about a patient, and to whom",
+        "tags": [
+          "Patients"
+        ]
+      }
+    },
     "/api/patients/{id}/encounters": {
       "get": {
         "operationId": "get_api_patients__id__encounters",
@@ -29431,6 +29672,42 @@
           }
         ],
         "summary": "`POST /api/patients/{id}/reasonable-adjustments`: a named person records an adjustment. Audited. The\nanswer carries the adjustment as a FHIR `Flag`.",
+        "tags": [
+          "Patients"
+        ]
+      }
+    },
+    "/api/patients/{id}/subject-access": {
+      "get": {
+        "operationId": "get_api_patients__id__subject_access",
+        "parameters": [
+          {
+            "description": "The person's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Everything this service holds about a patient",
         "tags": [
           "Patients"
         ]
@@ -36468,6 +36745,182 @@
           }
         ],
         "summary": "Writes a FHIR `transaction` or `batch` Bundle.",
+        "tags": [
+          "FHIR"
+        ]
+      }
+    },
+    "/fhir/$export": {
+      "get": {
+        "operationId": "get_fhir__export",
+        "parameters": [
+          {
+            "description": "Comma-separated: Appointment, Encounter, Slot, Schedule (default all)",
+            "in": "query",
+            "name": "_type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only resources changed after this instant",
+            "in": "query",
+            "name": "_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "application/fhir+ndjson (the default and only format)",
+            "in": "query",
+            "name": "_outputFormat",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued; Content-Location is the status URL"
+          },
+          "4XX": {
+            "description": "Error; an OperationOutcome"
+          },
+          "5XX": {
+            "description": "Server error, or no PAS_EXPORT_KEY; an OperationOutcome"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start a bulk export",
+        "tags": [
+          "FHIR"
+        ]
+      }
+    },
+    "/fhir/$export-file/{id}/{seq}": {
+      "get": {
+        "operationId": "get_fhir__export_file__id___seq",
+        "parameters": [
+          {
+            "description": "The export",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file, from the manifest",
+            "in": "path",
+            "name": "seq",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "application/fhir+ndjson"
+          },
+          "4XX": {
+            "description": "Unknown, cancelled or expired; an OperationOutcome"
+          },
+          "5XX": {
+            "description": "Server error; an OperationOutcome"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download a bulk export file",
+        "tags": [
+          "FHIR"
+        ]
+      }
+    },
+    "/fhir/$export-status/{id}": {
+      "delete": {
+        "operationId": "delete_fhir__export_status__id",
+        "parameters": [
+          {
+            "description": "The export",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Cancelled; its files are deleted"
+          },
+          "4XX": {
+            "description": "Unknown or already ended; an OperationOutcome"
+          },
+          "5XX": {
+            "description": "Server error; an OperationOutcome"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a bulk export",
+        "tags": [
+          "FHIR"
+        ]
+      },
+      "get": {
+        "operationId": "get_fhir__export_status__id",
+        "parameters": [
+          {
+            "description": "The export",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The manifest: transactionTime, request, requiresAccessToken and one output entry per file"
+          },
+          "202": {
+            "description": "Still being built; X-Progress and Retry-After"
+          },
+          "4XX": {
+            "description": "Unknown, cancelled (404) or expired (410); an OperationOutcome"
+          },
+          "5XX": {
+            "description": "The export failed; an OperationOutcome"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Poll a bulk export",
         "tags": [
           "FHIR"
         ]

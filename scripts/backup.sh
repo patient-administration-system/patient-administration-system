@@ -26,9 +26,9 @@ tmp="$(mktemp "$dir/.$(basename -- "$out").XXXXXX")"
 trap 'rm -f -- "$tmp"' EXIT
 
 if [[ -n "${PG_CONTAINER:-}" ]]; then
-  podman exec "$PG_CONTAINER" pg_dump -U "$user" -d "$db" --format=custom --no-owner ${snapshot[@]+"${snapshot[@]}"} > "$tmp"
+  "${CONTAINER_CMD:-podman}" exec "$PG_CONTAINER" pg_dump -U "$user" -d "$db" --format=custom --no-owner ${snapshot[@]+"${snapshot[@]}"} > "$tmp"
   # pg_restore reads only the archive's table of contents; drain the rest so podman does not report a broken pipe.
-  list() { podman exec -i "$PG_CONTAINER" sh -c 'pg_restore --list > /dev/null; s=$?; cat > /dev/null; exit $s' < "$1"; }
+  list() { "${CONTAINER_CMD:-podman}" exec -i "$PG_CONTAINER" sh -c 'pg_restore --list > /dev/null; s=$?; cat > /dev/null; exit $s' < "$1"; }
 else
   pg_dump --format=custom --no-owner ${snapshot[@]+"${snapshot[@]}"} "$db" > "$tmp"
   list() { pg_restore --list "$1" > /dev/null; }

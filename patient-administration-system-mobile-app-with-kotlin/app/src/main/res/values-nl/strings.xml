@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nederlands. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Names without "mobile_" reuse the web UI Nederlands (nl-001.json); the "mobile_" names, status_other and modality_* are new drafts. -->
+<resources>
+    <string name="app_name">Patiëntenadministratiesysteem</string>
+    <string name="myAppointments_title">Mijn afspraken</string>
+    <string name="myAppointments_empty">U hebt geen afspraken.</string>
+    <string name="mobile_upcoming">Komende afspraken</string>
+    <string name="mobile_past">Eerdere afspraken</string>
+    <string name="mobile_when">Wanneer</string>
+    <string name="mobile_how">Hoe</string>
+    <string name="mobile_status">Status</string>
+    <string name="mobile_loading">Uw afspraken worden geladen</string>
+    <string name="mobile_retry">Opnieuw proberen</string>
+    <string name="mobile_demoNotice">Dit zijn voorbeeldafspraken, niet uw eigen afspraken. Deze versie van de app is nog niet gekoppeld aan de NHS.</string>
+    <string name="mobile_error_title">Er is iets misgegaan</string>
+    <string name="mobile_error_unreachable">We konden de afsprakendienst niet bereiken. Controleer uw verbinding en probeer het opnieuw.</string>
+    <string name="error_401">Log in om verder te gaan.</string>
+    <string name="error_403">U hebt geen toegang tot deze pagina.</string>
+    <string name="error_502">Een dienst waarvan deze pagina afhankelijk is, is niet beschikbaar.</string>
+    <string name="status_proposed">Voorgesteld</string>
+    <string name="status_booked">Ingepland</string>
+    <string name="status_arrived">Aangekomen</string>
+    <string name="status_fulfilled">Afgerond</string>
+    <string name="status_cancelled">Geannuleerd</string>
+    <string name="status_no_show">Niet verschenen</string>
+    <string name="status_other">Overig</string>
+    <string name="modality_in_person">Op locatie</string>
+    <string name="modality_video">Video</string>
+    <string name="modality_phone">Telefoon</string>
+    <string name="modality_other">Overig</string>
+</resources>

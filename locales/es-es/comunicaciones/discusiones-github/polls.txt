@@ -1,0 +1,26 @@
+¿Qué medio de envío de mensajes a pacientes debemos conectar primero?
+
+## Descripción
+
+**Contexto.** El Sistema de Administración de Pacientes puede redactar recordatorios y otros mensajes para los pacientes, pero todavía no los envía por ningún proveedor real. Cada proveedor se conectaría a la misma interfaz, así que el primero es una cuestión de orden, no de diseño. Los canales nacionales de mensajería de los servicios de salud podrían sustituir contratos separados con proveedores, pero cada uno requiere incorporarse con la organización que lo opera. El estado actual está en el camino a producción:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**La decisión.** Qué canal conectar y probar primero.
+
+**Cómo se usará el resultado.** Los mantenedores leerán los votos y, sobre todo, los comentarios, junto con lo que cada opción requiere (un contrato, una incorporación o un entorno de pruebas). El resultado es orientativo, no vinculante.
+
+**Plazo.** Esta encuesta cierra el [fecha por completar].
+
+Los votos nos dicen qué. Los comentarios nos dicen por qué, así que indíquenos para qué lo usaría.
+
+## Pregunta de la encuesta
+
+¿Qué medio de envío de mensajes a pacientes debemos conectar primero?
+
+## Opciones
+
+1. Correo electrónico
+2. SMS mediante un proveedor comercial
+3. WhatsApp Business
+4. Un canal nacional de mensajería de los servicios de salud
+5. Otra opción (explíquela en los comentarios)

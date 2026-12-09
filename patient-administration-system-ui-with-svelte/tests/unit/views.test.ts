@@ -4,6 +4,7 @@ import {
   noshowText,
   appointmentGantt,
   ganttRange,
+  scheduleWindow,
   patientRows,
   personName,
   statusKey,
@@ -45,6 +46,35 @@ describe("appointmentEvents", () => {
     expect(e?.done).toBe(true);
     expect(e?.title).toBe("09:30 Appointment");
   });
+  it("formats dates and times in the configured clinic time zone across DST and midnight", () => {
+    const [summer] = appointmentEvents(
+      [appt("s", "2026-07-15T08:30:00Z", "booked", "Check-up")],
+      en,
+      [],
+      [],
+      "Europe/London",
+    );
+    expect(summer).toMatchObject({ date: "2026-07-15", title: "09:30 Check-up" });
+    expect(summer?.values?.time).toBe("09:30–10:30");
+    const [late] = appointmentEvents(
+      [
+        {
+          id: "l",
+          person_id: "p1",
+          start_datetime: "2026-07-15T23:30:00Z",
+          end_datetime: "2026-07-16T00:00:00Z",
+          status: "booked",
+          reason: "Night",
+        },
+      ],
+      en,
+      [],
+      [],
+      "Europe/London",
+    );
+    expect(late).toMatchObject({ date: "2026-07-16", title: "00:30 Night" });
+    expect(late?.values?.time).toBe("00:30–01:00");
+  });
 });
 
 describe("reasonable adjustments (NEW-6)", () => {
@@ -85,12 +115,35 @@ describe("appointmentGantt", () => {
 });
 
 describe("ganttRange", () => {
-  it("covers at least a week from today", () => {
-    expect(ganttRange([], "2026-10-18")).toEqual({ start: "2026-10-18", end: "2026-10-24" });
+  it("covers at least the four weeks from today", () => {
+    expect(ganttRange([], "2026-10-18")).toEqual({ start: "2026-10-18", end: "2026-11-14" });
   });
   it("stretches to the last appointment and back to an earlier one", () => {
-    const r = ganttRange([appt("a", "2026-10-10T09:00:00Z"), appt("b", "2026-11-02T09:00:00Z")], "2026-10-18");
-    expect(r).toEqual({ start: "2026-10-10", end: "2026-11-02" });
+    const r = ganttRange([appt("a", "2026-10-10T09:00:00Z"), appt("b", "2026-11-20T09:00:00Z")], "2026-10-18");
+    expect(r).toEqual({ start: "2026-10-10", end: "2026-11-20" });
+  });
+});
+
+describe("scheduleWindow (FR-10)", () => {
+  const at = (iso: string) => scheduleWindow("Europe/London", Date.parse(iso));
+
+  it("starts at the clinic's midnight, so a summer 00:30 visit is in it", () => {
+    const w = at("2026-07-10T12:00:00Z");
+    expect(w).toEqual({ today: "2026-07-10", from: "2026-07-09T23:00:00.000Z", to: "2026-08-06T23:00:00.000Z" });
+    expect("2026-07-09T23:30:00.000Z" >= w.from).toBe(true);
+  });
+  it("takes today from the clinic's clock, not UTC's", () => {
+    expect(at("2026-07-09T23:30:00Z").today).toBe("2026-07-10");
+  });
+  it("is 28 civil days across either clock change", () => {
+    expect(at("2026-10-20T09:00:00Z")).toMatchObject({
+      from: "2026-10-19T23:00:00.000Z",
+      to: "2026-11-17T00:00:00.000Z",
+    });
+    expect(at("2027-03-20T09:00:00Z")).toMatchObject({
+      from: "2027-03-20T00:00:00.000Z",
+      to: "2027-04-16T23:00:00.000Z",
+    });
   });
 });
 

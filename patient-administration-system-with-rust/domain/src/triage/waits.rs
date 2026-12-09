@@ -282,4 +282,24 @@ mod tests {
         assert_eq!(q[3].target_minutes, None);
         assert!(!q[3].past_target);
     }
+
+    #[test]
+    fn unknown_category_is_excluded_and_waiting_buckets_are_counted() {
+        let rows = vec![
+            att(Some("not_a_category"), 0, None),
+            att(Some("very_urgent"), 0, None), // target 10m; at +5m -> WaitingWithin
+            att(Some("immediate"), 0, None),   // target 0m; at +5m -> WaitingPast
+        ];
+        let r = build_report(
+            &rows,
+            &Targets::default(),
+            t0(),
+            t0() + crate::time::days(1),
+            t0() + SignedDuration::from_mins(5),
+        );
+        assert_eq!(r.excluded_without_category, 1);
+        assert_eq!(r.by_category[0].waiting_past, 1);
+        assert_eq!(r.by_category[1].waiting_within, 1);
+        assert_eq!(r.past_target.len(), 1);
+    }
 }

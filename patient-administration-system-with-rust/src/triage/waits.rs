@@ -151,3 +151,35 @@ impl TriageService {
         Ok(build_queue(&rows, targets, now))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn record_first_contact_rejects_control_chars_and_overlong_names() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = TriageService::new(pool);
+        let now = Timestamp::now();
+        let ctx = UserContext::system();
+        assert!(
+            svc.record_first_contact(Uuid::new_v4(), "Dr\x07Bad", now, now, &ctx)
+                .await
+                .is_err()
+        );
+        assert!(
+            svc.record_first_contact(
+                Uuid::new_v4(),
+                &"A".repeat(super::super::MAX_TEXT + 1),
+                now,
+                now,
+                &ctx
+            )
+            .await
+            .is_err()
+        );
+    }
+}

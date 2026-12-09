@@ -4,11 +4,11 @@
 
 | Piece | Image / command | Port | Needs |
 |---|---|---|---|
-| PostgreSQL 18 | `docker.io/library/postgres:18` | 5432 | Persistent volume at `/var/lib/postgresql` |
-| Keycloak (or any OIDC provider) | `quay.io/keycloak/keycloak:26.0` | 8080 | Its own database |
+| PostgreSQL 19 | `docker.io/library/postgres:19` | 5432 | Persistent volume at `/var/lib/postgresql` |
+| Keycloak (or any OIDC provider) | `quay.io/keycloak/keycloak:26.8` | 8080 | Its own database |
 | PAS API | `patient-administration-system-with-rust/Containerfile` | 8080 | `DATABASE_URL`, migrations applied |
 | UI | `patient-administration-system-ui-with-svelte/Containerfile` | 3000 | `PAS_API_URL`, `PAS_API_TOKEN`, `OIDC_*` |
-| Operator pages (optional) | `cargo run -p patient-administration-system-frontend` | 1241 | `DATABASE_URL` |
+| Operator pages (optional) | `cargo run -p patient-administration-system-frontend` | 1241 | `DB_URL` (or `DB_URL_FILE`) |
 
 Development: `podman compose -f podman/compose.yml up -d` (ports overridable with `PAS_PG_PORT`, `PAS_KEYCLOAK_PORT`). Its passwords and the realm's users are **development only**. Never use them in production.
 
@@ -16,19 +16,43 @@ Development: `podman compose -f podman/compose.yml up -d` (ports overridable wit
 
 1. Start PostgreSQL. 2. Apply migrations: `pas-migrate up`. 3. Start the API. 4. Start the identity provider and import or create the realm. 5. Start the UI.
 
+## Upgrading PostgreSQL (18 to 19)
+
+A server of one major version cannot read another's data directory: the `postgres:19` image refuses to start on an 18 volume, and changes nothing in it. Move the data with a dump and restore (below) or with `pg_upgrade`. Take a backup first, and use client tools (`pg_dump`, `pg_restore`, `psql`) at least as new as the server: version 18 tools refuse to dump a 19 server. Read the incompatibilities in the [PostgreSQL 19 release notes](https://www.postgresql.org/docs/19/release-19.html); among them, JIT is now off by default, `max_locks_per_transaction` defaults to 128 and RADIUS sign-in is gone.
+
+The development stack, from the repository root, with the same `PAS_*_PORT` variables the running stack was started with. The dump holds every row and the role password hashes: protect it and delete it afterwards.
+
+```sh
+# While the old (18) container is still running:
+podman compose -f podman/compose.yml stop keycloak          # and stop the API and the UI
+podman exec podman-postgres-1 pg_dumpall -U pas --clean --if-exists > pas18.sql
+tail -n 3 pas18.sql                                         # must say "cluster dump complete"
+podman compose -f podman/compose.yml down                   # keeps the volumes
+podman volume export podman_pas_pgdata -o pas18-volume.tar  # a way back
+podman volume rm podman_pas_pgdata
+# With the compose file that names postgres:19:
+podman compose -f podman/compose.yml up -d postgres
+podman exec -i podman-postgres-1 psql -U pas -d postgres -q < pas18.sql
+podman compose -f podman/compose.yml up -d
+```
+
+The restore reports `current user cannot be dropped` and `role "pas" already exists`; both are expected, and any other error is not. These steps were rehearsed on 2026-12-05 on a separate copy of the stack: the rows and the Keycloak realms came over, and Keycloak started on 19.
+
 ## Configuration that matters
 
 | Variable | Where | Effect |
 |---|---|---|
-| `DATABASE_URL` | API, operator pages | Connection string |
+| `DATABASE_URL` | API | Connection string |
+| `DB_URL`, `DB_URL_FILE` | Operator pages | Connection string for `patient-administration-system-frontend` |
 | `PAS_PASETO_KEYS_URL` / `PAS_PASETO_KEYS_JSON`, `PAS_PASETO_ISSUER`, `PAS_PASETO_AUDIENCE` | API | Per-user authentication: PASETO v4.public keys (JWKS-style), expected issuer and audience. Keys re-fetched every `PAS_PASETO_KEYS_REFRESH_SECS` (default 300) |
 | `PAS_CARRIER_SECRETS` | API | One signing secret per message carrier: `twilio=<16+ chars>,whatsapp=<old>|<new>`. A carrier signs `timestamp.body` with HMAC-SHA256 (`X-Carrier-Id`, `X-Carrier-Timestamp`, `X-Carrier-Signature: sha256=<hex>`); it can reach `/api/write-back/*` only. To rotate, list both secrets with `|`, move the carrier over, then drop the old one |
 | `PAS_REMINDER_LADDER` | API | `true` runs the reminder ladder (CAP-13) instead of the single reminder. `PAS_REMINDER_STEPS` (default `main=7d,second=4d,call=3d,final=24h`), `PAS_REMINDER_MAX_TOUCHES` (default 4), `PAS_LINK_BASE_URL` (the UI's public address; links are `<base>/r/<token>`) |
 | `PAS_REQUIRED_LOCALES` | API | Languages every active template must have, default `en-001,cy-001`. Create variants together with `POST /api/letter-template-groups` |
 | `PAS_QUIET_HOURS` | API | Window when text-style reminders wait (clinic time), default `21:00-08:00`; `off` disables. See `governance/messaging-rules.md` |
 | `PAS_NON_WORKING_DAYS`, `PAS_HOLIDAYS` | API | The working-day calendar (TSC-3) for due dates counted in working days: the days of the week off as three-letter names, default `sat,sun` (`none` for every day worked), and the public holidays as ISO dates, comma-separated (`2026-12-25,2026-12-28`), default none. The PAS names no holiday itself: list the ones your nation or region keeps. A bad value is refused at start-up |
-| `PAS_TIMEZONE`, `PAS_HELP_LINE` | API | Clinic time zone for times in reply texts (default Europe/London) and an optional sentence appended where a person can help ("Call 01234 567890.") |
-| `PAS_TIMEZONE` | UI | The same clinic time zone, for the days and times the portal and the staff calendar show; set it to the API's value. A name the runtime does not know falls back to Europe/London with a warning |
+| `PAS_TIMEZONE` | API | **Set this in every deployment: there is no default (NFR-41).** The clinic's IANA time zone. Unset, a write that carries a time is refused (`422`, `code: time_zone_required`; an HL7 v2 message gets `AE` and should be sent again), no reminder or offer is sent, and reads that need a clock fail. A name that is not recognised stops the server at start, naming it |
+| `PAS_HELP_LINE` | API | An optional sentence appended to reply texts where a person can help ("Call 01234 567890.") |
+| `PAS_TIMEZONE` | UI | The same zone; set it to the API's value. Unset, the pages that show or take times are refused with a message. A name that is not recognised is an error that names it |
 | `PAS_SUSPICION_PROFILE` | API | Which suspected conditions are tracked, with each one's subtypes, target, cancel rule and booking priority (spec 20): `generic` (the default: no national lists, no targets), `wales` (the Suspected Cancer Pathway: cancer sites and 62 days), or the path of your own `.json` profile. Checked at start-up; a bad one stops the server. Changing it later does not rewrite suspicions already recorded |
 | `PAS_REQUIRE_AUTH` | API | `true` refuses to start without per-user auth. Set it in every real deployment |
 | `PERSON_SERVICE_URL`, `WORKER_SERVICE_URL` | API | Where the identity services are. Unset, letters, patient search and HL7 ADT fail |
@@ -46,6 +70,8 @@ Development: `podman compose -f podman/compose.yml up -d` (ports overridable wit
 | `PAS_REBOOK_HORIZON_DAYS`, `PAS_REBOOK_MIN_NOTICE_HOURS`, `PAS_REBOOK_OFFER_MINUTES` | API | Rebook options (CAP-5): how far ahead alternatives are looked for (default 42 days), the least notice a slot offered may have (24 hours), and how long the patient has to choose (120 minutes) |
 | `PAS_TRANSPORT_PROVIDER` | API | Unset or `none` (the default): **no transport provider**, so no ride is booked. An eligible, consenting patient's confirmed appointment records `no_provider`, staff see it on their home page and at `GET /api/transport/not-booked`, and arrange the ride by hand; start-up logs a warning saying so. `demo` installs a client that makes rides up and shows them as booked: for demonstrations only, never with patients (PA-01). **No real provider exists yet** |
 | `PAS_CLINIC_ADDRESS` | API | Destination sent to the transport provider (CAP-15). Default `the clinic`, which no real provider can use: set it before transport is switched on |
+| `PAS_EXPORT_KEY` | API | 32 random bytes, base64-encoded, that seal bulk export files at rest and make the patient pseudonyms in them (OEMR-7). Every replica must have the same one. Unset, `GET /fhir/$export` answers `503` and nothing is exported. Changing it makes files already built unreadable and changes every pseudonym, so a warehouse can no longer link old and new exports |
+| `PAS_EXPORT_HOURS` | API | How long a finished bulk export's files are kept before they are deleted, default 24, 1 to 168 |
 | `PAS_FOLLOW_UP_HOURS` | API | When a follow-up task after a miss on a listed service is due (CAP-7), default 48 |
 | `PAS_CHECK_WEEKS`, `PAS_CHECK_REPEAT_DAYS` | API | The long-wait "still needed?" list (CAP-8): pathways waiting at least this many weeks (default 26) with no check in this many days (90) |
 | `PAS_ANALYTICS_K` | API | Smallest cell the analytics feeds show (default 10; never below 5, whatever is set) |
@@ -74,6 +100,24 @@ Development: `podman compose -f podman/compose.yml up -d` (ports overridable wit
 ## TLS
 
 Terminate TLS in front of the UI and send `X-Forwarded-Proto: https` (see `container-server.mjs`); the UI then sets HSTS. Without it the UI treats requests as plain HTTP, and sign-in redirects use `http://`.
+
+### Post-quantum key exchange
+
+Recorded traffic can be read later by a large enough quantum computer, so key exchange comes first ([guidance](../spec/post-quantum-cryptography/index.md), [inventory](../governance/cryptography-inventory.md)). The hybrid group is `X25519MLKEM768`, TLS 1.3 only. **Each hop is a separate connection, and a hop without it still connects**, so check each one. This does not make a deployment quantum-safe.
+
+- **Proxy.** Use one that offers `X25519MLKEM768` (for example one built on OpenSSL 3.5 or later) with TLS 1.3, on the browser side and on every side behind it. Do not pin a curve list; where one is required, put the hybrid first and keep `X25519`.
+- **PostgreSQL 18 and 19** do not offer the hybrid by default. With OpenSSL 3.5 or later on the server, set `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` in `postgresql.conf` and reload. The server's, front-end's and migrator's own connections then use it, as do clients on OpenSSL 3.5 such as `psql` and `pg_dump`. Ask for TLS in the database URL (`sslmode=require` or stricter).
+- **The API, front-end and UI server** offer it with no setting. The MLLP listener uses it when a sender offers it; `pas_hl7_tls_handshakes_total{group="..."}` on `/api/admin/metrics` shows what senders actually negotiate. Do not refuse classical senders before their owners have agreed a date.
+- **Backups.** The dump is not encrypted by the project. If you encrypt it, or a key that protects it, with RSA or elliptic curves alone, it has the same risk as recorded traffic (PQC-3).
+
+Check any TLS server with OpenSSL 3.5 or later (the handshake fails if it has no hybrid):
+
+```sh
+openssl s_client -connect host.example:443 -tls1_3 -groups X25519MLKEM768 </dev/null 2>&1 | grep -i group
+# PostgreSQL: add -starttls postgres and use port 5432
+```
+
+`scripts/check-pg-tls-groups.sh` shows the PostgreSQL behaviour above on a throwaway container.
 
 ## Backfill offers
 

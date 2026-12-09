@@ -1,0 +1,37 @@
+Cách đề xuất một ý tưởng cho Patient Administration System
+
+Mục này dành để đề xuất các thay đổi hoặc tính năng trước khi viết mã. Một ý tưởng dễ được xem xét nhất khi bắt đầu từ vấn đề mà nó giải quyết, vì vậy xin dùng mẫu dưới đây. Hãy sao chép mẫu vào một cuộc thảo luận mới và mỗi cuộc thảo luận chỉ nêu một ý tưởng.
+
+## Cách đề xuất
+
+Sao chép đoạn văn bản và thay thế từng dòng nằm trong dấu ngoặc vuông.
+
+```
+## Vấn đề
+[Điều gì đang hỏng hoặc còn thiếu. Với ai, và trong tình huống nào.]
+
+## Đề xuất
+[Quý vị muốn điều gì xảy ra. Bằng lời đơn giản; một danh sách ngắn là được.]
+
+## Các phương án thay thế
+[Những cách khác để giải quyết vấn đề, cách tạm thời quý vị đang dùng, và điều sẽ xảy ra nếu chúng ta không làm gì.]
+
+## Chi phí và rủi ro
+[Điều gì có thể trở nên khó hơn: độ phức tạp, tính tương thích, quyền riêng tư, bảo mật, bảo trì.]
+
+## Câu hỏi còn bỏ ngỏ
+[Những điều quý vị chưa chắc chắn và muốn người khác xem xét.]
+```
+
+## Trước khi đăng
+
+- **Hãy tìm kiếm trước.** Có thể ai đó đã đề xuất rồi; nếu vậy, hãy bổ sung tình huống của quý vị vào cuộc thảo luận đó.
+- **Kiểm tra những gì nằm ngoài phạm vi.** Hệ thống này mang tính hành chính, không phải lâm sàng: nó không lưu chẩn đoán, đơn thuốc hay dấu hiệu sinh tồn. Danh tính bệnh nhân và hồ sơ nhân viên nằm ở hai dịch vụ khác, không phải ở đây.
+- **Hãy nghĩ đến an toàn của bệnh nhân và quyền riêng tư.** Nếu ý tưởng thay đổi những gì bệnh nhân được biết, thời điểm liên hệ với bệnh nhân hoặc dữ liệu nào được lưu, xin nêu rõ trong mục "Chi phí và rủi ro".
+
+## Điều gì xảy ra tiếp theo
+
+Người bảo trì đọc ý tưởng và trả lời bằng các câu hỏi. Những ý tưởng mà người bảo trì muốn thực hiện sẽ được đưa vào danh sách công việc, `tasks.md`, kèm một bài kiểm thử cho thấy công việc đã hoàn thành.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/tasks.md
+
+Đăng một ý tưởng không có nghĩa là nó sẽ được thực hiện; đôi khi câu trả lời là không, kèm lời giải thích. Điều hữu ích nhất là quý vị cho biết ý tưởng có giải quyết được tình huống của mình hay không và vì sao.

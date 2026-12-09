@@ -139,7 +139,7 @@ impl AnalyticsService {
             Some(t) => t,
             None => crate::time::minus(to, crate::time::days(90))?,
         };
-        let tz = crate::time::zone_name(&crate::inbound::messages::timezone());
+        let tz = crate::time::zone_name(&crate::inbound::messages::timezone()?);
 
         let select: Vec<String> = group_by
             .iter()

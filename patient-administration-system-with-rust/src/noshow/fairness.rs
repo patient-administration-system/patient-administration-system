@@ -37,7 +37,7 @@ impl NoShowService {
         let days = in_range("days", days, 1, 1825)?;
         let days_bound =
             i32::try_from(days).map_err(|_| Error::validation("days must be from 1 to 1825"))?;
-        let tz = crate::inbound::messages::timezone();
+        let tz = crate::inbound::messages::timezone()?;
         let rows = self
             .db
             .all(Stmt::new("SELECT a.status, a.start_datetime, a.created_at, d.age_band, \
@@ -156,7 +156,7 @@ impl NoShowService {
             k,
             truncated: cut.truncated,
             top_tenth_cutoff: r3(cutoff),
-            overall: (all.n > 0).then(|| FairnessOverall {
+            overall: (all.n >= k).then(|| FairnessOverall {
                 appointments: all.n,
                 mean_predicted: r3(all.predicted / all.n as f64),
                 observed_no_show_rate: r3(all.missed as f64 / all.n as f64),

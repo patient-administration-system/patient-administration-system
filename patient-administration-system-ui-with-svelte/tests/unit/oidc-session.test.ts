@@ -93,6 +93,16 @@ describe("OidcStore", () => {
     expect(store.get(ids[4])).not.toBeNull();
   });
 
+  it("clears out what has expired when something new arrives", () => {
+    const { clock, store } = clocked();
+    store.startTransaction("old", TX);
+    store.createSession(NEW);
+    clock.t += Math.max(TX_TTL_MS, 3600 * 1000);
+    store.createSession(NEW);
+    expect(store.size).toBe(1);
+    expect(store.takeTransaction("old")).toBeNull();
+  });
+
   it("deletes a session at once", () => {
     const { store } = clocked();
     const s = store.createSession(NEW);
@@ -136,6 +146,14 @@ describe("accessTokenFor", () => {
     expect(s.refreshToken).toBe("rt2");
     expect(s.accessExpiresAt).toBe(clock.t + 600_000);
     expect(save).toHaveBeenCalledWith(s);
+  });
+
+  it("keeps the old refresh token, and assumes five minutes, when the provider sends neither", async () => {
+    const s = mem.createSession({ ...NEW, expiresInSeconds: 20 });
+    const f = vi.fn(async () => new Response(JSON.stringify({ access_token: "at2" }))) as unknown as typeof fetch;
+    await expect(accessTokenFor(store, s, deps(f))).resolves.toBe("at2");
+    expect(s.refreshToken).toBe("rt");
+    expect(s.accessExpiresAt).toBe(clock.t + 300_000);
   });
 
   it("signs the person out when it cannot refresh", async () => {

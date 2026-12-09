@@ -27,6 +27,7 @@ use super::handlers_clinical_priority;
 use super::handlers_consent;
 use super::handlers_contact;
 use super::handlers_coverage;
+use super::handlers_disclosures;
 use super::handlers_encounter;
 use super::handlers_enquiry;
 use super::handlers_experiments;
@@ -53,6 +54,7 @@ use super::handlers_resources;
 use super::handlers_scheduling;
 use super::handlers_series;
 use super::handlers_standby;
+use super::handlers_subject_access;
 use super::handlers_subscriptions;
 use super::handlers_support;
 use super::handlers_suspicions;
@@ -117,6 +119,14 @@ pub fn router(state: AppState) -> Router {
         ))
         .layer(axum::middleware::from_fn(
             super::concurrency::etag_middleware,
+        ))
+        // NFR-41: with no time zone set, a write that carries a time is refused before anything else sees it.
+        .layer(axum::middleware::from_fn(
+            super::time_zone_guard::time_zone_guard_middleware,
+        ))
+        // NFR-42: "now" in a body is the instant the request was received.
+        .layer(axum::middleware::from_fn(
+            super::received_at::received_at_middleware,
         ))
         .with_state(state)
 }

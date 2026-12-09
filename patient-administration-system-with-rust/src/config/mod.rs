@@ -254,14 +254,14 @@ impl Config {
     }
 }
 
+/// Environment variables are process-global, and [`Config::from_env`] validates all of them: every test that
+/// reads them that way, or sets one to a value that does not validate, holds this.
+#[cfg(test)]
+pub(crate) static TEST_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
-
-    // Environment variables are process-global. Serialize the tests that
-    // mutate them so they cannot race against each other.
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     /// Snapshot the env vars we touch so each test can restore the prior
     /// process state on the way out (so we don't pollute sibling tests).
@@ -275,7 +275,7 @@ mod tests {
             let saved = keys.iter().map(|k| (*k, std::env::var(k).ok())).collect();
             // Clear all of them to start from a known blank slate.
             for k in keys {
-                // SAFETY: tests are serialized via ENV_LOCK.
+                // SAFETY: tests are serialized via TEST_ENV_LOCK.
                 unsafe {
                     std::env::remove_var(k);
                 }
@@ -287,7 +287,7 @@ mod tests {
     impl Drop for EnvGuard {
         fn drop(&mut self) {
             for (k, v) in &self.saved {
-                // SAFETY: tests are serialized via ENV_LOCK.
+                // SAFETY: tests are serialized via TEST_ENV_LOCK.
                 unsafe {
                     match v {
                         Some(val) => std::env::set_var(k, val),
@@ -298,7 +298,7 @@ mod tests {
             for k in self.keys {
                 // Best-effort scrub anything the test set that wasn't saved.
                 if !self.saved.iter().any(|(sk, _)| sk == k) {
-                    // SAFETY: tests are serialized via ENV_LOCK.
+                    // SAFETY: tests are serialized via TEST_ENV_LOCK.
                     unsafe {
                         std::env::remove_var(k);
                     }
@@ -328,14 +328,14 @@ mod tests {
     ];
 
     fn set(k: &str, v: &str) {
-        // SAFETY: tests holding ENV_LOCK guarantee single-threaded access.
+        // SAFETY: tests holding TEST_ENV_LOCK guarantee single-threaded access.
         unsafe { std::env::set_var(k, v) }
     }
 
     /// NFR-14: a `{:?}` of the configuration, as a log line might print it, holds no secret.
     #[test]
     fn debug_of_the_config_shows_no_secret() {
-        let _lock = ENV_LOCK.lock().unwrap();
+        let _lock = TEST_ENV_LOCK.blocking_lock();
         let _g = EnvGuard::new(ENV_KEYS);
         let needle = "NEEDLE7391secret";
         set(
@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn test_from_env_requires_database_url() {
-        let _lock = ENV_LOCK.lock().unwrap();
+        let _lock = TEST_ENV_LOCK.blocking_lock();
         let _g = EnvGuard::new(ENV_KEYS);
         let err = Config::from_env().expect_err("missing DATABASE_URL should error");
         match err {
@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn test_from_env_populates_all_fields() {
-        let _lock = ENV_LOCK.lock().unwrap();
+        let _lock = TEST_ENV_LOCK.blocking_lock();
         let _g = EnvGuard::new(ENV_KEYS);
 
         set("DATABASE_URL", "postgres://u:p@h:5432/pas");
@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn test_from_env_uses_defaults() {
-        let _lock = ENV_LOCK.lock().unwrap();
+        let _lock = TEST_ENV_LOCK.blocking_lock();
         let _g = EnvGuard::new(ENV_KEYS);
 
         set("DATABASE_URL", "postgres://u:p@h:5432/pas");
@@ -443,7 +443,7 @@ mod tests {
 
     #[test]
     fn test_from_env_parses_webhook_overrides() {
-        let _lock = ENV_LOCK.lock().unwrap();
+        let _lock = TEST_ENV_LOCK.blocking_lock();
         let _g = EnvGuard::new(ENV_KEYS);
 
         set("DATABASE_URL", "postgres://u:p@h:5432/pas");
@@ -462,7 +462,7 @@ mod tests {
 
     #[test]
     fn test_from_env_parses_rate_limit_overrides() {
-        let _lock = ENV_LOCK.lock().unwrap();
+        let _lock = TEST_ENV_LOCK.blocking_lock();
         let _g = EnvGuard::new(ENV_KEYS);
 
         set("DATABASE_URL", "postgres://u:p@h:5432/pas");
@@ -477,7 +477,7 @@ mod tests {
     /// A deployment that set the lockout under its old name keeps it, and the new name wins when both are set.
     #[test]
     fn test_from_env_reads_the_old_lockout_name_only_without_the_new() {
-        let _lock = ENV_LOCK.lock().unwrap();
+        let _lock = TEST_ENV_LOCK.blocking_lock();
         let _g = EnvGuard::new(ENV_KEYS);
 
         set("DATABASE_URL", "postgres://u:p@h:5432/pas");
@@ -499,7 +499,7 @@ mod tests {
 
     #[test]
     fn test_from_env_normalizes_sms_provider_value() {
-        let _lock = ENV_LOCK.lock().unwrap();
+        let _lock = TEST_ENV_LOCK.blocking_lock();
         let _g = EnvGuard::new(ENV_KEYS);
 
         set("DATABASE_URL", "postgres://u:p@h:5432/pas");
@@ -512,7 +512,7 @@ mod tests {
 
     #[test]
     fn test_from_env_refuses_an_unparseable_port() {
-        let _lock = ENV_LOCK.lock().unwrap();
+        let _lock = TEST_ENV_LOCK.blocking_lock();
         let _g = EnvGuard::new(ENV_KEYS);
 
         set("DATABASE_URL", "postgres://u:p@h:5432/pas");

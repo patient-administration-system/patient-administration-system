@@ -303,40 +303,60 @@ impl StandbyService {
             .db
             .in_txn::<_, Appointment>(|txn| {
                 Box::pin(async move {
-                    let entry = txn.one_as::<StandbyEntry>(Stmt::new("SELECT id, person_id, service_type, short_notice_ok, language, needs_transport, phone_only, active, created_at, updated_at \
-                         FROM standby_entries WHERE id = $1 FOR UPDATE",
-                        [id.into()],
-                    )).await?
-                    .ok_or_else(|| Error::not_found(format!("standby entry {id}")))?;
-                    if !crate::api::rest::concurrency::is_current(entry.updated_at, expected) {
-                        return Err(Error::precondition_failed(
-                            "that standby entry has changed since you read it; read it again",
-                        ));
-                    }
-                    if !entry.active {
-                        return Err(Error::conflict("that standby entry is no longer active"));
-                    }
-                    let appt = SchedulingService::book_tx(txn, slot_id, entry.person_id, &ctx).await?;
-                    txn.run(Stmt::new("UPDATE standby_entries SET active = false, updated_at = now() WHERE id = $1",
-                        [id.into()],
-                    ))
-.await?;
-                    AuditLogRepository::log(
-                        txn,
-                        "standby_entry",
-                        id,
-                        "filled",
-                        None,
-                        Some(serde_json::json!({ "appointment_id": appt.id, "slot_id": slot_id })),
-                        &ctx,
-                    )
-                    .await?;
-                    Ok(appt)
+                    Self::book_from_standby_tx(txn, id, slot_id, expected, &ctx).await
                 })
             })
-.await?;
-        self.scheduling.publish_booked(&appt).await;
+            .await?;
+        self.publish_booked(&appt).await;
         Ok(appt)
+    }
+
+    /// Book a standby patient inside a caller-owned transaction (used by [`crate::backfill::BackfillService`]
+    /// so accepting an offer and booking the slot commit atomically). Call [`Self::publish_booked`] after commit.
+    pub(crate) async fn book_from_standby_tx(
+        txn: &Txn,
+        id: Uuid,
+        slot_id: Uuid,
+        expected: Option<Timestamp>,
+        ctx: &UserContext,
+    ) -> Result<Appointment> {
+        let entry = txn
+            .one_as::<StandbyEntry>(Stmt::new(
+                "SELECT id, person_id, service_type, short_notice_ok, language, needs_transport, phone_only, active, created_at, updated_at \
+                 FROM standby_entries WHERE id = $1 FOR UPDATE",
+                [id.into()],
+            ))
+            .await?
+            .ok_or_else(|| Error::not_found(format!("standby entry {id}")))?;
+        if !crate::api::rest::concurrency::is_current(entry.updated_at, expected) {
+            return Err(Error::precondition_failed(
+                "that standby entry has changed since you read it; read it again",
+            ));
+        }
+        if !entry.active {
+            return Err(Error::conflict("that standby entry is no longer active"));
+        }
+        let appt = SchedulingService::book_tx(txn, slot_id, entry.person_id, ctx).await?;
+        txn.run(Stmt::new(
+            "UPDATE standby_entries SET active = false, updated_at = now() WHERE id = $1",
+            [id.into()],
+        ))
+        .await?;
+        AuditLogRepository::log(
+            txn,
+            "standby_entry",
+            id,
+            "filled",
+            None,
+            Some(serde_json::json!({ "appointment_id": appt.id, "slot_id": slot_id })),
+            ctx,
+        )
+        .await?;
+        Ok(appt)
+    }
+
+    pub(crate) async fn publish_booked(&self, appt: &Appointment) {
+        self.scheduling.publish_booked(appt).await;
     }
 
     pub async fn releases(

@@ -14,6 +14,8 @@ disallowed-methods = [
     { path = "std::time::Instant::duration_since", reason = "RCA-TIME-1: use checked_duration_since" },
     { path = "std::time::Instant::saturating_duration_since", reason = "RCA-INT-4: no saturation" },
     { path = "core::cmp::Ord::clamp", reason = "RCA-INT-6, RCA-IN-2: an out-of-range value is an error, not a bound" },
+    { path = "f64::clamp", reason = "RCA-INT-6, RCA-IN-2: clamping hides out-of-range values and propagates NaN" },
+    { path = "f32::clamp", reason = "RCA-INT-6, RCA-IN-2: clamping hides out-of-range values and propagates NaN" },
 ]
 disallowed-types = [
     { path = "core::num::Saturating", reason = "RCA-INT-4: no saturation" },

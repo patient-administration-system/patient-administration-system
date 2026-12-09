@@ -91,14 +91,17 @@ fn from_row(r: &Row, active: &Profile, today: Date) -> Result<Suspicion> {
 }
 
 /// Is there an open suspicion whose condition holds a patient's cancel, on the referral this appointment was
-/// booked from? (FR-214) Read from the rules recorded on the suspicion, so no profile is needed here.
+/// booked from, directly or through its waiting-list entry? (FR-214) Read from the rules recorded on the
+/// suspicion, so no profile is needed here.
 pub async fn appointment_is_held_by_a_suspicion<C: Conn>(
     conn: &C,
     appointment_id: Uuid,
 ) -> Result<bool> {
     Ok(conn
         .one(Stmt::new(
-            "SELECT 1 AS hit FROM appointments a JOIN suspected_conditions s ON s.referral_id = a.referral_id \
+            "SELECT 1 AS hit FROM appointments a \
+             LEFT JOIN waitlist_entries w ON w.id = a.from_waitlist_entry_id \
+             JOIN suspected_conditions s ON s.referral_id IN (a.referral_id, w.referral_id) \
              WHERE a.id = $1 AND s.hold_patient_cancel AND s.stop_reason IS NULL LIMIT 1",
             [appointment_id.into()],
         ))
@@ -150,7 +153,7 @@ impl SuspicionService {
             ))
             .await?
             .ok_or_else(|| Error::not_found(format!("suspected condition {id}")))?;
-        from_row(&r, &self.profile, today())
+        from_row(&r, &self.profile, today()?)
     }
 
     /// Every suspicion on a referral, oldest point of suspicion first.
@@ -172,7 +175,7 @@ impl SuspicionService {
     }
 
     async fn list(&self, tail: &str, params: Vec<crate::db::sql::Param>) -> Result<Vec<Suspicion>> {
-        let today = today();
+        let today = today()?;
         let rows = self
             .db
             .all(Stmt::new(
@@ -247,7 +250,7 @@ impl SuspicionService {
                 "unique_pathway_identifier is at most 24 characters",
             ));
         }
-        if n.suspected_on > today() {
+        if n.suspected_on > today()? {
             return Err(Error::validation(
                 "suspected_on (the point of suspicion) cannot be in the future",
             ));
@@ -277,7 +280,8 @@ impl SuspicionService {
                 Box::pin(async move {
                     let person_id: Uuid = txn
                         .one(Stmt::new(
-                            "SELECT person_id FROM referrals WHERE id = $1",
+                            // Locked, as when listing (`WaitlistService::add_tx`), so neither misses the other (FR-220).
+                            "SELECT person_id FROM referrals WHERE id = $1 FOR UPDATE",
                             [referral_id.into()],
                         ))
                         .await?
@@ -413,7 +417,7 @@ impl SuspicionService {
                 StopReason::NAMES.join(", ")
             ))
         })?;
-        if stopped_on > today() {
+        if stopped_on > today()? {
             return Err(Error::validation("stopped_on cannot be in the future"));
         }
         let stopped_by = crate::validation::named_person(
@@ -518,7 +522,7 @@ impl SuspicionService {
                     .map(String::from)
             })
             .transpose()?;
-        if a.suspected_on.is_some_and(|d| d > today()) {
+        if a.suspected_on.map(|d| today().map(|t| d > t)).transpose()? == Some(true) {
             return Err(Error::validation(
                 "suspected_on (the point of suspicion) cannot be in the future",
             ));

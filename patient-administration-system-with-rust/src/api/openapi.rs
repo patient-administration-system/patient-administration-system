@@ -304,6 +304,10 @@ impl utoipa::Modify for Credentials {
         crate::api::fhir::r4::get_encounter,
         crate::api::fhir::r4::get_service_request,
         crate::api::fhir::ihe_scheduling::find,
+        crate::api::fhir::bulk::kick_off,
+        crate::api::fhir::bulk::status,
+        crate::api::fhir::bulk::cancel,
+        crate::api::fhir::bulk::file,
         crate::api::fhir::ihe_scheduling::hold,
         crate::api::fhir::ihe_scheduling::book,
         crate::api::fhir::ihe_scheduling::metadata,
@@ -429,7 +433,10 @@ impl utoipa::Modify for Credentials {
         crate::api::rest::handlers_audit::list_for_entity,
         crate::api::rest::handlers_audit::export_balp,
         crate::api::rest::handlers_audit::list_local_for_person,
+        crate::api::rest::handlers_subject_access::subject_access,
+        crate::api::rest::handlers_disclosures::list,
         crate::api::rest::handlers_admin::metrics,
+        crate::api::rest::handlers_admin::jobs,
         crate::api::rest::handlers_admin::list_unpublished_outbox,
         crate::api::rest::handlers_admin::list_dead_letters,
         crate::api::rest::handlers_admin::replay_dead_letter,
@@ -712,6 +719,8 @@ mod tests {
 
     #[test]
     fn every_operation_has_its_own_id() {
+        alias_api_patients_search_get();
+        alias_api_practitioners_search_get();
         let doc = serde_json::to_value(ApiDoc::openapi()).expect("serialize");
         let mut seen = std::collections::HashMap::new();
         for (path, item) in doc["paths"].as_object().expect("paths") {

@@ -15,6 +15,10 @@ use uuid::Uuid;
 const REFUSED: &str = "00000000-0000-0000-0000-000000000001";
 const SUCCEEDS: &str = "00000000-0000-0000-0000-000000000002";
 const NO_DATA: &str = "00000000-0000-0000-0000-000000000003";
+const NOT_FOUND: &str = "00000000-0000-0000-0000-000000000004";
+const CONFLICT: &str = "00000000-0000-0000-0000-000000000005";
+const FORBIDDEN: &str = "00000000-0000-0000-0000-000000000006";
+const SERVER_ERR: &str = "00000000-0000-0000-0000-000000000007";
 const THING: &str = "00000000-0000-0000-0000-0000000000aa";
 
 fn answer(request: &str) -> (u16, String) {
@@ -25,6 +29,31 @@ fn answer(request: &str) -> (u16, String) {
             r#"{"type":"about:blank","title":"Unprocessable","status":422,"detail":"that was refused"}"#
                 .to_string(),
         );
+    }
+    if request.contains(NOT_FOUND) {
+        return (
+            404,
+            r#"{"type":"about:blank","title":"Not Found","status":404,"detail":"missing"}"#
+                .to_string(),
+        );
+    }
+    if request.contains(CONFLICT) {
+        return (
+            409,
+            r#"{"type":"about:blank","title":"Conflict","status":409,"detail":"clash"}"#
+                .to_string(),
+        );
+    }
+    if request.contains(FORBIDDEN) {
+        return (
+            403,
+            r#"{"type":"about:blank","title":"Forbidden","status":403,"detail":"opted out"}"#
+                .to_string(),
+        );
+    }
+    if request.contains(SERVER_ERR) {
+        // Empty non-JSON body also exercises the "(no message)" fallback in pas_api.
+        return (500, String::new());
     }
     if request.contains(NO_DATA) {
         return (200, r#"{"success":true}"#.to_string());
@@ -130,9 +159,21 @@ async fn each_form_shows_what_the_pas_answered() {
                 response.assert_status_ok();
                 let body = response.text();
                 match person {
-                    REFUSED => assert!(body.contains("that was refused"), "{path}: {body}"),
-                    NO_DATA => assert!(body.contains("malformed"), "{path}: {body}"),
-                    _ => assert!(!body.contains("PAS API"), "{path}: {body}"),
+                    REFUSED => {
+                        assert!(body.contains("data-status=\"error\""), "{path}: {body}");
+                        assert!(
+                            !body.contains("that was refused"),
+                            "raw PAS error text must not reach the page: {path}: {body}"
+                        );
+                    }
+                    NO_DATA => {
+                        assert!(body.contains("data-status=\"error\""), "{path}: {body}");
+                        assert!(
+                            !body.contains("malformed"),
+                            "raw PAS error text must not reach the page: {path}: {body}"
+                        );
+                    }
+                    _ => assert!(!body.contains("data-status=\"error\""), "{path}: {body}"),
                 }
             }
         }
@@ -140,6 +181,145 @@ async fn each_form_shows_what_the_pas_answered() {
         response.assert_status_ok();
     })
     .await;
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+#[serial]
+async fn each_form_maps_403_404_409_500_bearer_and_unknown_patient_404() {
+    let url = peer().await;
+    let prev_tok = std::env::var("PAS_API_TOKEN").ok();
+    // SAFETY: serialized with the other tests that touch env vars; restored below.
+    unsafe {
+        std::env::set_var("PERSON_SERVICE_URL", &url);
+        std::env::set_var("PAS_API_URL", &url);
+        std::env::set_var("PAS_API_TOKEN", "test-bearer-token");
+    }
+    request::<App, _, _>(|request, _ctx| async move {
+        for (path, extra) in [
+            ("/admissions/new", ("bed_id", THING)),
+            ("/appointments/new", ("slot_id", THING)),
+            ("/letters/new", ("template_id", THING)),
+        ] {
+            for person in [NOT_FOUND, CONFLICT, FORBIDDEN, SERVER_ERR] {
+                let response = request
+                    .post(path)
+                    .add_header("cookie", "pas_csrf=the-token")
+                    .form(&[
+                        ("person_id", person),
+                        extra,
+                        ("channel", "post"),
+                        ("csrf_token", "the-token"),
+                    ])
+                    .await;
+                response.assert_status_ok();
+                let body = response.text();
+                assert!(
+                    body.contains("data-status=\"error\""),
+                    "{path}/{person}: {body}"
+                );
+            }
+        }
+        // Unknown patient detail returns 404 (controllers/patients.rs line 47).
+        let missing = request.get(&format!("/patients/{NOT_FOUND}")).await;
+        missing.assert_status_not_found();
+
+        // Empty-set and unknown-occupant model paths (ward.rs 23, bed.rs 128, patient.rs 91, occupancy.rs 74).
+        let empty_wards =
+            patient_administration_system_frontend::models::ward::find_wards_by_ids(&_ctx.db, &[])
+                .await
+                .expect("empty wards");
+        assert!(empty_wards.is_empty());
+        let empty_beds =
+            patient_administration_system_frontend::models::bed::list_by_ward_detailed(
+                &_ctx.db,
+                Uuid::new_v4(),
+            )
+            .await
+            .expect("empty ward beds");
+        assert!(empty_beds.is_empty());
+        let fac_id = Uuid::new_v4();
+        let ward_id = Uuid::new_v4();
+        let room_id = Uuid::new_v4();
+        let bed_id = Uuid::new_v4();
+        let enc_id = Uuid::new_v4();
+        let ba_id = Uuid::new_v4();
+        let not_found_uuid = Uuid::parse_str(NOT_FOUND).expect("uuid");
+        let tag = &Uuid::new_v4().simple().to_string()[..8];
+        sqlx::query(
+            "INSERT INTO facilities (id, name, code, address, active, created_at, updated_at) \
+             VALUES ($1, 'F', $2, '{}'::jsonb, true, now(), now())",
+        )
+        .bind(fac_id)
+        .bind(format!("FF{tag}"))
+        .execute(&_ctx.db)
+        .await
+        .expect("fac");
+        sqlx::query(
+            "INSERT INTO wards (id, facility_id, name, code, capacity, active, created_at, updated_at) \
+             VALUES ($1, $2, 'W', $3, 10, true, now(), now())",
+        )
+        .bind(ward_id)
+        .bind(fac_id)
+        .bind(format!("FW{tag}"))
+        .execute(&_ctx.db)
+        .await
+        .expect("ward");
+        sqlx::query(
+            "INSERT INTO rooms (id, ward_id, name, code, created_at, updated_at) \
+             VALUES ($1, $2, 'R', $3, now(), now())",
+        )
+        .bind(room_id)
+        .bind(ward_id)
+        .bind(format!("FR{tag}"))
+        .execute(&_ctx.db)
+        .await
+        .expect("room");
+        sqlx::query(
+            "INSERT INTO beds (id, room_id, name, code, status, created_at, updated_at) \
+             VALUES ($1, $2, 'B', $3, 'occupied', now(), now())",
+        )
+        .bind(bed_id)
+        .bind(room_id)
+        .bind(format!("FB{tag}"))
+        .execute(&_ctx.db)
+        .await
+        .expect("bed");
+        sqlx::query(
+            "INSERT INTO encounters (id, person_id, class, status, period_start, created_at, updated_at) \
+             VALUES ($1, $2, 'inpatient', 'in_progress', now(), now(), now())",
+        )
+        .bind(enc_id)
+        .bind(not_found_uuid)
+        .execute(&_ctx.db)
+        .await
+        .expect("enc");
+        sqlx::query(
+            "INSERT INTO bed_assignments (id, encounter_id, bed_id, assigned_at, created_at, updated_at) \
+             VALUES ($1, $2, $3, now(), now(), now())",
+        )
+        .bind(ba_id)
+        .bind(enc_id)
+        .bind(bed_id)
+        .execute(&_ctx.db)
+        .await
+        .expect("ba");
+        let occ = patient_administration_system_frontend::models::occupancy::current_occupants_for_beds(
+            &_ctx.db,
+            &[bed_id],
+        )
+        .await
+        .expect("occupants");
+        assert_eq!(occ.get(&bed_id).map(|o| o.family.as_str()), Some("(unknown)"));
+    })
+    .await;
+    // SAFETY: restore.
+    unsafe {
+        match prev_tok {
+            Some(v) => std::env::set_var("PAS_API_TOKEN", v),
+            None => std::env::remove_var("PAS_API_TOKEN"),
+        }
+    }
 }
 
 #[tokio::test]
@@ -248,4 +428,105 @@ async fn the_pages_render_the_rows_the_database_holds() {
         assert!(rtt.contains(&format!("svc-{tag}")), "{rtt}");
     })
     .await;
+}
+
+#[tokio::test]
+#[serial]
+async fn person_api_handles_bare_arrays_status_errors_404_and_bearer_token() {
+    use axum::{Router, http::StatusCode, routing::get};
+    use patient_administration_system_frontend::services::person_api::{get_person, list_persons};
+
+    let router = Router::new()
+        .route(
+            "/api/persons",
+            get(|headers: axum::http::HeaderMap| async move {
+                assert_eq!(
+                    headers.get("authorization").and_then(|v| v.to_str().ok()),
+                    Some("Bearer test-tok")
+                );
+                let id = Uuid::new_v4();
+                axum::Json(serde_json::json!([{ "id": id, "active": true }]))
+            }),
+        )
+        .route(
+            "/api/persons/00000000-0000-0000-0000-000000000404",
+            get(|| async { StatusCode::NOT_FOUND }),
+        )
+        .route(
+            "/api/persons/00000000-0000-0000-0000-000000000500",
+            get(|| async { StatusCode::INTERNAL_SERVER_ERROR }),
+        )
+        .route(
+            "/api/persons/00000000-0000-0000-0000-000000000200",
+            get(|headers: axum::http::HeaderMap| async move {
+                assert_eq!(
+                    headers.get("authorization").and_then(|v| v.to_str().ok()),
+                    Some("Bearer test-tok")
+                );
+                axum::Json(serde_json::json!({
+                    "id": "00000000-0000-0000-0000-000000000200",
+                    "active": true
+                }))
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+
+    let prev_url = std::env::var("PERSON_SERVICE_URL").ok();
+    let prev_tok = std::env::var("PERSON_SERVICE_TOKEN").ok();
+    let prev_file = std::env::var("PERSON_SERVICE_TOKEN_FILE").ok();
+    // SAFETY: serialized with #[serial]; restored before return.
+    unsafe {
+        std::env::set_var("PERSON_SERVICE_URL", format!("http://{addr}"));
+        std::env::set_var("PERSON_SERVICE_TOKEN", "test-tok");
+        std::env::remove_var("PERSON_SERVICE_TOKEN_FILE");
+    }
+
+    let listed = list_persons(10).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    let found = get_person(Uuid::parse_str("00000000-0000-0000-0000-000000000200").unwrap())
+        .await
+        .unwrap();
+    assert!(found.is_some());
+    let missing = get_person(Uuid::parse_str("00000000-0000-0000-0000-000000000404").unwrap())
+        .await
+        .unwrap();
+    assert!(missing.is_none());
+    let err = get_person(Uuid::parse_str("00000000-0000-0000-0000-000000000500").unwrap()).await;
+    assert!(err.is_err());
+
+    // Also test 500 on list_persons via a second tiny listener.
+    let err_router = Router::new().route(
+        "/api/persons",
+        get(|| async { StatusCode::INTERNAL_SERVER_ERROR }),
+    );
+    let l2 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let a2 = l2.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(l2, err_router).await;
+    });
+    // SAFETY: serialized with #[serial].
+    unsafe {
+        std::env::set_var("PERSON_SERVICE_URL", format!("http://{a2}"));
+    }
+    assert!(list_persons(10).await.is_err());
+
+    // SAFETY: restore env vars.
+    unsafe {
+        match prev_url {
+            Some(v) => std::env::set_var("PERSON_SERVICE_URL", v),
+            None => std::env::remove_var("PERSON_SERVICE_URL"),
+        }
+        match prev_tok {
+            Some(v) => std::env::set_var("PERSON_SERVICE_TOKEN", v),
+            None => std::env::remove_var("PERSON_SERVICE_TOKEN"),
+        }
+        match prev_file {
+            Some(v) => std::env::set_var("PERSON_SERVICE_TOKEN_FILE", v),
+            None => std::env::remove_var("PERSON_SERVICE_TOKEN_FILE"),
+        }
+    }
 }

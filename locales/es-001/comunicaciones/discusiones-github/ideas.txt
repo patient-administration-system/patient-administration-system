@@ -1,0 +1,37 @@
+Cómo sugerir una idea para el Sistema de Administración de Pacientes
+
+Esta categoría sirve para proponer cambios y funciones antes de que alguien escriba código. Las ideas son más fáciles de evaluar cuando parten del problema que resuelven, así que utilice la plantilla siguiente. Cópiela en una discusión nueva, una idea por discusión.
+
+## Cómo sugerir una idea
+
+Copie esto y reemplace cada línea entre corchetes:
+
+```
+## Problema
+[Qué falla o falta hoy, para quién y cuándo.]
+
+## Propuesta
+[Qué le gustaría que ocurriera, en palabras sencillas. Una lista breve basta.]
+
+## Alternativas
+[Otras formas de resolverlo, soluciones provisionales que usa ahora y qué pasa si no hacemos nada.]
+
+## Costos y compromisos
+[Qué podría volver más difícil: complejidad, compatibilidad, privacidad, seguridad o mantenimiento.]
+
+## Preguntas abiertas
+[De qué no está seguro o qué quiere que otros opinen.]
+```
+
+## Antes de publicar
+
+- **Busque primero.** Quizá alguien ya lo sugirió. Sume su caso al suyo.
+- **Revise qué queda fuera del alcance.** El sistema es administrativo, no clínico: no registra diagnósticos, recetas ni signos vitales. La identidad de los pacientes y los registros del personal viven en otros dos servicios, no aquí.
+- **Tenga presentes la seguridad y la privacidad del paciente.** Si una idea cambia lo que se le ofrece a un paciente, cuándo se le contacta o qué datos se conservan, indíquelo en «Costos y compromisos».
+
+## Qué sucede después
+
+Los mantenedores leen las ideas y responden con preguntas. Una idea que los mantenedores acuerdan asumir se agrega a la lista de tareas, `tasks.md`, con una prueba que muestra cuándo está terminada:
+https://github.com/patient-administration-system/patient-administration-system/blob/main/tasks.md
+
+Publicar una idea no es una promesa de que se construirá, y algunas se rechazarán, con su motivo. Cuando responda a una idea, lo más útil es decir si resolvería su caso y por qué.

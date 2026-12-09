@@ -12,7 +12,7 @@
 
   <div class="panel" role="region" aria-label="Ward occupancy"
        hx-get="/dashboard/wards"
-       hx-trigger="load, every {{ refresh_seconds }}s"
+       hx-trigger="every {{ refresh_seconds }}s"
        hx-swap="innerHTML show:no-scroll"
        hx-target="find .panel-body">
     <h2>Ward occupancy <span class="dot"></span></h2>
@@ -21,7 +21,7 @@
 
   <div class="panel" role="region" aria-label="Outbox status"
        hx-get="/dashboard/outbox"
-       hx-trigger="load, every {{ refresh_seconds }}s"
+       hx-trigger="every {{ refresh_seconds }}s"
        hx-swap="innerHTML show:no-scroll"
        hx-target="find .panel-body">
     <h2>Outbox <span class="dot"></span></h2>
@@ -30,7 +30,7 @@
 
   <div class="panel s-span-all" role="region" aria-label="Recent audit"
        hx-get="/dashboard/audit"
-       hx-trigger="load, every {{ refresh_seconds }}s"
+       hx-trigger="every {{ refresh_seconds }}s"
        hx-swap="innerHTML show:no-scroll"
        hx-target="find .panel-body"
       >

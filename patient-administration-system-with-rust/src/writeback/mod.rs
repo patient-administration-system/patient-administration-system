@@ -79,7 +79,7 @@ pub struct ReplyRequest {
     /// For `convert`: `video` or `phone` (CAP-14).
     #[serde(default)]
     pub modality: Option<Modality>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::entry_time::optional")]
     pub received_at: Option<Timestamp>,
 }
 
@@ -586,7 +586,7 @@ impl WriteBackService {
                     new_appointment: Some(new),
                 })
             }
-            // rebook_tx checks everything before it writes, so a refusal changed nothing.
+            // rebook_tx undoes its own writes when it refuses, so committing this refusal moves nothing.
             Err(Error::Conflict(_)) | Err(Error::NotFound(_)) => {
                 Ok(Decision::rejected("slot_unavailable", Some(appt)))
             }

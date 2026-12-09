@@ -93,6 +93,47 @@ fn registry() -> &'static Registry {
 static HL7_LAST_RECEIVED: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 static OUTBOX_LAST_DELIVERED: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
+/// The key exchange groups counted for MLLP TLS handshakes (NFR-39): a fixed list, so the label cannot grow.
+/// The last entry takes any other group.
+const KEY_EXCHANGE_GROUPS: [&str; 5] = [
+    "X25519MLKEM768",
+    "X25519",
+    "secp256r1",
+    "secp384r1",
+    "other",
+];
+static MLLP_TLS_HANDSHAKES: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+
+fn key_exchange_label(group: Option<rustls::NamedGroup>) -> &'static str {
+    match group {
+        Some(rustls::NamedGroup::X25519MLKEM768) => "X25519MLKEM768",
+        Some(rustls::NamedGroup::X25519) => "X25519",
+        Some(rustls::NamedGroup::secp256r1) => "secp256r1",
+        Some(rustls::NamedGroup::secp384r1) => "secp384r1",
+        _ => "other",
+    }
+}
+
+/// A TLS handshake on the MLLP listener finished with this key exchange group.
+pub fn mllp_tls_handshake(group: Option<rustls::NamedGroup>) {
+    let label = key_exchange_label(group);
+    for (name, count) in KEY_EXCHANGE_GROUPS.iter().zip(&MLLP_TLS_HANDSHAKES) {
+        if *name == label {
+            count.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// How many MLLP TLS handshakes finished with the group of this label.
+#[must_use]
+pub fn mllp_tls_handshakes(label: &str) -> u64 {
+    KEY_EXCHANGE_GROUPS
+        .iter()
+        .zip(&MLLP_TLS_HANDSHAKES)
+        .find(|(name, _)| **name == label)
+        .map_or(0, |(_, count)| count.load(Ordering::Relaxed))
+}
+
 /// An HL7 v2 message arrived (processed, refused or answered as a resend).
 pub fn hl7_received() {
     HL7_LAST_RECEIVED.store(Timestamp::now().as_second(), Ordering::Relaxed);
@@ -172,6 +213,18 @@ pub fn job_health_at(name: &str, now: i64) -> JobHealth {
             }
         }
     }
+}
+
+/// The jobs started in this process, by name: the ones whose staleness this process answers for (OEMR-5).
+pub fn registered_jobs() -> Vec<String> {
+    registry()
+        .jobs
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .filter(|(_, s)| s.every_secs.is_some())
+        .map(|(n, _)| n.clone())
+        .collect()
 }
 
 /// The health of job `name` now.
@@ -308,6 +361,15 @@ fn render_process() -> String {
             s.failures_in_a_row
         );
     }
+    let _ = writeln!(
+        out,
+        "# HELP pas_hl7_tls_handshakes_total MLLP TLS handshakes by key exchange group; only X25519MLKEM768 is post-quantum."
+    );
+    let _ = writeln!(out, "# TYPE pas_hl7_tls_handshakes_total counter");
+    for label in KEY_EXCHANGE_GROUPS {
+        let n = mllp_tls_handshakes(label);
+        let _ = writeln!(out, "pas_hl7_tls_handshakes_total{{group=\"{label}\"}} {n}");
+    }
     for (name, help, cell) in [
         (
             "pas_hl7_last_received_timestamp_seconds",
@@ -390,6 +452,20 @@ pub async fn render(db: &Pool) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_mllp_handshake_is_counted_under_its_group_and_shown() {
+        let before = mllp_tls_handshakes("other");
+        mllp_tls_handshake(None);
+        mllp_tls_handshake(Some(rustls::NamedGroup::secp521r1));
+        assert!(mllp_tls_handshakes("other") >= before.checked_add(2).unwrap());
+        let text = render_process();
+        assert!(
+            text.contains("pas_hl7_tls_handshakes_total{group=\"X25519MLKEM768\"} "),
+            "{text}"
+        );
+        assert_eq!(mllp_tls_handshakes("no-such-group"), 0);
+    }
 
     #[test]
     fn silence_is_unknown_until_it_happens_then_counted_from_it() {

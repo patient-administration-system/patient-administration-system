@@ -10,7 +10,9 @@ use crate::db::repositories::{
     outbox::OutboxRepository,
 };
 use crate::error::LogErr;
-use crate::models::billing::{Account, Charge, Invoice, InvoiceStatus, Payment, PaymentMethod};
+use crate::models::billing::{
+    Account, AccountStatus, Charge, Invoice, InvoiceStatus, Payment, PaymentMethod,
+};
 use crate::models::{Iso4217, Money};
 use crate::streaming::{DomainEvent, EventPublisher};
 use crate::validation::validate_charge;
@@ -131,6 +133,19 @@ impl BillingService {
             .db
             .in_txn::<_, Charge>(|txn| {
                 Box::pin(async move {
+                    let account = BillingRepository::find_account_by_id(txn, account_id)
+                        .await?
+                        .ok_or_else(|| Error::not_found(format!("account {account_id}")))?;
+                    if account.status != AccountStatus::Open {
+                        return Err(Error::conflict("cannot post a charge to a closed account"));
+                    }
+                    if account.currency != charge_clone.amount.currency {
+                        return Err(Error::validation(format!(
+                            "charge currency {} does not match account currency {}",
+                            charge_clone.amount.currency.0.as_str(),
+                            account.currency.0.as_str()
+                        )));
+                    }
                     let c = BillingRepository::create_charge(txn, &charge_clone).await?;
                     AuditLogRepository::log(
                         txn,
@@ -161,32 +176,65 @@ impl BillingService {
         charge_ids: Vec<Uuid>,
         ctx: &UserContext,
     ) -> Result<Invoice> {
-        let all_charges = BillingRepository::list_charges_for_account(&self.db, account_id).await?;
-        let selected: Vec<Charge> = all_charges
-            .into_iter()
-            .filter(|c| charge_ids.contains(&c.id))
-            .collect();
-        let Some(first) = selected.first() else {
+        if charge_ids.is_empty() {
             return Err(Error::validation(
-                "no matching charges found for invoice finalization",
+                "at least one charge id is required for invoice finalization",
             ));
-        };
-        let currency = first.amount.currency.clone();
-        let mut total = Money::zero(currency.clone());
-        for c in &selected {
-            total = total.try_add(c.amount.clone())?;
         }
-        let mut invoice = Invoice::new(account_id, currency);
-        invoice.charge_ids = charge_ids.clone();
-        invoice.total = total;
-        invoice.finalize()?;
+        let mut unique_ids = std::collections::HashSet::new();
+        for id in &charge_ids {
+            if !unique_ids.insert(*id) {
+                return Err(Error::validation(format!(
+                    "duplicate charge id {id} in invoice finalization"
+                )));
+            }
+        }
         let ctx_clone = ctx.clone();
-        let invoice_clone = invoice.clone();
         let res = self
             .db
             .in_txn::<_, Invoice>(|txn| {
                 Box::pin(async move {
-                    let i = BillingRepository::create_invoice(txn, &invoice_clone).await?;
+                    let _account = BillingRepository::find_account_by_id(txn, account_id)
+                        .await?
+                        .ok_or_else(|| Error::not_found(format!("account {account_id}")))?;
+                    let all_charges =
+                        BillingRepository::list_charges_for_account(txn, account_id).await?;
+                    let existing_invoices =
+                        BillingRepository::list_invoices_for_account(txn, account_id).await?;
+                    let already_invoiced: std::collections::HashSet<Uuid> = existing_invoices
+                        .into_iter()
+                        .filter(|inv| inv.status != InvoiceStatus::Void)
+                        .flat_map(|inv| inv.charge_ids)
+                        .collect();
+                    let selected: Vec<Charge> = all_charges
+                        .into_iter()
+                        .filter(|c| unique_ids.contains(&c.id))
+                        .collect();
+                    if selected.len() != unique_ids.len() {
+                        return Err(Error::validation(
+                            "one or more charge ids do not belong to this account",
+                        ));
+                    }
+                    if selected.iter().any(|c| already_invoiced.contains(&c.id)) {
+                        return Err(Error::conflict(
+                            "one or more charges have already been invoiced",
+                        ));
+                    }
+                    let Some(first) = selected.first() else {
+                        return Err(Error::validation(
+                            "no matching charges found for invoice finalization",
+                        ));
+                    };
+                    let currency = first.amount.currency.clone();
+                    let mut total = Money::zero(currency.clone());
+                    for c in &selected {
+                        total = total.try_add(c.amount.clone())?;
+                    }
+                    let mut invoice = Invoice::new(account_id, currency);
+                    invoice.charge_ids = selected.iter().map(|c| c.id).collect();
+                    invoice.total = total;
+                    invoice.finalize()?;
+                    let i = BillingRepository::create_invoice(txn, &invoice).await?;
                     AuditLogRepository::log(
                         txn,
                         "invoice",
@@ -218,7 +266,10 @@ impl BillingService {
         reference: Option<String>,
         ctx: &UserContext,
     ) -> Result<Payment> {
-        let mut payment = Payment::new(invoice_id, amount.clone(), method);
+        if amount.amount <= rust_decimal::Decimal::ZERO {
+            return Err(Error::validation("payment amount must be positive"));
+        }
+        let mut payment = Payment::new(invoice_id, amount, method);
         payment.reference = reference;
         let ctx_clone = ctx.clone();
         let payment_clone = payment.clone();
@@ -226,10 +277,26 @@ impl BillingService {
             .db
             .in_txn::<_, Payment>(|txn| {
                 Box::pin(async move {
-                    let p = BillingRepository::create_payment(txn, &payment_clone).await?;
-                    let invoice = BillingRepository::find_invoice_by_id(txn, invoice_id)
+                    let invoice = BillingRepository::select_invoice_for_update(txn, invoice_id)
                         .await?
                         .ok_or_else(|| Error::not_found(format!("invoice {invoice_id}")))?;
+                    if !matches!(
+                        invoice.status,
+                        InvoiceStatus::Finalized | InvoiceStatus::PartiallyPaid
+                    ) {
+                        return Err(Error::conflict(format!(
+                            "cannot post payment to invoice in status {:?}",
+                            invoice.status
+                        )));
+                    }
+                    if payment_clone.amount.currency != invoice.total.currency {
+                        return Err(Error::validation(format!(
+                            "payment currency {} does not match invoice currency {}",
+                            payment_clone.amount.currency.0.as_str(),
+                            invoice.total.currency.0.as_str()
+                        )));
+                    }
+                    let p = BillingRepository::create_payment(txn, &payment_clone).await?;
                     let payments =
                         BillingRepository::list_payments_for_invoice(txn, invoice_id).await?;
                     let mut paid = Money::zero(invoice.total.currency.clone());

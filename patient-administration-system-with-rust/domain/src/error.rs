@@ -68,5 +68,11 @@ mod tests {
             "Invalid state transition: a to b"
         );
         assert_eq!(Error::unprocessable("plain").to_string(), "plain");
+        assert_eq!(Error::not_found("item").to_string(), "Not found: item");
+        assert_eq!(Error::conflict("clash").to_string(), "Conflict: clash");
+        assert_eq!(
+            Error::config("bad env").to_string(),
+            "Configuration error: bad env"
+        );
     }
 }

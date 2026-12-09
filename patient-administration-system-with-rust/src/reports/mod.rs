@@ -56,17 +56,18 @@ pub struct Row {
     pub total: i64,
     pub slots: i64,
     pub busy_slots: i64,
-    /// `busy_slots / slots`, `0` when there are no slots.
-    pub utilization: f64,
+    /// `busy_slots / slots`; `null` when there are no slots (RCA-P-3).
+    pub utilization: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Stats {
+    /// How many values there were. With none, every figure below is `null`, not zero (RCA-P-3).
     pub n: i64,
-    pub mean: f64,
-    pub median: f64,
-    pub p90: f64,
-    pub max: f64,
+    pub mean: Option<f64>,
+    pub median: Option<f64>,
+    pub p90: Option<f64>,
+    pub max: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -77,7 +78,8 @@ pub struct Report {
     pub total_appointments: i64,
     pub total_slots: i64,
     pub busy_slots: i64,
-    pub utilization: f64,
+    /// `null` when there are no slots in the range.
+    pub utilization: Option<f64>,
     pub rows: Vec<Row>,
     /// Days from booking to the visit, for appointments in the range.
     pub lead_time_days: Stats,
@@ -99,7 +101,7 @@ impl Report {
             let key = csv_field(&r.key);
             let svc = csv_field(r.service.as_deref().unwrap_or(""));
             out.push_str(&format!(
-                "{key},{svc},{},{},{},{},{},{},{},{},{:.3}\n",
+                "{key},{svc},{},{},{},{},{},{},{},{},{}\n",
                 r.booked,
                 r.attended,
                 r.did_not_attend,
@@ -108,7 +110,9 @@ impl Report {
                 r.total,
                 r.slots,
                 r.busy_slots,
+                // An unknown rate is an empty cell, not 0.000.
                 r.utilization
+                    .map_or_else(String::new, |u| format!("{u:.3}"))
             ));
         }
         out
@@ -116,24 +120,24 @@ impl Report {
 }
 
 fn csv_field(v: &str) -> String {
-    let v = if v.starts_with(['=', '+', '-', '@']) {
+    let v = if v.starts_with(['=', '+', '-', '@', '\t', '\r']) {
         format!("'{v}")
     } else {
         v.to_string()
     };
-    if v.contains([',', '"', '\n']) {
+    if v.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", v.replace('"', "\"\""))
     } else {
         v
     }
 }
 
-fn ratio(n: i64, of: i64) -> f64 {
-    // RCA-DECL-1: no figures to compare reads as 0 here (RCA-P-3 backlog: an absent rate should be `None`).
-    crate::arith::ratio(n, of).map_or(0.0, |r| (r * 1000.0).round() / 1000.0)
+/// To three places; `None` when there is nothing to divide by (RCA-P-3).
+fn ratio(n: i64, of: i64) -> Option<f64> {
+    crate::arith::ratio(n, of).map(|r| (r * 1000.0).round() / 1000.0)
 }
 
-/// Mean, median, 90th percentile (nearest rank) and maximum. All zero for no values.
+/// Mean, median, 90th percentile (nearest rank) and maximum. All `None` for no values.
 #[expect(
     clippy::arithmetic_side_effects,
     reason = "RCA-EXC-2: the early return leaves `n` at least 1, so `max(1) - 1` and `n - 1` cannot underflow"
@@ -155,15 +159,14 @@ pub fn stats(mut v: Vec<f64>) -> Stats {
     let at = |p: f64| {
         v.get((((p * n as f64).ceil() as usize).max(1) - 1).min(n - 1))
             .copied()
-            .unwrap_or(0.0) // RCA-DECL-1: `n` is at least 1 here, so a value exists
     };
     let round = |x: f64| (x * 100.0).round() / 100.0;
     Stats {
         n: n as i64,
-        mean: round(v.iter().fold(0.0, |total, x| total + x) / n as f64),
-        median: round(at(0.5)),
-        p90: round(at(0.9)),
-        max: round(v.last().copied().unwrap_or(0.0)),
+        mean: Some(round(v.iter().fold(0.0, |total, x| total + x) / n as f64)),
+        median: at(0.5).map(round),
+        p90: at(0.9).map(round),
+        max: v.last().copied().map(round),
     }
 }
 
@@ -233,7 +236,7 @@ impl ReportService {
         to: Timestamp,
         group: GroupBy,
     ) -> Result<Vec<Row>> {
-        let tz = crate::time::zone_name(&crate::inbound::messages::timezone());
+        let tz = crate::time::zone_name(&crate::inbound::messages::timezone()?);
         let (appt_key, slot_key) = match group {
             GroupBy::Day => (
                 "to_char(a.start_datetime AT TIME ZONE $3::text, 'YYYY-MM-DD')",
@@ -379,11 +382,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_stats_of_nothing_are_zero() {
+    fn test_stats_of_nothing_are_absent_not_zero() {
         let s = stats(vec![]);
         assert_eq!(
             (s.n, s.mean, s.median, s.p90, s.max),
-            (0, 0.0, 0.0, 0.0, 0.0)
+            (0, None, None, None, None)
         );
     }
 
@@ -391,22 +394,49 @@ mod tests {
     fn test_stats_use_nearest_rank_percentiles() {
         let s = stats((1..=10).map(f64::from).collect());
         assert_eq!(s.n, 10);
-        assert_eq!(s.mean, 5.5);
-        assert_eq!(s.median, 5.0);
-        assert_eq!(s.p90, 9.0);
-        assert_eq!(s.max, 10.0);
-        assert_eq!(stats(vec![7.0]).median, 7.0);
+        assert_eq!(s.mean, Some(5.5));
+        assert_eq!(s.median, Some(5.0));
+        assert_eq!(s.p90, Some(9.0));
+        assert_eq!(s.max, Some(10.0));
+        assert_eq!(stats(vec![7.0]).median, Some(7.0));
     }
 
     #[test]
-    fn test_ratio_is_zero_for_nothing_and_rounded_otherwise() {
-        assert_eq!(ratio(0, 0), 0.0);
-        assert_eq!(ratio(1, 3), 0.333);
+    fn test_ratio_is_absent_for_nothing_and_rounded_otherwise() {
+        assert_eq!(ratio(0, 0), None);
+        assert_eq!(ratio(0, 4), Some(0.0), "a real zero stays one");
+        assert_eq!(ratio(1, 3), Some(0.333));
+    }
+
+    #[test]
+    fn test_csv_leaves_an_unknown_utilization_empty() {
+        let report = Report {
+            from: Timestamp::UNIX_EPOCH,
+            to: Timestamp::UNIX_EPOCH,
+            group_by: "day",
+            total_appointments: 1,
+            total_slots: 0,
+            busy_slots: 0,
+            utilization: None,
+            rows: vec![Row {
+                key: "d".into(),
+                total: 1,
+                ..Default::default()
+            }],
+            lead_time_days: Stats::default(),
+            open_pathway_weeks: Stats::default(),
+            breaching_pathways: 0,
+            pathway_weeks: Vec::new(),
+        };
+        assert_eq!(report.to_csv().lines().nth(1), Some("d,,0,0,0,0,0,1,0,0,"));
     }
 
     #[test]
     fn test_csv_defuses_formulas() {
         assert_eq!(csv_field("=1+1"), "'=1+1");
         assert_eq!(csv_field("a,b"), "\"a,b\"");
+        assert_eq!(GroupBy::parse("day"), Some(GroupBy::Day));
+        assert_eq!(GroupBy::parse("schedule"), Some(GroupBy::Schedule));
+        assert_eq!(GroupBy::parse("other"), None);
     }
 }

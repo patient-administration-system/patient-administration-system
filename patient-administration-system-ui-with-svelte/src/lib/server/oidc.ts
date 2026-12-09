@@ -69,6 +69,7 @@ export interface IdTokenClaims {
   iss: string;
   sub: string;
   aud: string | string[];
+  azp?: string;
   exp: number;
   iat?: number;
   nbf?: number;
@@ -241,6 +242,9 @@ export function verifyIdToken(idToken: string, keys: Jwk[], expect: IdTokenExpec
   }
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if (!aud.includes(expect.audience)) throw new OidcError("id_token", "wrong audience");
+  if ((aud.length > 1 || claims.azp !== undefined) && claims.azp !== expect.audience) {
+    throw new OidcError("id_token", "wrong authorized party");
+  }
   if (typeof claims.exp !== "number" || claims.exp + skew < now) {
     throw new OidcError("id_token", "expired");
   }

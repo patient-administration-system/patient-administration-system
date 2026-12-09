@@ -235,5 +235,24 @@ mod tests {
         }
         assert!(rtt_status_from_str("waiting").is_err());
         assert!(rtt_event_kind_from_str("rewound").is_err());
+
+        // Overflow u32 -> i32 in pathway_to_row and negative i32 -> u32 in pathway_from_model.
+        let mut p = RTTPathway::new(Uuid::new_v4(), "cardiology");
+        p.breach_weeks = u32::MAX;
+        assert!(pathway_to_row(&p).is_err());
+
+        let now = jiff::Timestamp::now();
+        let bad_model = rtt_pathway::Model {
+            id: Uuid::new_v4(),
+            person_id: Uuid::new_v4(),
+            target_service: "cardiology".into(),
+            breach_weeks: -1,
+            status: "active".into(),
+            started_at: now,
+            stopped_at: None,
+            created_at: now,
+            updated_at: now,
+        };
+        assert!(pathway_from_model(bad_model).is_err());
     }
 }

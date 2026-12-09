@@ -87,11 +87,11 @@ pub async fn overdue(
         Ok(p) => p,
         Err(e) => return error_to_response(e),
     };
-    let today = state
-        .clock
-        .now()
-        .to_zoned_datetime(crate::inbound::messages::timezone())
-        .date();
+    let tz = match crate::inbound::messages::timezone() {
+        Ok(tz) => tz,
+        Err(e) => return error_to_response(e),
+    };
+    let today = state.clock.now().to_zoned_datetime(tz).date();
     match ClinicalPriorityService::new(state.db.clone())
         .overdue(today, page.rows())
         .await

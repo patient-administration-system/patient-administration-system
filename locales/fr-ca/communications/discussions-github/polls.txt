@@ -1,0 +1,26 @@
+Quel canal d'envoi de messages aux patients devons-nous brancher en premier ?
+
+## Description
+
+**Contexte.** Le Système d'administration des patients peut rédiger des rappels et d'autres messages à l'intention des patients, mais il ne les envoie pas encore par un véritable fournisseur. Chaque fournisseur se brancherait sur la même interface ; le premier est donc une question d'ordre, non de conception. Les canaux nationaux de messagerie des services de santé pourraient remplacer des contrats distincts avec des fournisseurs, mais chacun exige une démarche d'intégration auprès de l'organisation qui l'exploite. L'état actuel figure dans le chemin vers la production :
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**La décision.** Quel canal brancher et tester en premier.
+
+**Comment le résultat sera utilisé.** Les mainteneurs liront les votes et, surtout, les commentaires, en regard de ce que chaque option exige (un contrat, une intégration ou un environnement de test). Le résultat est indicatif, non contraignant.
+
+**Échéance.** Ce sondage se termine le [date à renseigner].
+
+Les votes nous disent quoi. Les commentaires nous disent pourquoi ; dites-nous donc à quoi vous l'utiliseriez.
+
+## Question du sondage
+
+Quel canal d'envoi de messages aux patients devons-nous brancher en premier ?
+
+## Options
+
+1. Courriel
+2. Texto (SMS) via un fournisseur commercial
+3. WhatsApp Business
+4. Un canal national de messagerie des services de santé
+5. Autre (précisez dans les commentaires)

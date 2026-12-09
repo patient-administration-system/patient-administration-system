@@ -228,11 +228,13 @@ impl AdtService {
     ///
     /// Transactional steps: lock the bed (must be `Reserved` — anything
     /// else means the reservation already advanced or never existed),
-    /// locate the patient's most-recent Planned inpatient encounter
-    /// (404 if none), flip bed → `Available` via the regular state-
+    /// find the encounter the bed's hold records (409 if it is held for someone
+    /// else; with no hold, the patient's most-recent Planned inpatient
+    /// encounter, 404 if none), flip bed → `Available` via the regular state-
     /// machine transition (`Reserved → Available` is legal), set the
     /// encounter status → `Cancelled` via the regular state machine
-    /// (`Planned → Cancelled` is legal), write audit + outbox, commit.
+    /// (`Planned → Cancelled` is legal; one no longer Planned is left as it is),
+    /// write audit + outbox, commit.
     pub async fn cancel_pre_admit(
         &self,
         person_id: Uuid,
@@ -256,24 +258,16 @@ impl AdtService {
                             bed.status
                         )));
                     }
-                    let enc =
-                        EncounterRepository::find_latest_planned_inpatient_for_patient(
-                            txn,
-                            person_id,
-                        )
-                        .await?
-                        .ok_or_else(|| {
-                            Error::not_found(format!(
-                                "patient {person_id} has no planned inpatient encounter to cancel"
-                            ))
-                        })?;
+                    let (enc, planned) =
+                        Self::pre_admitted_encounter(txn, bed_id, person_id).await?;
                     BedRepository::update_status(txn, bed_id, BedStatus::Available).await?;
-                    let enc = EncounterRepository::set_status(
-                        txn,
-                        enc.id,
-                        EncounterStatus::Cancelled,
-                    )
-                    .await?;
+                    // As the expiry sweep does: an encounter that has moved on is a real one and stays.
+                    let enc = if planned {
+                        EncounterRepository::set_status(txn, enc.id, EncounterStatus::Cancelled)
+                            .await?
+                    } else {
+                        enc
+                    };
                     Self::close_reservation(txn, bed_id, "cancelled", ctx_clone.user_id.as_deref())
                         .await?;
                     AuditLogRepository::log(

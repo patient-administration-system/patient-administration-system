@@ -70,16 +70,56 @@ impl Default for Weights {
 }
 
 impl Weights {
+    /// Validate that every configured weight is finite and within safe numeric bounds (RCA-FLT-2, RCA-IN-4).
+    pub fn validate(&self) -> Result<(), crate::error::Error> {
+        if !self.base.is_finite() || !(0.0..=1.0).contains(&self.base) {
+            return Err(crate::error::Error::config(
+                "PAS_NOSHOW_WEIGHTS: base must be finite and in 0.0..=1.0",
+            ));
+        }
+        if !self.history.is_finite() || !(0.0..=1.0).contains(&self.history) {
+            return Err(crate::error::Error::config(
+                "PAS_NOSHOW_WEIGHTS: history must be finite and in 0.0..=1.0",
+            ));
+        }
+        if !self.prior_visits.is_finite() || self.prior_visits <= 0.0 {
+            return Err(crate::error::Error::config(
+                "PAS_NOSHOW_WEIGHTS: prior_visits must be finite and > 0",
+            ));
+        }
+        if !self.lead.is_finite() || self.lead < 0.0 {
+            return Err(crate::error::Error::config(
+                "PAS_NOSHOW_WEIGHTS: lead must be finite and >= 0",
+            ));
+        }
+        if self.age.values().any(|v| !v.is_finite() || *v < 0.0) {
+            return Err(crate::error::Error::config(
+                "PAS_NOSHOW_WEIGHTS: age weights must be finite and >= 0",
+            ));
+        }
+        if self.weekday.iter().any(|v| !v.is_finite()) || self.period.iter().any(|v| !v.is_finite())
+        {
+            return Err(crate::error::Error::config(
+                "PAS_NOSHOW_WEIGHTS: weekday and period weights must be finite",
+            ));
+        }
+        Ok(())
+    }
+
     /// `PAS_NOSHOW_WEIGHTS` as JSON overriding any of the defaults. Unset is the defaults (RCA-IN-3); a value
     /// that is set and not readable is an error, never the defaults (RCA-IN-2).
     pub fn from_env() -> Result<Self, crate::error::Error> {
         match env::text("PAS_NOSHOW_WEIGHTS") {
             None => Ok(Self::default()),
-            Some(v) => serde_json::from_str(&v).map_err(|e| {
-                crate::error::Error::config(format!(
-                    "PAS_NOSHOW_WEIGHTS must be valid weights JSON: {e}"
-                ))
-            }),
+            Some(v) => {
+                let parsed: Self = serde_json::from_str(&v).map_err(|e| {
+                    crate::error::Error::config(format!(
+                        "PAS_NOSHOW_WEIGHTS must be valid weights JSON: {e}"
+                    ))
+                })?;
+                parsed.validate()?;
+                Ok(parsed)
+            }
         }
     }
 }
@@ -125,9 +165,27 @@ pub fn compute(i: &Inputs, w: &Weights) -> Assessment {
         clippy::cast_precision_loss,
         reason = "RCA-CONV-4: the counts are of one person's past appointments, far below 2^53"
     )]
-    let shrunk = (i.past_missed as f64 + w.prior_visits * w.base) / (n as f64 + w.prior_visits);
+    let denom = n as f64 + w.prior_visits;
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_precision_loss,
+        reason = "RCA-CONV-4: the count is of one person's past appointments, far below 2^53"
+    )]
+    let shrunk = if denom.is_finite() && denom > 0.0 {
+        (i.past_missed as f64 + w.prior_visits * w.base) / denom
+    } else {
+        w.base
+    };
     let history = w.history * (shrunk - w.base);
-    let lead = w.lead * (i.lead_days.clamp(0.0, 90.0) / 90.0);
+    // FR-132: lead time scales linearly from 0 up to the 90-day cap (non-finite treated as 0).
+    let capped_lead = if !i.lead_days.is_finite() || i.lead_days <= 0.0 {
+        0.0
+    } else if i.lead_days >= 90.0 {
+        90.0
+    } else {
+        i.lead_days
+    };
+    let lead = w.lead * (capped_lead / 90.0);
     let age = i
         .age_band
         .as_ref()
@@ -145,7 +203,15 @@ pub fn compute(i: &Inputs, w: &Weights) -> Assessment {
         .copied()
         .unwrap_or(0.0);
     let points = |x: f64| (x * 1000.0).round() / 10.0;
-    let probability = (w.base + history + lead + age + weekday + period).clamp(0.01, 0.95);
+    // FR-132: the resulting probability MUST stay inside 1% to 95%.
+    let raw_probability = w.base + history + lead + age + weekday + period;
+    let probability = if !raw_probability.is_finite() || raw_probability < 0.01 {
+        0.01
+    } else if raw_probability > 0.95 {
+        0.95
+    } else {
+        raw_probability
+    };
     let factors = vec![
         Factor {
             name: "base_rate".into(),
@@ -300,5 +366,147 @@ mod env_tests {
         assert!((card.lead - 0.5).abs() < 1e-9);
         assert!((card.base - d.base).abs() < 1e-9);
         assert_eq!(card.period, d.period);
+        assert!(
+            with_var(
+                "PAS_NOSHOW_WEIGHTS",
+                Some(r#"{"prior_visits":0}"#),
+                Weights::from_env
+            )
+            .is_err(),
+            "zero prior_visits would divide by zero on n==0"
+        );
+        assert!(
+            with_var(
+                "PAS_NOSHOW_WEIGHTS",
+                Some(r#"{"age":{"18-24":-0.1}}"#),
+                Weights::from_env
+            )
+            .is_err(),
+            "negative age weights are refused (FR-132)"
+        );
+    }
+
+    #[test]
+    fn compute_never_emits_nan_even_for_zero_prior_or_nan_lead() {
+        let w = Weights {
+            prior_visits: 0.0,
+            ..Weights::default()
+        };
+        let out = compute(
+            &Inputs {
+                past_missed: 0,
+                past_attended: 0,
+                lead_days: f64::NAN,
+                age_band: None,
+                weekday: 0,
+                hour: 9,
+            },
+            &w,
+        );
+        assert!(out.probability.is_finite());
+        assert!((0.01..=0.95).contains(&out.probability));
+    }
+
+    #[test]
+    fn validate_refuses_every_out_of_bounds_or_non_finite_weight_and_card_reads_env() {
+        let bad_base = Weights {
+            base: 1.5,
+            ..Default::default()
+        };
+        assert!(bad_base.validate().is_err());
+
+        let bad_history = Weights {
+            history: -0.1,
+            ..Default::default()
+        };
+        assert!(bad_history.validate().is_err());
+
+        let bad_lead = Weights {
+            lead: -0.05,
+            ..Default::default()
+        };
+        assert!(bad_lead.validate().is_err());
+
+        let mut bad_weekday = Weights::default();
+        bad_weekday.weekday[0] = f64::INFINITY;
+        assert!(bad_weekday.validate().is_err());
+
+        let mut bad_period = Weights::default();
+        bad_period.period[2] = f64::NAN;
+        assert!(bad_period.validate().is_err());
+
+        let card = with_var("PAS_NOSHOW_WEIGHTS", None, Weights::from_env_for_card).unwrap();
+        assert!((card.base - Weights::default().base).abs() < 1e-9);
+    }
+
+    #[test]
+    fn compute_covers_lead_bounds_periods_age_and_probability_bounds() {
+        let mut w = Weights::default();
+        w.age.insert("18-24".into(), 0.25);
+        w.weekday[2] = 0.05;
+        w.period = [0.01, 0.02, 0.03];
+
+        // Mid-range lead, afternoon, known age band, past visits present.
+        let mid = compute(
+            &Inputs {
+                past_missed: 3,
+                past_attended: 7,
+                lead_days: 45.0,
+                age_band: Some("18-24".into()),
+                weekday: 2,
+                hour: 14,
+            },
+            &w,
+        );
+        assert_eq!(mid.sample_size, 10);
+        assert!(mid.factors.iter().any(|f| f.detail.contains("3 of 10")));
+        assert!(mid.factors.iter().any(|f| f.detail == "18-24"));
+
+        // Lead capped at 90, evening period, probability capped at 0.95.
+        let mut high_w = w.clone();
+        high_w.base = 0.9;
+        high_w.lead = 0.5;
+        let capped_hi = compute(
+            &Inputs {
+                past_missed: 20,
+                past_attended: 0,
+                lead_days: 150.0,
+                age_band: Some("18-24".into()),
+                weekday: 9,
+                hour: 20,
+            },
+            &high_w,
+        );
+        assert!((capped_hi.probability - 0.95).abs() < 1e-9);
+
+        // Negative lead floored to 0, probability floored to 0.01.
+        let low_w = Weights {
+            base: 0.0,
+            period: [-0.5, 0.0, 0.0],
+            ..Default::default()
+        };
+        let floored_lo = compute(
+            &Inputs {
+                past_missed: 0,
+                past_attended: 10,
+                lead_days: -5.0,
+                age_band: None,
+                weekday: 0,
+                hour: 8,
+            },
+            &low_w,
+        );
+        assert!((floored_lo.probability - 0.01).abs() < 1e-9);
+
+        // Verify serde + OpenAPI schema round-trip on Factor, Assessment, and WeightsCard.
+        let card = Weights::from_env_for_card().expect("default card");
+        let card_json = serde_json::to_string(&card).expect("serialize card");
+        let card_rt: WeightsCard = serde_json::from_str(&card_json).expect("deserialize card");
+        assert!((card_rt.base - card.base).abs() < 1e-9);
+        let _ = format!("{:?} {:?}", card_rt.clone(), floored_lo.clone());
+        let factor_json = serde_json::to_string(&floored_lo.factors[0]).expect("serialize factor");
+        let _: Factor = serde_json::from_str(&factor_json).expect("deserialize factor");
+        let _ = <Factor as utoipa::PartialSchema>::schema();
+        let _ = <WeightsCard as utoipa::PartialSchema>::schema();
     }
 }

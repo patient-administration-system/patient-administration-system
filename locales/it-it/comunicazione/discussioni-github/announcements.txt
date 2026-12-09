@@ -1,0 +1,31 @@
+Benvenuti nelle discussioni di Patient Administration System
+
+Abbiamo aperto le discussioni per Patient Administration System. È un sistema amministrativo (non clinico) a codice aperto per ospedali e ambulatori, che gestisce gli appuntamenti prenotati, i promemoria e le relative risposte, le liste d'attesa, le richieste di visita, i trasferimenti e le richieste di visita in videoconferenza. Qui può porre domande, proporre modifiche e condividere ciò che ha realizzato con il sistema.
+
+## Cosa può fare qui
+
+- Porre una domanda senza aprire una segnalazione (issue).
+- Proporre un'idea e ricevere un parere prima che venga scritto il codice.
+- Leggere gli annunci del responsabile del progetto, ad esempio le nuove versioni e i cambi di direzione.
+
+## A che punto siamo
+
+Il sistema è stato realizzato e collaudato, ma **non è ancora utilizzato con pazienti reali**. Gran parte di ciò che manca richiede persone o soggetti esterni: la nomina di un responsabile della sicurezza clinica, l'approvazione della valutazione d'impatto sulla protezione dei dati, il collegamento con fornitori di messaggistica reali, un test di penetrazione esterno, prove di usabilità con pazienti e personale e la revisione delle traduzioni da parte di madrelingua. Il percorso verso la produzione elenca ogni voce con una stima dello stato di avanzamento.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+## A chi rivolgersi
+
+- **Domande** sull'esecuzione o sull'uso del sistema: Domande e risposte
+- **Proposte** di funzionalità o modifiche: Idee
+- **Scelte** per cui serve la Sua opinione: Sondaggi
+- **Ciò che ha realizzato o provato** con il sistema: Mostra e racconta
+- **Altre conversazioni**, presentazioni e simili: Generale
+- **Errori**: apra una segnalazione (issue) su https://github.com/patient-administration-system/patient-administration-system/issues.
+- **Questioni di sicurezza**: non le pubblichi qui; segua la politica di sicurezza su https://github.com/patient-administration-system/patient-administration-system/blob/main/SECURITY.md.
+
+Prima di contribuire con del codice, legga le linee guida per i contributi.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/CONTRIBUTING.md
+
+## Primi passi
+
+Si presenti pure nella categoria Generale: chi è e come è arrivato/a qui? Può anche commentare questo post; se qualcosa sulle discussioni non Le è chiaro, lo chieda in una risposta.

@@ -542,4 +542,44 @@ mod tests {
         );
         assert!(check_window(now, now + crate::time::days(180)).is_ok());
     }
+
+    #[tokio::test]
+    async fn pifu_open_and_open_requests_reject_invalid_service_override_and_route() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let svc = PifuService::new(pool);
+        let now = Timestamp::now();
+        let exp = now + crate::time::days(60);
+        let ctx = UserContext::system();
+
+        let blank_svc = NewEpisode {
+            service_type: "   ",
+            conditions: "Call clinic if symptoms return or worsen.",
+            opened_by: "Dr Evans",
+            expires_at: exp,
+            urgent_override_by: None,
+        };
+        assert!(
+            svc.open(Uuid::new_v4(), &blank_svc, now, &ctx)
+                .await
+                .is_err()
+        );
+
+        let bad_override = NewEpisode {
+            service_type: "dermatology",
+            conditions: "Call clinic if symptoms return or worsen.",
+            opened_by: "Dr Evans",
+            expires_at: exp,
+            urgent_override_by: Some("   "),
+        };
+        assert!(
+            svc.open(Uuid::new_v4(), &bad_override, now, &ctx)
+                .await
+                .is_err()
+        );
+
+        assert!(svc.open_requests("invalid_route", 20).await.is_err());
+    }
 }

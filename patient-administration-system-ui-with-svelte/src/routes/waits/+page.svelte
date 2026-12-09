@@ -4,7 +4,8 @@
   import ListCut from "#lib/ListCut.svelte";
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
-  const day = (iso: string) => new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium" }).format(new Date(iso));
+  const day = (iso: string) =>
+    new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeZone: data.timeZone }).format(new Date(iso));
 </script>
 
 <svelte:head><title>{t("waits.title")} – {t("app.name")}</title></svelte:head>

@@ -166,7 +166,7 @@ export class RedisSessionStore implements SessionStore {
   }
 
   async delete(id: string | null | undefined): Promise<void> {
-    if (id) await this.redis.command("DEL", KEY.session + id);
+    if (id && TOKEN.test(id)) await this.redis.command("DEL", KEY.session + id);
   }
 
   async endedIdle(id: string | null | undefined): Promise<boolean> {

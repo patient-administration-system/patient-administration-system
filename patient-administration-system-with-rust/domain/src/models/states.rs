@@ -78,5 +78,9 @@ mod tests {
         assert_eq!(schema["enum"], serde_json::json!(Sample::NAMES));
         assert_eq!(serde_json::to_value(Sample::FirstOne).unwrap(), "first_one");
         assert_eq!("second".parse::<Sample>().unwrap(), Sample::Second);
+        assert!("third".parse::<Sample>().is_err());
+        assert_eq!(Sample::FirstOne.to_string(), "first_one");
+        assert!(Sample::FirstOne == "first_one");
+        assert!(Sample::Second != "first_one");
     }
 }

@@ -182,3 +182,16 @@ pub fn mint(key: &SigningKey, spec: &TokenSpec) -> Result<String, String> {
     b.try_sign(&private)
         .map_err(|e| format!("signing failed: {e}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unhex_and_write_file_reject_invalid_inputs() {
+        assert!(unhex("short").is_err());
+        assert!(unhex(&"zz".repeat(32)).is_err());
+        let bad_dir = Path::new("/nonexistent/pas-token-issuer-dir/key.bin");
+        assert!(write_file(bad_dir, b"x", 0o600).is_err());
+    }
+}

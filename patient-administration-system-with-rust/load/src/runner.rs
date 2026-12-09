@@ -293,7 +293,7 @@ mod tests {
 
     #[tokio::test]
     async fn closed_and_open_phases_drive_requests_and_report_shedding() {
-        let _provider = rustls::crypto::ring::default_provider().install_default();
+        let _provider = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let (base, server) = test_server(Duration::from_millis(20)).await;
         let ctx = context(base);
 
@@ -352,5 +352,47 @@ mod tests {
         );
 
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn impossible_durations_and_non_positive_or_infinite_rates_send_nothing() {
+        let _provider = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        let ctx = context("http://127.0.0.1:9".into());
+
+        // Duration::MAX overflows Instant::now() + duration in both closed and open runners.
+        let closed_overflow = Phase {
+            name: "closed-overflow".into(),
+            workers: 1,
+            duration: Duration::MAX,
+            rate: None,
+            check: Check::None,
+        };
+        let (rec, _) = run_phase(&ctx, Scenario::Read, &closed_overflow).await;
+        assert!(rec.summarise(Duration::from_secs(1)).is_empty());
+
+        let open_overflow = Phase {
+            name: "open-overflow".into(),
+            workers: 1,
+            duration: Duration::MAX,
+            rate: Some(10.0),
+            check: Check::None,
+        };
+        let (rec, _) = run_phase(&ctx, Scenario::Read, &open_overflow).await;
+        assert!(rec.summarise(Duration::from_secs(1)).is_empty());
+
+        for bad_rate in [0.0, -5.0, f64::NAN, f64::INFINITY] {
+            let phase = Phase {
+                name: "bad-rate".into(),
+                workers: 1,
+                duration: Duration::from_millis(50),
+                rate: Some(bad_rate),
+                check: Check::None,
+            };
+            let (rec, _) = run_phase(&ctx, Scenario::Read, &phase).await;
+            assert!(
+                rec.summarise(Duration::from_secs(1)).is_empty(),
+                "rate {bad_rate} must send nothing"
+            );
+        }
     }
 }

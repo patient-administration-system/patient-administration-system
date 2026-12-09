@@ -485,3 +485,62 @@ async fn the_http_api_takes_one_reply_and_a_json_or_csv_batch_with_per_row_resul
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 }
+
+/// FR-20 (AUD-1): a move refused by a check made only when booking, here a slot held for someone else, leaves
+/// the original appointment exactly as it was, and says the same when sent again.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_move_refused_while_booking_keeps_the_original_appointment() {
+    use patient_administration_system::db::row::RowExt;
+    use patient_administration_system::db::sql::{Conn, Stmt};
+    let w = world(6).await;
+    let target = common::free_slot(&w.state.db, w.schedule, 9).await;
+    w.state
+        .db
+        .run(Stmt::new(
+            "INSERT INTO slot_proposals (id, slot_id, person_id, status, expires_at, held_at) \
+             VALUES ($1, $2, $3, 'held', now() + interval '1 hour', now())",
+            [
+                Uuid::new_v4().into(),
+                target.id.into(),
+                Uuid::new_v4().into(),
+            ],
+        ))
+        .await
+        .unwrap();
+    let events = async || {
+        w.state
+            .db
+            .one(Stmt::new(
+                "SELECT count(*) AS n FROM outbox_events WHERE payload::text LIKE '%' || $1 || '%'",
+                [w.appt.id.to_string().into()],
+            ))
+            .await
+            .unwrap()
+            .unwrap()
+            .col::<i64>("n")
+            .unwrap()
+    };
+    let before = events().await;
+    let mut r = reply(&w, "held", ReplyAction::Rebook);
+    r.new_slot_id = Some(target.id);
+    for duplicate in [false, true] {
+        let out = w
+            .state
+            .writeback
+            .apply(r.clone(), &UserContext::system())
+            .await
+            .unwrap();
+        assert_eq!(out.status, ReplyStatus::Rejected);
+        assert_eq!(out.reject_reason.as_deref(), Some("slot_unavailable"));
+        assert_eq!(out.duplicate, duplicate);
+        let a = AppointmentRepository::find_by_id(&w.state.db, w.appt.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(a.status, AppointmentStatus::Booked);
+        assert_eq!(slot_status(&w, w.slot).await, SlotStatus::Busy);
+        assert_eq!(slot_status(&w, target.id).await, SlotStatus::Free);
+        assert_eq!(events().await, before, "no release or cancellation event");
+    }
+}

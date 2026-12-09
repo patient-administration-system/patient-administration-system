@@ -60,6 +60,7 @@ impl SchedulingService {
         link: EntryLink,
         ctx: &UserContext,
     ) -> Result<Appointment> {
+        AppointmentRepository::lock_patient(txn, person_id).await?;
         if let EntryLink::Explicit(entry_id) = link {
             let entry = WaitlistRepository::find_entry_by_id(txn, entry_id)
                 .await?

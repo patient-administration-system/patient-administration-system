@@ -1,7 +1,11 @@
 # NHS Digital Technology Assessment Criteria (DTAC) v2.0: self-assessment
 
 Self-assessment of this repository against the NHS Digital Technology Assessment
-Criteria form v2.0, using the [checklist](checklist.md). Assessed 2026-10-18. It is an engineering assessment by the maintainer's tooling, not a
+Criteria form v2.0, using the [checklist](checklist.md).
+
+**Assessed:** 2026-10-18, server v0.44.0. **Review by:** 2027-04-18.
+
+`just docs-scripts` fails once the review date has passed or the server's major version is no longer the one assessed (`scripts/check-dtac-review.py`, OEMR-9); the review then updates this line. It is an engineering assessment by the maintainer's tooling, not a
 submission, an attestation, or legal advice, and nobody has audited it.
 
 ## How to read this

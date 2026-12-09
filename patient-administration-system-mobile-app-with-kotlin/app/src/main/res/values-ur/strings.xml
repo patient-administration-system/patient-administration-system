@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- اردو. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Names without "mobile_" reuse the web UI اردو (ur-001.json); the "mobile_" names, status_other and modality_* are new drafts. -->
+<resources>
+    <string name="app_name">نظامِ انتظامِ مریض</string>
+    <string name="myAppointments_title">میری ملاقاتیں</string>
+    <string name="myAppointments_empty">آپ کی کوئی ملاقات نہیں ہے۔</string>
+    <string name="mobile_upcoming">آنے والی ملاقاتیں</string>
+    <string name="mobile_past">گزشتہ ملاقاتیں</string>
+    <string name="mobile_when">کب</string>
+    <string name="mobile_how">طریقہ</string>
+    <string name="mobile_status">حالت</string>
+    <string name="mobile_loading">آپ کی ملاقاتیں لوڈ ہو رہی ہیں</string>
+    <string name="mobile_retry">دوبارہ کوشش کریں</string>
+    <string name="mobile_demoNotice">یہ نمونے کی ملاقاتیں ہیں، آپ کی نہیں۔ ایپ کا یہ ورژن NHS سے منسلک نہیں ہے۔</string>
+    <string name="mobile_error_title">کچھ غلط ہو گیا</string>
+    <string name="mobile_error_unreachable">ملاقاتوں کی سروس تک رسائی نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔</string>
+    <string name="error_401">جاری رکھنے کے لیے براہِ کرم سائن اِن کریں۔</string>
+    <string name="error_403">آپ کو اس صفحے تک رسائی حاصل نہیں ہے۔</string>
+    <string name="error_502">جس سروس پر یہ صفحہ منحصر ہے وہ دستیاب نہیں ہے۔</string>
+    <string name="status_proposed">تجویز کردہ</string>
+    <string name="status_booked">بُک شدہ</string>
+    <string name="status_arrived">پہنچ گئے</string>
+    <string name="status_fulfilled">مکمل</string>
+    <string name="status_cancelled">منسوخ</string>
+    <string name="status_no_show">حاضر نہیں ہوئے</string>
+    <string name="status_other">دیگر</string>
+    <string name="modality_in_person">بالمشافہ</string>
+    <string name="modality_video">ویڈیو</string>
+    <string name="modality_phone">فون</string>
+    <string name="modality_other">دیگر</string>
+</resources>

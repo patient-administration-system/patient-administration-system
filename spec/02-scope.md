@@ -24,4 +24,4 @@
 
 ## Not yet in scope but planned
 
-Real carrier integrations for each message channel, two-way replies, released-slot backfill, a risk score that only ever adds support. See [`../tasks.md`](../tasks.md).
+Real carrier integrations for each message channel (SMS, email, WhatsApp, Apple Messages, IVR calling), real transport provider integration, and live mobile-app API sign-in once NFR-35 and NFR-37/38 hold. Two-way replies, released-slot backfill, and the gated support-only no-show score are built in code (see [`06-functional-requirements.md`](06-functional-requirements.md) and [`../tasks.md`](../tasks.md)).

@@ -226,4 +226,14 @@ mod tests {
         let csv = format!("{HEADER}m1,cancel,{A},{P},sms,too_busy,,\n");
         assert!(parse_csv(csv.as_bytes()).is_err());
     }
+
+    #[test]
+    fn test_csv_refuses_batch_exceeding_max_batch() {
+        let mut csv = String::from(HEADER);
+        for i in 0..=MAX_BATCH {
+            csv.push_str(&format!("m{i},confirm,{A},{P},sms,,,\n"));
+        }
+        let err = parse_csv(csv.as_bytes()).unwrap_err().to_string();
+        assert!(err.contains("at most"), "{err}");
+    }
 }

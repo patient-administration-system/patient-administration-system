@@ -1,0 +1,44 @@
+Mostre e conte: o que você construiu ou experimentou com o Patient Administration System?
+
+Esta categoria existe para mostrar o que você fez com o projeto: uma implantação de teste com dados de exemplo, uma integração, um script, um relatório, uma tradução ou algo que aprendeu no caminho. Abaixo estão um modelo e o meu próprio exemplo.
+
+## Modelo
+
+Copie-o para uma nova discussão.
+
+```
+## O que é
+[Uma frase.]
+
+## Por que você o construiu
+[Duas ou três frases.]
+
+## Mostre
+[Uma captura de tela, um trecho curto de código ou um link.]
+
+## Como experimentar
+[Alguns passos.]
+
+## O que foi difícil ou surpreendente
+[Uma coisa.]
+
+## O que você deseja
+[Opiniões, contribuições ou que outras pessoas o usem.]
+```
+
+Use apenas dados de exemplo. Nunca compartilhe dados de pacientes reais, nem em capturas de tela.
+
+## Meu exemplo: o Caminho para a produção, com um controle deslizante por item
+
+**O que é.** Uma lista de tudo o que o sistema ainda precisa antes de poder ser usado com pacientes reais, com uma estimativa de progresso de 0 % a 100 % para cada item.
+
+**Por que o construí.** "Ainda não está pronto para produção" não diz ao leitor o que falta nem em que ponto está. Uma lista com números honestos por item explica as duas coisas e mostra, de quebra, que a maior parte do que falta depende de pessoas, não de código: um responsável pela segurança clínica, a aprovação de proteção de dados, um teste de invasão independente e testes de usabilidade.
+
+**Mostre.** A lista e a base de cada número.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/governance/path-to-production.md
+
+**Como experimentar.** Abra o link, escolha um item que você conheça bem e avalie se o número está certo.
+
+**O que foi difícil ou surpreendente.** Ao escrever a lista, percebi que a antiga estava atrasada em relação à realidade: cinco itens concluídos ainda não estavam marcados como concluídos.
+
+**O que desejo.** Diga-me qual estimativa lhe parece errada e por quê; depois, mostre abaixo, em uma nova discussão, o que você construiu.

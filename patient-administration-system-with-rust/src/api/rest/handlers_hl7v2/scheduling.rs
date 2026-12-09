@@ -43,6 +43,7 @@ pub async fn schedule_book(
         .in_txn::<_, Appointment>(|txn| {
             Box::pin(async move {
                 use crate::db::repositories::appointment::AppointmentRepository;
+                AppointmentRepository::lock_patient(txn, person_id).await?;
                 let overlapping =
                     AppointmentRepository::find_overlapping_for_patient(txn, person_id, start, end)
                         .await?;
@@ -126,48 +127,65 @@ pub async fn schedule_reschedule(
         return ae(&r.inbound, "SCH-11 and SCH-9 end after the last date held");
     };
     use crate::db::repositories::appointment::AppointmentRepository;
-    let existing = match AppointmentRepository::find_by_id(&state.db, filler).await {
-        Ok(Some(a)) => a,
-        Ok(None) => {
-            return ae(&r.inbound, "appointment in SCH-2 not found");
+    // Lock the appointment, verify ownership/status/overlaps, update, audit, and outbox in one transaction (NFR-25).
+    enum S13Fail {
+        Reject(String),
+        Err(crate::Error),
+    }
+    let res = async {
+        let txn = state.db.begin_txn().await.map_err(S13Fail::Err)?;
+        // The PID patient, who must also be the appointment's: taken before the row lock, as everywhere.
+        AppointmentRepository::lock_patient(&txn, r.person_id)
+            .await
+            .map_err(S13Fail::Err)?;
+        if let Err(e) = AppointmentRepository::lock_if_current(&txn, filler, None).await {
+            return Err(match e {
+                crate::Error::NotFound(_) => {
+                    S13Fail::Reject("appointment in SCH-2 not found".into())
+                }
+                other => S13Fail::Err(other),
+            });
         }
-        Err(e) => return ae(&r.inbound, &client_text(&e)),
-    };
-    if matches!(
-        existing.status,
-        AppointmentStatus::Cancelled | AppointmentStatus::NoShow | AppointmentStatus::Fulfilled
-    ) {
-        return ae(
-            &r.inbound,
-            &format!("appointment {filler} is terminal ({:?})", existing.status),
-        );
-    }
-    let conflicts = match AppointmentRepository::find_overlapping_for_patient_excluding(
-        &state.db,
-        existing.person_id,
-        start,
-        end,
-        filler,
-    )
-    .await
-    {
-        Ok(c) => c,
-        Err(e) => return ae(&r.inbound, &client_text(&e)),
-    };
-    if let Some(first) = conflicts.first() {
-        return ae(
-            &r.inbound,
-            &format!("overlap with appointment {}", first.id),
-        );
-    }
-    let mut updated = existing.clone();
-    updated.start_datetime = start;
-    updated.end_datetime = end;
-    updated.updated_at = jiff::Timestamp::now();
-    // The change, its audit row and its event commit together, or none of them is kept (NFR-25).
-    if let Err(e) = async {
-        let txn = state.db.begin_txn().await?;
-        let saved = AppointmentRepository::update(&txn, &updated).await?;
+        let existing = AppointmentRepository::find_by_id(&txn, filler)
+            .await
+            .map_err(S13Fail::Err)?
+            .ok_or_else(|| S13Fail::Reject("appointment in SCH-2 not found".into()))?;
+        if existing.person_id != r.person_id {
+            return Err(S13Fail::Reject(
+                "SCH-2 appointment does not match PID patient".into(),
+            ));
+        }
+        if matches!(
+            existing.status,
+            AppointmentStatus::Cancelled | AppointmentStatus::NoShow | AppointmentStatus::Fulfilled
+        ) {
+            return Err(S13Fail::Reject(format!(
+                "appointment {filler} is terminal ({:?})",
+                existing.status
+            )));
+        }
+        let conflicts = AppointmentRepository::find_overlapping_for_patient_excluding(
+            &txn,
+            existing.person_id,
+            start,
+            end,
+            filler,
+        )
+        .await
+        .map_err(S13Fail::Err)?;
+        if let Some(first) = conflicts.first() {
+            return Err(S13Fail::Reject(format!(
+                "overlap with appointment {}",
+                first.id
+            )));
+        }
+        let mut updated = existing.clone();
+        updated.start_datetime = start;
+        updated.end_datetime = end;
+        updated.updated_at = jiff::Timestamp::now();
+        let saved = AppointmentRepository::update(&txn, &updated)
+            .await
+            .map_err(S13Fail::Err)?;
         AuditLogRepository::log(
             &txn,
             "appointment",
@@ -181,21 +199,26 @@ pub async fn schedule_reschedule(
             )),
             &r.audit,
         )
-        .await?;
+        .await
+        .map_err(S13Fail::Err)?;
         OutboxRepository::publish(
             &txn,
             "AppointmentRescheduled",
             &serde_json::json!({ "appointment_id": saved.id, "source": "hl7v2_s13" }),
         )
-        .await?;
-        txn.commit().await.map_err(crate::Error::Database)?;
-        Ok::<_, crate::Error>(())
+        .await
+        .map_err(S13Fail::Err)?;
+        txn.commit()
+            .await
+            .map_err(|e| S13Fail::Err(crate::Error::Database(e)))?;
+        Ok(())
     }
-    .await
-    {
-        return ae(&r.inbound, &client_text(&e));
+    .await;
+    match res {
+        Ok(()) => aa(&r.inbound, Some(&format!("rescheduled filler={filler}"))),
+        Err(S13Fail::Reject(msg)) => ae(&r.inbound, &msg),
+        Err(S13Fail::Err(e)) => ae(&r.inbound, &client_text(&e)),
     }
-    aa(&r.inbound, Some(&format!("rescheduled filler={filler}")))
 }
 
 #[utoipa::path(
@@ -233,6 +256,9 @@ pub async fn schedule_modify(
         }
         Err(e) => return ae(&r.inbound, &client_text(&e)),
     };
+    if existing.person_id != r.person_id {
+        return ae(&r.inbound, "SCH-2 appointment does not match PID patient");
+    }
     if matches!(
         existing.status,
         AppointmentStatus::Cancelled | AppointmentStatus::NoShow | AppointmentStatus::Fulfilled
@@ -306,6 +332,15 @@ pub async fn schedule_cancel(
     let Some(filler) = sch.filler_id else {
         return ae(&r.inbound, "SCH-2 (filler appointment id) is required");
     };
+    use crate::db::repositories::appointment::AppointmentRepository;
+    let existing = match AppointmentRepository::find_by_id(&state.db, filler).await {
+        Ok(Some(a)) => a,
+        Ok(None) => return ae(&r.inbound, "appointment in SCH-2 not found"),
+        Err(e) => return ae(&r.inbound, &client_text(&e)),
+    };
+    if existing.person_id != r.person_id {
+        return ae(&r.inbound, "SCH-2 appointment does not match PID patient");
+    }
     match state
         .scheduling
         .cancel(filler, CancellationReason::PatientRequest, &r.audit)

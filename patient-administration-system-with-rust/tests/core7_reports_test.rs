@@ -171,7 +171,7 @@ async fn outcomes_reconcile_and_utilization_is_busy_over_total_per_schedule() {
         "the outcomes of a row add up to its total"
     );
     // 10 slots; busy = 2 booked + 1 arrived + 1 completed (a miss and a cancel free the slot).
-    assert_eq!((a.slots, a.busy_slots, a.utilization), (10, 4, 0.4));
+    assert_eq!((a.slots, a.busy_slots, a.utilization), (10, 4, Some(0.4)));
     assert!(a.service.as_deref().unwrap().starts_with('A'));
     let b = r
         .rows
@@ -180,7 +180,7 @@ async fn outcomes_reconcile_and_utilization_is_busy_over_total_per_schedule() {
         .expect("schedule B has slots but no appointments");
     assert_eq!(
         (b.total, b.slots, b.busy_slots, b.utilization),
-        (0, 4, 0, 0.0)
+        (0, 4, 0, Some(0.0))
     );
     assert_eq!(
         r.total_appointments,
@@ -204,8 +204,8 @@ async fn grouping_by_day_gives_the_same_counts_in_one_row() {
     let d = &r.rows[0];
     assert_eq!(d.key, w.day.strftime("%Y-%m-%d").to_string());
     assert_eq!((d.total, d.slots, d.busy_slots), (7, 14, 4));
-    assert_eq!(d.utilization, 0.286);
-    assert_eq!(r.utilization, 0.286);
+    assert_eq!(d.utilization, Some(0.286));
+    assert_eq!(r.utilization, Some(0.286));
 }
 
 #[tokio::test]
@@ -220,16 +220,16 @@ async fn lead_time_statistics_come_from_booking_to_visit() {
             .unwrap();
     let l = &r.lead_time_days;
     assert_eq!(l.n, 7);
-    assert_eq!(l.median, 20.0);
-    assert_eq!(l.p90, 50.0);
-    assert_eq!(l.max, 50.0);
-    assert_eq!(l.mean, 25.71);
+    assert_eq!(l.median, Some(20.0));
+    assert_eq!(l.p90, Some(50.0));
+    assert_eq!(l.max, Some(50.0));
+    assert_eq!(l.mean, Some(25.71));
     let _ = &w.appts;
 }
 
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
-async fn an_empty_range_gives_zeros_not_an_error() {
+async fn an_empty_range_counts_zero_and_has_no_rates_or_statistics() {
     let w = world().await;
     // A day nothing is ever booked on. (It used to be `w.day + 100 days`, but every run leaves slots on a
     // random day in the same years, so on a long-lived database that day eventually had some.)
@@ -255,10 +255,11 @@ async fn an_empty_range_gives_zeros_not_an_error() {
             r.busy_slots,
             r.utilization
         ),
-        (0, 0, 0, 0.0)
+        (0, 0, 0, None)
     );
     assert_eq!(r.lead_time_days.n, 0);
-    assert_eq!(r.lead_time_days.mean, 0.0);
+    let l = &r.lead_time_days;
+    assert_eq!((l.mean, l.median, l.p90, l.max), (None, None, None, None));
     let csv = r.to_csv();
     assert_eq!(csv.lines().count(), 1, "just the header");
 }
@@ -288,8 +289,8 @@ async fn open_pathway_waits_are_summarised_from_the_clock() {
         .unwrap();
     assert!(r.open_pathway_weeks.n >= 3);
     assert!(
-        r.open_pathway_weeks.max >= 29.0,
-        "{}",
+        r.open_pathway_weeks.max >= Some(29.0),
+        "{:?}",
         r.open_pathway_weeks.max
     ); // 30 weeks ago, less the milliseconds since
     assert!(

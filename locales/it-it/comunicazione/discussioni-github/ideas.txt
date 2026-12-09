@@ -1,0 +1,37 @@
+Come proporre un'idea per Patient Administration System
+
+Questa categoria serve a proporre modifiche o funzionalità prima che venga scritto il codice. Un'idea è più facile da valutare se parte dal problema che risolve, quindi usi il modello qui sotto. Lo copi in una nuova discussione e scriva un'idea per discussione.
+
+## Come proporre un'idea
+
+Copi il testo e sostituisca ogni riga tra parentesi quadre.
+
+```
+## Problema
+[Cosa non funziona o manca oggi. Per chi e in quale situazione.]
+
+## Proposta
+[Cosa vorrebbe che accadesse. In parole semplici; un breve elenco puntato va bene.]
+
+## Alternative
+[Altri modi di risolvere il problema, il rimedio provvisorio che usa ora e cosa succede se non facciamo nulla.]
+
+## Costi e rischi
+[Cosa potrebbe diventare più difficile: complessità, compatibilità, privacy, sicurezza, manutenzione.]
+
+## Questioni aperte
+[Ciò di cui non è sicuro/a e su cui vorrebbe il parere di altri.]
+```
+
+## Prima di pubblicare
+
+- **Cerchi prima.** Qualcuno potrebbe aver già proposto la stessa cosa; in tal caso aggiunga la Sua situazione in quella discussione.
+- **Verifichi cosa è fuori ambito.** Il sistema è amministrativo, non clinico: non conserva diagnosi, prescrizioni né parametri vitali. L'identità dei pazienti e i dati del personale risiedono in altri due servizi, non qui.
+- **Pensi alla sicurezza dei pazienti e alla privacy.** Se l'idea cambia ciò che un paziente viene a sapere, quando viene contattato o quali dati vengono conservati, lo indichi in "Costi e rischi".
+
+## Cosa succede dopo
+
+Il responsabile legge l'idea e risponde con delle domande. Le idee che il responsabile accetta di realizzare vengono aggiunte all'elenco delle attività, `tasks.md`, insieme a un test che dimostri che sono complete.
+https://github.com/patient-administration-system/patient-administration-system/blob/main/tasks.md
+
+Pubblicare un'idea non significa che verrà realizzata; a volte la risposta è no, con una motivazione. Ciò che aiuta di più quando si risponde a un'idea è dire se risolve la propria situazione e perché.
