@@ -5,7 +5,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-10
+
 ### Changed
+- `er7` 0.5.1; the integration tests are one test binary, `tests/main.rs` (QUAL-59); Rust 1.100.1 (MSRV 1.98).
 - Clinic activity CSV export (FR-109, FR-110): added 11 trailing columns and a `total` summary row carrying grand totals, `lead_time_days`, `open_pathway_weeks`, and `breaching_pathways` (even for empty ranges); reconciled FR-109 empty utilization to match FR-110 (`null` / empty CSV cell).
 
 ### Fixed

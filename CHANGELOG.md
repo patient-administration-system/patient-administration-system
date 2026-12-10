@@ -9,6 +9,10 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+## Release 0.52.0 (2026-12-10)
+
+Server and domain crates 0.52.0, migrations crate 0.4.0. Tag `v0.52.0`. **Before upgrading:** migrations 77 to 81 run on start-up with `pas-migrate up`; set `PAS_EXPORT_KEY` before using the FHIR bulk export.
+
 - **`ring` is no longer a TLS provider (PQC-6):** `authentication-verifier` 0.10.0 fetches its key set over `rustls` on `aws-lc-rs`, so nothing in the build selects `ring` for TLS. `ring` is still compiled for `rusty_paseto`. `scripts/check-crypto-inventory.py` now allows no crate to select it.
 - **FHIR bulk export (FR-243, OEMR-7, OFH-9):** `GET /fhir/$export` queues an export of appointments, encounters, slots and schedules as NDJSON, with polling, cancel and download routes. Files are sealed at rest with AES-256-GCM under `PAS_EXPORT_KEY`, expire after `PAS_EXPORT_HOURS`, and every request, download, cancellation and expiry is logged. Patients are pseudonymised and free text left out (migration 81).
 - **Follow-up past its target (FR-242, OEMR-13):** a waiting-list entry past its follow-up target date with nothing booked opens a work item in the booking queue, which closes when the entry is booked, leaves the list or gets a later target (migration 80).

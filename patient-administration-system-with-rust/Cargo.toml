@@ -1,6 +1,6 @@
 [package]
 name = "patient-administration-system"
-version = "0.51.0"
+version = "0.52.0"
 edition = "2024"
 # MSRV: two releases behind the pinned toolchain (rust-toolchain.toml); `cargo +1.98 check` proves it.
 rust-version = "1.98"
@@ -16,7 +16,7 @@ categories = ["science", "database"]
 
 [dependencies]
 # Domain logic and business rules (models, validation, identifiers, the clock, the settings registry).
-patient-administration-system-domain = { path = "domain", version = "0.51.0" }
+patient-administration-system-domain = { path = "domain", version = "0.52.0" }
 er7 = "0.5.1"
 fhir = "4.2.9"
 # Async Runtime
@@ -126,7 +126,7 @@ hmac = "0.13"
 sha2 = "0.11"
 
 # Integration tests
-migration = { path = "migrations", version = "0.3.0", package = "patient-administration-system-migrations" }
+migration = { path = "migrations", version = "0.4.0", package = "patient-administration-system-migrations" }
 
 # Benchmarking
 criterion = { version = "0.8", features = ["html_reports", "async_tokio"] }

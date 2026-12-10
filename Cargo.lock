@@ -2610,7 +2610,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "assertables",
  "async-trait",
@@ -2665,7 +2665,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system-domain"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "jiff 1.1.0",
  "rust_decimal",
@@ -2719,7 +2719,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system-migrations"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axa-postgres-sqlx",
  "dotenvy",

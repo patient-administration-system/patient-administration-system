@@ -9,7 +9,7 @@
 | Dependencies | `cargo deny check` | nothing | every push |
 | Links | `scripts/check-links.py` / lychee | nothing | every push |
 
-Rules: database tests are `#[ignore]`d and fail loudly without a database (NFR-10); a requirement names its test or says "not yet tested" (§6, §7); a bug fix adds the test that would have caught it.
+Rules: database tests are `#[ignore]`d and fail loudly without a database (NFR-10); the server crate's integration tests are one binary, `tests/main.rs`, with each file a module, so a test that changes process-wide state (an environment variable, the global log subscriber, the job registry) puts it back or has its own `[[test]]` (QUAL-59); a requirement names its test or says "not yet tested" (§6, §7); a bug fix adds the test that would have caught it.
 
 Known gaps are listed in §6 and §7 as "not yet tested".
 

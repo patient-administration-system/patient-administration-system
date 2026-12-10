@@ -29,7 +29,7 @@ sqlx = { version = "0.9", default-features = false, features = ["postgres", "der
 
 # Reuse the PAS migrations crate so `patient-administration-system-frontend` and the PAS Axum
 # binary apply identical schemas via `pas-migrate up`.
-migration = { path = "../patient-administration-system-with-rust/migrations", version = "0.3.0", package = "patient-administration-system-migrations" }
+migration = { path = "../patient-administration-system-with-rust/migrations", version = "0.4.0", package = "patient-administration-system-migrations" }
 
 # Serialization.
 serde = { version = "1.0", features = ["derive"] }
