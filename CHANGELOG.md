@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Incident procedure (EU-5, a draft):** `operations/incident-response.md` gives the notification clocks, what the audit and disclosure routes can answer in an incident and their limits, how each secret is rotated, and what the software cannot do.
 - **Security, the audit log (NFR-46, SEC-6):** migration 82 makes `audit_log` append-only in the database: an update, a delete or a truncate is refused. It was append-only by custom before. A database owner can still drop the triggers.
 - **Dates in the message's language (FR-246, QUAL-40 finding 4):** a reminder or an offer sent from a German, French or Arabic template no longer carries an English date. The PAS's own reply texts are still English and Welsh only.
 - **The demos run in CI (DOC-5):** `scripts/demo-test.sh` (`just demos`) runs `demo.sh` and `demo-appointment.sh` against a server it starts, and fails unless a copy of each with a renamed field fails. The demos now stop at an error instead of printing it and carrying on, and `demo-appointment.sh` takes `PRACTITIONER_ID`.

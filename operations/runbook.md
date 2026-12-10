@@ -37,7 +37,7 @@ Each `referral_not_restored` row names a moved appointment (`entity_id`) and its
 
 ## Who to tell
 
-A patient-safety incident follows the deploying organisation's incident process and the Clinical Safety Officer. A suspected vulnerability follows [`../SECURITY.md`](../SECURITY.md).
+A patient-safety incident follows the deploying organisation's incident process and the Clinical Safety Officer. A suspected vulnerability follows [`../SECURITY.md`](../SECURITY.md). A security or personal-data incident in a deployment: [`incident-response.md`](incident-response.md), a draft.
 
 ## Proofing a patient's portal account (DTAC-9)
 
