@@ -11,7 +11,7 @@ The block below is generated from the repository by [`scripts/generate-status.sh
 | Migrations | 83 |
 | UI page routes | 20 |
 | UI unit test files | 28 |
-| UI browser spec files | 22 |
+| UI browser spec files | 23 |
 | UI locale catalogues | 52 |
 | Functional requirements | 242 |
 | Non-functional requirements | 46 |

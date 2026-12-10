@@ -50,7 +50,7 @@ Every figure here comes from the database the deployment already has; nothing ne
 | The audit log for a period, for a security team's tools | `GET /api/audit/balp`: FHIR `AuditEvent`s in the IHE Basic Audit Log Patterns shape. The export is itself audited |
 | What left the service about a patient, and to whom (messages, exports, transport bookings) | `GET /api/patients/{id}/disclosures` |
 | Everything held about a patient, to tell them what was exposed | `GET /api/patients/{id}/subject-access` |
-| One request, across the logs | the `X-Request-Id` on every response and log line ([`runbook.md`](runbook.md), "Watching the server"). The SvelteKit UI does not pass one on yet, so a call from it carries an id the API made |
+| One request, across the logs | the `X-Request-Id` on every response and log line ([`runbook.md`](runbook.md), "Watching the server"). The UI and the operator front-end pass the id of the page request on to the API, so one page view can be followed across both logs |
 
 Read these with their limits in mind:
 
