@@ -9,6 +9,8 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Government auditor (FR-244, SEC-3):** a token with `role=government-auditor` may read only the suppressed analytics feed (`/api/analytics/appointment-outcomes`, `/api/analytics/refill-rates`) and is refused everything else, whatever other attributes it carries.
+
 ## Release 0.52.0 (2026-12-10)
 
 Server and domain crates 0.52.0, migrations crate 0.4.0. Tag `v0.52.0`. **Before upgrading:** migrations 77 to 81 run on start-up with `pas-migrate up`; set `PAS_EXPORT_KEY` before using the FHIR bulk export.

@@ -125,7 +125,12 @@ fn app(auth: Arc<UserAuth>) -> Router {
         .route("/api/write-back/ivr/press", post(echo_body))
         .route("/api/inbound-texts/open", get(echo))
         .route("/api/upstream/person-merged", post(echo))
-        .route("/api/patients/import", post(echo));
+        .route("/api/patients/import", post(echo))
+        .route("/api/analytics/appointment-outcomes", get(echo).post(echo))
+        .route("/api/analytics/refill-rates", get(echo))
+        .route("/api/reports/clinic-activity", get(echo))
+        .route("/api/patients", get(echo))
+        .route("/fhir/Patient/1", get(echo));
     with_user_auth(r, auth)
 }
 
@@ -303,6 +308,55 @@ async fn the_policy_decides_from_the_tokens_attributes() {
     assert!(
         body.contains("forbidden") && !body.contains("rule"),
         "{body}"
+    );
+}
+
+#[tokio::test]
+async fn a_government_auditor_reads_only_the_anonymous_aggregates_whatever_else_the_token_says() {
+    // FR-244. Even with admin and service attributes on the same token, the auditor's limit holds.
+    let app = app(per_user().await);
+    let plain = Tok::default().attr("role", "government-auditor").mint();
+    let loaded = Tok::default()
+        .attr("role", "government-auditor")
+        .attr("access", "admin")
+        .attr("svc", "true")
+        .mint();
+    for t in [&plain, &loaded] {
+        for p in [
+            "/api/analytics/appointment-outcomes?group_by=outcome",
+            "/api/analytics/refill-rates",
+        ] {
+            assert_eq!(
+                call(&app, "GET", p, Some(t), &[]).await.0,
+                StatusCode::OK,
+                "{p}"
+            );
+        }
+        for (m, p) in [
+            ("GET", "/api/echo"),
+            ("GET", "/api/patients"),
+            ("GET", "/api/reports/clinic-activity"),
+            ("GET", "/fhir/Patient/1"),
+            ("POST", "/api/analytics/appointment-outcomes"),
+            ("POST", "/api/echo"),
+            ("DELETE", "/api/echo"),
+            ("POST", "/api/patients/import"),
+        ] {
+            let (st, body) = call(&app, m, p, Some(t), &[]).await;
+            assert_eq!(st, StatusCode::FORBIDDEN, "{m} {p}");
+            assert!(
+                !body.contains("auditor"),
+                "the refusal names no rule: {body}"
+            );
+        }
+    }
+    // Without the role, the same token reads as before.
+    let staff = Tok::default().mint();
+    assert_eq!(
+        call(&app, "GET", "/api/patients", Some(&staff), &[])
+            .await
+            .0,
+        StatusCode::OK
     );
 }
 

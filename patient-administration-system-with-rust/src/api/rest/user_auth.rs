@@ -258,6 +258,18 @@ impl UserAuth {
             // The shared token has always been all-or-nothing.
             Principal::Legacy => Ok(()),
             Principal::Verified(claims) => {
+                // FR-244: a government auditor sees the anonymous, suppressed aggregates and nothing else,
+                // whatever other attributes the token carries. Checked first, so no later rule can widen it.
+                if is_government_auditor(claims) {
+                    return if government_auditor_may(method, path) {
+                        Ok(())
+                    } else {
+                        Err(Denied::Forbidden(
+                            "a government auditor may read only the anonymous aggregate analytics"
+                                .into(),
+                        ))
+                    };
+                }
                 if path.starts_with("/api/proxy/")
                     && !is_service(claims)
                     && !has_attr(claims, "access", "admin")
@@ -327,6 +339,28 @@ fn has_attr(claims: &Claims, key: &str, value: &str) -> bool {
         .attrs
         .get(key)
         .is_some_and(|v| v.iter().any(|x| x == value))
+}
+
+/// The token attribute and value that mark a government auditor (FR-244).
+pub const GOVERNMENT_AUDITOR: (&str, &str) = ("role", "government-auditor");
+
+/// The only routes a government auditor may call, and only by GET (FR-244): the privacy-safe analytics feed
+/// (CAP-11), where no identifier appears, a cell under `k` is withheld with secondary suppression, and each
+/// query is charged to the caller's daily budget and audited. Reports that are free of identifiers but not
+/// suppressed (clinic activity, follow-up delay, PIFU) are not on the list, because a small count can still
+/// point at a person.
+pub const GOVERNMENT_AUDITOR_PATHS: [&str; 2] = [
+    "/api/analytics/appointment-outcomes",
+    "/api/analytics/refill-rates",
+];
+
+fn is_government_auditor(claims: &Claims) -> bool {
+    has_attr(claims, GOVERNMENT_AUDITOR.0, GOVERNMENT_AUDITOR.1)
+}
+
+/// Whether a government auditor may make this request (FR-244).
+pub fn government_auditor_may(method: &Method, path: &str) -> bool {
+    *method == Method::GET && GOVERNMENT_AUDITOR_PATHS.contains(&path.trim_end_matches('/'))
 }
 
 /// A trusted service (the UI's backend) vouches for the person it acts for, and checks their role itself.
@@ -619,6 +653,39 @@ mod tests {
             derive_action(&Method::POST, "/api/admin/outbox/dead-letters/1/skip"),
             Action::Destructive
         );
+    }
+
+    #[test]
+    fn a_government_auditor_may_read_only_the_suppressed_aggregates() {
+        for p in GOVERNMENT_AUDITOR_PATHS {
+            assert!(government_auditor_may(&Method::GET, p), "{p}");
+            assert!(
+                government_auditor_may(&Method::GET, &format!("{p}/")),
+                "{p}/"
+            );
+            for m in [Method::POST, Method::PUT, Method::DELETE, Method::HEAD] {
+                assert!(!government_auditor_may(&m, p), "{m} {p}");
+            }
+        }
+        for p in [
+            "/api/patients",
+            "/api/appointments",
+            "/api/reports/clinic-activity",
+            "/api/reports/follow-up-delay",
+            "/api/noshow/fairness-audit",
+            "/api/analytics/demographics/abc",
+            "/api/analytics/appointment-outcomes/extra",
+            "/api/audit/recent",
+            "/fhir/Patient/1",
+            "/fhir/$export",
+        ] {
+            assert!(!government_auditor_may(&Method::GET, p), "{p}");
+        }
+        assert!(is_government_auditor(&claims(&[(
+            "role",
+            "government-auditor"
+        )])));
+        assert!(!is_government_auditor(&claims(&[("access", "admin")])));
     }
 
     #[test]
