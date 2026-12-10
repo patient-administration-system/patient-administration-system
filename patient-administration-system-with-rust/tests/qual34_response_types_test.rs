@@ -2,7 +2,7 @@
 //! typed route the response body is read back into the declared Rust type through `ApiResponse<T>`, so a
 //! field renamed or dropped on either side fails here. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

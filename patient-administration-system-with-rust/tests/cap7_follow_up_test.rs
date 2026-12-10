@@ -1,7 +1,7 @@
 //! CAP-7: a person follows up a missed appointment on a listed service.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use patient_administration_system::api::rest::AppState;
 use patient_administration_system::db::repositories::audit::UserContext;

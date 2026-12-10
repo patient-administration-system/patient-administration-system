@@ -1,7 +1,7 @@
 //! The `/api/practitioners/*` proxy over `WorkerClient`, with the in-memory `StubWorkerClient`: every route
 //! reaches the client, a body that is not an object is refused, and with no worker service every route says so
 //! with a 503. Needs PostgreSQL only because `AppState::new` does: `cargo test -- --ignored`.
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

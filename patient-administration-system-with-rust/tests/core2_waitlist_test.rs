@@ -1,7 +1,7 @@
 //! CORE-2: the waiting list stays in step with the appointments made from it.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::Body,

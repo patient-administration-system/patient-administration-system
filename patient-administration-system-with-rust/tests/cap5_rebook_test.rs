@@ -2,7 +2,7 @@
 //!
 //! Each test uses its own schedule and patient, so the offers are its own.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

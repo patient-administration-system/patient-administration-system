@@ -2,7 +2,7 @@
 //! old version is 412, the version just read is 200, and the refused ones changed nothing. And two admissions
 //! into one bed at once (H-07): one wins, the other is refused. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     Router,

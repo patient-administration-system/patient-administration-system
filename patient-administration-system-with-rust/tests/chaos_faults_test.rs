@@ -6,9 +6,9 @@
 //! - A race: many callers try to book the same slot at once. Exactly one wins; the rest are refused.
 //!
 //! Seeded (`PAS_CHAOS_SEED`; failures print it) and needs PostgreSQL:
-//! `cargo test --test chaos_faults_test -- --ignored --test-threads=1`.
+//! `cargo test --test main chaos_faults_test:: -- --ignored --test-threads=1`.
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};

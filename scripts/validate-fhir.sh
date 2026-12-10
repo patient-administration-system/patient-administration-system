@@ -26,7 +26,7 @@ fi
 
 ( cd "$(dirname "$0")/.." && \
   PAS_DUMP_DIR="$SAMPLES" HOSTNAME="${HOSTNAME:-pas-server}" \
-  cargo test -p patient-administration-system --test fhir_samples_dump_test -- --ignored --test-threads=1 )
+  cargo test -p patient-administration-system --test main fhir_samples_dump_test:: -- --ignored --test-threads=1 )
 
 status=0
 require_sample() {

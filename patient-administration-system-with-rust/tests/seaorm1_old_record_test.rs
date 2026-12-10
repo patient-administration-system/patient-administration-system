@@ -4,7 +4,7 @@
 //!
 //! Each test makes its own empty database on the server `DATABASE_URL` points at.
 
-mod common;
+use crate::common;
 
 use sqlx::{Connection, Executor, PgConnection, PgPool};
 

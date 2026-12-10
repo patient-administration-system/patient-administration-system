@@ -1,6 +1,6 @@
 //! NEW-3: patient-initiated follow-up. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use jiff::Timestamp;
 use patient_administration_system::db::repositories::audit::UserContext;

@@ -1,6 +1,6 @@
 //! PILOT-5 / CAP-9: Welsh and English together. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use axum::{

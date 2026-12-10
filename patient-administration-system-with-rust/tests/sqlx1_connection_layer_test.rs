@@ -2,7 +2,7 @@
 //! test is the proof that the swap changed nothing, so it pins behaviour, not implementation. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use jiff::Timestamp;
 use patient_administration_system::db::connect;

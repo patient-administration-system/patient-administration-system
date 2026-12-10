@@ -1,7 +1,7 @@
 //! NEW-8: clinic session templates, slot types, ring-fencing and the capacity report. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use jiff::{SignedDuration, Timestamp, civil::Date};
 use patient_administration_system::clinic_templates::report::capacity_report;

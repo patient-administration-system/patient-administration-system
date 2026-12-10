@@ -1,7 +1,7 @@
 //! OEMR-7 and OFH-9 (FR-243): a FHIR bulk export is queued, built in the background, kept encrypted, expires, and is
 //! logged; patients are pseudonymised and free text left out. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     Router,
@@ -119,6 +119,14 @@ async fn a_bulk_export_is_queued_sealed_pseudonymised_and_logged() {
     let mut a = Appointment::new(person, start, start + SignedDuration::from_mins(30));
     a.reason = Some("SECRET-REASON chest pain".to_string());
     AppointmentRepository::create(db, &a).await.unwrap();
+    // The row's time is this process's clock and the export's cut-off is the database's `now()`; a database
+    // clock a few milliseconds behind (a container VM) would put the row after the cut-off. Use the database's.
+    db.run(Stmt::new(
+        "UPDATE appointments SET updated_at = now() - interval '1 second' WHERE id = $1",
+        [a.id.into()],
+    ))
+    .await
+    .unwrap();
 
     // Without Prefer: respond-async, or with a type this export does not hold, it is refused.
     assert_eq!(

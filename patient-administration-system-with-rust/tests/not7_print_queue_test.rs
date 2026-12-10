@@ -2,7 +2,7 @@
 //!
 //! Letters left pending by earlier runs are closed out first, so this test's batch holds only its own.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

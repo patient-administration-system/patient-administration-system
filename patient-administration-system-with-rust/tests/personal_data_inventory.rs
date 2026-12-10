@@ -4,7 +4,7 @@
 //!
 //! Needs PostgreSQL with the migrations applied: `DATABASE_URL=… cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use patient_administration_system::db::row::RowExt;
 use patient_administration_system::db::sql::{Conn, Stmt};

@@ -1,6 +1,6 @@
 //! Reasonable adjustments over HTTP: record, list (live and ended), the code catalogue, the per-appointment
 //! view and ending one; and what is refused. Needs PostgreSQL: `cargo test -- --ignored`.
-mod common;
+use crate::common;
 
 use axum::{
     Router,

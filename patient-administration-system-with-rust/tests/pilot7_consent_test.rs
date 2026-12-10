@@ -1,6 +1,6 @@
 //! PILOT-7: STOP, opt-outs and quiet hours. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use axum::{

@@ -3,7 +3,7 @@
 //! Skipped silently when `DATABASE_URL` is not set, so plain `cargo test`
 //! works on a developer machine without Postgres.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 use std::time::Duration;

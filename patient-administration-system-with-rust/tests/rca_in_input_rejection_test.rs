@@ -1,6 +1,6 @@
 //! RCA-IN-2, RCA-TEST-8: a figure outside its range is refused, naming the figure and the range, and is never
 //! moved to the nearest bound. Needs PostgreSQL: `cargo test -- --ignored`.
-mod common;
+use crate::common;
 use patient_administration_system::Error;
 
 fn refused(result: Result<impl std::fmt::Debug, Error>, figure: &str, range: &str) {

@@ -6,7 +6,7 @@
 //! `DatabaseConnection` for its non-proxy services. The proxy code path
 //! itself does not query the DB.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

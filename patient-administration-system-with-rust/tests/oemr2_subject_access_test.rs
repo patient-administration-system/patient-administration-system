@@ -2,7 +2,7 @@
 //! appear, a credential column is left out, a person named as someone else's proxy sees that row, and the export is
 //! audited with its count. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

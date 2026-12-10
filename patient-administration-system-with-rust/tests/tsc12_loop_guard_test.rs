@@ -2,7 +2,7 @@
 //! The default is 10 in 60 seconds (`PAS_LOOP_LIMIT`, `PAS_LOOP_WINDOW_SECONDS`). Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::Body,

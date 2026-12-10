@@ -2,7 +2,7 @@
 //! carrier, a postal print batch, a transport booking) shows its send with its recipients and time, no content, and
 //! nobody else's. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

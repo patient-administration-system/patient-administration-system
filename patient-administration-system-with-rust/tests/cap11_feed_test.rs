@@ -1,7 +1,7 @@
 //! The measurement feed: the postcode lookup a health board loads, and the job that fills
 //! `person_demographics` from it. Needs PostgreSQL: `cargo test -- --ignored --test-threads=1`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

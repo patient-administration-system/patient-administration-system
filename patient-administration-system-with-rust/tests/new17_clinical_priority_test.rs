@@ -1,7 +1,7 @@
 //! NEW-17: a clinician's priority on a waiting-list entry, with a review-by date. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use jiff::Timestamp;
 use patient_administration_system::clinical_priority::ClinicalPriorityService;

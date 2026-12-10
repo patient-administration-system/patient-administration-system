@@ -4,7 +4,7 @@
 //! closes. These tests make their own source rows (with fresh ids) and look only at the items for them, so
 //! they hold on a database other runs have filled.
 
-mod common;
+use crate::common;
 
 use jiff::{SignedDuration, Timestamp};
 use patient_administration_system::db::repositories::audit::UserContext;

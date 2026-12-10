@@ -1,7 +1,7 @@
 //! NEW-22: a triage category assigned elsewhere, recorded on an emergency encounter. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use jiff::{SignedDuration, Timestamp};
 use patient_administration_system::db::repositories::audit::UserContext;

@@ -1,7 +1,7 @@
 //! FR-202 and FR-203: `POST /fhir` writes a `transaction` or `batch` Bundle. Needs PostgreSQL:
 //! `cargo test -- --ignored --test-threads=1`, because it counts rows before and after a request.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

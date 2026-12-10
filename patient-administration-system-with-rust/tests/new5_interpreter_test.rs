@@ -1,6 +1,6 @@
 //! NEW-5: interpreting needs and interpreter requests. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use jiff::{SignedDuration, Timestamp};
 use patient_administration_system::db::repositories::audit::UserContext;

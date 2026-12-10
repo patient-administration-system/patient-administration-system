@@ -1,6 +1,6 @@
 //! DTAC-7: a use that needs a patient's consent answers 403 without it. Needs PostgreSQL.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

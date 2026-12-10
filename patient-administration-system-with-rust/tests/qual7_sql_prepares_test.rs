@@ -3,7 +3,7 @@
 //! Needs PostgreSQL: `cargo test -- --ignored`. Statements built with `format!` are not covered (36 at the time
 //! of writing); the others are found by reading the source.
 
-mod common;
+use crate::common;
 
 use patient_administration_system::db::sql::Conn;
 use patient_administration_system::db::sql::Transact;

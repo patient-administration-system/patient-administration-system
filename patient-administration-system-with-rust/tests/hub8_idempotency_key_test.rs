@@ -1,6 +1,6 @@
 //! HUB-8: a POST with an `Idempotency-Key` is done at most once per caller and key. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
-mod common;
+use crate::common;
 use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},

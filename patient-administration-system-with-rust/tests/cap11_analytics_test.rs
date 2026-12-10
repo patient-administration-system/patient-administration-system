@@ -3,7 +3,7 @@
 //! Each test builds its appointments inside a time window of its own, years ahead, so other data in the
 //! database cannot change its counts.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

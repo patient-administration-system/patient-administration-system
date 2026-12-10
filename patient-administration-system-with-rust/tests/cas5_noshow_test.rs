@@ -2,7 +2,7 @@
 //! Needs PostgreSQL: `cargo test -- --ignored --test-threads=1` (tests set environment variables, and the
 //! approvals they record are removed again at the end of each).
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

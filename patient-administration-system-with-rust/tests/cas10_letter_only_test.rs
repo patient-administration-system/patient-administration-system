@@ -1,7 +1,7 @@
 //! CAS-10: a patient who can only be reached by letter is never sent a digital message.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use patient_administration_system::api::rest::AppState;

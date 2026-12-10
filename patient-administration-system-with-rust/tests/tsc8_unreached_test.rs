@@ -3,7 +3,7 @@
 //! reply-by date) makes one item, and a later answer closes it. Needs PostgreSQL:
 //! `cargo test -- --ignored --test-threads=1`.
 
-mod common;
+use crate::common;
 
 use jiff::Timestamp;
 use patient_administration_system::db::repositories::audit::UserContext;

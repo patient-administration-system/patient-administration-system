@@ -5,7 +5,7 @@
 //! gains a value the code does not know lets rows in that the code then misreads. Either way this fails,
 //! naming the column and the difference. Add a row here for every new state column with a code-side list.
 
-mod common;
+use crate::common;
 
 use patient_administration_system::db::row::RowExt;
 use patient_administration_system::db::sql::{Conn, Stmt};

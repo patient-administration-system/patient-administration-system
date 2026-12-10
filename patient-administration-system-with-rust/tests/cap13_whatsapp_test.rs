@@ -1,7 +1,7 @@
 //! CAP-13: WhatsApp needs an opt-in and an approved template.
 //! Needs PostgreSQL: `cargo test -- --ignored --test-threads=1` (it sets `PAS_WHATSAPP_REQUIRE_OPTIN`).
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use axum::{

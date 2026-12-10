@@ -23,7 +23,7 @@ pub fn database_url() -> Option<String> {
 
 #[allow(
     dead_code,
-    reason = "each test binary uses only some of the shared helpers"
+    reason = "each test file uses only some of the shared helpers"
 )]
 pub async fn build_state(url: &str) -> AppState {
     let db = connect(url).await.expect("connect");
@@ -34,7 +34,7 @@ pub async fn build_state(url: &str) -> AppState {
 /// A fresh schedule, so a test's slots are its own.
 #[allow(
     dead_code,
-    reason = "each test binary uses only some of the shared helpers"
+    reason = "each test file uses only some of the shared helpers"
 )]
 pub async fn new_schedule(
     db: &patient_administration_system::db::sql::Pool,
@@ -53,7 +53,7 @@ pub async fn new_schedule(
 /// A free slot starting `in_days` days from now and lasting 30 minutes.
 #[allow(
     dead_code,
-    reason = "each test binary uses only some of the shared helpers"
+    reason = "each test file uses only some of the shared helpers"
 )]
 pub async fn free_slot(
     db: &patient_administration_system::db::sql::Pool,
@@ -78,7 +78,7 @@ pub async fn free_slot(
 /// first 500 open tasks, so it loses a new one on a database that has seen many runs.
 #[allow(
     dead_code,
-    reason = "each test binary uses only some of the shared helpers"
+    reason = "each test file uses only some of the shared helpers"
 )]
 pub async fn call_is_open(
     db: &patient_administration_system::db::sql::Pool,
@@ -97,7 +97,7 @@ pub async fn call_is_open(
 /// How many audit rows exist for an entity and action.
 #[allow(
     dead_code,
-    reason = "each test binary uses only some of the shared helpers"
+    reason = "each test file uses only some of the shared helpers"
 )]
 pub async fn audit_count(
     db: &patient_administration_system::db::sql::Pool,
@@ -118,7 +118,7 @@ pub async fn audit_count(
 /// Like [`new_schedule`], for a named service, so a test's candidates are its own.
 #[allow(
     dead_code,
-    reason = "each test binary uses only some of the shared helpers"
+    reason = "each test file uses only some of the shared helpers"
 )]
 pub async fn new_schedule_for(
     db: &patient_administration_system::db::sql::Pool,
@@ -138,7 +138,7 @@ pub async fn new_schedule_for(
 /// A free slot starting `hours` hours from now (use for "cancelled a few hours before").
 #[allow(
     dead_code,
-    reason = "each test binary uses only some of the shared helpers"
+    reason = "each test file uses only some of the shared helpers"
 )]
 pub async fn free_slot_in_hours(
     db: &patient_administration_system::db::sql::Pool,
@@ -162,7 +162,7 @@ pub async fn free_slot_in_hours(
 /// runs have left in a long-used database (QUAL-50).
 #[allow(
     dead_code,
-    reason = "each test binary uses only some of the shared helpers"
+    reason = "each test file uses only some of the shared helpers"
 )]
 pub async fn every_page<T, F, Fut>(mut read: F) -> Vec<T>
 where
@@ -192,7 +192,7 @@ where
 /// answer that is not a `200`, as it came (QUAL-50).
 #[allow(
     dead_code,
-    reason = "each test binary uses only some of the shared helpers"
+    reason = "each test file uses only some of the shared helpers"
 )]
 pub async fn every_api_page<F, Fut>(
     mut get: F,

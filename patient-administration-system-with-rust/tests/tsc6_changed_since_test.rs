@@ -3,7 +3,7 @@
 //! one just before it; the window is read a row a page, so the walk crosses pages. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

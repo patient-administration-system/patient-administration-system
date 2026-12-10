@@ -1,6 +1,6 @@
 //! The administrator's outbox endpoints over HTTP: list what is unpublished and dead-lettered, replay or skip
 //! a dead letter (each audited), and read the metrics. Needs PostgreSQL: `cargo test -- --ignored`.
-mod common;
+use crate::common;
 
 use axum::{
     Router,

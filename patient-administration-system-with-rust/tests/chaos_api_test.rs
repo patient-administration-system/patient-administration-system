@@ -11,9 +11,9 @@
 //!
 //! It is seeded: a failure prints `PAS_CHAOS_SEED` and the request that broke, and the same seed repeats it.
 //! `PAS_CHAOS_ITERATIONS` (default 2000) sets the length. Needs PostgreSQL; it refuses to run except on a database whose name contains "chaos", in CI, or with `PAS_CHAOS_ANY_DB=1`; run it on a throwaway database
-//! (`cargo test --test chaos_api_test -- --ignored`), because it writes whatever the API lets it write.
+//! (`cargo test --test main chaos_api_test:: -- --ignored`), because it writes whatever the API lets it write.
 
-mod common;
+use crate::common;
 
 use axum::{
     Router,

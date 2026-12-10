@@ -1,7 +1,7 @@
 //! NEW-4: event subscriptions, delivered from the outbox with retries and signed webhooks. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use patient_administration_system::db::row::RowExt;
 use patient_administration_system::db::sql::{Conn, Stmt};

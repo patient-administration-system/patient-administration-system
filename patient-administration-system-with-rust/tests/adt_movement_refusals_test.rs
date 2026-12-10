@@ -1,7 +1,7 @@
 //! ADT movements that must be refused, and leave the beds as they were: a transfer to the bed already held,
 //! to a bed someone else holds, a transfer or its cancellation for an admission that has no bed or no transfer.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
-mod common;
+use crate::common;
 use axum::{
     Router,
     body::{Body, to_bytes},

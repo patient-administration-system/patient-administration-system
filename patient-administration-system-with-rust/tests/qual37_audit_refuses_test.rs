@@ -3,7 +3,7 @@
 //! is called as that user and must answer with an error and leave the change absent. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use axum::{

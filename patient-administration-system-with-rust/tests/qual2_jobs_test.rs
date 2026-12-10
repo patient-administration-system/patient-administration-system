@@ -1,7 +1,7 @@
 //! QUAL-2: background jobs run one at a time across replicas, survive a panic and stop on request.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use patient_administration_system::jobs::{Jobs, Outcome, run_exclusive};
 use std::sync::Arc;

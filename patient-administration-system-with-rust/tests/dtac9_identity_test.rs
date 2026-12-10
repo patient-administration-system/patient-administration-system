@@ -1,7 +1,7 @@
 //! DTAC-9: an account is served by the patient portal only after staff record that they proofed it as that
 //! patient. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

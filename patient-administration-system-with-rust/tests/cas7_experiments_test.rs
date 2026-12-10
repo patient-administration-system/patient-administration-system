@@ -1,7 +1,7 @@
 //! CAS-7: wording experiments. Needs PostgreSQL: `cargo test -- --ignored --test-threads=1`.
 //! (One test runs an experiment on the real reminder, so run these single-threaded.)
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use axum::{

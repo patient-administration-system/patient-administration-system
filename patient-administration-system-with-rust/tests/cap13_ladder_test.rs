@@ -3,7 +3,7 @@
 //! Each test places its appointment about a year ahead and runs the ladder with a pretend clock, so the
 //! steps are exercised at their real times without waiting and without touching other tests' data.
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use axum::{

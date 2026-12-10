@@ -1,7 +1,7 @@
 //! NOT-4 and CAS-9: delivery receipts, retry back-off and bounced contacts.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use axum::{

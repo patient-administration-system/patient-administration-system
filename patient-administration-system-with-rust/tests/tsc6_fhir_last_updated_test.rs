@@ -2,7 +2,7 @@
 //! change first, a page at a time; a deleted one is `entered-in-error`. The REST list says which are deleted.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

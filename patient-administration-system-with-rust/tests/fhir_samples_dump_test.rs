@@ -1,8 +1,8 @@
 //! Writes real responses of the R4 and R5 routes to files so the official HL7 validator can check them
 //! (`scripts/validate-fhir.sh`). Does nothing unless `PAS_DUMP_DIR` names a directory. Needs PostgreSQL:
-//! `PAS_DUMP_DIR=/some/dir HOSTNAME=pas cargo test --test fhir_samples_dump_test -- --ignored`.
+//! `PAS_DUMP_DIR=/some/dir HOSTNAME=pas cargo test --test main fhir_samples_dump_test:: -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

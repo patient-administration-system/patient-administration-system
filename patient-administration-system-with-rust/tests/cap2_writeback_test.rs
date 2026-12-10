@@ -1,7 +1,7 @@
 //! CAP-2: write-back. A patient's reply changes the appointment now, exactly once.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

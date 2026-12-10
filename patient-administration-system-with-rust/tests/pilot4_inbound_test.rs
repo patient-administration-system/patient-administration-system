@@ -1,7 +1,7 @@
 //! PILOT-4: a raw text reply is mapped to the right appointment, or asked about, or left for staff.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

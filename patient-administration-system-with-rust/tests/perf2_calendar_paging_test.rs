@@ -1,7 +1,7 @@
 //! FR-226, NFR-23: the staff-calendar range is a signed-cursor list, and its pages make the whole range.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

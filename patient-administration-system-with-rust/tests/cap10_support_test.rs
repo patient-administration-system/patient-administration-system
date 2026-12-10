@@ -5,7 +5,7 @@
 //! no-show probability of CAP-12) must add it to `ALLOWED` here, with its reason, in the same change, so
 //! the decision is visible in review.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

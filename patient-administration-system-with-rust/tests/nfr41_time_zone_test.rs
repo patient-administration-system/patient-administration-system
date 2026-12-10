@@ -3,7 +3,7 @@
 //! One test needs no database; the other does (`cargo test -- --ignored`). Each is the only one of its kind in
 //! this binary, so changing `PAS_TIMEZONE` here cannot race another test.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

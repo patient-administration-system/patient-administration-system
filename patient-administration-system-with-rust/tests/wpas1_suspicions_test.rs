@@ -5,7 +5,7 @@
 //! default), so nothing depends on the environment. Other runs leave suspicions behind, so the list and the
 //! report are checked with rows the test can find by id, or by differences.
 
-mod common;
+use crate::common;
 
 use axum::{
     Router,

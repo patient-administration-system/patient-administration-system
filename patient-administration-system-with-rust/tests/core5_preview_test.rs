@@ -1,6 +1,6 @@
 //! CORE-5: letter preview. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

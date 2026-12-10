@@ -2,7 +2,7 @@
 //! back as `If-Match`; a missing one is 428, a stale one is 412, and neither changes anything.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     Router,

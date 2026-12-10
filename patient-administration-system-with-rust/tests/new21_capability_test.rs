@@ -6,7 +6,7 @@
 //! 404 means the statement promises an interaction that is not there. The upstream services are stubs, so
 //! Patient and Practitioner reach their handlers rather than "person-service not configured".
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

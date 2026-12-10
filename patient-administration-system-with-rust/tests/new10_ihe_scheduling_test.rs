@@ -1,7 +1,7 @@
 //! NEW-10: IHE ITI Scheduling `$find`, `$hold` and `$book` over the existing booking rules. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

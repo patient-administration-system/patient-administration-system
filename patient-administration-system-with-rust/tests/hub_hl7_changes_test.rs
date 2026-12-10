@@ -1,7 +1,7 @@
 //! The HL7 v2 "change" endpoints (pre-admit, cancel, leave, update, delete, merge) answer every message with an
 //! ACK, and answer `AE` rather than failing when the message lacks what the change needs. Needs PostgreSQL:
 //! `cargo test -- --ignored`. The admit path and the resend rules are in `hub2_hl7_dedupe_test.rs`.
-mod common;
+use crate::common;
 use axum::{
     body::{Body, to_bytes},
     http::Request,

@@ -1,7 +1,7 @@
 //! QUAL-16: a request id on every request, and the numbers an operator needs. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

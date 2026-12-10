@@ -1,7 +1,7 @@
 //! NEW-20: reviewing a patient's communication needs (Accessible Information Standard, step six). Needs
 //! PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

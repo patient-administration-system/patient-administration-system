@@ -2,7 +2,7 @@
 //! queue; an entry booked or not yet due opens none; booking the entry, or giving it a later target, closes the
 //! item; the queue changes nothing on the entry (NFR-11). Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use jiff::{Timestamp, civil::Date};
 use patient_administration_system::db::row::RowExt;

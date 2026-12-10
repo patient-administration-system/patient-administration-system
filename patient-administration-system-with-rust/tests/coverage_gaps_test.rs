@@ -1,7 +1,7 @@
 //! Paths that no other test reaches: the row of a referral read and written as a model, and a background job that
 //! is skipped or panics. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};

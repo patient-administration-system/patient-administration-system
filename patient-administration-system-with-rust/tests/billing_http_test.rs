@@ -1,6 +1,6 @@
 //! Billing over HTTP: an account is opened, charged, invoiced, paid in part and then in full, and closed;
 //! what the PAS refuses on the way. Needs PostgreSQL: `cargo test -- --ignored`.
-mod common;
+use crate::common;
 
 use axum::{
     Router,

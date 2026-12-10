@@ -5,6 +5,8 @@ edition = "2024"
 # MSRV: two releases behind the pinned toolchain (rust-toolchain.toml); `cargo +1.98 check` proves it.
 rust-version = "1.98"
 default-run = "patient-administration-system"
+# The integration tests are one binary, `tests/main.rs`, plus two that need a process of their own (see there).
+autotests = false
 authors = ["joel@joelparkerhenderson.com"]
 description = "Patient Administration System (PAS) - A hospital patient administration system covering ADT, scheduling, waitlists, resources, communications, and billing"
 license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0 OR CECILL-B"
@@ -144,6 +146,18 @@ path = "src/bin/seed.rs"
 
 # The v0.43.0 `interchange` example (PatientRow round-trip) is removed
 # in v0.44.0 Phase 2 because the `src/interchange/` module is gone.
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "hub5_no_personal_data_leaks_test"
+path = "tests/hub5_no_personal_data_leaks_test.rs"
+
+[[test]]
+name = "hub6_health_test"
+path = "tests/hub6_health_test.rs"
 
 [[bench]]
 name = "adt_bench"

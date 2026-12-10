@@ -1,6 +1,6 @@
 //! NEW-6: reasonable adjustments as a coded record. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

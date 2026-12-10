@@ -1,7 +1,7 @@
 //! The letter handlers over HTTP: a template is stored and read, a letter is previewed and generated for a
 //! person, read back, listed by channel and marked sent or failed; the refusals are 4xx. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

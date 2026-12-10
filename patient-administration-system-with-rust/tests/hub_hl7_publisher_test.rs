@@ -1,7 +1,7 @@
 //! The outbound HL7 v2 publisher against a mock MLLP peer: each event of the outbox becomes the right ADT or
 //! SIU frame, and the peer's answer decides whether delivery is done, retried or dead-lettered (NFR-32).
 //! Needs PostgreSQL: `cargo test -- --ignored`.
-mod common;
+use crate::common;
 use axum::{
     body::{Body, to_bytes},
     http::Request,

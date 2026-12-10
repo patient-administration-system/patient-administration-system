@@ -86,7 +86,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
-          tool: cargo-mutants
+          tool: cargo-mutants,cargo-nextest
       - run: cargo run -p patient-administration-system-migrations --bin pas-migrate -- up
       - name: Mutate and test
         env:
@@ -95,13 +95,14 @@ jobs:
           TESTS: ${{ matrix.tests }}
           SHARD: ${{ matrix.shard }}
         run: |
-          args=(--cargo-test-arg=--lib)
+          # The integration tests are modules of one binary, `main` (tests/main.rs), so a nextest filter picks the
+          # library's unit tests plus the named files' tests. The `db` profile runs them one at a time.
+          expr='kind(lib)'
+          if [ -n "$TESTS" ]; then expr="$expr | (binary(main) & test(/^($(echo $TESTS | tr ' ' '|'))::/))"; fi
+          args=(--test-tool nextest --cargo-test-arg=--profile=db --cargo-test-arg=--run-ignored=all --cargo-test-arg=-E "--cargo-test-arg=$expr")
           if [ -n "$SHARD" ]; then args+=(--shard "$SHARD"); fi
-          for t in $TESTS; do args+=("--cargo-test-arg=--test=$t"); done
           # cargo-mutants exits non-zero when a mutant survives; the next step decides what that means.
-          # After `--`, arguments go to `cargo test`; after a second `--`, to the test binaries.
-          cargo mutants -p "$PACKAGE" --file "$FILE" --output . "${args[@]}" \
-            -- -- --include-ignored --test-threads=1 || true
+          cargo mutants -p "$PACKAGE" --file "$FILE" --output . "${args[@]}" || true
       - name: Report
         env:
           MODULE: ${{ matrix.module }}

@@ -1,7 +1,7 @@
 //! WPAS-3 (FR-217): patient enquiry shows what the PAS holds for a person, and one enquiry is one audited
 //! read. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

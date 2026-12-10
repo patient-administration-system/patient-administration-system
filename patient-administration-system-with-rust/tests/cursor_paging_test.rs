@@ -2,7 +2,7 @@
 //! pages together are the whole list, once each, in order. A cursor works only on the list and filters it came
 //! from. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

@@ -1,6 +1,6 @@
 //! NEW-11: a consultant's triage of a referral. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

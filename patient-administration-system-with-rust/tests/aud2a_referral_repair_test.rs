@@ -3,7 +3,7 @@
 //! could not. Needs PostgreSQL: `cargo test -- --ignored`. Makes its own database on the server
 //! `DATABASE_URL` points at.
 
-mod common;
+use crate::common;
 
 use sqlx::{Connection, Executor, PgConnection, PgPool};
 use uuid::Uuid;

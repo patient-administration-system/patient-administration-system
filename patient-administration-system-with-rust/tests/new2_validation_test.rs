@@ -1,7 +1,7 @@
 //! NEW-2: waiting-list validation campaigns. The safety rules are the point: nothing removes a patient without
 //! the steps and a named person, and a removal can be undone. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

@@ -5,7 +5,7 @@
 //! Each test takes the appointment as the scan saw it, changes it in the database, and hands the stale copy to
 //! the sender, which is the race the check closes: a scan reads many appointments, then sends one by one.
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};

@@ -2,7 +2,7 @@
 //! sent (`axa::extract`). Axum's own extractors answered plain text, which can quote the request. Needs
 //! PostgreSQL for the router's state: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

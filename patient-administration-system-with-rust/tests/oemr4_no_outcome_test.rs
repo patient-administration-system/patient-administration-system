@@ -2,7 +2,7 @@
 //! work item in the booking queue, due by the next working day; recording the outcome closes it; the queue changes
 //! nothing on the appointment. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use jiff::{SignedDuration, Timestamp};
 use patient_administration_system::db::repositories::appointment::AppointmentRepository;

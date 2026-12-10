@@ -9,7 +9,7 @@
 //! `--test-threads=1` on a test database gives. The table covers the core mutations, not every route; which
 //! state changes publish an event at all is an open question (see `tasks.md`, QUAL-32).
 
-mod common;
+use crate::common;
 
 use axum::{
     body::Body,

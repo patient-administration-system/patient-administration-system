@@ -1,6 +1,6 @@
 //! NFR-42: every time entry offers "Now", saved as UTC. One test needs PostgreSQL (`cargo test -- --ignored`).
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

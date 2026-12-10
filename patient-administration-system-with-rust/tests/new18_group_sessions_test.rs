@@ -1,7 +1,7 @@
 //! NEW-18: group consultations. A slot declares its capacity before booking; concurrent bookings never
 //! exceed it, and a one-to-one slot still holds one appointment. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use patient_administration_system::db::repositories::audit::UserContext;
 use patient_administration_system::db::row::RowExt;

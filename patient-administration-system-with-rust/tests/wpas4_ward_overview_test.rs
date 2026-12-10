@@ -1,7 +1,7 @@
 //! WPAS-4 (FR-218): the ward overview lists each bed and who is in it. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     Router,

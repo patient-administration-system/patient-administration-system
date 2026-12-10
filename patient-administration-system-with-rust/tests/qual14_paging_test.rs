@@ -1,7 +1,7 @@
 //! QUAL-14: lists refuse a limit outside the range and say when they were cut short. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

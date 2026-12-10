@@ -2,7 +2,7 @@
 //! reachable once by following `meta.next`, and the visits still to come are listed on their own, so a long
 //! history cannot hide them. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

@@ -1,7 +1,7 @@
 //! An "R" text reply is answered with real alternative times (CAP-5), not left for a person, when there are
 //! some. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use patient_administration_system::api::rest::AppState;
 use patient_administration_system::contact::ProfileInput;

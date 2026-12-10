@@ -1,6 +1,6 @@
 //! CAP-6: a change or a contact can be explained. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

@@ -424,4 +424,35 @@ mod tests {
         assert_eq!(back.status, RTTStatus::Active);
         assert!(back.stopped_at.is_none());
     }
+
+    #[test]
+    fn the_clock_moves_only_as_allowed_and_each_refusal_says_why() {
+        use RTTStatus::{Active, Paused, Stopped};
+        let all = [Active, Paused, Stopped];
+        let allowed = [
+            (Active, Paused),
+            (Active, Stopped),
+            (Paused, Active),
+            (Paused, Stopped),
+        ];
+        for from in all {
+            for to in all {
+                assert_eq!(
+                    from.may_become(to),
+                    allowed.contains(&(from, to)),
+                    "{from:?} to {to:?}"
+                );
+            }
+        }
+        assert!(Stopped.refusal(Active).contains("stopped"));
+        assert_eq!(Paused.refusal(Paused), "that RTT clock is already paused");
+        assert_eq!(
+            Active.refusal(Active),
+            "that RTT clock is running, so it cannot be resumed"
+        );
+        assert_eq!(
+            Active.refusal(Paused),
+            "that move of the RTT clock is not allowed"
+        );
+    }
 }

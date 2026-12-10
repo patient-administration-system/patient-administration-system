@@ -2,7 +2,7 @@
 //!
 //! A sender that loses our ACK sends the same message again with the same MSH-10. These send an A01 twice, alone
 //! and in a batch, and find one admission, one key and the same answer both times.
-mod common;
+use crate::common;
 use axum::{
     body::{Body, to_bytes},
     http::Request,

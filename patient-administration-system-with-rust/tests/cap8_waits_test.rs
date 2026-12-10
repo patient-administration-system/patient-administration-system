@@ -3,7 +3,7 @@
 //! Tests that start an RTT pathway remove it again: the RTT cockpit lists every open pathway and looks up
 //! each patient, and these patients are not in the patients table.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

@@ -1,7 +1,7 @@
 //! CORE-3: a room, clinician or piece of equipment cannot be in two places at once.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use jiff::{SignedDuration, Timestamp};
 use patient_administration_system::api::rest::AppState;

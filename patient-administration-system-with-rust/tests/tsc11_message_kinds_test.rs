@@ -1,7 +1,7 @@
 //! TSC-11: a patient can refuse a kind of message (surveys, wording experiments) on its own, and still get
 //! the messages about their appointments. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use axum::{

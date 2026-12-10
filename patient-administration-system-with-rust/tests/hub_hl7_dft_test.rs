@@ -1,7 +1,7 @@
 //! HL7 v2 DFT^P03 (charges): each FT1 becomes a charge on the patient's open account, which is opened when
 //! there is none; a message the PAS cannot post is answered `AE` and posts nothing. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
-mod common;
+use crate::common;
 use axum::{
     body::{Body, to_bytes},
     http::Request,

@@ -4,7 +4,7 @@
 //! The events go to a mock subscriber (HUB-7) that answers by a word in the payload: `reject` → 400, `fail`
 //! → 503, `slow` → 429 with `Retry-After: 120`, anything else → 204. The test events are dated in 2000, so they
 //! are the oldest in a shared database and `tick_with_limit` settles only them.
-mod common;
+use crate::common;
 use axum::{Json, Router, http::StatusCode, response::IntoResponse, routing::post};
 use patient_administration_system::db::repositories::outbox::DeadLetterRepository;
 use patient_administration_system::db::row::RowExt;

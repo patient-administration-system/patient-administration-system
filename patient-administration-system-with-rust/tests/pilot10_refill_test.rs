@@ -3,7 +3,7 @@
 //!
 //! Each test uses specialties of its own, so other data in the database cannot change its cells.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

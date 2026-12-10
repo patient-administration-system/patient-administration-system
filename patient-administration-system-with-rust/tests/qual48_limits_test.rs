@@ -1,7 +1,7 @@
 //! QUAL-48: a figure over the waiting list counts all of it, and a cut audit says so. Needs PostgreSQL:
 //! `cargo test -- --ignored --test-threads=1`.
 
-mod common;
+use crate::common;
 
 use jiff::{SignedDuration, Timestamp};
 use patient_administration_system::api::rest::AppState;

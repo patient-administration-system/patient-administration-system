@@ -15,7 +15,7 @@ Tests that deliberately misuse the PAS and the things it depends on, to find wha
 ```sh
 # API input and faults (the API-input test refuses any database not named like `pas_chaos`, outside CI: the monkey writes whatever the API allows)
 DATABASE_URL=postgres://pas:...@localhost:5442/pas_chaos \
-  PAS_CHAOS_ITERATIONS=20000 cargo test --test chaos_api_test --test chaos_faults_test -- --ignored --test-threads=1 --nocapture
+  PAS_CHAOS_ITERATIONS=20000 cargo test --test main -- --ignored --test-threads=1 --nocapture chaos_api_test:: chaos_faults_test::
 PAS_CHAOS_SEED=2 ...   # repeat a failure
 # UI
 CHAOS_SEED=7 npx playwright test chaos

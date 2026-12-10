@@ -1,7 +1,7 @@
 //! NEW-9: reads of a patient's records are audited, and the audit trail exports as BALP-shaped FHIR R4
 //! `AuditEvent`s. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

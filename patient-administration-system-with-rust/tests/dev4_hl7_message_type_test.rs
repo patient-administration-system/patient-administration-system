@@ -4,7 +4,7 @@
 //! An admission posted to the discharge path is answered AR twice (the refusal is not remembered), then the
 //! same message, same control id, posted to the admission path admits once. An admission over MLLP and one over
 //! HTTP have the same outcome.
-mod common;
+use crate::common;
 use axum::{
     body::{Body, to_bytes},
     http::Request,

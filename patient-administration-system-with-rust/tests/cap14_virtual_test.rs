@@ -3,7 +3,7 @@
 //!
 //! Each test uses its own service name and patient, so approvals and appointments are its own.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

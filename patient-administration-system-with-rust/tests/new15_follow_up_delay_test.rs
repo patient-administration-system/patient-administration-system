@@ -5,7 +5,7 @@
 //! the published total rose by twenty and both cells are counted apart. The exact percentages are unit
 //! tests in `follow_up_delay`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::Body,

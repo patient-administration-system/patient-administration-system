@@ -4,7 +4,7 @@
 //! depend on the data: a target no share can reach with no slack is red whenever there is anything to
 //! measure, and a target of zero with a wide tolerance is green whenever there is.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

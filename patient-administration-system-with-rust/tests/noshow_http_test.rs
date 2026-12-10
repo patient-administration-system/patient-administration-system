@@ -1,7 +1,7 @@
 //! The no-show endpoints over HTTP with the score switched off (its default): what answers, what is refused
 //! while it is off, and the checks on a review and a stage change. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
-mod common;
+use crate::common;
 
 use axum::{
     Router,

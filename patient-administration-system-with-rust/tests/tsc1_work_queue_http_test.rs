@@ -1,7 +1,7 @@
 //! TSC-1 over HTTP: the work-queue handlers' own branches (who is acting, the filters, the error answers).
 //! Needs PostgreSQL: `cargo test -- --ignored`. The service rules are in `tsc1_work_queue_test.rs`.
 
-mod common;
+use crate::common;
 
 use axum::{
     Router,

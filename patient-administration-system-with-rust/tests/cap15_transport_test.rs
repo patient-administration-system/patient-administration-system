@@ -1,7 +1,7 @@
 //! CAP-15: non-emergency transport booked from a confirmed appointment.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use axum::{

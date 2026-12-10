@@ -2,7 +2,7 @@
 //! checked before a patient body reaches person-service; an identifier of any other system is not.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

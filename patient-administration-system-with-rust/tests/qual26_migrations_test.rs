@@ -7,7 +7,7 @@
 //! that does nothing leaves a column, index or constraint behind, so the schemas differ or the second
 //! `up` fails on it.
 
-mod common;
+use crate::common;
 
 use patient_administration_system::db::connect;
 use patient_administration_system::db::row::RowExt;

@@ -167,7 +167,8 @@ let a_week_later = t + days(7);
 ### Integration-test boilerplate
 
 ```rust
-mod common;
+// tests/my_feature_test.rs, plus `mod my_feature_test;` in tests/main.rs
+use crate::common;
 
 #[tokio::test]
 async fn test_something() {
@@ -189,7 +190,7 @@ async fn test_something() {
 
 ### Integration-test guidelines
 
-1. Place tests in the `tests/` directory.
+1. Place tests in the `tests/` directory and add the file as a `mod` in `tests/main.rs`: the files are modules of one test binary (`autotests = false`), which links once instead of once per file. Give a file its own `[[test]]` only when it needs process-wide state to itself (a global log subscriber, the job registry).
 2. Share setup via `tests/common/mod.rs` (`database_url`, `build_state`).
 3. Always gate on `DATABASE_URL` — return early when unset so CI without Postgres stays green.
 4. Test full HTTP request/response cycles end-to-end where possible (use `tower::ServiceExt::oneshot` against the router).

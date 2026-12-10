@@ -1,6 +1,6 @@
 //! Appointment reminders against a real Postgres. Skips silently without `DATABASE_URL`.
 
-mod common;
+use crate::common;
 
 use jiff::{SignedDuration, Timestamp};
 use patient_administration_system::communication::LogMessageSender;

@@ -1,8 +1,8 @@
 //! Targeted PostgreSQL integration tests for edge cases and uncovered service/handler branches.
 //!
-//! Needs PostgreSQL: `DATABASE_URL=... cargo test --test coverage_99_db_test -- --ignored --test-threads=1`.
+//! Needs PostgreSQL: `DATABASE_URL=... cargo test --test main coverage_99_db_test:: -- --ignored --test-threads=1`.
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use axum::body::{Body, to_bytes};

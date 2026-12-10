@@ -3,7 +3,7 @@
 //! Gated on `DATABASE_URL`. Skips silently otherwise. Drives the full
 //! handler path (DB queries → Tera render) via `axum::Router::oneshot`.
 
-mod common;
+use crate::common;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};

@@ -1,6 +1,6 @@
 //! CORE-1: referral management. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

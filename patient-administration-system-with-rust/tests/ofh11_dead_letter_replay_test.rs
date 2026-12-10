@@ -3,7 +3,7 @@
 //! queue the event again, each under a new id a receiver could not de-duplicate. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use patient_administration_system::Error;
 use patient_administration_system::db::repositories::outbox::DeadLetterRepository;

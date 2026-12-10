@@ -1,7 +1,7 @@
 //! The FHIR R4 read endpoints for the Wales exchange (NEW-1): a stored appointment and encounter are read back
 //! as FHIR resources with the R4 content type, and an id nobody has is an `OperationOutcome` 404.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
-mod common;
+use crate::common;
 use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},

@@ -1,7 +1,7 @@
 //! PILOT-8: the backfill loop. Needs PostgreSQL: `cargo test -- --ignored --test-threads=1`
 //! (one test switches `PAS_BACKFILL_OFFERS` on for itself, so run these single-threaded).
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use axum::{

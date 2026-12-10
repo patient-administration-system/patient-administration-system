@@ -1,6 +1,6 @@
 //! CAP-3: released slots and the standby list. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

@@ -1,7 +1,7 @@
 //! The HL7 v2 scheduling (SIU) and master-file (MFN) endpoints: a booking is taken, moved, changed and
 //! cancelled by message, and a message that lacks what the change needs is answered `AE`. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
-mod common;
+use crate::common;
 use axum::{
     body::{Body, to_bytes},
     http::Request,

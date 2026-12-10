@@ -1,6 +1,6 @@
 //! CAP-1: structured cancellation data. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::Body,

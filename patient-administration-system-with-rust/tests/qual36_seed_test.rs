@@ -1,7 +1,7 @@
 //! QUAL-36: `pas-seed` creates the demo reference data and is safe to run twice. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use patient_administration_system::db::repositories::bed::BedRepository;
 use std::process::Command;

@@ -1,7 +1,7 @@
 //! OFH-4: a pre-admission records a reservation for the bed; a hold with a time lapses and gives the bed back;
 //! a cancel closes it; every change is an occupancy event. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     Router,

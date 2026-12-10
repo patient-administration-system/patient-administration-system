@@ -1,7 +1,7 @@
 //! TSC-10: a clinician's or room's absence makes work, not cancellations. Needs PostgreSQL:
 //! `cargo test -- --ignored --test-threads=1`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::Body,

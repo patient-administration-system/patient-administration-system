@@ -1,6 +1,6 @@
 //! CAP-13: voice reminders with keypad options. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

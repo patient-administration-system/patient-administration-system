@@ -2,7 +2,7 @@
 //!
 //! Each test builds its data inside a day of its own, years ahead, so other data cannot change its counts.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

@@ -3,7 +3,7 @@
 //! A refused move is `409`, writes no clock event and leaves the status as it was. Needs PostgreSQL:
 //! `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     Router,

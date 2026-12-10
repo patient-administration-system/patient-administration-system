@@ -6,7 +6,7 @@
 //! and audit_log writes — so they gate on `DATABASE_URL`. They run
 //! against a freshly-migrated DB.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

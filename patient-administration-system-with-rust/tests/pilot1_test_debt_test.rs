@@ -2,7 +2,7 @@
 //! reached when the first fails), FR-7 (invalid template syntax is refused) and FR-11 (the
 //! appointment date-range limits). Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use async_trait::async_trait;
 use axum::{

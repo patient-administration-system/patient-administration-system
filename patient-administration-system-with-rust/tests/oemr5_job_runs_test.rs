@@ -2,7 +2,7 @@
 //! failed with no error text reaching a client; a job not succeeding for twice its interval degrades `/api/health`.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 

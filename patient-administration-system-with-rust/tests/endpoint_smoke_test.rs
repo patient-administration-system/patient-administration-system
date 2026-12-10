@@ -2,7 +2,7 @@
 //! error (NFR-1): each is called with a random identifier and an empty body. A broad safety net that also
 //! exercises each handler's refusal path. Needs PostgreSQL: `cargo test -- --ignored`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

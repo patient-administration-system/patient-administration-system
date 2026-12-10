@@ -1,7 +1,7 @@
 //! TSC-7: saved views of the work queue. A view returns the same items as its filter; it is shared by role,
 //! and saving, sharing and deleting it are audited. Needs PostgreSQL: `cargo test -- --ignored --test-threads=1`.
 
-mod common;
+use crate::common;
 
 use axum::{
     body::{Body, to_bytes},

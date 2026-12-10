@@ -1,6 +1,6 @@
 //! The reminder ladder's settings: built from the environment with its defaults, adjusted by the builders, and
 //! asked about an appointment that does not exist. Needs PostgreSQL: `cargo test -- --ignored`.
-mod common;
+use crate::common;
 use patient_administration_system::communication::consent::QuietHours;
 use patient_administration_system::communication::ladder::{LadderService, parse_steps};
 use uuid::Uuid;
