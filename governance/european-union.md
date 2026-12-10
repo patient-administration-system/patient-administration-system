@@ -31,7 +31,7 @@ The system was first written for the NHS in Wales, and its assurance documents a
 
 These are in [`national-assumptions.md`](national-assumptions.md) and stay open:
 
-- Dates in messages are written with English or Welsh day and month names whatever the patient's language (finding 4).
+- The texts the PAS writes itself (the reply to a patient's text, the pages behind a link, the phone menu) exist in English and Welsh only (finding 4). Since 2026-12-10 the date in a reminder or an offer is in the language of the template it goes into (FR-246).
 - Default message wording is required in English and Welsh only (finding 6).
 - The waiting-time clock is named and shaped after the British referral-to-treatment rules, with 18 weeks as its default (finding 5). A Member State's waiting-time guarantee would be a second rule set.
 - Triage is coded with British SNOMED concepts and one triage system (finding 7).
@@ -42,7 +42,7 @@ These are in [`national-assumptions.md`](national-assumptions.md) and stay open:
 
 1. **Name the deployer's Member State, controller and data protection officer** (EU-1). Nothing else can be finished without them.
 2. **Rewrite the data protection drafts against the GDPR and that state's law** (EU-2), and write the medical-device and AI Act positions (EU-3, EU-4) with a regulatory specialist. These take longest and block a pilot.
-3. **The code that a first Union patient would notice:** message dates and default wording in their language (QUAL-40 findings 4 and 6), then the waiting-time rule set if the service uses one.
+3. **The code that a first Union patient would notice:** the reply texts and default wording in their language (QUAL-40 findings 4 and 6; the date in a reminder is done, FR-246), then the waiting-time rule set if the service uses one.
 4. **Security assurance the deployer's own NIS2 duties will demand of a supplier:** the incident procedure, an outside test (EU-5, DTAC-10).
 5. **Watch, do not build yet:** the European Health Data Space and the Cyber Resilience Act, until someone qualified says what they ask of a PAS (EU-6, EU-9).
 

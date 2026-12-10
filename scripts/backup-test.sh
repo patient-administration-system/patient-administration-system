@@ -22,6 +22,9 @@ cat > "$work/bin/pg_restore" <<'EOF'
 [[ "$(head -c 5 "${@: -1}")" == PGDMP ]]
 EOF
 chmod +x "$work/bin/pg_dump" "$work/bin/pg_restore"
+# With PG_CONTAINER set, backup.sh dumps from that container and never calls the stand-ins: on 2026-12-10 a gate
+# run that exported it for the restore drill failed seven of these checks against a real database.
+unset PG_CONTAINER CONTAINER_CMD PAS_BACKUP_SNAPSHOT
 
 dest="$work/pas.dump"
 mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }

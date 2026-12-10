@@ -52,6 +52,56 @@ const CY_MONTH: [&str; 12] = [
     "Ion", "Chwef", "Maw", "Ebr", "Mai", "Meh", "Gorff", "Awst", "Medi", "Hyd", "Tach", "Rhag",
 ];
 
+/// The date and time for a message written in `locale` (a template's own locale, such as `de-de` or `ar-001`),
+/// in the given zone: the day and month are named in that language, in the order it uses, from Unicode's CLDR
+/// data (QUAL-40 finding 4). `Di., 3. Nov. 09:30` for German, `mar. 3 nov. 09:30` for French.
+///
+/// English and Welsh keep the wording of [`when`], which the reply texts and their tests use. So does a locale
+/// that is not a language code or that CLDR has no names for: an English date in a message is better than none.
+/// The calendar is always the Gregorian one and the clock always 24-hour, whatever the locale's own custom:
+/// the appointment was booked on that calendar, and `09:30` cannot be read as the evening.
+pub fn when_in(at: Timestamp, locale: &str, tz: TimeZone) -> String {
+    let language = locale
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if language == "en" || language == "cy" {
+        return when(at, Lang::from_preference(Some(locale)), tz);
+    }
+    let l = at.to_zoned_datetime(tz.clone());
+    match named_date(locale, l.year(), l.month(), l.day()) {
+        Some(date) => format!("{date} {:02}:{:02}", l.hour(), l.minute()),
+        None => when(at, Lang::En, tz),
+    }
+}
+
+/// Weekday, day and month in the locale's words and order, or `None` when the locale is not one CLDR names.
+fn named_date(locale: &str, year: i16, month: i8, day: i8) -> Option<String> {
+    use icu_calendar::{Date, Gregorian};
+    use icu_datetime::{FixedCalendarDateTimeFormatter, fieldsets::MDE};
+    use icu_locale_core::Locale;
+
+    let wanted: Locale = locale.replace('_', "-").parse().ok()?;
+    let date = Date::try_new_gregorian(
+        i32::from(year),
+        u8::try_from(month).ok()?,
+        u8::try_from(day).ok()?,
+    )
+    .ok()?;
+    let in_words = |l: Locale| {
+        FixedCalendarDateTimeFormatter::<Gregorian, _>::try_new(l.into(), MDE::medium())
+            .ok()
+            .map(|f| f.format(&date).to_string())
+    };
+    let text = in_words(wanted)?;
+    // A language CLDR does not know is given the root locale's placeholder (`M11 3, Tue`): not a date anyone reads.
+    if Some(&text) == in_words(Locale::UNKNOWN).as_ref() {
+        return None;
+    }
+    Some(text)
+}
+
 /// `Tue 3 Nov 09:30` / `Maw 3 Tach 09:30`, in the given zone.
 pub fn when(at: Timestamp, lang: Lang, tz: TimeZone) -> String {
     let l = at.to_zoned_datetime(tz);
@@ -318,6 +368,48 @@ mod tests {
         assert_eq!(when(nov, Lang::En, tz.clone()), "Tue 3 Nov 09:30");
         assert_eq!(when(nov, Lang::Cy, tz.clone()), "Maw 3 Tach 09:30");
         assert_eq!(when(jul, Lang::En, tz), "Tue 7 Jul 10:30");
+    }
+
+    #[test]
+    fn test_a_date_is_named_in_the_language_of_the_message_it_goes_into() {
+        let nov = crate::time::utc(2026, 11, 3, 9, 30, 0);
+        let paris = crate::time::zone("Europe/Paris").unwrap();
+        for (locale, expected) in [
+            ("de-de", "Di., 3. Nov. 10:30"),
+            ("de-001", "Di., 3. Nov. 10:30"),
+            ("fr-fr", "mar. 3 nov. 10:30"),
+            ("es-es", "mar, 3 nov 10:30"),
+            ("it-it", "mar 3 nov 10:30"),
+            ("nl-nl", "di 3 nov 10:30"),
+            ("sv-se", "tis 3 nov. 10:30"),
+            ("da-001", "tirs. 3. nov. 10:30"),
+            ("pl-pl", "wt., 3 lis 10:30"),
+            ("ar-001", "الثلاثاء، 3 نوفمبر 10:30"),
+            ("hi-in", "मंगल, 3 नव॰ 10:30"),
+            ("zh-cn", "11月3日周二 10:30"),
+            // English and Welsh are unchanged, whatever the region or the case.
+            ("en-001", "Tue 3 Nov 10:30"),
+            ("en-us", "Tue 3 Nov 10:30"),
+            ("CY-GB", "Maw 3 Tach 10:30"),
+            // Not a language, a language CLDR has no names for, and nothing at all: an English date.
+            ("xx-zz", "Tue 3 Nov 10:30"),
+            ("not a locale", "Tue 3 Nov 10:30"),
+            ("", "Tue 3 Nov 10:30"),
+        ] {
+            assert_eq!(when_in(nov, locale, paris.clone()), expected, "{locale}");
+        }
+        // The date is the clinic's, not UTC's: 23:30 UTC on Tuesday is Wednesday in Paris.
+        let late = crate::time::utc(2026, 11, 3, 23, 30, 0);
+        assert_eq!(when_in(late, "de-de", paris.clone()), "Mi., 4. Nov. 00:30");
+        // The calendar stays Gregorian where the locale's own is another (Saudi Arabia, Thailand, Iran).
+        for locale in ["ar-sa", "th-th", "fa-ir"] {
+            let text = when_in(nov, locale, paris.clone());
+            assert!(text.ends_with(" 10:30"), "{locale}: {text}");
+            assert!(
+                text.contains('3') || text.contains('٣') || text.contains('۳'),
+                "{locale}: {text}"
+            );
+        }
     }
 
     #[test]

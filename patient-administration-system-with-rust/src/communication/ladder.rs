@@ -418,7 +418,6 @@ impl LadderService {
         if failed >= MAX_FAILED_ATTEMPTS {
             return Ok(Delivery::Failed);
         }
-        let lang = crate::inbound::messages::Lang::from_preference(Some(&template.locale));
         let preferred = crate::contact::preferred_channel(&self.db, a.person_id)
             .await?
             .and_then(|c| crate::db::repositories::letter::delivery_channel_from_str(&c).ok());
@@ -431,7 +430,7 @@ impl LadderService {
                 "id": a.id,
                 "start": a.start_datetime.to_string(),
                 "end": a.end_datetime.to_string(),
-                "when": crate::inbound::messages::when(a.start_datetime, lang, zone.clone()),
+                "when": crate::inbound::messages::when_in(a.start_datetime, &template.locale, zone.clone()),
                 "reason": a.reason,
             }
         });

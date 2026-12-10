@@ -5,7 +5,7 @@ The block below is generated from the repository by [`scripts/generate-status.sh
 <!-- status:begin -->
 | Measure | Count |
 |---|---|
-| Rust test functions (server, front-end, migrations) | 1451 |
+| Rust test functions (server, front-end, migrations) | 1452 |
 | of which `#[ignore]`d (need PostgreSQL) | 684 |
 | Server route registrations | 341 |
 | Migrations | 81 |
@@ -13,7 +13,7 @@ The block below is generated from the repository by [`scripts/generate-status.sh
 | UI unit test files | 28 |
 | UI browser spec files | 22 |
 | UI locale catalogues | 52 |
-| Functional requirements | 240 |
+| Functional requirements | 241 |
 | Non-functional requirements | 45 |
 | Requirements marked not yet tested or not yet built | 9 |
 | Tasks done | 290 |

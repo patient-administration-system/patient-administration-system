@@ -9,6 +9,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 - With per-user authentication, a verified person's or carrier's `X-User-Ip` and `X-User-Agent` are replaced with the connection's peer address and the request's `User-Agent` before the audit row is written; only a trusted service may name them. An `X-User-Ip` that is not an IP address is dropped in every mode (NFR-44).
 - A hostile `Host` header no longer reaches FHIR links or bulk-export file addresses, and the server warns outside development when `PAS_FHIR_BASE_URL` or `PAS_FHIR_R5_BASE_URL` is unset (NFR-45).
 
+### Changed
+- The date in a reminder, a ladder message or a waiting-list offer is written in the language of the template being sent (`Di., 3. Nov. 09:30` in a German one), from Unicode CLDR data; English and Welsh are unchanged (FR-246). A waiting-list offer picks its variant by the patient's own language, not only between English and Welsh.
+
 ### Added
 - `demo-appointment.sh`: a schedule, a slot and a booking for the development patient, and the identity check when `KEYCLOAK_URL` is set. `demo.sh` sends the development token when there is one.
 - `X-On-Behalf-Of-Role: aggregates-only` from a trusted service holds that request to the aggregates-only limit (FR-244).

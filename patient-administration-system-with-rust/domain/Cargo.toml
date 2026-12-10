@@ -28,6 +28,11 @@ thiserror = "2.0"
 # The logging facade only (no subscriber): a rule can say why it fell back to a default.
 tracing = "0.1"
 rust_decimal = { version = "1.43", features = ["serde-with-str"] }
+# Day and month names for a message's date in the reader's language, from Unicode's CLDR data compiled in
+# (QUAL-40 finding 4). The Gregorian calendar only; no time zone data (jiff has that).
+icu_datetime = { version = "2.4", default-features = false, features = ["compiled_data"] }
+icu_calendar = { version = "2", default-features = false, features = ["compiled_data"] }
+icu_locale_core = { version = "2", default-features = false }
 
 [dev-dependencies]
 

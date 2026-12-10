@@ -342,11 +342,8 @@ impl BackfillService {
         let Some(start) = self.slot_start(offer.slot_id).await? else {
             return Ok(false);
         };
-        let lang = crate::inbound::messages::Lang::from_preference(
-            crate::contact::preferred_language(&self.db, offer.person_id)
-                .await?
-                .as_deref(),
-        );
+        // The patient's own language picks the variant (not only English or Welsh), as a reminder's does.
+        let language = crate::contact::preferred_language(&self.db, offer.person_id).await?;
         let templates = crate::communication::reminders::ReminderService::new(
             self.db.clone(),
             self.communication.clone(),
@@ -355,7 +352,7 @@ impl BackfillService {
         .await?;
         let wanted = crate::communication::templates::choose(
             &templates,
-            Some(lang.code()),
+            language.as_deref(),
             &crate::communication::templates::required_locales(),
         );
         let Some(template) = wanted else {
@@ -365,7 +362,7 @@ impl BackfillService {
         let quiet = consent::QuietHours::from_env()?;
         let extra = serde_json::json!({
             "offer": {
-                "when": messages::when(start, lang, zone.clone()),
+                "when": messages::when_in(start, &template.locale, zone.clone()),
                 "minutes": offer.expires_at.duration_since(self.now()).as_mins().max(1),
             },
             "offer_url": format!("{base}/o/{token}"),

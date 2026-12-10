@@ -124,8 +124,7 @@ pub fn sample_sms(
     body_tera: &str,
     locale: &str,
 ) -> Option<crate::communication::sms_length::SmsLength> {
-    use crate::inbound::messages::{Lang, when};
-    let lang = Lang::from_preference(Some(locale));
+    use crate::inbound::messages::when_in;
     let at = "2026-11-03T09:30:00Z".parse::<jiff::Timestamp>().ok()?;
     let mut ctx = tera::Context::new();
     ctx.insert(
@@ -136,7 +135,7 @@ pub fn sample_sms(
         "appointment",
         &serde_json::json!({
             // A made-up time, rendered only to count characters, so no zone is needed.
-            "when": when(at, lang, jiff::tz::TimeZone::UTC),
+            "when": when_in(at, locale, jiff::tz::TimeZone::UTC),
             "start": at.to_string(), "end": at.to_string(), "reason": "Knee review", "id": "00000000-0000-0000-0000-000000000000"
         }),
     );
@@ -156,6 +155,23 @@ mod tests {
     }
     fn req() -> Vec<String> {
         vec!["en-001".into(), "cy-001".into()]
+    }
+
+    /// QUAL-40 finding 4: the date a template is costed (and sent) with is written in the template's own
+    /// language. `Tue 3 Nov 09:30` is 15 units; `Di., 3. Nov. 09:30` is 18; an Arabic date forces UCS-2.
+    #[test]
+    fn test_a_template_is_costed_with_a_date_in_its_own_language() {
+        let units = |locale: &str| sample_sms("{{ appointment.when }}", locale).unwrap();
+        assert_eq!(units("en-001").units, 15);
+        assert_eq!(units("cy-001").units, 16);
+        assert_eq!(units("de-de").units, 18);
+        assert_eq!(units("fr-fr").units, 17);
+        assert_eq!(
+            units("ar-001").encoding,
+            crate::communication::sms_length::Encoding::Ucs2
+        );
+        // A locale nobody has names for is costed with the English date it will be sent with.
+        assert_eq!(units("xx-zz").units, 15);
     }
 
     #[test]
