@@ -7,7 +7,7 @@ const { PasError } = await import("#lib/server/pas.js");
 const { actorName, fromPas, pageFromPas, pasFailure, signedInFetch } = await import("#lib/server/route.js");
 const { LINK_PAGE_HEADERS, isLinkToken, linkFailureStatus, linkStateFor } = await import("#lib/server/token-link.js");
 
-const locals = (user: { sub: string; name?: string } | null) =>
+const locals = (user: { sub: string; name?: string; roles?: string[] } | null) =>
   ({ oidc: user ? { user: { roles: [], name: "", ...user } } : null }) as Parameters<typeof actorName>[0];
 
 async function thrown(p: Promise<unknown>): Promise<{ status: number; body?: { message: string } }> {
@@ -118,6 +118,14 @@ describe("the signed-in person", () => {
     const f = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) => new Response("{}"));
     await signedInFetch(f as unknown as typeof fetch, locals({ sub: "kc-7" }))("http://pas.test/x");
     expect(new Headers(f.mock.calls[0]![1]!.headers).get("x-on-behalf-of")).toBe("kc-7");
+  });
+
+  it("tells the PAS to hold an aggregates-only person to that role, and nobody else (FR-244)", async () => {
+    const f = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) => new Response("{}"));
+    await signedInFetch(f as unknown as typeof fetch, locals({ sub: "kc-8", roles: ["aggregates-only"] }))("http://x");
+    await signedInFetch(f as unknown as typeof fetch, locals({ sub: "kc-7", roles: ["staff"] }))("http://x");
+    expect(new Headers(f.mock.calls[0]![1]!.headers).get("x-on-behalf-of-role")).toBe("aggregates-only");
+    expect(new Headers(f.mock.calls[1]![1]!.headers).get("x-on-behalf-of-role")).toBeNull();
   });
 });
 

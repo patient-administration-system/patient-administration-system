@@ -43,6 +43,8 @@ const {
   suspicionProfile,
   toleranceAlerts,
   toleranceStatus,
+  appointmentOutcomes,
+  refillRates,
   updateLetterTemplate,
   waitlist,
   wardOverview,
@@ -343,6 +345,33 @@ describe("toleranceStatus()", () => {
     for (const data of [null, {}, { ...good, readings: undefined }, { ...good, by_ward: "none" }, [1]]) {
       const { fetch } = fake(200, JSON.stringify({ data }));
       await expect(toleranceStatus(fetch, 30), JSON.stringify(data)).rejects.toMatchObject({ status: 502 });
+    }
+  });
+});
+
+describe("the anonymous figures (FR-245)", () => {
+  it("asks each feed for the chosen splits and period, and returns its report", async () => {
+    const report = { cells: [], total: 0, k: 10, suppressed_cells: 0, from: "a", to: "b", group_by: ["outcome"] };
+    const { fetch, calls } = fake(200, JSON.stringify({ data: report }));
+    await expect(appointmentOutcomes(fetch, ["outcome", "specialty"], "2026-11-10T00:00:00Z", "x&y")).resolves.toEqual(
+      report,
+    );
+    await refillRates(fetch, ["notice_band"], "f", "t");
+    expect(calls.map((c) => c.url)).toEqual([
+      "http://pas.test/api/analytics/appointment-outcomes?group_by=outcome%2Cspecialty&from=2026-11-10T00%3A00%3A00Z&to=x%26y",
+      "http://pas.test/api/analytics/refill-rates?group_by=notice_band&from=f&to=t",
+    ]);
+  });
+
+  it("treats a report without its cells as a broken answer (502)", async () => {
+    for (const data of [null, {}, { cells: "none" }]) {
+      const { fetch } = fake(200, JSON.stringify({ data }));
+      await expect(appointmentOutcomes(fetch, ["outcome"], "f", "t"), JSON.stringify(data)).rejects.toMatchObject({
+        status: 502,
+      });
+      await expect(refillRates(fetch, ["notice_band"], "f", "t"), JSON.stringify(data)).rejects.toMatchObject({
+        status: 502,
+      });
     }
   });
 });
