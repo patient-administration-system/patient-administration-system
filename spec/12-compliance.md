@@ -4,7 +4,7 @@ Honest status. The full assessment against the NHS Digital Technology Assessment
 
 | Regime | Position |
 |---|---|
-| UK GDPR / Data Protection Act 2018 | Technical controls exist (audit, consent records, subject-access export, masking). DPIA and privacy notice: not written. See [`governance/`](../governance/dpia.md) |
+| UK GDPR / Data Protection Act 2018 | Technical controls exist (audit, consent records, subject-access export, masking). A DPIA, data flow, record of processing and retention schedule are drafted and unreviewed ([`governance/dpia.md`](../governance/dpia.md)); no Data Protection Officer has signed them and no privacy notice for patients is written (DTAC-2) |
 | HL7 FHIR R5 (`/fhir`) | Base FHIR 5.0.0 reads (`metadata`, `Appointment`, `Encounter`, `Slot`, `Schedule`, `Location`, `Coverage`, `Patient`, `Practitioner`, `Flag` and `Observation` searchsets, and `OperationOutcome`) pass the HL7 validator with 0 errors (`QUAL-39`, [`09-api-surface.md`](09-api-surface.md)). Not yet validated against a national R5 profile |
 | ISO 14971 risk management | Not done, and may not apply (not judged a medical device). Mapping and gaps: [`governance/risk-management-iso-14971.md`](../governance/risk-management-iso-14971.md) |
 | DCB0129 / DCB0160 clinical safety | Draft only: 22 hazards logged (all open) and closure rules enforced in CI (`spec/hazard/index.md`, `scripts/check-hazard-log.py`), but no Clinical Safety Officer is named and no Clinical Safety Case Report exists. See [`governance/clinical-safety.md`](../governance/clinical-safety.md) |

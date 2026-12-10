@@ -1,5 +1,25 @@
 # Contributing
 
+## New here
+
+1. Run it: [`INSTALL.md`](INSTALL.md), then the [first-appointment tutorial](docs/tutorials/first-appointment.md), which leaves you with something to look at.
+2. Learn the words in the [glossary](spec/04-glossary.md), and why it is built this way in the [decision records](docs/decisions/index.md).
+3. Read the map in [`AGENTS.md`](AGENTS.md); it is for people as much as for AI agents. [`docs/index.md`](docs/index.md) lists everything else by what you came to do.
+
+### Good first tasks
+
+Each is open in [`tasks.md`](tasks.md), needs no decision from anyone, and has a pattern in the code to copy.
+
+| Task | What | Copy from |
+|---|---|---|
+| DOC-5 | Run `demo.sh` and `demo-appointment.sh` in CI against the built server, so the tutorial cannot rot | the `container` recipe in the `justfile` |
+| QUAL-28 | Turn one more `String` state into an enum checked against its CHECK constraint (about 25 lists are named in the task) | `string_enum!` in `src/models/states.rs`, `tests/qual28_state_lists_test.rs` |
+| QUAL-34 | Declare the response type of one more REST route in the OpenAPI document | any handler with `body = ApiResponse<T>` |
+| TSC-6 | `_lastUpdated` on one more FHIR search | `tests/tsc6_fhir_last_updated_test.rs` |
+| Translation review | Read one locale's catalogue as a first-language speaker and record what you found | [`governance/translation-review.md`](governance/translation-review.md) |
+
+Say which one you are taking in an issue, so two people do not do the same work.
+
 ## The specification decides behaviour
 
 Read [`agents/spec-driven-development.md`](agents/spec-driven-development.md). A behavioural change is **one** change containing the spec edit, the code edit and the test edit. Open a task in [`tasks.md`](tasks.md) rather than silently rewriting a spec or code to match each other.
@@ -20,7 +40,7 @@ The UI (`patient-administration-system-ui-with-svelte`):
 
 ```sh
 pnpm install && pnpm run check && pnpm run lint && pnpm test
-KEYCLOAK_URL=http://localhost:8180 pnpm exec playwright test     # needs podman compose -f podman/compose.yml up -d
+MOCK_PORT=4191 KEYCLOAK_URL=http://localhost:8180 pnpm exec playwright test     # needs podman compose -f podman/compose.yml up -d
 ```
 
 Documents: `python3 scripts/check-links.py`, `scripts/generate-status.sh --check`, and `python3 scripts/generate-llms.py --check` (edit the list in that script, never `llms.txt` or `llms.json`).

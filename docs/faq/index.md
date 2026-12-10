@@ -21,7 +21,7 @@ Ask the clinic to check that your account is linked to the right patient record 
 
 ### Why does my reminder show a different time from the appointment list?
 
-The web appointment list shows UTC. The reply link and the short-notice offer show the clinic's local time. For example, 09:00 UTC is 10:00 in Wales during British Summer Time. If the times still disagree, ask the clinic to confirm when to attend. [Web date and time rules](../../spec/locales.md) · [Reply screen](../../patient-administration-system-ui-with-svelte/src/routes/r/%5Btoken%5D/+page.svelte) · [Offer screen](../../patient-administration-system-ui-with-svelte/src/routes/o/%5Btoken%5D/+page.svelte)
+They should match. The web appointment list, the reply link and the short-notice offer all show the clinic's local time, and the appointment page names the clock it uses. If a reminder and the list disagree, ask the clinic to confirm when to attend. [Web date and time rules](../../spec/locales.md) · [Reply screen](../../patient-administration-system-ui-with-svelte/src/routes/r/%5Btoken%5D/+page.svelte) · [Offer screen](../../patient-administration-system-ui-with-svelte/src/routes/o/%5Btoken%5D/+page.svelte)
 
 ### Can I book a first appointment, see test results or order a prescription here?
 

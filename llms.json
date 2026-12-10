@@ -18,6 +18,21 @@
           "description": "Run the stack locally with Podman, then the server and the UI"
         },
         {
+          "title": "First appointment",
+          "path": "docs/tutorials/first-appointment.md",
+          "description": "Tutorial: book one appointment and see it as the patient and as staff"
+        },
+        {
+          "title": "Documentation map",
+          "path": "docs/index.md",
+          "description": "Where to read, by what you came to do"
+        },
+        {
+          "title": "Decision records",
+          "path": "docs/decisions/index.md",
+          "description": "Why it is built this way: seven short records"
+        },
+        {
           "title": "Tasks",
           "path": "tasks.md",
           "description": "The live work queue: what is done, with its evidence, and what is not"

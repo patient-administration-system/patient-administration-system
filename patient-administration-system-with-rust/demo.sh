@@ -8,6 +8,10 @@
 #
 #   cargo run --bin pas-migrate -- up && cargo run --bin pas-seed && cargo run --release &
 #   ./demo.sh
+#
+# When the API requires tokens (PAS_REQUIRE_AUTH=true), the script sends the one `scripts/dev-auth.sh` keeps
+# fresh (TOKEN_FILE, default ../.dev-auth/service.token), or TOKEN if you set it.
+# For an appointment instead of a bed, see ./demo-appointment.sh.
 
 set -euo pipefail
 
@@ -15,13 +19,23 @@ BASE="${BASE:-http://localhost:8080}"
 JQ="${JQ:-jq -C}"
 JQR="jq -r"
 PERSON_ID="${PERSON_ID:-$(uuidgen | tr 'A-Z' 'a-z')}"
+TOKEN_FILE="${TOKEN_FILE:-$(dirname "$0")/../.dev-auth/service.token}"
+
+AUTH=()
+if [ -n "${TOKEN:-}" ]; then
+  AUTH=(-H "authorization: Bearer $TOKEN")
+elif [ -r "$TOKEN_FILE" ]; then
+  AUTH=(-H "authorization: Bearer $(cat "$TOKEN_FILE")")
+fi
+# curl with the token, when there is one (the expansion is the form bash 3.2 accepts for an empty array).
+call() { curl -sS ${AUTH[@]+"${AUTH[@]}"} "$@"; }
 
 say() { printf "\n\033[1;36m== %s ==\033[0m\n" "$*"; }
-get() { curl -sS "$BASE$1"; }
+get() { call "$BASE$1"; }
 # post PATH BODY [VERSION]: VERSION goes in If-Match, which a change to an existing admission needs.
-post() { curl -sS -X POST "$BASE$1" -H 'content-type: application/json' ${3:+-H "if-match: $3"} -d "$2"; }
+post() { call -X POST "$BASE$1" -H 'content-type: application/json' ${3:+-H "if-match: $3"} -d "$2"; }
 # A record's current version, from the ETag of its read.
-version() { curl -sS -o /dev/null -D - "$BASE$1" | tr -d '\r' | awk 'tolower($1) == "etag:" { print $2 }'; }
+version() { call -o /dev/null -D - "$BASE$1" | tr -d '\r' | awk 'tolower($1) == "etag:" { print $2 }'; }
 
 say "Health"
 get /api/health | $JQ '.'
@@ -62,7 +76,7 @@ get "/api/wards/$WARD_ID/occupancy" | $JQ '.'
 
 say "Beds cleaned, so the demo can run again"
 for BED in "$BED0" "$BED1"; do
-  curl -sS -X PUT "$BASE/api/beds/$BED/status" -H 'content-type: application/json' \
+  call -X PUT "$BASE/api/beds/$BED/status" -H 'content-type: application/json' \
     -H "if-match: $(version "/api/beds/$BED")" -d '{"status":"available"}' | $JQR '.data.status'
 done
 

@@ -49,6 +49,8 @@ cargo run -p patient-administration-system --bin patient-administration-system  
 cd patient-administration-system-ui-with-svelte && pnpm install && pnpm run dev   # UI on :5173
 ```
 
+Every list starts empty, because the PAS holds no people. To put one appointment in and see it as the patient and as staff, follow the [first-appointment tutorial](docs/tutorials/first-appointment.md).
+
 Development users in the Keycloak realm `pas`: `patient` / `patient`, `admin` / `admin` (development only). `admin` is also asked for a one-time code: add the development key `JBSWY3DPEHPK3PXP` to an authenticator app.
 
 ## Test it
@@ -66,6 +68,9 @@ cd patient-administration-system-ui-with-svelte && pnpm run check && pnpm test &
 
 | If you want | Read |
 |---|---|
+| A first appointment to look at, after installing | [`docs/tutorials/first-appointment.md`](docs/tutorials/first-appointment.md) |
+| Everything, by what you came to do | [`docs/index.md`](docs/index.md) |
+| Why it is built this way | [`docs/decisions/`](docs/decisions/index.md) |
 | What the system must do | [`spec/index.md`](spec/index.md) |
 | What is built and what is open | [`spec/14-implementation-status.md`](spec/14-implementation-status.md), [`tasks.md`](tasks.md) |
 | How to run it in production | [`operations/deployment.md`](operations/deployment.md), [`operations/runbook.md`](operations/runbook.md) |
