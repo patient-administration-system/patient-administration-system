@@ -16,7 +16,7 @@ axum = { version = "0.8", default-features = false }
 
 # HTML templates (`views`), and the files under `/static`.
 tera = { version = "2.4", features = ["glob_fs"] }
-tower-http = { version = "0.6", features = ["fs"] }
+tower-http = { version = "0.7", features = ["fs"] }
 
 # Cookie-based CSRF token storage for the write-flow forms (`csrf` module).
 axum-extra = { version = "0.12", features = ["cookie"] }
