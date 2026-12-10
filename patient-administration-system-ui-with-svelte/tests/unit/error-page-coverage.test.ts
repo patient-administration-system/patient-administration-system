@@ -17,7 +17,7 @@ function routes(dir = join(process.cwd(), "src/routes"), prefix = ""): string[] 
 /** The pages `chaos.spec.ts` visits, read from its lists so the two cannot drift. */
 function chaosPages(): string[] {
   const src = readFileSync(join(process.cwd(), "tests/e2e/chaos.spec.ts"), "utf8");
-  return ["STAFF_PAGES", "PATIENT_PAGES", "PUBLIC_PAGES"].flatMap((name) => {
+  return ["STAFF_PAGES", "PATIENT_PAGES", "INSPECTOR_PAGES", "PUBLIC_PAGES"].flatMap((name) => {
     const list = new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`).exec(src)?.[1];
     expect(list, `chaos.spec.ts has no ${name}`).toBeDefined();
     return [...(list ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1].split("?")[0]);

@@ -2,7 +2,14 @@
 // Run by the `mobile` project.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { AXE_TAGS, LINK_ROUTES, PATIENT_ROUTES, PUBLIC_ROUTES, STAFF_AND_ADMIN_ROUTES } from "./support/a11y-routes";
+import {
+  AXE_TAGS,
+  INSPECTOR_ROUTES,
+  LINK_ROUTES,
+  PATIENT_ROUTES,
+  PUBLIC_ROUTES,
+  STAFF_AND_ADMIN_ROUTES,
+} from "./support/a11y-routes";
 import { keycloakLogin } from "./support/login";
 
 async function audit(page: Page, path: string) {
@@ -44,6 +51,11 @@ for (const scheme of ["light", "dark"] as const) {
     test("staff and administrator pages pass axe and fit", async ({ page }) => {
       await keycloakLogin(page, "admin");
       for (const path of STAFF_AND_ADMIN_ROUTES) await audit(page, path);
+    });
+
+    test("the anonymous-figures page passes axe and fits", async ({ page }) => {
+      await keycloakLogin(page, "inspector");
+      for (const path of INSPECTOR_ROUTES) await audit(page, path);
     });
   });
 }

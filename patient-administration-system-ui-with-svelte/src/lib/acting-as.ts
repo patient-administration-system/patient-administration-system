@@ -29,3 +29,18 @@ export function actingAs(fetchFn: typeof fetch, actor: string | null | undefined
     return fetchFn(input, { ...init, headers });
   };
 }
+
+/** The header that names the role of the person the BFF acts for, when that role limits what the API may give. */
+export const ON_BEHALF_OF_ROLE = "x-on-behalf-of-role";
+
+/**
+ * `fetch`, also telling the API that the person is held to `role` (FR-244). The API applies that role's limit to
+ * the BFF's own service token, so a bug in a page cannot widen what the person sees. It can only narrow.
+ */
+export function actingInRole(fetchFn: typeof fetch, role: string): typeof fetch {
+  return (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set(ON_BEHALF_OF_ROLE, role);
+    return fetchFn(input, { ...init, headers });
+  };
+}

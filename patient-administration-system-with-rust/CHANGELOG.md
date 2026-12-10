@@ -6,6 +6,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `X-On-Behalf-Of-Role: aggregates-only` from a trusted service holds that request to the aggregates-only limit (FR-244).
 - An aggregates-only role, for application-wide auditing, reporting, regulatory and government compliance, and jurisdictional legal requirements: a token with `role=aggregates-only` reads only the suppressed analytics feed (FR-244).
 
 ## [0.52.0] - 2026-12-10

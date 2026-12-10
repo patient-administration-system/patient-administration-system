@@ -52,6 +52,9 @@ use crate::api::rest::carrier_auth::{self, Carriers};
 /// A trusted service names the person it acts for with this header.
 pub const ON_BEHALF_OF: &str = "x-on-behalf-of";
 const USER_ID: &str = "x-user-id";
+/// A trusted service (the UI's backend) names the role of the person it acts for, so the API can hold that
+/// person to the role's limit too (FR-244). It can only narrow what the service may do, never widen it.
+pub const ON_BEHALF_OF_ROLE: &str = "x-on-behalf-of-role";
 const MAX_IDENTITY: usize = 200;
 
 /// Where the settings come from. Pure data, so the rules are testable without the environment.
@@ -364,6 +367,16 @@ pub fn aggregates_only_may(method: &Method, path: &str) -> bool {
 }
 
 /// A trusted service (the UI's backend) vouches for the person it acts for, and checks their role itself.
+/// Whether a service says the person it acts for has the aggregates-only role (FR-244).
+fn acts_for_aggregates_only(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(ON_BEHALF_OF_ROLE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .any(|r| r.trim() == AGGREGATES_ONLY.1)
+}
+
 fn is_service(claims: &Claims) -> bool {
     has_attr(claims, "svc", "true")
 }
@@ -476,6 +489,18 @@ pub async fn user_auth_middleware(
     };
     if let Err(Denied::Forbidden(reason)) = auth.authorize(&principal, req.method(), &path) {
         tracing::info!(target: "pas::auth", "refused {} {path}: {reason}", req.method());
+        return refuse(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "your account is not permitted to do that",
+        );
+    }
+    if let Principal::Verified(claims) = &principal
+        && is_service(claims)
+        && acts_for_aggregates_only(req.headers())
+        && !aggregates_only_may(req.method(), &path)
+    {
+        tracing::info!(target: "pas::auth", "refused {} {path}: the service acts for an aggregates-only person", req.method());
         return refuse(
             StatusCode::FORBIDDEN,
             "forbidden",
@@ -656,7 +681,7 @@ mod tests {
     }
 
     #[test]
-    fn a_aggregates_only_may_read_only_the_suppressed_aggregates() {
+    fn an_aggregates_only_caller_may_read_only_the_suppressed_aggregates() {
         for p in AGGREGATES_ONLY_PATHS {
             assert!(aggregates_only_may(&Method::GET, p), "{p}");
             assert!(aggregates_only_may(&Method::GET, &format!("{p}/")), "{p}/");

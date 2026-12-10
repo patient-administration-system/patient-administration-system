@@ -1,7 +1,7 @@
 // @vitest-environment node
 // A guard nobody can forget (QUAL-21). Every page that is not deliberately public has a `+page.server.ts`, and
 // its `load` and every one of its actions call a guard from `#lib/server/guard` (requireStaff, requireAdmin,
-// requirePatient, requireProofedPatient). A new route without one fails here, before review.
+// requirePatient, requireProofedPatient, requireAggregatesOnly). A new route without one fails here, before review.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -20,7 +20,7 @@ const PUBLIC: Record<string, string> = {
   "o/[token]": "an offer of a freed appointment: the token is the credential (PILOT-8)",
 };
 
-const GUARD = /\brequire(Staff|Admin|Patient|ProofedPatient)\s*\(/;
+const GUARD = /\brequire(Staff|Admin|Patient|ProofedPatient|AggregatesOnly)\s*\(/;
 
 function dirs(dir: string): string[] {
   return [dir, ...readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? dirs(join(dir, n)) : []))];

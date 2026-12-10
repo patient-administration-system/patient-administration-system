@@ -9,6 +9,8 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Anonymous-figures page (FR-245, SEC-4):** a person with the Keycloak role `aggregates-only` sees only `/inspector`, the suppressed appointment-outcomes and refill-rates figures, and every other page refuses them. The UI's backend tells the API to hold those calls to the same limit (`X-On-Behalf-Of-Role`).
+
 - **Aggregates-only role (FR-244, SEC-3), for application-wide auditing, reporting, regulatory and government compliance, and jurisdictional legal requirements:** a token with `role=aggregates-only` may read only the suppressed analytics feed (`/api/analytics/appointment-outcomes`, `/api/analytics/refill-rates`) and is refused everything else, whatever other attributes it carries.
 
 ## Release 0.52.0 (2026-12-10)

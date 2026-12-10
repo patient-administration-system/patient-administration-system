@@ -3,14 +3,21 @@
 // The PAS's own words never reach the page: `PasError` already carries only a generic message.
 
 import { error, fail, redirect, type ActionFailure } from "@sveltejs/kit";
-import { actingAs } from "../acting-as";
+import { AGGREGATES_ONLY, isAggregatesOnly } from "../access";
+import { actingAs, actingInRole } from "../acting-as";
 import type { OidcSession } from "./oidc-session";
 import { PasError, isCursor, type FetchFn, type Page } from "./pas";
 
 type Locals = { oidc: OidcSession | null };
 
-/** `fetch` that tells the PAS which signed-in person the call is for (`X-On-Behalf-Of`). */
-export const signedInFetch = (fetch: FetchFn, locals: Locals): FetchFn => actingAs(fetch, locals.oidc?.user.sub);
+/**
+ * `fetch` that tells the PAS which signed-in person the call is for (`X-On-Behalf-Of`), and, for the
+ * aggregates-only role, that the PAS must hold the call to that role's limit (`X-On-Behalf-Of-Role`, FR-244).
+ */
+export const signedInFetch = (fetch: FetchFn, locals: Locals): FetchFn => {
+  const f = actingAs(fetch, locals.oidc?.user.sub);
+  return isAggregatesOnly(locals.oidc?.user) ? actingInRole(f, AGGREGATES_ONLY) : f;
+};
 
 /**
  * The signed-in person as an action records them: their name, else their subject, at most 120 characters.

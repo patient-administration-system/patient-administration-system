@@ -351,6 +351,40 @@ async fn an_aggregates_only_caller_reads_only_the_anonymous_aggregates_whatever_
             );
         }
     }
+    // The UI's backend is a trusted service; when it says the person it acts for is aggregates-only, the
+    // API holds that person to the same limit, though the service itself could read anything.
+    let svc = Tok::default().attr("svc", "true").mint();
+    let role = [
+        ("x-on-behalf-of", "kc-inspector"),
+        ("x-on-behalf-of-role", "aggregates-only"),
+    ];
+    assert_eq!(
+        call(
+            &app,
+            "GET",
+            "/api/analytics/refill-rates",
+            Some(&svc),
+            &role
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    for (m, p) in [
+        ("GET", "/api/patients"),
+        ("GET", "/fhir/Patient/1"),
+        ("POST", "/api/echo"),
+    ] {
+        assert_eq!(
+            call(&app, m, p, Some(&svc), &role).await.0,
+            StatusCode::FORBIDDEN,
+            "{m} {p}"
+        );
+    }
+    assert_eq!(
+        call(&app, "GET", "/api/patients", Some(&svc), &[]).await.0,
+        StatusCode::OK
+    );
     // Without the role, the same token reads as before.
     let staff = Tok::default().mint();
     assert_eq!(

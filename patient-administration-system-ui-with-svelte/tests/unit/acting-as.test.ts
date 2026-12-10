@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ON_BEHALF_OF, actingAs, sanitizeActor } from "#lib/acting-as.js";
+import { ON_BEHALF_OF, ON_BEHALF_OF_ROLE, actingAs, actingInRole, sanitizeActor } from "#lib/acting-as.js";
 
 describe("sanitizeActor", () => {
   it("keeps a normal subject and drops what could break a header or an audit line", () => {
@@ -47,5 +47,18 @@ describe("actingAs", () => {
     const f = spy() as unknown as typeof fetch;
     expect(actingAs(f, undefined)).toBe(f);
     expect(actingAs(f, "")).toBe(f);
+  });
+});
+
+describe("actingInRole (FR-244)", () => {
+  it("names the role and keeps the caller's other headers, the acting person included", async () => {
+    const f = vi.fn(async (_i: RequestInfo | URL, _init?: RequestInit) => new Response("{}"));
+    await actingInRole(actingAs(f as unknown as typeof fetch, "kc-9"), "aggregates-only")("http://api/x", {
+      headers: { authorization: "Bearer t" },
+    });
+    const h = new Headers(f.mock.calls[0]![1]!.headers);
+    expect(h.get(ON_BEHALF_OF_ROLE)).toBe("aggregates-only");
+    expect(h.get(ON_BEHALF_OF)).toBe("kc-9");
+    expect(h.get("authorization")).toBe("Bearer t");
   });
 });

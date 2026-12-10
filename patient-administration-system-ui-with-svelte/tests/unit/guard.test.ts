@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("$app/env/private", () => ({ PAS_API_URL: "http://pas.test", PAS_API_TOKEN: "t", PAS_API_TOKEN_FILE: "" }));
 
-const { requireAdmin, requirePatient, requireProofedPatient, requireStaff } = await import("#lib/server/guard.js");
+const { requireAdmin, requireAggregatesOnly, requirePatient, requireProofedPatient, requireStaff } =
+  await import("#lib/server/guard.js");
 const { localizePath } = await import("#lib/locales.js");
 
 const PERSON = "3f2c1a9e-0000-4000-8000-000000000001";
@@ -98,5 +99,23 @@ describe("requireProofedPatient", () => {
     const f = answering(200, { data: { proofed: true } });
     expect((await thrown(() => requireProofedPatient(locals({ roles: ["staff"] }), f, "/x"))).status).toBe(403);
     expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("requireAggregatesOnly (FR-244)", () => {
+  it("lets in only the aggregates-only role", async () => {
+    expect(requireAggregatesOnly(locals({ roles: ["aggregates-only"] }), "/inspector").user.sub).toBe("kc-1");
+    for (const roles of [["staff"], ["admin"], ["patient"]]) {
+      expect(
+        (await thrown(() => requireAggregatesOnly(locals({ roles, personId: PERSON }), "/inspector"))).status,
+      ).toBe(403);
+    }
+    expect((await thrown(() => requireAggregatesOnly(locals(null), "/inspector"))).status).toBe(303);
+  });
+  it("keeps that role out of every staff and patient page, whatever else the account holds", async () => {
+    const both = locals({ roles: ["aggregates-only", "staff", "admin", "patient"], personId: PERSON });
+    expect((await thrown(() => requireStaff(both, "/x"))).status).toBe(403);
+    expect((await thrown(() => requireAdmin(both, "/x"))).status).toBe(403);
+    expect((await thrown(() => requirePatient(both, "/x"))).status).toBe(403);
   });
 });

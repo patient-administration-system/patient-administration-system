@@ -23,6 +23,10 @@
             "staff"
           ]
         }
+      },
+      {
+        "name": "aggregates-only",
+        "description": "Anonymous, suppressed figures only, for auditing, reporting, regulatory and government compliance, and jurisdictional legal requirements (FR-244). Outranks every other role on the same account."
       }
     ]
   },
@@ -156,6 +160,24 @@
       ],
       "firstName": "Lou",
       "lastName": "Lockout"
+    },
+    {
+      "username": "inspector",
+      "email": "inspector@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "inspector",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "aggregates-only"
+      ],
+      "firstName": "Ines",
+      "lastName": "Inspector"
     }
   ],
   "browserFlow": "browser-mfa",

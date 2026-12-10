@@ -23,9 +23,11 @@ const STAFF_PAGES = [
   "/enquiry?patient=00000000-0000-0000-0000-000000000000",
   "/wards?ward=77777777-7777-7777-7777-777777777777",
 ];
-// Every page lives in one of these four lists; `tests/unit/error-page-coverage.test.ts` reads them and fails
+// Every page lives in one of these lists; `tests/unit/error-page-coverage.test.ts` reads them and fails
 // on a page that is in none.
 const PATIENT_PAGES = ["/my/appointments", "/my/messages"];
+// The aggregates-only role's one page (FR-244).
+const INSPECTOR_PAGES = ["/inspector", "/inspector?report=refills"];
 // Public: no sign-in. `[token]` is replaced by a fresh link token (the mock accepts any 64 hex digits).
 const PUBLIC_PAGES = ["/signin", "/privacy", "/r/[token]", "/o/[token]"];
 const MODES = ["500", "garbage", "html", "empty", "wrongshape", "null"];
@@ -96,6 +98,19 @@ test("a patient's pages fail cleanly too", async ({ page, request }) => {
   for (const mode of MODES) {
     await setChaos(request, mode);
     for (const path of PATIENT_PAGES) {
+      await page.goto(`/en-001${path}`, { timeout: 20_000 });
+      const html = await page.content();
+      for (const leak of LEAKS) expect(html, `${path} (${mode}) leaks "${leak}"`).not.toContain(leak);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    }
+  }
+});
+
+test("the anonymous-figures page fails cleanly too", async ({ page, request }) => {
+  await keycloakLogin(page, "inspector");
+  for (const mode of MODES) {
+    await setChaos(request, mode);
+    for (const path of INSPECTOR_PAGES) {
       await page.goto(`/en-001${path}`, { timeout: 20_000 });
       const html = await page.content();
       for (const leak of LEAKS) expect(html, `${path} (${mode}) leaks "${leak}"`).not.toContain(leak);

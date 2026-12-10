@@ -15,7 +15,7 @@ const requests: string[] = [];
 // The `X-Request-Id` each API call carried, with its path (AXA-6 for the UI).
 const requestIds: { path: string; id: string | null }[] = [];
 // Who each request claimed to act for, and whether its token was genuine (see `verify`).
-const actors: { path: string; actor: unknown; sub: unknown; service: boolean }[] = [];
+const actors: { path: string; actor: unknown; role: unknown; sub: unknown; service: boolean }[] = [];
 // Reply links (CAP-13): any 64-hex token is a fresh, open link until it is acted on once. `0`s is unknown and
 // `e`s is expired. Every action that really changes something is recorded at /__acts.
 const links = new Map<string, string | undefined>();
@@ -254,6 +254,7 @@ http
       actors.push({
         path: url.pathname,
         actor: req.headers["x-on-behalf-of"] ?? null,
+        role: req.headers["x-on-behalf-of-role"] ?? null,
         sub: claims?.sub ?? null,
         service: isService,
       });
@@ -565,6 +566,77 @@ http
           url,
         ),
       );
+    }
+    // The privacy-safe analytics feed (CAP-11), as the aggregates-only page reads it (FR-244): two groups shown and
+    // one withheld, for whatever splits were asked.
+    if (url.pathname === "/api/analytics/appointment-outcomes" || url.pathname === "/api/analytics/refill-rates") {
+      const by = (url.searchParams.get("group_by") ?? "").split(",").filter(Boolean);
+      const SAMPLE: Record<string, string[]> = {
+        outcome: ["attended", "did_not_attend", "cancelled"],
+        notice_band: ["0-2_days", "3-13_days", "14+_days"],
+        specialty: ["cardiology", "dermatology", "oncology"],
+      };
+      const dims = (i: number): [string, string][] => by.map((d) => [d, SAMPLE[d]?.[i] ?? `${d}_${i + 1}`]);
+      const from = url.searchParams.get("from") ?? "2026-11-10T00:00:00Z";
+      const to = url.searchParams.get("to") ?? "2026-12-10T00:00:00Z";
+      if (url.pathname.endsWith("appointment-outcomes")) {
+        const report: S["ApiResponse_analytics.Report"] = {
+          success: true,
+          data: {
+            group_by: by,
+            from,
+            to,
+            k: 10,
+            total: 1234,
+            suppressed_cells: 1,
+            cells: [
+              { dims: dims(0), count: 1100, suppressed: false },
+              { dims: dims(1), count: 128, suppressed: false },
+              { dims: dims(2), count: null, suppressed: true },
+            ],
+          },
+        };
+        return res.end(JSON.stringify(report));
+      }
+      const report: S["ApiResponse_analytics.RefillReport"] = {
+        success: true,
+        data: {
+          group_by: by,
+          from,
+          to,
+          k: 10,
+          total_resolved: 300,
+          overall_refill_rate: 0.6,
+          suppressed_cells: 1,
+          cells: [
+            {
+              dims: dims(0),
+              resolved: 200,
+              refilled: 150,
+              refill_rate: 0.75,
+              early_release_share: 0.25,
+              suppressed: false,
+            },
+            {
+              dims: dims(1),
+              resolved: 95,
+              refilled: 30,
+              refill_rate: 0.316,
+              early_release_share: 0.5,
+              suppressed: false,
+            },
+            {
+              dims: dims(2),
+              resolved: null,
+              refilled: null,
+              refill_rate: null,
+              early_release_share: null,
+              suppressed: true,
+            },
+          ],
+        },
+      };
+      return res.end(JSON.stringify(report));
     }
     if (url.pathname === "/api/tolerances/status") {
       const reading = (

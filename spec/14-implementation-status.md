@@ -9,13 +9,13 @@ The block below is generated from the repository by [`scripts/generate-status.sh
 | of which `#[ignore]`d (need PostgreSQL) | 684 |
 | Server route registrations | 341 |
 | Migrations | 81 |
-| UI page routes | 19 |
+| UI page routes | 20 |
 | UI unit test files | 28 |
-| UI browser spec files | 21 |
+| UI browser spec files | 22 |
 | UI locale catalogues | 52 |
-| Functional requirements | 239 |
+| Functional requirements | 240 |
 | Non-functional requirements | 43 |
 | Requirements marked not yet tested or not yet built | 9 |
-| Tasks done | 285 |
+| Tasks done | 286 |
 | Tasks open | 69 |
 <!-- status:end -->

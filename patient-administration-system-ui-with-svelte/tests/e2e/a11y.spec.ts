@@ -5,7 +5,13 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { AXE_TAGS, PATIENT_ROUTES, ROUTE_PATTERNS, STAFF_AND_ADMIN_ROUTES } from "./support/a11y-routes";
+import {
+  AXE_TAGS,
+  INSPECTOR_ROUTES,
+  PATIENT_ROUTES,
+  ROUTE_PATTERNS,
+  STAFF_AND_ADMIN_ROUTES,
+} from "./support/a11y-routes";
 import { keycloakLogin } from "./support/login";
 
 /** Page routes, from the route tree: `src/routes/my/messages/+page.svelte` is `/my/messages`. */
@@ -113,6 +119,11 @@ for (const scheme of ["light", "dark"] as const) {
     test("staff and administrator pages", async ({ page }) => {
       await keycloakLogin(page, "admin");
       for (const r of STAFF_AND_ADMIN_ROUTES) await audit(page, r);
+    });
+
+    test("the anonymous-figures page", async ({ page }) => {
+      await keycloakLogin(page, "inspector");
+      for (const r of INSPECTOR_ROUTES) await audit(page, r);
     });
   });
 }

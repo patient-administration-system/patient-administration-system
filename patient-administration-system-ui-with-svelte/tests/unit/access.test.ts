@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAdmin, isStaff, isUuid, navFor, patientScope } from "#lib/access.js";
+import { isAdmin, isAggregatesOnly, isStaff, isUuid, navFor, patientScope } from "#lib/access.js";
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
@@ -76,4 +76,22 @@ describe("navFor", () => {
     expect(navFor({ roles: ["patient"] }).map((n) => n.href)).not.toContain("/home");
   });
   it("shows nothing when signed out", () => expect(navFor(null)).toEqual([]));
+});
+
+describe("the aggregates-only role (FR-244)", () => {
+  it("sees only the anonymous figures, and outranks every other role on the same account", () => {
+    for (const roles of [["aggregates-only"], ["aggregates-only", "staff", "admin"], ["aggregates-only", "patient"]]) {
+      const p = { roles, personId: ID };
+      expect(isAggregatesOnly(p)).toBe(true);
+      expect(isStaff(p)).toBe(false);
+      expect(isAdmin(p)).toBe(false);
+      expect(patientScope(p)).toBeNull();
+      expect(navFor(p)).toEqual([{ href: "/inspector", key: "nav.inspector" }]);
+    }
+  });
+  it("is nobody else's", () => {
+    for (const roles of [["staff"], ["admin"], ["patient"], []]) expect(isAggregatesOnly({ roles })).toBe(false);
+    expect(isAggregatesOnly(null)).toBe(false);
+    expect(navFor({ roles: ["admin"] }).some((n) => n.href === "/inspector")).toBe(false);
+  });
 });

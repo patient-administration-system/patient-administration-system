@@ -3,6 +3,7 @@
 export const PUBLIC_ROUTES = ["/signin", "/privacy"];
 export const LINK_ROUTES = [`/r/${"a".repeat(64)}`, `/o/${"a".repeat(64)}`];
 export const PATIENT_ROUTES = ["/my/appointments", "/my/messages"];
+export const INSPECTOR_ROUTES = ["/inspector", "/inspector?report=refills&by=notice_band&by=specialty"];
 export const STAFF_AND_ADMIN_ROUTES = [
   "/appointments",
   "/waitlist",
@@ -24,6 +25,7 @@ export const ROUTE_PATTERNS = [
   "/r/[token]",
   "/o/[token]",
   ...PATIENT_ROUTES,
+  ...INSPECTOR_ROUTES,
   ...STAFF_AND_ADMIN_ROUTES,
 ];
 

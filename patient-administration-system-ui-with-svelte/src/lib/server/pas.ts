@@ -307,6 +307,48 @@ export async function toleranceStatus(f: FetchFn, days: number): Promise<Toleran
   return { ...(data as ToleranceStatus), cutAt: cutAt(meta) };
 }
 
+// ---- Anonymous figures (CAP-11, FR-244) ----------------------------------------------------------------
+
+/** What the appointment-outcomes feed may be split by, the first being the default. */
+export const OUTCOME_DIMS = [
+  "outcome",
+  "specialty",
+  "age_band",
+  "deprivation_quintile",
+  "language",
+  "time_of_day",
+  "notice",
+] as const;
+/** What the refill-rates feed may be split by, the first being the default. */
+export const REFILL_DIMS = [
+  "notice_band",
+  "release_class",
+  "specialty",
+  "age_band",
+  "deprivation_quintile",
+  "language",
+] as const;
+export type OutcomesReport = NonNullable<Schemas["ApiResponse_analytics.Report"]["data"]>;
+export type RefillReport = NonNullable<Schemas["ApiResponse_analytics.RefillReport"]["data"]>;
+
+const aggregateQuery = (by: readonly string[], from: string, to: string) =>
+  `group_by=${encodeURIComponent(by.join(","))}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+
+async function aggregate<T extends { cells: unknown }>(f: FetchFn, path: string): Promise<T> {
+  const data = await pas<T | null>(f, path);
+  // A body without its cells is a broken answer (502), not a render error.
+  if (!data || !Array.isArray(data.cells)) throw new PasError(502, "the PAS API answered with an unexpected shape");
+  return data;
+}
+
+/** Appointment counts by the chosen splits; small groups withheld by the PAS. */
+export const appointmentOutcomes = (f: FetchFn, by: readonly string[], from: string, to: string) =>
+  aggregate<OutcomesReport>(f, `/api/analytics/appointment-outcomes?${aggregateQuery(by, from, to)}`);
+
+/** How often released appointments were refilled, by the chosen splits; small groups withheld by the PAS. */
+export const refillRates = (f: FetchFn, by: readonly string[], from: string, to: string) =>
+  aggregate<RefillReport>(f, `/api/analytics/refill-rates?${aggregateQuery(by, from, to)}`);
+
 // ---- Identity proofing (DTAC-9) --------------------------------------------------------------
 
 /** Has staff recorded checking that this sign-in account is this patient? Only a clear yes is a yes. */

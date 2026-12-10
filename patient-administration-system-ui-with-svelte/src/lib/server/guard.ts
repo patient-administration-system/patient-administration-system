@@ -3,7 +3,7 @@
 
 import { error, redirect } from "@sveltejs/kit";
 import type { OidcSession } from "./oidc-session";
-import { isAdmin, isStaff, patientScope } from "../access";
+import { isAdmin, isAggregatesOnly, isStaff, patientScope } from "../access";
 import { localizePath, type Locale } from "../locales";
 import { identityProofed, type FetchFn } from "./pas";
 
@@ -23,6 +23,13 @@ function signedIn(locals: Locals, returnTo: string): OidcSession {
 export function requireStaff(locals: Locals, returnTo: string): OidcSession {
   const s = signedIn(locals, returnTo);
   if (!isStaff(s.user)) error(403, "Staff access is required");
+  return s;
+}
+
+/** The aggregates-only role (FR-244), and nobody else: staff have their own reports. */
+export function requireAggregatesOnly(locals: Locals, returnTo: string): OidcSession {
+  const s = signedIn(locals, returnTo);
+  if (!isAggregatesOnly(s.user)) error(403, "This page is for the anonymous-figures role");
   return s;
 }
 
