@@ -9,7 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
-- **Government auditor (FR-244, SEC-3):** a token with `role=government-auditor` may read only the suppressed analytics feed (`/api/analytics/appointment-outcomes`, `/api/analytics/refill-rates`) and is refused everything else, whatever other attributes it carries.
+- **Aggregates-only role (FR-244, SEC-3), for application-wide auditing, reporting, regulatory and government compliance, and jurisdictional legal requirements:** a token with `role=aggregates-only` may read only the suppressed analytics feed (`/api/analytics/appointment-outcomes`, `/api/analytics/refill-rates`) and is refused everything else, whatever other attributes it carries.
 
 ## Release 0.52.0 (2026-12-10)
 

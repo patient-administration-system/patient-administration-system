@@ -312,12 +312,13 @@ async fn the_policy_decides_from_the_tokens_attributes() {
 }
 
 #[tokio::test]
-async fn a_government_auditor_reads_only_the_anonymous_aggregates_whatever_else_the_token_says() {
-    // FR-244. Even with admin and service attributes on the same token, the auditor's limit holds.
+async fn an_aggregates_only_caller_reads_only_the_anonymous_aggregates_whatever_else_the_token_says()
+ {
+    // FR-244. Even with admin and service attributes on the same token, the aggregates-only limit holds.
     let app = app(per_user().await);
-    let plain = Tok::default().attr("role", "government-auditor").mint();
+    let plain = Tok::default().attr("role", "aggregates-only").mint();
     let loaded = Tok::default()
-        .attr("role", "government-auditor")
+        .attr("role", "aggregates-only")
         .attr("access", "admin")
         .attr("svc", "true")
         .mint();
@@ -345,7 +346,7 @@ async fn a_government_auditor_reads_only_the_anonymous_aggregates_whatever_else_
             let (st, body) = call(&app, m, p, Some(t), &[]).await;
             assert_eq!(st, StatusCode::FORBIDDEN, "{m} {p}");
             assert!(
-                !body.contains("auditor"),
+                !body.contains("aggregates"),
                 "the refusal names no rule: {body}"
             );
         }

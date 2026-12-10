@@ -6,7 +6,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- A government-auditor role: a token with `role=government-auditor` reads only the suppressed analytics feed (FR-244).
+- An aggregates-only role, for application-wide auditing, reporting, regulatory and government compliance, and jurisdictional legal requirements: a token with `role=aggregates-only` reads only the suppressed analytics feed (FR-244).
 
 ## [0.52.0] - 2026-12-10
 
