@@ -217,3 +217,39 @@ where
     }
     panic!("the list never ends: {first}");
 }
+
+/// Puts an environment variable back as it was when dropped. The integration tests are one binary, and libtest
+/// runs them in one process, so a test that changes a variable must not leave it changed for the tests after it.
+#[allow(
+    dead_code,
+    reason = "each test file uses only some of the shared helpers"
+)]
+pub struct RestoreEnv {
+    name: &'static str,
+    was: Option<std::ffi::OsString>,
+}
+
+#[allow(
+    dead_code,
+    reason = "each test file uses only some of the shared helpers"
+)]
+impl RestoreEnv {
+    pub fn new(name: &'static str) -> Self {
+        Self {
+            name,
+            was: std::env::var_os(name),
+        }
+    }
+}
+
+impl Drop for RestoreEnv {
+    fn drop(&mut self) {
+        // SAFETY: the tests that change the environment run one at a time (`--test-threads=1` or a process each).
+        unsafe {
+            match &self.was {
+                Some(v) => std::env::set_var(self.name, v),
+                None => std::env::remove_var(self.name),
+            }
+        }
+    }
+}

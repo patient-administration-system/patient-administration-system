@@ -75,8 +75,9 @@ rust-db-fresh:
     DATABASE_URL="${DATABASE_URL%/*}/pas_fresh" just rust-db
 
 # The `rust-db` job as CI runs it: the database and unit tests in one run under coverage (cargo-llvm-cov, LLVM
-# source-based coverage), written to lcov.info (QUAL-17). One thread, because the database tests share one database; up to
-# 15 minutes a test binary, because some database suites take over a minute under coverage.
+# source-based coverage), written to lcov.info (QUAL-17). One thread, because the database tests share one database.
+# The server's integration tests are one binary, so they share one process here: a test that changes an environment
+# variable puts it back (`common::RestoreEnv`).
 rust-db-coverage: migrate
     DB_URL="${DB_URL:-$DATABASE_URL}" cargo llvm-cov --workspace --lcov --output-path lcov.info --ignore-filename-regex 'patient-administration-system-with-rust/fuzz/' -- --include-ignored --test-threads=1
 
@@ -96,8 +97,13 @@ bench-db: migrate
 # Example: `just mutants '**/support/mod.rs' cap10_support_test`.
 # Mutation testing of one file against the unit tests and the named database tests, as the weekly job (QUAL-18).
 mutants file *tests: migrate
-    cargo mutants -p patient-administration-system --file '{{file}}' --cargo-test-arg=--lib \
-      {{ prepend("--cargo-test-arg=--test=", tests) }} -- -- --include-ignored --test-threads=1
+    #!/usr/bin/env bash
+    set -euo pipefail
+    expr='kind(lib)'
+    tests='{{tests}}'
+    if [ -n "$tests" ]; then expr="$expr | (binary(main) & test(/^($(echo "$tests" | tr ' ' '|'))::/))"; fi
+    cargo mutants -p patient-administration-system --file '{{file}}' --test-tool nextest \
+      --cargo-test-arg=--profile=db --cargo-test-arg=--run-ignored=all --cargo-test-arg=-E "--cargo-test-arg=$expr"
 
 # Profiles: smoke, load, stress, spike, soak (`just load soak 2h`); see operations/load-testing.md.
 # A load test against a release server it starts and stops; report in target/load-report.json (PERF-1).

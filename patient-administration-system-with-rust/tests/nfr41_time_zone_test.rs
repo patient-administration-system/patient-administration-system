@@ -30,6 +30,7 @@ fn set_zone(zone: Option<&str>) {
 
 #[test]
 fn no_zone_is_asked_for_and_an_unrecognised_name_is_a_different_error_that_names_it() {
+    let _zone = common::RestoreEnv::new("PAS_TIMEZONE");
     set_zone(None);
     let unset = timezone().unwrap_err().to_string();
     assert!(unset.contains("a time zone is needed"), "{unset}");
@@ -164,6 +165,7 @@ async fn absences(s: &AppState, owner: Uuid) -> i64 {
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn with_no_zone_a_time_is_refused_and_nothing_is_saved_and_with_one_it_is_taken() {
+    let _zone = common::RestoreEnv::new("PAS_TIMEZONE");
     let w = world().await;
     let owner = Uuid::new_v4();
     let absence = format!(

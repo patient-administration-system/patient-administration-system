@@ -98,7 +98,7 @@ jobs:
           # The integration tests are modules of one binary, `main` (tests/main.rs), so a nextest filter picks the
           # library's unit tests plus the named files' tests. The `db` profile runs them one at a time.
           expr='kind(lib)'
-          if [ -n "$TESTS" ]; then expr="$expr | (binary(main) & test(/^($(echo $TESTS | tr ' ' '|'))::/))"; fi
+          if [ -n "$TESTS" ]; then expr="$expr | (binary(main) & test(/^($(echo "$TESTS" | tr ' ' '|'))::/))"; fi
           args=(--test-tool nextest --cargo-test-arg=--profile=db --cargo-test-arg=--run-ignored=all --cargo-test-arg=-E "--cargo-test-arg=$expr")
           if [ -n "$SHARD" ]; then args+=(--shard "$SHARD"); fi
           # cargo-mutants exits non-zero when a mutant survives; the next step decides what that means.

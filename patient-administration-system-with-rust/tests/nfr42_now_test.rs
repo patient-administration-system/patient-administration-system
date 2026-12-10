@@ -192,7 +192,8 @@ async fn post(s: &AppState, path: &str, body: &Value) -> (StatusCode, String) {
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn now_is_saved_as_the_utc_instant_of_receipt_even_with_no_time_zone_set() {
     let s = common::build_state(&common::database_url().unwrap()).await;
-    // SAFETY: the only test in this binary that touches the database or the environment under `--ignored`.
+    let _zone = common::RestoreEnv::new("PAS_TIMEZONE");
+    // SAFETY: the database tests run one at a time; `_zone` puts the variable back for the tests after this one.
     unsafe { std::env::remove_var("PAS_TIMEZONE") };
     let person = Uuid::new_v4();
     let before = Timestamp::now();
