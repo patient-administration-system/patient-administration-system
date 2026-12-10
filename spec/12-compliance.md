@@ -13,6 +13,7 @@ Honest status. The full assessment against the NHS Digital Technology Assessment
 | WCAG 2.2 AA | Automated checks only (NFR-6); no manual audit or published statement |
 | PECR / consent to message | Technical controls built and tested (NFR-15, FR-49 to FR-52, FR-120 to FR-121, FR-142: opt-outs, quiet hours, marketing-consent check, WhatsApp opt-in gating); legal/DPO sign-off on channel consent wording still open |
 | Storage on the person's device (PECR regulation 6, the ePrivacy rule) | The UI keeps only what the service needs or the person chose: the sign-in session and its 10-minute sign-in check, the language, and the theme once chosen. No analytics or advertising storage. `/privacy` lists each item, where, for how long and why (UI-4, 2026-11-16). Whether each counts as strictly necessary is for a deployment's data protection officer to confirm. |
+| European Union (GDPR, MDR, AI Act, NIS2, EHDS, EN 301 549, eIDAS) | A deployer in the Union is expected (2026-12-10). **Not assessed by anyone qualified.** A first map of what applies, what exists and what is missing is [`governance/european-union.md`](../governance/european-union.md); the Member State, the controller and its data protection officer are not yet named (open question 25, EU-1). The rows above that name British rules (DTAC, DCB0129, PECR, UK GDPR) do not apply there |
 | Data location | Decided by the deployer; the software calls no non-UK service at run time unless configured |
 
 ## Personal data

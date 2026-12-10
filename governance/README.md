@@ -17,4 +17,5 @@ Working drafts that feed the [DTAC self-assessment](../docs/united-kingdom/natio
 | [`accessibility-statement.md`](accessibility-statement.md) | DTAC D1.4.3 | Draft, not published |
 | [`language-statement.md`](language-statement.md) | Welsh Language Standards | Draft |
 | [`translation-review.md`](translation-review.md) | NFR-5 | Open: no human review yet |
+| [`european-union.md`](european-union.md) | GDPR, MDR, AI Act, NIS2, EHDS, accessibility, eIDAS | Draft map for a deployer in the European Union; not legal advice, read by no lawyer |
 | [`path-to-production.md`](path-to-production.md) | all | What production means, and an estimate for each item still needed |

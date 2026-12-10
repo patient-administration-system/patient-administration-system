@@ -206,6 +206,11 @@
           "description": "What production means, and an estimate for each item still needed"
         },
         {
+          "title": "European Union",
+          "path": "governance/european-union.md",
+          "description": "Draft map of the rules a deployer in the European Union meets, what exists and what is missing"
+        },
+        {
           "title": "Security policy",
           "path": "SECURITY.md",
           "description": "Reporting a vulnerability, and the known limits"

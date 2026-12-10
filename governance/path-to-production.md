@@ -6,6 +6,8 @@ To get there, the system needs more than code. It needs a named clinician accoun
 
 The website shows this list with a slider per item: <https://patient-administration-system.github.io/path-to-production/>. Keep the two in step (the website's figures are in `src/lib/readiness.ts` there).
 
+**Outside the United Kingdom.** Several items below name British rules (DCB0129, the Data Security and Protection Toolkit, Cyber Essentials). A deployer in the European Union meets different ones: [`european-union.md`](european-union.md) maps them. The kind of work is the same: named, accountable people and outside assurance.
+
 ## How to read the estimates
 
 Each figure is a judgement, not a measurement: how much of the work that item needs is done, from 0% (not started) to 100% (done, with evidence). Last reviewed **2026-11-13**. Change a figure only with a reason in the commit message. Raise one to 100% only with the evidence the item names.

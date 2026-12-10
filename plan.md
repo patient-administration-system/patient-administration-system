@@ -477,3 +477,11 @@ Asked for as one goal: better plan, tasks and spec; better documents for someone
 - *Stability.* The long-lived development database fails nine tests on volume, not on logic; clearing it is the owner's call and is recorded in the handoff.
 
 **Advice for a governmental or hospital adopter, in one paragraph.** The code is not the risk. `governance/path-to-production.md` is the honest list: a named Clinical Safety Officer, a signed DPIA, an outside penetration test, real carriers, reviewed translations, and an organisation that answers for the service. Start those first because they take longest, rehearse on synthetic data with the tutorial's scripts, set `PAS_REQUIRE_AUTH=true`, the two FHIR addresses and `PAS_CURSOR_KEY` from the first day, and keep the operator dashboard off until AXA-3 is decided.
+
+### A deployer in the European Union (added 2026-12-10)
+
+The owner said one is expected. The assurance documents are British, so the first step was a map, not code: [`governance/european-union.md`](governance/european-union.md) lists each rule, what the PAS has, and the gap, and `tasks.md` has EU-1 to EU-9. Three choices in it:
+
+- **Ask before building.** The Member State decides retention, secrecy, the identity scheme and the language, so EU-1 (name the deployment) comes first and nothing is rewritten on a guess.
+- **No new compliance claims.** The map says "not assessed" wherever a lawyer or a regulatory specialist has to answer (medical-device qualification, the AI Act, the European Health Data Space, the Cyber Resilience Act).
+- **The code work is already in the queue.** Message dates and default wording in the patient's language, a waiting-time clock that is not the British one, triage coding and name shape are QUAL-40 findings; a Union deployer raises their priority and adds none.

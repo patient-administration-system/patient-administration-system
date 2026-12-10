@@ -74,6 +74,7 @@ SECTIONS = [
         ("Retention schedule", "governance/retention-schedule.md", "Placeholders; no retention job exists yet"),
         ("Translation review", "governance/translation-review.md", "Non-English catalogues are AI drafts awaiting first-language review"),
         ("Path to production", "governance/path-to-production.md", "What production means, and an estimate for each item still needed"),
+        ("European Union", "governance/european-union.md", "Draft map of the rules a deployer in the European Union meets, what exists and what is missing"),
         ("Security policy", "SECURITY.md", "Reporting a vulnerability, and the known limits"),
         ("AI statement", "AI_STATEMENT.md", "How AI was used to build this"),
     ]),

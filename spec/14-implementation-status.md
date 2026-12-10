@@ -17,5 +17,5 @@ The block below is generated from the repository by [`scripts/generate-status.sh
 | Non-functional requirements | 45 |
 | Requirements marked not yet tested or not yet built | 9 |
 | Tasks done | 289 |
-| Tasks open | 69 |
+| Tasks open | 78 |
 <!-- status:end -->
