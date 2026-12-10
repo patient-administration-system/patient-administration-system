@@ -50,14 +50,14 @@ pub fn build_msh(
         vec![
             "|".into(),
             ENCODING_CHARS.into(),
-            sender.into(),
+            esc(sender),
             DEFAULT_FAC.into(),
-            receiver.into(),
+            esc(receiver),
             DEFAULT_FAC.into(),
             fmt_ts(now),
             String::new(),
-            format!("{msg_type}^{trigger}"),
-            control_id.into(),
+            format!("{}^{}", esc(msg_type), esc(trigger)),
+            esc(control_id),
             PROCESSING_ID.into(),
             VERSION_ID.into(),
         ],
@@ -66,7 +66,7 @@ pub fn build_msh(
 
 /// EVN segment. `recorded` is the event-recording timestamp.
 pub fn build_evn(trigger: &str, recorded: Timestamp) -> Segment {
-    segment("EVN", vec![trigger.into(), fmt_ts(recorded)])
+    segment("EVN", vec![esc(trigger), fmt_ts(recorded)])
 }
 
 /// HL7 table 0203 style type codes are two to five capitals or digits (`MR`, `NH`, `PI`).
@@ -74,6 +74,13 @@ fn is_type_code(s: &str) -> bool {
     (2..=5).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+}
+
+/// A value as it may be written into a field or a component: the delimiters, the escape character and line
+/// breaks are replaced by their escape sequences, so a `|`, `^`, `&`, `~`, `\` or line break in a name, an
+/// address or a reason for the appointment cannot start a new component, field or segment (NFR-47).
+fn esc(value: &str) -> String {
+    super::escape_value(value)
 }
 
 fn field<'a>(i: &'a serde_json::Value, k: &str) -> Option<&'a str> {
@@ -128,7 +135,8 @@ pub fn build_pid(person: &crate::upstream::Person) -> Segment {
     let dob = data
         .get("birth_date")
         .and_then(|v| v.as_str())
-        .map(|s| s.replace('-', ""))
+        // A date is digits: anything else in the upstream value is dropped, not passed on.
+        .map(|s| s.chars().filter(char::is_ascii_digit).collect::<String>())
         // RCA-DECL-1: an absent birth date is written blank (PID-7).
         .unwrap_or(String::new());
     let gender = data
@@ -140,11 +148,19 @@ pub fn build_pid(person: &crate::upstream::Person) -> Segment {
     let address = address_xad(data.get("addresses").or_else(|| data.get("address")));
     let phone = telecom_xtn(data.get("telecom").or_else(|| data.get("phone")));
     let pid3 = pid3_identifiers(data.get("identifiers"));
+    // XPN: family^given^middle. A name with no family part keeps its given names in their own component, and a
+    // name held only as text (a mononym, or a full name nobody split) goes in the first component whole: XPN
+    // has no component for an unsplit name, and an empty PID-5 would lose the person's name (QUAL-40 finding 10).
     let pid5 = match (family.as_deref(), given.as_deref(), middle.as_deref()) {
-        (Some(f), Some(g), Some(m)) => format!("{f}^{g}^{m}"),
-        (Some(f), Some(g), None) => format!("{f}^{g}"),
-        (Some(f), None, _) => f.to_string(),
-        _ => String::new(),
+        (Some(f), Some(g), Some(m)) => format!("{}^{}^{}", esc(f), esc(g), esc(m)),
+        (Some(f), Some(g), None) => format!("{}^{}", esc(f), esc(g)),
+        (Some(f), None, _) => esc(f),
+        (None, Some(g), Some(m)) => format!("^{}^{}", esc(g), esc(m)),
+        (None, Some(g), None) => format!("^{}", esc(g)),
+        (None, None, _) => name_text(data.get("name").or_else(|| data.get("names")))
+            .map(|t| esc(&t))
+            // RCA-DECL-1: a person with no name at all is written with an empty PID-5.
+            .unwrap_or(String::new()),
     };
     segment(
         "PID",
@@ -176,7 +192,7 @@ pub fn build_pv1(enc: &Encounter, bed: Option<&Bed>) -> Segment {
     let class = class_to_pv1_2(enc.class);
     // RCA-DECL-1: no bed is written as no location (PV1-3).
     let location = bed
-        .map(|b| format!("^^{}", b.code))
+        .map(|b| format!("^^{}", esc(&b.code)))
         .unwrap_or(String::new());
     let mut fields = vec![
         "1".into(),
@@ -245,7 +261,7 @@ pub fn build_sch_for_referral(
 ) -> Segment {
     let appt_id = appt.id.to_string();
     // RCA-DECL-1: no reason is written blank.
-    let reason = appt.reason.clone().unwrap_or(String::new());
+    let reason = appt.reason.as_deref().map(esc).unwrap_or(String::new());
     let timing = format!(
         "{}^{}^^{}",
         fmt_ts(appt.start_datetime),
@@ -309,7 +325,7 @@ pub fn build_ais(appt: &crate::models::appointment::Appointment) -> Segment {
 /// code if a bed is supplied (rare for appointments) else leaves blank.
 pub fn build_ail(bed: Option<&Bed>) -> Segment {
     // RCA-DECL-1: no bed is written blank.
-    let loc = bed.map(|b| b.code.clone()).unwrap_or(String::new());
+    let loc = bed.map(|b| esc(&b.code)).unwrap_or(String::new());
     segment("AIL", vec!["1".into(), "A".into(), loc])
 }
 
@@ -417,6 +433,19 @@ fn name_components(
     (family, given, middle)
 }
 
+/// A name held as one piece of text: the `text` of a name object (or of the first in a list), or a name that
+/// is itself a string. Blank is no name.
+fn name_text(v: Option<&serde_json::Value>) -> Option<String> {
+    let text = match v? {
+        serde_json::Value::String(s) => s.as_str(),
+        serde_json::Value::Array(a) => a.first()?.get("text")?.as_str()?,
+        serde_json::Value::Object(o) => o.get("text")?.as_str()?,
+        _ => return None,
+    };
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_string())
+}
+
 fn address_xad(v: Option<&serde_json::Value>) -> String {
     let Some(v) = v else {
         return String::new();
@@ -447,7 +476,14 @@ fn address_xad(v: Option<&serde_json::Value>) -> String {
         .and_then(|v| v.as_str())
         .unwrap_or("");
     let country = obj.get("country").and_then(|v| v.as_str()).unwrap_or("");
-    format!("{line}^^{city}^{state}^{postal}^{country}")
+    format!(
+        "{}^^{}^{}^{}^{}",
+        esc(&line),
+        esc(city),
+        esc(state),
+        esc(postal),
+        esc(country)
+    )
 }
 
 fn telecom_xtn(v: Option<&serde_json::Value>) -> String {
@@ -457,10 +493,10 @@ fn telecom_xtn(v: Option<&serde_json::Value>) -> String {
     match v {
         serde_json::Value::Array(a) => a
             .iter()
-            .find_map(|t| t.get("value").and_then(|x| x.as_str()).map(String::from))
+            .find_map(|t| t.get("value").and_then(|x| x.as_str()).map(esc))
             // RCA-DECL-1: no telecom value is written blank.
             .unwrap_or(String::new()),
-        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::String(s) => esc(s),
         _ => String::new(),
     }
 }
@@ -844,6 +880,129 @@ mod tests {
                 "NoShow"
             ]
         );
+    }
+
+    /// NFR-47: text a person typed cannot change the shape of a message. Every delimiter and a line break in a
+    /// name, an address, a phone number, a bed code or a reason comes back as the same text when the message is
+    /// parsed, and the message has the segments and fields it would have had with plain text.
+    #[test]
+    fn hostile_text_cannot_add_a_field_a_component_or_a_segment() {
+        use crate::hl7v2::{SegmentRead, parse_message, unescape_value};
+        let nasty = "a|b^c&d~e\\f\rPID|1||EVIL\ng";
+        let person = crate::upstream::Person {
+            id: Uuid::new_v4(),
+            data: serde_json::json!({
+                "name": { "family": nasty, "given": [nasty, nasty] },
+                "birth_date": "1990-01-02|x^y",
+                "addresses": [{ "line": [nasty], "city": nasty, "state": nasty, "postal_code": nasty, "country": nasty }],
+                "telecom": [{ "value": nasty }],
+            })
+            .as_object()
+            .cloned()
+            .unwrap(),
+        };
+        let start = crate::time::utc(2026, 11, 3, 9, 30, 0);
+        let mut appt = crate::models::appointment::Appointment::new(
+            person.id,
+            start,
+            start + jiff::SignedDuration::from_mins(20),
+        );
+        appt.reason = Some(nasty.to_string());
+        let wire = encode_siu(
+            EncodeContext {
+                sender: nasty,
+                receiver: "EMR",
+                trigger: "S12",
+                control_id: nasty,
+                now: start,
+            },
+            &person,
+            &appt,
+            None,
+        );
+        let parsed = parse_message(&wire).expect("the message still parses");
+        let ids: Vec<&str> = parsed.segments.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(ids, ["MSH", "SCH", "PID", "AIS", "AIL", "AIP"], "{wire}");
+        let plain = encode_siu(
+            EncodeContext {
+                sender: "PAS",
+                receiver: "EMR",
+                trigger: "S12",
+                control_id: "1",
+                now: start,
+            },
+            &crate::upstream::Person {
+                id: person.id,
+                data: serde_json::json!({
+                    "name": { "family": "A", "given": ["B", "C"] },
+                    "birth_date": "1990-01-02",
+                    "addresses": [{ "line": ["L"], "city": "C", "state": "S", "postal_code": "P", "country": "X" }],
+                    "telecom": [{ "value": "T" }],
+                })
+                .as_object()
+                .cloned()
+                .unwrap(),
+            },
+            &{
+                let mut a = appt.clone();
+                a.reason = Some("R".into());
+                a
+            },
+            None,
+        );
+        let shape = |m: &str| -> Vec<Vec<usize>> {
+            m.split('\r')
+                .filter(|s| !s.is_empty())
+                .map(|s| s.split('|').map(|f| f.split('^').count()).collect())
+                .collect()
+        };
+        assert_eq!(shape(&wire), shape(&plain), "{wire}");
+
+        let pid = parsed.segments.iter().find(|s| s.name == "PID").unwrap();
+        let name: Vec<String> = pid.raw(5).split('^').map(unescape_value).collect();
+        assert_eq!(name, [nasty, nasty, nasty]);
+        assert_eq!(pid.raw(7), "19900102");
+        let address: Vec<String> = pid.raw(11).split('^').map(unescape_value).collect();
+        assert_eq!(address, [nasty, "", nasty, nasty, nasty, nasty]);
+        assert_eq!(unescape_value(&pid.raw(13)), nasty);
+        let sch = parsed.segments.iter().find(|s| s.name == "SCH").unwrap();
+        assert_eq!(unescape_value(&sch.raw(7)), nasty);
+    }
+
+    /// QUAL-40 finding 10: a name need not be a family name and a given name.
+    #[test]
+    fn a_name_with_no_family_part_or_held_only_as_text_is_still_sent() {
+        use crate::hl7v2::SegmentRead;
+        let pid5 = |name: serde_json::Value| {
+            build_pid(&crate::upstream::Person {
+                id: Uuid::new_v4(),
+                data: serde_json::json!({ "name": name })
+                    .as_object()
+                    .cloned()
+                    .unwrap(),
+            })
+            .raw(5)
+        };
+        assert_eq!(
+            pid5(serde_json::json!({ "given": ["Sukarno"] })),
+            "^Sukarno"
+        );
+        assert_eq!(
+            pid5(serde_json::json!({ "given": ["Ana", "Maria"] })),
+            "^Ana^Maria"
+        );
+        assert_eq!(pid5(serde_json::json!({ "text": "Björk" })), "Björk");
+        assert_eq!(pid5(serde_json::json!([{ "text": " 毛泽东 " }])), "毛泽东");
+        assert_eq!(pid5(serde_json::json!("Teller")), "Teller");
+        // The parts win over the text when both are there, as before.
+        assert_eq!(
+            pid5(
+                serde_json::json!({ "text": "Ada Lovelace", "family": "Lovelace", "given": ["Ada"] })
+            ),
+            "Lovelace^Ada"
+        );
+        assert_eq!(pid5(serde_json::json!({ "text": "  " })), "");
+        assert_eq!(pid5(serde_json::json!({})), "");
     }
 
     #[test]

@@ -240,15 +240,19 @@ export interface PersonLike {
   [k: string]: unknown;
 }
 
-/** Person names arrive as a string or as `{given, family}` (possibly arrays). */
+/**
+ * Person names arrive as a string or as `{given, family, text}` (possibly arrays). The parts are optional: a
+ * name with neither is shown from its `text`, so a mononym or an unsplit full name is not shown as blank.
+ */
 export function personName(p: PersonLike): string {
   const n = p.name;
   if (typeof n === "string") return n;
   if (Array.isArray(n)) return personName({ name: n[0] });
   if (n && typeof n === "object") {
-    const o = n as { given?: unknown; family?: unknown };
+    const o = n as { given?: unknown; family?: unknown; text?: unknown };
     const given = Array.isArray(o.given) ? o.given.join(" ") : (o.given ?? "");
-    return `${given} ${o.family ?? ""}`.trim();
+    const parts = `${given} ${o.family ?? ""}`.trim();
+    return parts || (typeof o.text === "string" ? o.text.trim() : "");
   }
   return "";
 }

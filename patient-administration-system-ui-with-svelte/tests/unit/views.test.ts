@@ -194,6 +194,13 @@ describe("personName / patientRows", () => {
     expect(personName({ name: [{ given: "Grace", family: "Hopper" }] })).toBe("Grace Hopper");
     expect(personName({})).toBe("");
   });
+  it("shows a name that has no family part, or is held only as text", () => {
+    expect(personName({ name: { given: ["Sukarno"] } })).toBe("Sukarno");
+    expect(personName({ name: { text: " Björk " } })).toBe("Björk");
+    expect(personName({ name: [{ text: "毛泽东" }] })).toBe("毛泽东");
+    expect(personName({ name: { text: "Ada Lovelace", given: "Ada", family: "Lovelace" } })).toBe("Ada Lovelace");
+    expect(personName({ name: { text: 7 } })).toBe("");
+  });
   it("maps rows for the grid", () => {
     expect(patientRows([{ id: "x", name: "A B", birth_date: "1990-01-02" }])).toEqual([
       { id: "x", name: "A B", birthDate: "1990-01-02" },

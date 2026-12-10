@@ -9,6 +9,8 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Security fix, outbound HL7 v2 (NFR-47, SEC-8):** a name, address, telephone number, reason for an appointment or bed code containing `|`, `^`, `&`, `~`, `\` or a line break was written into ADT and SIU messages unescaped, so it could add a field or a segment to what a downstream system received. Every such value is now escaped. A downstream system that compared raw PID-5 text will see escape sequences where it saw the bare character before.
+- **Names (QUAL-40 finding 10):** a person whose name has no family part, or is held only as text, is no longer sent with an empty PID-5 or shown with a blank name.
 - **Accessibility:** the 400% zoom (320 pixel) reflow and WCAG 1.4.12 text-spacing checks now run on every signed-in page, not only the pages a patient reaches from a message. They found nothing to fix.
 - **Audit, by who (FR-247, SEC-7):** `GET /api/audit/actor?user_id=…` or `?user_ip=…` lists what one account or one address did in a window of up to 31 days. Administrator only; the query is itself audited. Migration 83 adds the indexes.
 - **Incident procedure (EU-5, a draft):** `operations/incident-response.md` gives the notification clocks, what the audit and disclosure routes can answer in an incident and their limits, how each secret is rotated, and what the software cannot do.
