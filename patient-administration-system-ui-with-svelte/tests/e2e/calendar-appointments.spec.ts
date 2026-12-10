@@ -45,3 +45,17 @@ test("the agenda still lists an appointment with its fields", async ({ page }) =
   await expect(page.getByText(kneeReviewTitle()).first()).toBeVisible();
   await expect(page.getByText("Reasonable adjustments")).toHaveCount(1);
 });
+
+test("the schedule still renders the 28-day grid when empty", async ({ page, request }) => {
+  const mockOrigin = `http://127.0.0.1:${process.env.MOCK_PORT ?? 4181}`;
+  await keycloakLogin(page, "admin");
+  await request.get(`${mockOrigin}/__empty-appointments?on=true`);
+  try {
+    await page.goto("/en-001/schedule");
+    await expect(page.getByText("No appointments are booked in the next four weeks.")).toBeVisible();
+    // 1 task column header + 28 day headers across the next four weeks.
+    await expect(page.locator(".chart-scroll thead th")).toHaveCount(29);
+  } finally {
+    await request.get(`${mockOrigin}/__empty-appointments?on=false`);
+  }
+});

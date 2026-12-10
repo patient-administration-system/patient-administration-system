@@ -50,6 +50,8 @@ pub enum ReplyAction {
 }
 
 impl ReplyAction {
+    pub const NAMES: &'static [&'static str] = &["confirm", "cancel", "rebook", "convert"];
+
     fn as_str(self) -> &'static str {
         match self {
             ReplyAction::Confirm => "confirm",
@@ -88,6 +90,10 @@ pub struct ReplyRequest {
 pub enum ReplyStatus {
     Applied,
     Rejected,
+}
+
+impl ReplyStatus {
+    pub const NAMES: &'static [&'static str] = &["applied", "rejected"];
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
@@ -251,18 +257,26 @@ impl WriteBackService {
     /// The stored outcome for this message, if it was handled before.
     async fn stored<C: Conn>(conn: &C, req: &ReplyRequest) -> Result<Option<ReplyResult>> {
         let row = conn
-            .one(Stmt::new("SELECT action, appointment_id, person_id, status, reject_reason, new_appointment_id \
+            .one(Stmt::new(
+                "SELECT action, appointment_id, person_id, new_slot_id, modality, barrier_code, \
+                 status, reject_reason, new_appointment_id \
                  FROM inbound_replies WHERE message_id = $1",
                 [req.message_id.trim().into()],
             ))
-.await?;
+            .await?;
         let Some(row) = row else { return Ok(None) };
         let action: String = row.col("action")?;
         let appointment_id: Uuid = row.col("appointment_id")?;
         let person_id: Uuid = row.col("person_id")?;
+        let new_slot_id: Option<Uuid> = row.col("new_slot_id")?;
+        let modality: Option<String> = row.col("modality")?;
+        let barrier_code: Option<String> = row.col("barrier_code")?;
         if action != req.action.as_str()
             || appointment_id != req.appointment_id
             || person_id != req.person_id
+            || new_slot_id != req.new_slot_id
+            || modality.as_deref() != req.modality.map(Modality::as_str)
+            || barrier_code.as_deref() != req.barrier_code.map(BarrierCode::as_str)
         {
             return Err(Error::conflict(
                 "message_id was already used for a different reply; a message id identifies one reply",
@@ -349,7 +363,17 @@ impl WriteBackService {
         let decision = match appt {
             None => Decision::rejected("unknown_appointment", None),
             Some(a) if a.person_id != req.person_id => Decision::rejected("person_mismatch", None),
-            Some(a) => Self::act(txn, req, a, ctx, &mut post).await?,
+            Some(a) => {
+                // Lock patient then appointment row in the same order as scheduling operations so
+                // concurrent replies with distinct message ids serialize cleanly and re-read committed state.
+                AppointmentRepository::lock_patient(txn, a.person_id).await?;
+                let locked = AppointmentRepository::lock_if_current(txn, a.id, None).await?;
+                if locked.person_id != req.person_id {
+                    Decision::rejected("person_mismatch", None)
+                } else {
+                    Self::act(txn, req, locked, ctx, &mut post).await?
+                }
+            }
         };
         let new_id = decision.new_appointment.as_ref().map(|a| a.id);
         txn.run(Stmt::new("INSERT INTO inbound_replies \

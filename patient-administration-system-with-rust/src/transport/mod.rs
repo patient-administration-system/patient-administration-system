@@ -401,6 +401,207 @@ impl TransportService {
         Ok(())
     }
 
+    async fn claim_requested(&self, appointment_id: Uuid, person_id: Uuid) -> Result<Option<Uuid>> {
+        let id = Uuid::new_v4();
+        self.db
+            .in_txn::<_, Option<Uuid>>(|txn| {
+                Box::pin(async move {
+                    let row = txn
+                        .one(Stmt::new(
+                            "SELECT status = 'booked' AND confirmed_at IS NOT NULL AS ready \
+                             FROM appointments WHERE id = $1 FOR SHARE",
+                            [appointment_id.into()],
+                        ))
+                        .await?;
+                    let ready = row
+                        .and_then(|r| r.col::<Option<bool>>("ready").ok().flatten())
+                        .unwrap_or(false);
+                    if !ready {
+                        return Ok(None);
+                    }
+                    let claimed = txn
+                        .run(Stmt::new(
+                            "INSERT INTO transport_bookings (id, appointment_id, person_id, status) \
+                             VALUES ($1,$2,$3,'requested') ON CONFLICT DO NOTHING",
+                            [id.into(), appointment_id.into(), person_id.into()],
+                        ))
+                        .await?;
+                    Ok((claimed.rows_affected() > 0).then_some(id))
+                })
+            })
+            .await
+    }
+
+    async fn is_still_requested(&self, id: Uuid) -> Result<bool> {
+        let row = self
+            .db
+            .one(Stmt::new(
+                "SELECT status FROM transport_bookings WHERE id = $1",
+                [id.into()],
+            ))
+            .await?;
+        Ok(row
+            .and_then(|r| r.col::<String>("status").ok())
+            .is_some_and(|s| s == BookingStatus::Requested.as_str()))
+    }
+
+    async fn fail_if_still_requested(
+        &self,
+        id: Uuid,
+        appointment_id: Uuid,
+        person_id: Uuid,
+        error: &str,
+    ) -> Result<()> {
+        let res = self
+            .db
+            .run(Stmt::new(
+                "UPDATE transport_bookings SET status = 'failed', last_error = $2, updated_at = now() \
+                 WHERE id = $1 AND status = 'requested'",
+                [id.into(), error.into()],
+            ))
+            .await?;
+        if res.rows_affected() > 0 {
+            self.call_task(appointment_id, person_id).await;
+        }
+        Ok(())
+    }
+
+    async fn complete_booked_or_cancel(
+        &self,
+        id: Uuid,
+        appointment_id: Uuid,
+        person_id: Uuid,
+        c: TransportConfirmation,
+        client: &dyn TransportClient,
+    ) -> Result<()> {
+        let provider_ref = c.provider_ref.clone();
+        let needs_cancel = self
+            .db
+            .in_txn::<_, bool>(|txn| {
+                Box::pin(async move {
+                    let Some(row) = txn
+                        .one(Stmt::new(
+                            "SELECT status FROM transport_bookings WHERE id = $1 FOR UPDATE",
+                            [id.into()],
+                        ))
+                        .await?
+                    else {
+                        return Ok(false);
+                    };
+                    let status: String = row.col("status")?;
+                    if status == BookingStatus::Cancelled.as_str() {
+                        // Cancelled while provider booking was in flight: record the provider
+                        // reference and leave status cancelled, then cancel with the provider.
+                        txn.run(Stmt::new(
+                            "UPDATE transport_bookings SET provider_ref = $2, window_start = $3, \
+                             window_end = $4, updated_at = now() WHERE id = $1",
+                            [
+                                id.into(),
+                                c.provider_ref.into(),
+                                c.window_start.into(),
+                                c.window_end.into(),
+                            ],
+                        ))
+                        .await?;
+                        return Ok(true);
+                    }
+                    if status != BookingStatus::Requested.as_str() {
+                        return Ok(false);
+                    }
+                    txn.run(Stmt::new(
+                        "UPDATE transport_bookings SET status = 'booked', provider_ref = $2, \
+                         window_start = $3, window_end = $4, updated_at = now() WHERE id = $1",
+                        [
+                            id.into(),
+                            c.provider_ref.into(),
+                            c.window_start.into(),
+                            c.window_end.into(),
+                        ],
+                    ))
+                    .await?;
+                    AuditLogRepository::log(
+                        txn,
+                        "appointment",
+                        appointment_id,
+                        "transport_booked",
+                        None,
+                        Some(serde_json::json!({ "booking_id": id })),
+                        &UserContext::system(),
+                    )
+                    .await?;
+                    Ok(false)
+                })
+            })
+            .await?;
+        if needs_cancel {
+            self.cancel_provider_booking(
+                id,
+                appointment_id,
+                person_id,
+                Some(provider_ref.as_str()),
+                Some(client),
+                false,
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    async fn cancel_provider_booking(
+        &self,
+        booking_id: Uuid,
+        appointment_id: Uuid,
+        person_id: Uuid,
+        provider_ref: Option<&str>,
+        client: Option<&dyn TransportClient>,
+        record_audit_on_ok: bool,
+    ) -> Result<()> {
+        let cancelled = match (provider_ref, client) {
+            (Some(reference), Some(c)) => c.cancel(reference).await,
+            (Some(_), None) => Err(Error::upstream("no transport provider is configured")),
+            (None, _) => Ok(()),
+        };
+        match cancelled {
+            Ok(()) => {
+                if record_audit_on_ok {
+                    self.db
+                        .in_txn::<_, ()>(|txn| {
+                            Box::pin(async move {
+                                txn.run(Stmt::new(
+                                    "UPDATE transport_bookings SET status = 'cancelled', last_error = NULL, \
+                                     updated_at = now() WHERE id = $1",
+                                    [booking_id.into()],
+                                ))
+                                .await?;
+                                AuditLogRepository::log(
+                                    txn,
+                                    "appointment",
+                                    appointment_id,
+                                    "transport_cancelled",
+                                    None,
+                                    Some(serde_json::json!({ "booking_id": booking_id })),
+                                    &UserContext::system(),
+                                )
+                                .await
+                            })
+                        })
+                        .await?;
+                }
+            }
+            Err(e) => {
+                tracing::warn!(target: "pas::transport", booking_id = %booking_id, "provider would not cancel: {e}");
+                self.set_status(
+                    booking_id,
+                    BookingStatus::Failed,
+                    Some("the transport provider could not cancel the ride"),
+                )
+                .await?;
+                self.call_task(appointment_id, person_id).await;
+            }
+        }
+        Ok(())
+    }
+
     /// An appointment was confirmed: request a ride if the patient is eligible and has consented. Does
     /// nothing, and reads no address, otherwise. A provider failure is recorded, not raised.
     pub async fn on_confirmed(&self, appointment_id: Uuid) -> Result<()> {
@@ -426,18 +627,9 @@ impl TransportService {
         let Some(people) = &self.person_client else {
             return Ok(());
         };
-        let id = Uuid::new_v4();
-        // Claim the single active ride first; a second confirmation at once loses on the unique index.
-        let claimed = self
-            .db
-            .run(Stmt::new("INSERT INTO transport_bookings (id, appointment_id, person_id, status) VALUES ($1,$2,$3,'requested') \
-                 ON CONFLICT DO NOTHING",
-                [id.into(), appointment_id.into(), appt.person_id.into()],
-            ))
-.await?;
-        if claimed.rows_affected() == 0 {
+        let Some(id) = self.claim_requested(appointment_id, appt.person_id).await? else {
             return Ok(());
-        }
+        };
         let ctx = UpstreamUserContext {
             user_id: Some("system".into()),
             user_ip: None,
@@ -448,26 +640,29 @@ impl TransportService {
             Err(e) => {
                 // Keep raw upstream error text in internal logs only (NFR-18, NFR-33).
                 tracing::warn!(target: "pas::transport", booking_id = %id, "person lookup failed: {e}");
-                self.set_status(
-                    id,
-                    BookingStatus::Failed,
-                    Some("could not read pick-up address"),
-                )
-                .await?;
-                self.call_task(appointment_id, appt.person_id).await;
-                return Ok(());
+                return self
+                    .fail_if_still_requested(
+                        id,
+                        appointment_id,
+                        appt.person_id,
+                        "could not read pick-up address",
+                    )
+                    .await;
             }
         };
         let Some(address) = address else {
-            self.set_status(
-                id,
-                BookingStatus::Failed,
-                Some("no pick-up address on record"),
-            )
-            .await?;
-            self.call_task(appointment_id, appt.person_id).await;
-            return Ok(());
+            return self
+                .fail_if_still_requested(
+                    id,
+                    appointment_id,
+                    appt.person_id,
+                    "no pick-up address on record",
+                )
+                .await;
         };
+        if !self.is_still_requested(id).await? {
+            return Ok(());
+        }
         let req = TransportRequest {
             reference: id,
             pickup_address: address,
@@ -477,74 +672,77 @@ impl TransportService {
         };
         match client.book(&req).await {
             Ok(c) => {
-                self.db
-                    .in_txn::<_, ()>(|txn| {
-                        Box::pin(async move {
-                            txn.run(Stmt::new(
-                                "UPDATE transport_bookings SET status = 'booked', provider_ref = $2, window_start = $3, \
-                                 window_end = $4, updated_at = now() WHERE id = $1",
-                                [
-                                    id.into(),
-                                    c.provider_ref.into(),
-                                    c.window_start.into(),
-                                    c.window_end.into(),
-                                ],
-                            ))
-                            .await?;
-                            AuditLogRepository::log(
-                                txn,
-                                "appointment",
-                                appointment_id,
-                                "transport_booked",
-                                None,
-                                Some(serde_json::json!({ "booking_id": id })),
-                                &UserContext::system(),
-                            )
-                            .await
-                        })
-                    })
-                    .await?;
+                self.complete_booked_or_cancel(
+                    id,
+                    appointment_id,
+                    appt.person_id,
+                    c,
+                    client.as_ref(),
+                )
+                .await
             }
             Err(e) => {
                 // The provider's error text could echo the request; keep only a fixed description.
                 tracing::warn!(target: "pas::transport", booking_id = %id, "provider refused the ride: {e}");
-                self.set_status(
+                self.fail_if_still_requested(
                     id,
-                    BookingStatus::Failed,
-                    Some("the transport provider could not book the ride"),
+                    appointment_id,
+                    appt.person_id,
+                    "the transport provider could not book the ride",
                 )
-                .await?;
-                self.call_task(appointment_id, appt.person_id).await;
+                .await
             }
         }
-        Ok(())
     }
 
     /// No provider is configured: record that the ride was not booked, once, reading no address.
     async fn no_provider(&self, appointment_id: Uuid, person: Uuid) -> Result<()> {
         let id = Uuid::new_v4();
-        let claimed = self
+        let inserted = self
             .db
-            .run(Stmt::new(
-                "INSERT INTO transport_bookings (id, appointment_id, person_id, status, last_error) \
-                 VALUES ($1,$2,$3,'no_provider','no transport provider is configured') ON CONFLICT DO NOTHING",
-                [id.into(), appointment_id.into(), person.into()],
-            ))
+            .in_txn::<_, bool>(|txn| {
+                Box::pin(async move {
+                    let row = txn
+                        .one(Stmt::new(
+                            "SELECT status = 'booked' AND confirmed_at IS NOT NULL AS ready \
+                             FROM appointments WHERE id = $1 FOR SHARE",
+                            [appointment_id.into()],
+                        ))
+                        .await?;
+                    let ready = row
+                        .and_then(|r| r.col::<Option<bool>>("ready").ok().flatten())
+                        .unwrap_or(false);
+                    if !ready {
+                        return Ok(false);
+                    }
+                    let claimed = txn
+                        .run(Stmt::new(
+                            "INSERT INTO transport_bookings (id, appointment_id, person_id, status, last_error) \
+                             VALUES ($1,$2,$3,'no_provider','no transport provider is configured') ON CONFLICT DO NOTHING",
+                            [id.into(), appointment_id.into(), person.into()],
+                        ))
+                        .await?;
+                    if claimed.rows_affected() == 0 {
+                        return Ok(false);
+                    }
+                    AuditLogRepository::log(
+                        txn,
+                        "appointment",
+                        appointment_id,
+                        "transport_not_booked",
+                        None,
+                        Some(serde_json::json!({ "booking_id": id, "reason": "no_provider" })),
+                        &UserContext::system(),
+                    )
+                    .await?;
+                    Ok(true)
+                })
+            })
             .await?;
-        if claimed.rows_affected() == 0 {
-            return Ok(());
+        if inserted {
+            tracing::warn!(target: "pas::transport", booking_id = %id, "no transport provider is configured: the ride was not booked; staff must arrange it");
         }
-        tracing::warn!(target: "pas::transport", booking_id = %id, "no transport provider is configured: the ride was not booked; staff must arrange it");
-        AuditLogRepository::log(
-            &self.db,
-            "appointment",
-            appointment_id,
-            "transport_not_booked",
-            None,
-            Some(serde_json::json!({ "booking_id": id, "reason": "no_provider" })),
-            &UserContext::system(),
-        )
-        .await
+        Ok(())
     }
 
     /// Is a provider configured? `false` means every eligible patient's ride is arranged by hand.
@@ -581,54 +779,34 @@ impl TransportService {
 
     /// An appointment was cancelled or moved: cancel its ride.
     pub async fn on_cancelled(&self, appointment_id: Uuid) -> Result<()> {
-        let Some(b) = self.booking_for(appointment_id).await? else {
-            return Ok(());
-        };
-        if matches!(
-            b.status,
-            BookingStatus::NoProvider | BookingStatus::Unconfirmed
-        ) {
-            // Nothing was asked of a provider, so there is nothing to cancel there.
-            self.set_status(b.id, BookingStatus::Cancelled, None)
-                .await?;
-            return AuditLogRepository::log(
-                &self.db,
-                "appointment",
-                appointment_id,
-                "transport_cancelled",
-                None,
-                Some(serde_json::json!({ "booking_id": b.id })),
-                &UserContext::system(),
-            )
-            .await;
-        }
-        if b.status != BookingStatus::Booked {
-            return Ok(());
-        }
-        let person: Uuid = self
+        let to_cancel = self
             .db
-            .one(Stmt::new(
-                "SELECT person_id FROM transport_bookings WHERE id = $1",
-                [b.id.into()],
-            ))
-            .await?
-            .ok_or_else(|| Error::internal("booking vanished"))?
-            .col("person_id")?;
-        // A booking the provider never confirmed has no reference to cancel there, so nothing is sent.
-        let cancelled = match (b.provider_ref.as_deref(), &self.client) {
-            (Some(reference), Some(client)) => client.cancel(reference).await,
-            // Booked through a provider that is no longer configured: a person cancels it there.
-            (Some(_), None) => Err(Error::upstream("no transport provider is configured")),
-            (None, _) => Ok(()),
-        };
-        match cancelled {
-            Ok(()) => {
-                let booking_id = b.id;
-                self.db
-                    .in_txn::<_, ()>(|txn| {
-                        Box::pin(async move {
+            .in_txn::<_, Option<(Uuid, Uuid, Option<String>)>>(|txn| {
+                Box::pin(async move {
+                    let Some(row) = txn
+                        .one(Stmt::new(
+                            "SELECT id, person_id, status, provider_ref FROM transport_bookings \
+                             WHERE appointment_id = $1 AND status NOT IN ('cancelled', 'failed') \
+                             ORDER BY created_at DESC LIMIT 1 FOR UPDATE",
+                            [appointment_id.into()],
+                        ))
+                        .await?
+                    else {
+                        return Ok(None);
+                    };
+                    let booking_id: Uuid = row.col("id")?;
+                    let person_id: Uuid = row.col("person_id")?;
+                    let status: BookingStatus = row.col::<String>("status")?.parse()?;
+                    let provider_ref: Option<String> = row.col("provider_ref")?;
+                    match status {
+                        BookingStatus::NoProvider
+                        | BookingStatus::Unconfirmed
+                        | BookingStatus::Requested => {
+                            // Either nothing was sent yet or provider booking is still in flight;
+                            // mark cancelled atomically so any in-flight completion cancels with the provider.
                             txn.run(Stmt::new(
-                                "UPDATE transport_bookings SET status = 'cancelled', last_error = NULL, updated_at = now() WHERE id = $1",
+                                "UPDATE transport_bookings SET status = 'cancelled', last_error = NULL, \
+                                 updated_at = now() WHERE id = $1",
                                 [booking_id.into()],
                             ))
                             .await?;
@@ -641,21 +819,25 @@ impl TransportService {
                                 Some(serde_json::json!({ "booking_id": booking_id })),
                                 &UserContext::system(),
                             )
-                            .await
-                        })
-                    })
-                    .await?;
-            }
-            Err(e) => {
-                tracing::warn!(target: "pas::transport", booking_id = %b.id, "provider would not cancel: {e}");
-                self.set_status(
-                    b.id,
-                    BookingStatus::Failed,
-                    Some("the transport provider could not cancel the ride"),
-                )
-                .await?;
-                self.call_task(appointment_id, person).await;
-            }
+                            .await?;
+                            Ok(None)
+                        }
+                        BookingStatus::Booked => Ok(Some((booking_id, person_id, provider_ref))),
+                        BookingStatus::Cancelled | BookingStatus::Failed => Ok(None),
+                    }
+                })
+            })
+            .await?;
+        if let Some((booking_id, person_id, provider_ref)) = to_cancel {
+            self.cancel_provider_booking(
+                booking_id,
+                appointment_id,
+                person_id,
+                provider_ref.as_deref(),
+                self.client.as_deref(),
+                true,
+            )
+            .await?;
         }
         Ok(())
     }

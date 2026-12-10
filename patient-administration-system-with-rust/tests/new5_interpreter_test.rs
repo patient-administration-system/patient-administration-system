@@ -183,3 +183,246 @@ async fn the_need_says_a_language_only_for_a_spoken_interpreter() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn cancelling_or_rebooking_after_confirm_preserves_audit_history() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let svc = InterpreterService::new(state.db.clone());
+    let schedule = common::new_schedule(&state.db).await.id;
+    let person = Uuid::new_v4();
+    svc.set_need(person, Some("spoken"), Some("cy"), "Receptionist", &sys())
+        .await
+        .unwrap();
+
+    // 1. Confirm -> cancel keeps confirmation fields on the cancelled row.
+    let s1 = common::free_slot(&state.db, schedule, 4).await;
+    let a1 = state
+        .scheduling
+        .book_slot(s1.id, person, &sys())
+        .await
+        .unwrap();
+    let req_id: Uuid = state
+        .db
+        .one(Stmt::new(
+            "SELECT id FROM interpreter_requests WHERE appointment_id = $1",
+            [a1.id.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .col("id")
+        .unwrap();
+    let confirmed_at = Timestamp::now();
+    svc.confirm(
+        req_id,
+        "Coordinator A",
+        Some("REF-100"),
+        confirmed_at,
+        &sys(),
+    )
+    .await
+    .unwrap();
+    state
+        .scheduling
+        .cancel(a1.id, CancellationReason::PatientRequest, &sys())
+        .await
+        .unwrap();
+
+    let row = state
+        .db
+        .one(Stmt::new(
+            "SELECT status, confirmed_by, booking_ref, confirmed_at IS NOT NULL AS has_at \
+             FROM interpreter_requests WHERE id = $1",
+            [req_id.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.col::<String>("status").unwrap(), "cancelled");
+    assert_eq!(row.col::<String>("confirmed_by").unwrap(), "Coordinator A");
+    assert_eq!(row.col::<String>("booking_ref").unwrap(), "REF-100");
+    assert!(row.col::<bool>("has_at").unwrap());
+
+    // 2. Confirm -> rebook cancels old request cleanly and raises a new requested one.
+    let s2 = common::free_slot(&state.db, schedule, 8).await;
+    let s3 = common::free_slot(&state.db, schedule, 10).await;
+    let a2 = state
+        .scheduling
+        .book_slot(s2.id, person, &sys())
+        .await
+        .unwrap();
+    let req2: Uuid = state
+        .db
+        .one(Stmt::new(
+            "SELECT id FROM interpreter_requests WHERE appointment_id = $1",
+            [a2.id.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .col("id")
+        .unwrap();
+    svc.confirm(
+        req2,
+        "Coordinator B",
+        Some("REF-200"),
+        Timestamp::now(),
+        &sys(),
+    )
+    .await
+    .unwrap();
+    let (_cancelled, rebooked) = state.scheduling.rebook(a2.id, s3.id, &sys()).await.unwrap();
+    assert_eq!(
+        requests(&state.db, a2.id).await,
+        vec![("spoken".to_string(), "cancelled".to_string())]
+    );
+    assert_eq!(
+        requests(&state.db, rebooked.id).await,
+        vec![("spoken".to_string(), "requested".to_string())]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn series_and_hl7_s12_bookings_raise_and_cancel_interpreter_requests() {
+    use axum::body::{Body, to_bytes};
+    use axum::http::Request;
+    use patient_administration_system::models::appointment_series::{
+        Frequency, RecurrenceEnd, RecurrenceRule,
+    };
+    use patient_administration_system::scheduling::series::{CreateSeriesInput, SeriesService};
+    use patient_administration_system::upstream::{StubPersonClient, StubWorkerClient};
+    use std::sync::Arc;
+    use tower::ServiceExt;
+
+    let state = common::build_state(&common::database_url().unwrap())
+        .await
+        .with_person_client(Arc::new(StubPersonClient::new()))
+        .with_worker_client(Arc::new(StubWorkerClient::new()));
+    let svc = InterpreterService::new(state.db.clone());
+
+    // 1. Recurring series raises one request per occurrence; cancelling series cancels all.
+    let p_series = Uuid::new_v4();
+    svc.set_need(p_series, Some("bsl"), None, "Receptionist", &sys())
+        .await
+        .unwrap();
+    let series_svc = SeriesService::new(state.db.clone(), state.publisher.clone());
+    let start = Timestamp::now() + SignedDuration::from_hours(48);
+    let created = series_svc
+        .create(
+            CreateSeriesInput {
+                person_id: p_series,
+                worker_id: None,
+                service_type: "cardiology".into(),
+                start_datetime: start,
+                duration_minutes: 30,
+                rule: RecurrenceRule {
+                    frequency: Frequency::Weekly,
+                    interval: 1,
+                    end: RecurrenceEnd::Count { count: 2 },
+                    by_weekday: None,
+                },
+                reason: Some("Follow-up".into()),
+            },
+            &sys(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.appointments.len(), 2);
+    for occ in &created.appointments {
+        assert_eq!(
+            requests(&state.db, occ.id).await,
+            vec![("bsl".to_string(), "requested".to_string())]
+        );
+    }
+    let first_req: Uuid = state
+        .db
+        .one(Stmt::new(
+            "SELECT id FROM interpreter_requests WHERE appointment_id = $1",
+            [created.appointments[0].id.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .col("id")
+        .unwrap();
+    svc.confirm(
+        first_req,
+        "Coordinator C",
+        Some("REF-SER"),
+        Timestamp::now(),
+        &sys(),
+    )
+    .await
+    .unwrap();
+    series_svc
+        .cancel(
+            created.series.id,
+            CancellationReason::ProviderRequest,
+            &sys(),
+        )
+        .await
+        .unwrap();
+    for occ in &created.appointments {
+        assert_eq!(
+            requests(&state.db, occ.id).await,
+            vec![("bsl".to_string(), "cancelled".to_string())]
+        );
+    }
+
+    // 2. HL7 SIU^S12 creates a booking that triggers on_booked inside the same transaction.
+    let tag = Uuid::new_v4().simple().to_string()[..10].to_string();
+    let mrn = format!("MRN-{tag}");
+    let router = patient_administration_system::api::rest::router(state.clone());
+    let post_s12 = |msg_id: &str, when: &str| {
+        let body = format!(
+            "MSH|^~\\&|EMR-{tag}|WARDS|PAS|HOSP|20261207120000||SIU^S12|{msg_id}|P|2.5\r\
+             SCH|P1||||||visit||30|min|^^^{when}\r\
+             PID|1||{mrn}^^^HOSP^MR||Lovelace^Ada||19900115|F\r"
+        );
+        router.clone().oneshot(
+            Request::post("/api/hl7/v2/schedule-book")
+                .header("content-type", "application/hl7-v2")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+    };
+    let resp1 = post_s12(&Uuid::new_v4().simple().to_string(), "20271201093000")
+        .await
+        .unwrap();
+    let ack1 =
+        String::from_utf8(to_bytes(resp1.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap();
+    assert!(ack1.contains("|AA|"), "first S12 should succeed: {ack1}");
+    let first_appt = (0..ack1.len().saturating_sub(35))
+        .find_map(|i| ack1.get(i..i + 36).and_then(|s| Uuid::parse_str(s).ok()))
+        .expect("UUID in S12 ACK");
+    let p_hl7: Uuid = state
+        .db
+        .one(Stmt::new(
+            "SELECT person_id FROM appointments WHERE id = $1",
+            [first_appt.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .col("person_id")
+        .unwrap();
+
+    svc.set_need(p_hl7, Some("deafblind"), None, "Receptionist", &sys())
+        .await
+        .unwrap();
+    let resp2 = post_s12(&Uuid::new_v4().simple().to_string(), "20271202093000")
+        .await
+        .unwrap();
+    let ack2 =
+        String::from_utf8(to_bytes(resp2.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap();
+    assert!(ack2.contains("|AA|"), "second S12 should succeed: {ack2}");
+    let second_appt = (0..ack2.len().saturating_sub(35))
+        .find_map(|i| ack2.get(i..i + 36).and_then(|s| Uuid::parse_str(s).ok()))
+        .expect("UUID in second S12 ACK");
+    assert_eq!(
+        requests(&state.db, second_appt).await,
+        vec![("deafblind".to_string(), "requested".to_string())]
+    );
+}

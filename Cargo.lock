@@ -1330,9 +1330,9 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "fhir"
-version = "4.2.7"
+version = "4.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d2e8be0fa09d16920b91584e61767bd9e33d8035fe9fcbf97a14defa4e02c0a"
+checksum = "f57d60bff07668a3ae7b53af55bc6eb80e48eaa2b230d3fe5ac15ebce589bea0"
 dependencies = [
  "convert_case",
  "fhir-core",

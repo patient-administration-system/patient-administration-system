@@ -174,6 +174,7 @@ impl SeriesService {
                         a.reason = series_clone.reason.clone();
                         a.series_id = Some(series_clone.id);
                         let saved = AppointmentRepository::create(txn, &a).await?;
+                        crate::interpreter::on_booked(txn, &saved).await?;
                         appointments.push(saved);
                     }
                     AuditLogRepository::log(
@@ -268,6 +269,7 @@ impl SeriesService {
                             )
                             .await?
                             {
+                                crate::interpreter::on_cancelled(txn, occ.id).await?;
                                 cancelled_count += 1;
                                 updated_occurrences.push(updated);
                             } else {

@@ -544,3 +544,148 @@ async fn a_move_refused_while_booking_keeps_the_original_appointment() {
         assert_eq!(events().await, before, "no release or cancellation event");
     }
 }
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn reused_message_id_with_changed_slot_modality_or_barrier_is_refused() {
+    use patient_administration_system::models::appointment::{BarrierCode, Modality};
+
+    // Changed new_slot_id under the same message_id.
+    let w1 = world(6).await;
+    let slot_a = common::free_slot(&w1.state.db, w1.schedule, 8).await;
+    let slot_b = common::free_slot(&w1.state.db, w1.schedule, 9).await;
+    let mut r1 = reply(&w1, "rebook-dup", ReplyAction::Rebook);
+    r1.new_slot_id = Some(slot_a.id);
+    let first = w1
+        .state
+        .writeback
+        .apply(r1.clone(), &UserContext::system())
+        .await
+        .unwrap();
+    assert!(!first.duplicate);
+    assert!(
+        w1.state
+            .writeback
+            .apply(r1.clone(), &UserContext::system())
+            .await
+            .unwrap()
+            .duplicate
+    );
+    let mut r1_diff = r1;
+    r1_diff.new_slot_id = Some(slot_b.id);
+    let err = w1
+        .state
+        .writeback
+        .apply(r1_diff, &UserContext::system())
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("already used"), "{err}");
+
+    // Changed barrier_code under the same message_id.
+    let w2 = world(6).await;
+    let mut r2 = reply(&w2, "cancel-dup", ReplyAction::Cancel);
+    r2.barrier_code = Some(BarrierCode::Cost);
+    w2.state
+        .writeback
+        .apply(r2.clone(), &UserContext::system())
+        .await
+        .unwrap();
+    let mut r2_diff = r2;
+    r2_diff.barrier_code = Some(BarrierCode::Work);
+    let err = w2
+        .state
+        .writeback
+        .apply(r2_diff, &UserContext::system())
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("already used"), "{err}");
+
+    // Changed modality under the same message_id.
+    let w3 = world(6).await;
+    let mut r3 = reply(&w3, "convert-dup", ReplyAction::Convert);
+    r3.modality = Some(Modality::Video);
+    w3.state
+        .writeback
+        .apply(r3.clone(), &UserContext::system())
+        .await
+        .unwrap();
+    let mut r3_diff = r3;
+    r3_diff.modality = Some(Modality::Phone);
+    let err = w3
+        .state
+        .writeback
+        .apply(r3_diff, &UserContext::system())
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("already used"), "{err}");
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn distinct_concurrent_confirm_and_cancel_keep_appointment_and_slot_consistent() {
+    for i in 0..6 {
+        let w = world(5).await;
+        let confirm = reply(&w, &format!("race-confirm-{i}"), ReplyAction::Confirm);
+        let cancel = reply(&w, &format!("race-cancel-{i}"), ReplyAction::Cancel);
+        let svc1 = w.state.writeback.clone();
+        let svc2 = w.state.writeback.clone();
+        let (res_confirm, res_cancel) = tokio::join!(
+            tokio::spawn(async move { svc1.apply(confirm, &UserContext::system()).await }),
+            tokio::spawn(async move { svc2.apply(cancel, &UserContext::system()).await }),
+        );
+        let confirm_out = res_confirm.unwrap().unwrap();
+        let cancel_out = res_cancel.unwrap().unwrap();
+        assert_eq!(cancel_out.status, ReplyStatus::Applied);
+        let appt = AppointmentRepository::find_by_id(&w.state.db, w.appt.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(appt.status, AppointmentStatus::Cancelled);
+        assert_eq!(slot_status(&w, w.slot).await, SlotStatus::Free);
+        // Either confirm won first and cancel ran after, or cancel ran first and confirm was rejected.
+        assert!(
+            matches!(
+                confirm_out.status,
+                ReplyStatus::Applied | ReplyStatus::Rejected
+            ),
+            "unexpected confirm outcome: {confirm_out:?}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn distinct_concurrent_confirms_set_confirmed_at_and_publish_once() {
+    use patient_administration_system::db::row::RowExt;
+    use patient_administration_system::db::sql::{Conn, Stmt};
+    let w = world(5).await;
+    let handles: Vec<_> = (0..6)
+        .map(|i| {
+            let svc = w.state.writeback.clone();
+            let req = reply(&w, &format!("parallel-confirm-{i}"), ReplyAction::Confirm);
+            tokio::spawn(async move { svc.apply(req, &UserContext::system()).await })
+        })
+        .collect();
+    for h in handles {
+        let out = h.await.unwrap().unwrap();
+        assert_eq!(out.status, ReplyStatus::Applied);
+    }
+    assert_eq!(
+        common::audit_count(&w.state.db, w.appt.id, "reply_confirm").await,
+        1
+    );
+    let outbox_confirmed: i64 = w
+        .state
+        .db
+        .one(Stmt::new(
+            "SELECT count(*) AS n FROM outbox_events \
+             WHERE event_type = 'AppointmentConfirmed' AND payload ->> 'appointment_id' = $1",
+            [w.appt.id.to_string().into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .col("n")
+        .unwrap();
+    assert_eq!(outbox_confirmed, 1);
+}

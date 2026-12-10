@@ -9,3 +9,7 @@
 /lcov.info
 /llvm-cov-report/
 *.profraw
+
+# Python bytecode from helper scripts.
+__pycache__/
+*.py[cod]

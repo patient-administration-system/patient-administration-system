@@ -189,6 +189,23 @@ pub fn check_secret_env(name: &str) -> Result<()> {
 }
 
 crate::string_enum! {
+    /// What a subscription follows, as `subscriptions.topic` stores it (QUAL-28).
+    pub enum SubscriptionTopic {
+        Appointment = "appointment",
+        WaitingList = "waiting-list",
+    }
+}
+
+crate::string_enum! {
+    /// Where a subscription delivery stands, as `subscription_deliveries.status` stores it (QUAL-28).
+    pub enum DeliveryStatus {
+        Pending = "pending",
+        Delivered = "delivered",
+        Failed = "failed",
+    }
+}
+
+crate::string_enum! {
     /// Whether a subscription still delivers.
     pub enum SubscriptionState {
         Active = "active",

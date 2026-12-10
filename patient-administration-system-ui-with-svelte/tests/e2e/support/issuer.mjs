@@ -11,7 +11,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../../..");
 const dir = process.env.ISSUER_DIR ?? path.resolve(here, "../../../test-results/issuer");
 const port = process.env.ISSUER_PORT ?? "4195";
-const bin = process.env.PAS_TOKEN_ISSUER ?? null;
+const bin = process.env.PAS_TOKEN_ISSUER ? path.resolve(root, process.env.PAS_TOKEN_ISSUER) : null;
 
 const run = (args) =>
   bin

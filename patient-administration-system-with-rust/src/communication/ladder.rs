@@ -108,6 +108,19 @@ crate::string_enum! {
     }
 }
 
+crate::string_enum! {
+    /// Why a staff call task was opened, as `staff_call_tasks.reason` stores it (QUAL-28).
+    pub enum CallReason {
+        Silent = "silent",
+        RescheduleRequest = "reschedule_request",
+        UrgentPathway = "urgent_pathway",
+        TransportFailed = "transport_failed",
+        HighRisk = "high_risk",
+        VideoFailed = "video_failed",
+        TransportUnconfirmed = "transport_unconfirmed",
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StepSpec {
     pub step: Step,

@@ -145,6 +145,24 @@ describe("scheduleWindow (FR-10)", () => {
       to: "2027-04-16T23:00:00.000Z",
     });
   });
+  it("stays 28 civil days at UTC+12 and farther east or west", () => {
+    const instant = Date.parse("2026-12-07T00:00:00Z");
+    expect(scheduleWindow("Pacific/Auckland", instant)).toEqual({
+      today: "2026-12-07",
+      from: "2026-12-06T11:00:00.000Z",
+      to: "2027-01-03T11:00:00.000Z",
+    });
+    expect(scheduleWindow("Pacific/Kiritimati", instant)).toEqual({
+      today: "2026-12-07",
+      from: "2026-12-06T10:00:00.000Z",
+      to: "2027-01-03T10:00:00.000Z",
+    });
+    expect(scheduleWindow("Pacific/Honolulu", instant)).toEqual({
+      today: "2026-12-06",
+      from: "2026-12-06T10:00:00.000Z",
+      to: "2027-01-03T10:00:00.000Z",
+    });
+  });
 });
 
 describe("waitlistCards", () => {

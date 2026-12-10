@@ -70,10 +70,10 @@ touch "$dir/stop"
 psql_admin "CREATE DATABASE \"$scratch\"" >/dev/null || fail "the scratch database could not be made"
 started="$(date +%s)"
 if [[ -n "${PG_CONTAINER:-}" ]]; then
-  "${CONTAINER_CMD:-podman}" exec -i "$PG_CONTAINER" sh -c 'pg_restore -U "$1" -d "$2" --no-owner; s=$?; cat > /dev/null; exit $s' sh "$user" "$scratch" < "$dump" \
+  "${CONTAINER_CMD:-podman}" exec -i "$PG_CONTAINER" sh -c 'pg_restore -U "$1" -d "$2" --no-owner --exit-on-error; s=$?; cat > /dev/null; exit $s' sh "$user" "$scratch" < "$dump" \
     || fail "pg_restore failed"
 else
-  pg_restore -d "$scratch" --no-owner "$dump" || fail "pg_restore failed"
+  pg_restore -d "$scratch" --no-owner --exit-on-error "$dump" || fail "pg_restore failed"
 fi
 restore_seconds=$(( $(date +%s) - started ))
 

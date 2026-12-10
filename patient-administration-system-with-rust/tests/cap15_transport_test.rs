@@ -642,3 +642,112 @@ async fn a_ride_the_stand_in_made_up_is_unconfirmed_and_an_upcoming_one_gets_a_c
     // A confirmation now books nothing new over it: the appointment still has its one open booking.
     assert_eq!(w.booked(), 0);
 }
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn cancelling_while_provider_booking_is_in_flight_cancels_the_ride() {
+    use tokio::sync::Notify;
+
+    struct PausingTransport {
+        started: Arc<Notify>,
+        release: Arc<Notify>,
+        fail_cancel: bool,
+        booked: Mutex<Vec<String>>,
+        cancelled: Mutex<Vec<String>>,
+    }
+
+    #[async_trait]
+    impl TransportClient for PausingTransport {
+        async fn book(
+            &self,
+            req: &TransportRequest,
+        ) -> patient_administration_system::Result<TransportConfirmation> {
+            self.started.notify_one();
+            self.release.notified().await;
+            let pref = format!("pause-{}", req.reference);
+            self.booked.lock().unwrap().push(pref.clone());
+            Ok(TransportConfirmation {
+                provider_ref: pref,
+                window_start: req.appointment_start - SignedDuration::from_mins(80),
+                window_end: req.appointment_start - SignedDuration::from_mins(50),
+            })
+        }
+        async fn cancel(&self, provider_ref: &str) -> patient_administration_system::Result<()> {
+            if self.fail_cancel {
+                return Err(patient_administration_system::Error::upstream("busy"));
+            }
+            self.cancelled
+                .lock()
+                .unwrap()
+                .push(provider_ref.to_string());
+            Ok(())
+        }
+    }
+
+    async fn run_case(fail_cancel: bool) {
+        let base = world(true).await;
+        base.entitle().await;
+        let started = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        let client = Arc::new(PausingTransport {
+            started: started.clone(),
+            release: release.clone(),
+            fail_cancel,
+            booked: Mutex::new(Vec::new()),
+            cancelled: Mutex::new(Vec::new()),
+        });
+        let s = base.s.clone().with_transport_client(client.clone());
+        let slot = common::free_slot(&s.db, base.schedule, 4).await;
+        let appt = s
+            .scheduling
+            .book_slot(slot.id, base.person, &sys())
+            .await
+            .unwrap();
+        let wb = s.writeback.clone();
+        let req = ReplyRequest {
+            message_id: format!("in-flight-{}", Uuid::new_v4()),
+            action: ReplyAction::Confirm,
+            appointment_id: appt.id,
+            person_id: base.person,
+            channel: Some("sms".into()),
+            barrier_code: None,
+            new_slot_id: None,
+            modality: None,
+            received_at: None,
+        };
+        let confirm_task = tokio::spawn(async move { wb.apply(req, &sys()).await });
+        started.notified().await;
+        let in_flight = s.transport.booking_for(appt.id).await.unwrap().unwrap();
+        assert_eq!(in_flight.status, "requested");
+
+        s.scheduling
+            .cancel(
+                appt.id,
+                patient_administration_system::models::appointment::CancellationReason::PatientRequest,
+                &sys(),
+            )
+            .await
+            .unwrap();
+        release.notify_one();
+        confirm_task.await.unwrap().unwrap();
+
+        let pref = client.booked.lock().unwrap().clone();
+        assert_eq!(pref.len(), 1);
+        let final_booking = s.transport.booking_for(appt.id).await.unwrap().unwrap();
+        assert_eq!(
+            final_booking.provider_ref.as_deref(),
+            Some(pref[0].as_str())
+        );
+        if fail_cancel {
+            assert_eq!(final_booking.status, "failed");
+            assert!(common::call_is_open(&s.db, appt.id, "transport_failed").await);
+        } else {
+            assert_eq!(final_booking.status, "cancelled");
+            assert_eq!(*client.cancelled.lock().unwrap(), pref);
+            assert!(!common::call_is_open(&s.db, appt.id, "transport_failed").await);
+        }
+    }
+
+    run_case(false).await;
+    run_case(true).await;
+}

@@ -94,14 +94,24 @@ pub struct Report {
 
 impl Report {
     pub fn to_csv(&self) -> String {
+        let fmt_util = |u: Option<f64>| u.map_or_else(String::new, |x| format!("{x:.3}"));
+        let fmt_stat = |s: Option<f64>| s.map_or_else(String::new, |x| format!("{x:.2}"));
         let mut out = String::from(
-            "key,service,booked,attended,did_not_attend,cancelled_early,cancelled_late,total,slots,busy_slots,utilization\n",
+            "key,service,booked,attended,did_not_attend,cancelled_early,cancelled_late,total,slots,busy_slots,utilization,\
+             lead_time_n,lead_time_mean,lead_time_median,lead_time_p90,lead_time_max,\
+             open_pathway_n,open_pathway_mean,open_pathway_median,open_pathway_p90,open_pathway_max,breaching_pathways\n",
         );
+        let sum_col = |f: fn(&Row) -> i64| -> String {
+            self.rows
+                .iter()
+                .try_fold(0_i128, |acc, r| acc.checked_add(i128::from(f(r))))
+                .map_or_else(String::new, |n| n.to_string())
+        };
         for r in &self.rows {
             let key = csv_field(&r.key);
             let svc = csv_field(r.service.as_deref().unwrap_or(""));
             out.push_str(&format!(
-                "{key},{svc},{},{},{},{},{},{},{},{},{}\n",
+                "{key},{svc},{},{},{},{},{},{},{},{},{},,,,,,,,,,,\n",
                 r.booked,
                 r.attended,
                 r.did_not_attend,
@@ -111,10 +121,32 @@ impl Report {
                 r.slots,
                 r.busy_slots,
                 // An unknown rate is an empty cell, not 0.000.
-                r.utilization
-                    .map_or_else(String::new, |u| format!("{u:.3}"))
+                fmt_util(r.utilization),
             ));
         }
+        out.push_str(&format!(
+            "total,,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
+            sum_col(|r| r.booked),
+            sum_col(|r| r.attended),
+            sum_col(|r| r.did_not_attend),
+            sum_col(|r| r.cancelled_early),
+            sum_col(|r| r.cancelled_late),
+            self.total_appointments,
+            self.total_slots,
+            self.busy_slots,
+            fmt_util(self.utilization),
+            self.lead_time_days.n,
+            fmt_stat(self.lead_time_days.mean),
+            fmt_stat(self.lead_time_days.median),
+            fmt_stat(self.lead_time_days.p90),
+            fmt_stat(self.lead_time_days.max),
+            self.open_pathway_weeks.n,
+            fmt_stat(self.open_pathway_weeks.mean),
+            fmt_stat(self.open_pathway_weeks.median),
+            fmt_stat(self.open_pathway_weeks.p90),
+            fmt_stat(self.open_pathway_weeks.max),
+            self.breaching_pathways,
+        ));
         out
     }
 }
@@ -428,7 +460,54 @@ mod tests {
             breaching_pathways: 0,
             pathway_weeks: Vec::new(),
         };
-        assert_eq!(report.to_csv().lines().nth(1), Some("d,,0,0,0,0,0,1,0,0,"));
+        let csv = report.to_csv();
+        assert_eq!(csv.lines().nth(1), Some("d,,0,0,0,0,0,1,0,0,,,,,,,,,,,,"));
+        assert_eq!(
+            csv.lines().nth(2),
+            Some("total,,0,0,0,0,0,1,0,0,,0,,,,,0,,,,,0")
+        );
+    }
+
+    #[test]
+    fn test_csv_includes_summary_stats_and_zero_utilization() {
+        let report = Report {
+            from: Timestamp::UNIX_EPOCH,
+            to: Timestamp::UNIX_EPOCH,
+            group_by: "schedule",
+            total_appointments: 0,
+            total_slots: 4,
+            busy_slots: 0,
+            utilization: Some(0.0),
+            rows: Vec::new(),
+            lead_time_days: Stats {
+                n: 2,
+                mean: Some(0.0),
+                median: Some(0.0),
+                p90: Some(0.0),
+                max: Some(0.0),
+            },
+            open_pathway_weeks: Stats {
+                n: 3,
+                mean: Some(12.34),
+                median: Some(10.0),
+                p90: Some(20.0),
+                max: Some(25.5),
+            },
+            breaching_pathways: 1,
+            pathway_weeks: Vec::new(),
+        };
+        let csv = report.to_csv();
+        let mut rdr = csv::Reader::from_reader(csv.as_bytes());
+        assert_eq!(rdr.headers().unwrap().len(), 22);
+        let rows: Vec<csv::StringRecord> = rdr.records().map(|r| r.unwrap()).collect();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(&rows[0][0], "total");
+        assert_eq!(&rows[0][10], "0.000", "real zero stays formatted");
+        assert_eq!(&rows[0][11], "2");
+        assert_eq!(&rows[0][12], "0.00");
+        assert_eq!(&rows[0][16], "3");
+        assert_eq!(&rows[0][17], "12.34");
+        assert_eq!(&rows[0][21], "1");
     }
 
     #[test]

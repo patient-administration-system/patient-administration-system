@@ -3,6 +3,7 @@
 pub mod series;
 
 pub use attendance::InFacility;
+pub use ihe::ProposalStatus;
 pub use series::{
     CreateSeriesInput, CreateSeriesResult, PreviewResult, SeriesService, SeriesWithOccurrences,
 };

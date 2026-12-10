@@ -55,7 +55,8 @@ export default defineConfig({
       },
     },
     {
-      command: "pnpm run build && node container-server.mjs",
+      command:
+        process.env.PAS_UI_PREBUILT === "1" ? "node container-server.mjs" : "pnpm run build && node container-server.mjs",
       url: `http://localhost:${PORT}/signin`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

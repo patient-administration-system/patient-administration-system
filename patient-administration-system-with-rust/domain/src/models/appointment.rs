@@ -70,6 +70,8 @@ pub enum Modality {
 }
 
 impl Modality {
+    pub const NAMES: &'static [&'static str] = &["in_person", "video", "phone"];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InPerson => "in_person",
@@ -89,6 +91,10 @@ pub enum ConversionState {
     Vetoed,
 }
 
+impl ConversionState {
+    pub const NAMES: &'static [&'static str] = &["pending_review", "confirmed", "vetoed"];
+}
+
 /// Who ended an appointment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -99,6 +105,8 @@ pub enum CancelledBy {
 }
 
 impl CancelledBy {
+    pub const NAMES: &'static [&'static str] = &["patient", "provider", "system"];
+
     /// The coarse legacy reason this maps to.
     pub fn legacy_reason(self) -> CancellationReason {
         match self {
@@ -133,6 +141,21 @@ pub enum BarrierCode {
 }
 
 impl BarrierCode {
+    pub const NAMES: &'static [&'static str] = &[
+        "cannot_travel",
+        "caring",
+        "work",
+        "feel_better",
+        "unwell",
+        "forgot",
+        "anxiety",
+        "cost",
+        "no_longer_needed",
+        "could_not_cancel",
+        "access_need",
+        "other",
+    ];
+
     /// Every code, in the order shown to a patient. The database CHECK must list exactly these.
     pub const ALL: [BarrierCode; 12] = [
         Self::CannotTravel,

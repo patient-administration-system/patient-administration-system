@@ -29,8 +29,40 @@ fi
   cargo test -p patient-administration-system --test fhir_samples_dump_test -- --ignored --test-threads=1 )
 
 status=0
-validate() { # profile-url, file
-  java -jar "$JAR" "$2" -version 4.0.1 -ig ihe.iti.balp -ig ihe.iti.scheduling -tx n/a ${1:+-profile "$1"} || status=1
+require_sample() {
+  local f="$1"
+  [[ -s "$f" ]] || { echo "missing sample: $f" >&2; exit 1; }
+}
+require_glob() {
+  local pattern="$1"
+  local matches=()
+  shopt -s nullglob
+  matches=( $pattern )
+  shopt -u nullglob
+  (( ${#matches[@]} > 0 )) || { echo "missing samples matching: $pattern" >&2; exit 1; }
+  for f in "${matches[@]}"; do
+    require_sample "$f"
+  done
+}
+
+for action in R C U D; do
+  require_glob "$SAMPLES/balp-*-$action.json"
+done
+for f in ihe-find.json ihe-hold.json ihe-book.json ihe-metadata.json \
+  wales-Appointment.json wales-Encounter.json wales-ServiceRequest.json; do
+  require_sample "$SAMPLES/$f"
+done
+r5_files=()
+for f in metadata Appointment Encounter Slot Schedule Location Coverage Flag Observation Patient Practitioner \
+  OperationOutcome-not-found OperationOutcome-bundle; do
+  require_sample "$SAMPLES/r5-$f.json"
+  r5_files+=("$SAMPLES/r5-$f.json")
+done
+
+validate() { # profile-url, files...
+  local profile="$1"
+  shift
+  java -jar "$JAR" "$@" -version 4.0.1 -ig ihe.iti.balp -ig ihe.iti.scheduling -tx n/a ${profile:+-profile "$profile"} || status=1
 }
 BALP=https://profiles.ihe.net/ITI/BALP/StructureDefinition/IHE.BasicAudit
 validate "$BALP.PatientRead"   "$SAMPLES"/balp-*-R.json
@@ -38,7 +70,7 @@ validate "$BALP.PatientCreate" "$SAMPLES"/balp-*-C.json
 validate "$BALP.PatientUpdate" "$SAMPLES"/balp-*-U.json
 validate "$BALP.PatientDelete" "$SAMPLES"/balp-*-D.json
 SCHED=https://profiles.ihe.net/ITI/Scheduling/StructureDefinition
-for f in find hold book; do validate "$SCHED/ihe-sched-avail-bundle" "$SAMPLES/ihe-$f.json"; done
+validate "$SCHED/ihe-sched-avail-bundle" "$SAMPLES/ihe-find.json" "$SAMPLES/ihe-hold.json" "$SAMPLES/ihe-book.json"
 validate "" "$SAMPLES/ihe-metadata.json"
 # The Wales exchange (NEW-1): fhir.r4.wales is built on UK Core STU2, which the validator fetches with it.
 WALES=https://fhir.nhs.wales/StructureDefinition/DataStandardsWales
@@ -50,8 +82,5 @@ done
 # is mapped to R5 in `api/fhir/r5.rs`; every one must validate: the CapabilityStatement, the four scheduling
 # reads, a Location, a Coverage, a Patient and a Practitioner, the Flag and Observation searches, and the error
 # replies (a read of nothing and a refused Bundle post).
-for f in metadata Appointment Encounter Slot Schedule Location Coverage Flag Observation Patient Practitioner \
-  OperationOutcome-not-found OperationOutcome-bundle; do
-  java -jar "$JAR" "$SAMPLES/r5-$f.json" -version 5.0.0 -tx n/a || status=1
-done
+java -jar "$JAR" "${r5_files[@]}" -version 5.0.0 -tx n/a || status=1
 exit $status

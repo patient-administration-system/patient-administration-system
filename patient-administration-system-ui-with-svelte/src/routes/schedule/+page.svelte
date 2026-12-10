@@ -13,21 +13,20 @@
 <h1>{t("schedule.heading")}</h1>
 {#if tasks.length === 0}
   <p>{t("schedule.empty")}</p>
-{:else}
-  <!-- Four weeks of days are wider than a phone, so the chart scrolls, not the page. -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex (the overflowing region must be keyboard-scrollable) -->
-  <div class="chart-scroll" role="region" tabindex="0" aria-label={t("schedule.chartLabel")}>
-    <GanttChart
-      label={t("schedule.chartLabel")}
-      {tasks}
-      {range}
-      today={data.today}
-      timeUnit="day"
-      locale={i18n.locale}
-      readonly
-    />
-  </div>
 {/if}
+<!-- Four weeks of days are wider than a phone, so the chart scrolls, not the page. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex (the overflowing region must be keyboard-scrollable) -->
+<div class="chart-scroll" role="region" tabindex="0" aria-label={t("schedule.chartLabel")}>
+  <GanttChart
+    label={t("schedule.chartLabel")}
+    {tasks}
+    {range}
+    today={data.today}
+    timeUnit="day"
+    locale={i18n.locale}
+    readonly
+  />
+</div>
 
 <style>
   .chart-scroll {

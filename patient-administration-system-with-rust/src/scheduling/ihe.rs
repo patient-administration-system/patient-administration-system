@@ -19,6 +19,15 @@ use super::*;
 /// How long a proposal from `$find` stays valid before it is held or booked.
 const PROPOSAL_MINUTES: i64 = 60;
 
+crate::string_enum! {
+    /// Where a slot proposal stands, as `slot_proposals.status` stores it (QUAL-28).
+    pub enum ProposalStatus {
+        Proposed = "proposed",
+        Held = "held",
+        Booked = "booked",
+    }
+}
+
 /// A slot proposed to a patient, held for them, or booked.
 #[derive(Debug, Clone)]
 pub struct Proposal {

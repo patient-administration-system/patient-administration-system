@@ -169,7 +169,14 @@ e2e-wait:
     exit 1
 
 # The `ui-e2e` job's two suites: mocked API, then the real API (QUAL-20). Needs the browsers and `e2e-up`.
-e2e: e2e-suite e2e-real-api
+e2e: e2e-ui-build
+    PAS_UI_PREBUILT=1 just e2e-suite
+    PAS_UI_PREBUILT=1 just e2e-real-api
+
+[private]
+[working-directory("patient-administration-system-ui-with-svelte")]
+e2e-ui-build:
+    pnpm run build
 
 [private]
 [working-directory("patient-administration-system-ui-with-svelte")]

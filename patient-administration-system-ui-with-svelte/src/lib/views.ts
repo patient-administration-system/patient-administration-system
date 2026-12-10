@@ -46,9 +46,8 @@ export const timeOf = (iso: string, zone = "UTC"): string => {
 /** Today's `YYYY-MM-DD` on the clock of `zone` at the instant `now` (milliseconds). */
 export const todayIn = (zone: string, now: number): string => dayOf(new Date(now).toISOString(), zone);
 
-/** The instant at which today (on the clock of `zone`, at `now`) began: local midnight, as a `Date`. */
-export function startOfDayIn(zone: string, now: number): Date {
-  const day = todayIn(zone, now);
+/** The instant at which the civil date `day` (`YYYY-MM-DD`) begins in `zone`: local midnight, as a `Date`. */
+export function startOfCivilDayIn(zone: string, day: string): Date {
   const asUtc = Date.parse(`${day}T00:00:00Z`);
   // The zone's offset at that moment: its wall clock read back as if it were UTC, less the instant.
   const offset = (at: number) => {
@@ -59,6 +58,9 @@ export function startOfDayIn(zone: string, now: number): Date {
   // Once more, in case midnight falls on the other side of a clock change from the first guess.
   return new Date(asUtc - offset(first));
 }
+
+/** The instant at which today (on the clock of `zone`, at `now`) began: local midnight, as a `Date`. */
+export const startOfDayIn = (zone: string, now: number): Date => startOfCivilDayIn(zone, todayIn(zone, now));
 
 /** An IANA time zone name the runtime knows, or `null`. */
 export function knownZone(zone: string | undefined): string | null {
@@ -84,9 +86,11 @@ const SCHEDULE_DAYS = 28;
 /** The staff schedule's window: from the clinic's midnight today, for four weeks on the clinic's calendar. */
 export function scheduleWindow(zone: string, now: number): { today: string; from: string; to: string } {
   const today = todayIn(zone, now);
-  // Noon UTC names the same civil day in every zone within twelve hours of it.
-  const last = Date.parse(`${addDays(today, SCHEDULE_DAYS)}T12:00:00Z`);
-  return { today, from: startOfDayIn(zone, now).toISOString(), to: startOfDayIn(zone, last).toISOString() };
+  return {
+    today,
+    from: startOfCivilDayIn(zone, today).toISOString(),
+    to: startOfCivilDayIn(zone, addDays(today, SCHEDULE_DAYS)).toISOString(),
+  };
 }
 
 /** Translates a catalogue key; `t` from `i18n.svelte.ts`, or a stand-in in tests. */

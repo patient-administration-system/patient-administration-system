@@ -5,6 +5,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Clinic activity CSV export (FR-109, FR-110): added 11 trailing columns and a `total` summary row carrying grand totals, `lead_time_days`, `open_pathway_weeks`, and `breaching_pathways` (even for empty ranges); reconciled FR-109 empty utilization to match FR-110 (`null` / empty CSV cell).
+
+### Fixed
+- Migration 77 keeps `confirmed_at`, `confirmed_by`, and `booking_ref` on cancelled `interpreter_requests` rows; recurring series creation/cancellation and HL7 `SIU^S12` bookings now trigger interpreter lifecycle hooks cleanly.
+- Write-back rejects reused `message_id`s with changed `new_slot_id`, `modality`, or `barrier_code`, and locks the patient and appointment before acting on distinct concurrent replies.
+- Transport coordination reconciles cancellations that land while a provider booking is in flight (`booked` -> cancel with provider, or `failed` + `transport_failed` task) and makes `no_provider` insertion + audit transactional.
+
 ## [0.51.0] - 2026-12-07
 
 ### Before upgrading

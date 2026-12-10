@@ -16,7 +16,7 @@ categories = ["science", "database"]
 # Domain logic and business rules (models, validation, identifiers, the clock, the settings registry).
 patient-administration-system-domain = { path = "domain", version = "0.51.0" }
 er7 = "0.3.0"
-fhir = "4.2.5"
+fhir = "4.2.9"
 # Async Runtime
 tokio = { version = "1.54", features = ["full"] }
 

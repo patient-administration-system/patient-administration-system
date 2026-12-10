@@ -34,6 +34,7 @@ const DEFAULT_TEMPLATE: S["LetterTemplate"] = {
 };
 let template: S["LetterTemplate"] = { ...DEFAULT_TEMPLATE };
 let proofing = true;
+let emptyAppointments = false;
 const acts: { token: string; action: string }[] = [];
 // The work queue (TSC-1): an overdue call already the signed-in person's, and two open items nobody has. The
 // person's subject is Keycloak's, unknown until the first call, so the overdue call is given to the first caller.
@@ -196,6 +197,10 @@ http
       cut = url.searchParams.get("on") === "true";
       if (!cut) pagesSeen.length = 0;
       return res.end(JSON.stringify({ cut }));
+    }
+    if (url.pathname === "/__empty-appointments") {
+      emptyAppointments = url.searchParams.get("on") === "true";
+      return res.end(JSON.stringify({ emptyAppointments }));
     }
     if (url.pathname === "/__pages") return res.end(JSON.stringify(pagesSeen));
     if (url.searchParams.get("cursor") === "stale-cursor") {
@@ -500,6 +505,7 @@ http
       );
     }
     if (url.pathname === "/api/appointments") {
+      if (emptyAppointments) return res.end(envelope([]));
       // Two appointments in the coming days, so the calendar and the schedule chart have content.
       const at = (days: number, hour: number) => {
         const d = new Date(Date.now() + days * 86_400_000);

@@ -56,6 +56,7 @@ pub async fn schedule_book(
                 appt.status = AppointmentStatus::Booked;
                 appt.reason = sch.reason.clone();
                 let saved = AppointmentRepository::create(txn, &appt).await?;
+                crate::interpreter::on_booked(txn, &saved).await?;
                 AuditLogRepository::log(
                     txn,
                     "appointment",

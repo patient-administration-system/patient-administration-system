@@ -261,7 +261,24 @@ async fn an_empty_range_counts_zero_and_has_no_rates_or_statistics() {
     let l = &r.lead_time_days;
     assert_eq!((l.mean, l.median, l.p90, l.max), (None, None, None, None));
     let csv = r.to_csv();
-    assert_eq!(csv.lines().count(), 1, "just the header");
+    let mut rdr = csv::Reader::from_reader(csv.as_bytes());
+    let headers = rdr.headers().unwrap().clone();
+    assert_eq!(headers.len(), 22);
+    let recs: Vec<csv::StringRecord> = rdr.records().map(|rec| rec.unwrap()).collect();
+    assert_eq!(
+        recs.len(),
+        1,
+        "only the total summary row when rows is empty"
+    );
+    assert_eq!(&recs[0][0], "total");
+    assert_eq!(&recs[0][10], "");
+    assert_eq!(&recs[0][11], "0");
+    assert_eq!(
+        (&recs[0][12], &recs[0][13], &recs[0][14], &recs[0][15]),
+        ("", "", "", "")
+    );
+    assert_eq!(recs[0][16].parse::<i64>().unwrap(), r.open_pathway_weeks.n);
+    assert_eq!(recs[0][21].parse::<i64>().unwrap(), r.breaching_pathways);
 }
 
 #[tokio::test]
@@ -347,16 +364,90 @@ async fn the_http_endpoint_gives_json_and_csv_without_identifiers_and_refuses_ba
             "no identifier"
         );
     }
+    let envelope: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let json = &envelope["data"];
     let (st, ct, csv) = get(format!(
         "/api/reports/clinic-activity?group_by=schedule&format=csv&{q}"
     ))
     .await;
     assert_eq!(st, StatusCode::OK);
     assert!(ct.starts_with("text/csv"));
-    assert!(csv.starts_with("key,service,booked,attended,did_not_attend,cancelled_early,cancelled_late,total,slots,busy_slots,utilization\n"));
-    assert!(
-        csv.contains(&format!("{},", w.a)) && csv.contains(",7,10,4,0.400"),
-        "{csv}"
+    let mut rdr = csv::Reader::from_reader(csv.as_bytes());
+    let headers: Vec<&str> = rdr.headers().unwrap().iter().collect();
+    assert_eq!(
+        headers,
+        [
+            "key",
+            "service",
+            "booked",
+            "attended",
+            "did_not_attend",
+            "cancelled_early",
+            "cancelled_late",
+            "total",
+            "slots",
+            "busy_slots",
+            "utilization",
+            "lead_time_n",
+            "lead_time_mean",
+            "lead_time_median",
+            "lead_time_p90",
+            "lead_time_max",
+            "open_pathway_n",
+            "open_pathway_mean",
+            "open_pathway_median",
+            "open_pathway_p90",
+            "open_pathway_max",
+            "breaching_pathways",
+        ]
+    );
+    let records: Vec<csv::StringRecord> = rdr.records().map(|r| r.unwrap()).collect();
+    let json_rows = json["rows"].as_array().unwrap();
+    assert_eq!(records.len(), json_rows.len() + 1);
+    let a_row = records
+        .iter()
+        .find(|r| r[0] == w.a.to_string())
+        .expect("schedule A row in CSV");
+    assert_eq!(
+        (&a_row[7], &a_row[8], &a_row[9], &a_row[10]),
+        ("7", "10", "4", "0.400")
+    );
+    let total_row = records.last().unwrap();
+    assert_eq!(&total_row[0], "total");
+    assert_eq!(
+        total_row[7].parse::<i64>().unwrap(),
+        json["total_appointments"].as_i64().unwrap()
+    );
+    assert_eq!(
+        total_row[8].parse::<i64>().unwrap(),
+        json["total_slots"].as_i64().unwrap()
+    );
+    assert_eq!(
+        total_row[9].parse::<i64>().unwrap(),
+        json["busy_slots"].as_i64().unwrap()
+    );
+    assert_eq!(
+        total_row[10].parse::<f64>().ok(),
+        json["utilization"].as_f64()
+    );
+    let check_stats = |offset: usize, key: &str| {
+        assert_eq!(
+            total_row[offset].parse::<i64>().unwrap(),
+            json[key]["n"].as_i64().unwrap()
+        );
+        for (i, field) in ["mean", "median", "p90", "max"].iter().enumerate() {
+            assert_eq!(
+                total_row[offset + 1 + i].parse::<f64>().ok(),
+                json[key][*field].as_f64(),
+                "CSV vs JSON mismatch on {key}.{field}"
+            );
+        }
+    };
+    check_stats(11, "lead_time_days");
+    check_stats(16, "open_pathway_weeks");
+    assert_eq!(
+        total_row[21].parse::<i64>().unwrap(),
+        json["breaching_pathways"].as_i64().unwrap()
     );
     let (st, _, _) = get("/api/reports/clinic-activity?group_by=ward".into()).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);

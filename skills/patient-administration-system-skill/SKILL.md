@@ -19,7 +19,7 @@ and a repo document disagree, the document wins.
 
 ## Run it (development)
 
-Needs the Rust toolchain in `rust-toolchain.toml` (1.100.0), Node 26 with pnpm, and Podman (not Docker).
+Needs the Rust toolchain in `rust-toolchain.toml` (1.100.1), Node 26 with pnpm, and Podman (not Docker).
 Full steps: `INSTALL.md`.
 
 ```sh
