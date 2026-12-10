@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Security, the audit log (NFR-46, SEC-6):** migration 82 makes `audit_log` append-only in the database: an update, a delete or a truncate is refused. It was append-only by custom before. A database owner can still drop the triggers.
 - **Dates in the message's language (FR-246, QUAL-40 finding 4):** a reminder or an offer sent from a German, French or Arabic template no longer carries an English date. The PAS's own reply texts are still English and Welsh only.
 - **The demos run in CI (DOC-5):** `scripts/demo-test.sh` (`just demos`) runs `demo.sh` and `demo-appointment.sh` against a server it starts, and fails unless a copy of each with a renamed field fails. The demos now stop at an error instead of printing it and carrying on, and `demo-appointment.sh` takes `PRACTITIONER_ID`.
 - **European Union:** `governance/european-union.md` is a first, unreviewed map of what a deployer in the Union meets (GDPR, national health law, MDR, the AI Act, NIS2, the European Health Data Space, EN 301 549, eIDAS, the Cyber Resilience Act), what the PAS has for each and what is missing; tasks EU-1 to EU-9 and open question 25. No code changed.

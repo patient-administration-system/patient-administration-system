@@ -141,6 +141,7 @@ mod rca_in_input_rejection_test;
 mod reminders_test;
 mod seaorm1_old_record_test;
 mod sec1_security_policy_test;
+mod sec6_audit_append_only_test;
 mod seed_guard_test;
 mod sqlx1_connection_layer_test;
 mod token_issuer_test;

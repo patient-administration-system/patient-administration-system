@@ -22,4 +22,4 @@ Every column holding personal data MUST appear in [`governance/personal-data-inv
 
 ## Retention
 
-See [`governance/retention-schedule.md`](../governance/retention-schedule.md). Audit rows are append-only and never deleted by the application.
+See [`governance/retention-schedule.md`](../governance/retention-schedule.md). Audit rows are append-only and never deleted by the application, and since migration 82 the database refuses a change to one (NFR-46). That also means no disposal of old audit rows is possible yet (OFH-3).

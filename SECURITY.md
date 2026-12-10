@@ -171,6 +171,9 @@ is named in `spec/07-non-functional-requirements.md` or in the workflow that run
 - The UI sends a Content-Security-Policy and the standard security headers, tested in a browser.
 - HL7 v2 over MLLP can run over TLS, with client certificates, a connection limit and an idle
   timeout.
+- The audit log is append-only in the database: an update, a delete or a truncate of a row is
+  refused. A database owner can still remove that protection, and no copy of the log is kept
+  outside the database.
 
 ## 10. What it does not do yet
 

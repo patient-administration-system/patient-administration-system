@@ -6,6 +6,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security
+- Migration 82: the database refuses `UPDATE`, `DELETE` and `TRUNCATE` on `audit_log` (NFR-46). Nothing in the application did any of them; now nothing can.
 - With per-user authentication, a verified person's or carrier's `X-User-Ip` and `X-User-Agent` are replaced with the connection's peer address and the request's `User-Agent` before the audit row is written; only a trusted service may name them. An `X-User-Ip` that is not an IP address is dropped in every mode (NFR-44).
 - A hostile `Host` header no longer reaches FHIR links or bulk-export file addresses, and the server warns outside development when `PAS_FHIR_BASE_URL` or `PAS_FHIR_R5_BASE_URL` is unset (NFR-45).
 

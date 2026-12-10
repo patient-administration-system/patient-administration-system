@@ -3,7 +3,7 @@
 | Term | Meaning |
 |---|---|
 | ADT | Admit, discharge, transfer: the events that move a patient through a hospital |
-| Audit log | The append-only table of who changed or read what, written in the same transaction as the change (NFR-1) |
+| Audit log | The append-only table of who changed or read what, written in the same transaction as the change (NFR-1); the database refuses an update or a delete of a row (NFR-46) |
 | Band | How the no-show score is shown to staff: low, medium or high with reasons, never a percentage until calibrated (NFR-11) |
 | BFF | Backend-for-frontend: the SvelteKit server that holds tokens so the browser never does |
 | Carrier | The company or national service that actually delivers a text, email or call. None is integrated: the senders only log (NOT-3) |

@@ -803,8 +803,8 @@ async fn every_read_returns_the_rows_seeded_for_it() {
         let pathways = rtt::list_active_pathways(db).await;
 
         let cleanup = format!(
-            "DELETE FROM audit_log WHERE id='{audit_id}';
-             DELETE FROM outbox_events WHERE id='{audit_id}';
+            // The audit row stays: the database refuses to delete one (NFR-46).
+            "DELETE FROM outbox_events WHERE id='{audit_id}';
              DELETE FROM letter_templates WHERE id='{template}';
              DELETE FROM slots WHERE id='{slot}';
              DELETE FROM schedules WHERE id='{schedule_id}';
