@@ -205,22 +205,7 @@ pub fn to_appointment(p: &Proposal) -> Value {
 /// from the request's `Host` (and `X-Forwarded-Proto`). A Bundle entry's `fullUrl` and the relative references
 /// inside it are resolved against it.
 fn base_url(headers: &HeaderMap) -> String {
-    if let Some(b) = crate::config::env::text("PAS_FHIR_BASE_URL") {
-        return b.trim_end_matches('/').to_string();
-    }
-    let host = headers
-        .get(header::HOST)
-        .and_then(|h| h.to_str().ok())
-        .filter(|h| !h.trim().is_empty())
-        .unwrap_or("localhost");
-    let scheme = match headers
-        .get("x-forwarded-proto")
-        .and_then(|h| h.to_str().ok())
-    {
-        Some("https") => "https",
-        _ => "http",
-    };
-    format!("{scheme}://{host}/fhir/r4")
+    super::r5::request_base(super::r5::R4_BASE_URL_VAR, headers, "/fhir/r4")
 }
 
 /// A `searchset` Bundle of Appointments. Each entry has the `fullUrl` and `search.mode` a searchset needs,

@@ -759,6 +759,135 @@ async fn a_carrier_may_post_receipts_and_voice_key_presses_too() {
     }
 }
 
+/// What the handlers would record as where the request came from.
+async fn origin(headers: HeaderMap) -> String {
+    let get = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("-")
+            .to_string()
+    };
+    format!("{}|{}", get("x-user-ip"), get("x-user-agent"))
+}
+
+/// NFR-44: the audit log's address and client are the connection's, not what a caller wrote; only a trusted
+/// service may name them for the person it acts for, and then only an address that is one.
+#[tokio::test]
+async fn only_a_trusted_service_may_say_where_a_request_came_from() {
+    let routes = || {
+        Router::new()
+            .route("/api/echo", get(origin))
+            .route("/api/write-back/replies", post(origin))
+    };
+    let auth = UserAuth::build(UserAuthConfig {
+        carrier_secrets: Some(format!("twilio={SECRET}")),
+        ..cfg()
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    // The server puts the connection's peer address in the request (`rate_limit::client_address`).
+    let peer: std::net::IpAddr = "203.0.113.9".parse().unwrap();
+    let app = with_user_auth(routes(), auth.clone()).layer(axum::Extension(peer));
+    let person = Tok::default().attr("access", "write").mint();
+    let service = Tok::default().attr("svc", "true").mint();
+    let forged = [
+        ("x-user-ip", "10.9.9.9"),
+        ("x-user-agent", "someone else's browser"),
+        ("user-agent", "curl/8"),
+    ];
+
+    let (st, out) = call(&app, "GET", "/api/echo", Some(&person), &forged).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        out, "203.0.113.9|curl/8",
+        "a person's own claim is replaced by the connection's address and the real client"
+    );
+    let (_, out) = call(&app, "GET", "/api/echo", Some(&person), &[]).await;
+    assert_eq!(out, "203.0.113.9|-");
+
+    let (_, out) = call(
+        &app,
+        "GET",
+        "/api/echo",
+        Some(&service),
+        &[
+            ("x-user-ip", "198.51.100.7"),
+            ("x-user-agent", "Firefox"),
+            ("user-agent", "node"),
+        ],
+    )
+    .await;
+    assert_eq!(
+        out, "198.51.100.7|Firefox",
+        "a trusted service names the person's address and client"
+    );
+    let (_, out) = call(
+        &app,
+        "GET",
+        "/api/echo",
+        Some(&service),
+        &[
+            ("x-user-ip", "10.0.0.1, 10.0.0.2; drop"),
+            ("user-agent", "node"),
+        ],
+    )
+    .await;
+    assert_eq!(out, "-|-", "what is not an address is not recorded as one");
+    let (_, out) = call(&app, "GET", "/api/echo", Some(&service), &[]).await;
+    assert_eq!(
+        out, "-|-",
+        "a service that names nobody's address records none, not its own"
+    );
+    let long = "a".repeat(2000);
+    let (_, out) = call(
+        &app,
+        "GET",
+        "/api/echo",
+        Some(&person),
+        &[("user-agent", long.as_str())],
+    )
+    .await;
+    assert_eq!(
+        out.len(),
+        "203.0.113.9|".len() + 300,
+        "a client is cut short"
+    );
+
+    // A carrier is not a trusted service either.
+    use patient_administration_system::api::rest::carrier_auth::sign;
+    let body = r#"{"message_id":"m1","action":"confirm"}"#;
+    let ts = now();
+    let r = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/write-back/replies")
+                .header("x-carrier-id", "twilio")
+                .header("x-carrier-timestamp", ts.to_string())
+                .header(
+                    "x-carrier-signature",
+                    sign(SECRET.as_bytes(), ts, body.as_bytes()),
+                )
+                .header("x-user-ip", "10.9.9.9")
+                .header("x-user-agent", "forged")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::OK);
+    let out = axum::body::to_bytes(r.into_body(), 1 << 16).await.unwrap();
+    assert_eq!(String::from_utf8_lossy(&out), "203.0.113.9|-");
+
+    // With no connection (a request the MLLP listener hands on), a person's claim is dropped, not kept.
+    let no_peer = with_user_auth(routes(), auth);
+    let (_, out) = call(&no_peer, "GET", "/api/echo", Some(&person), &forged).await;
+    assert_eq!(out, "-|curl/8");
+}
+
 #[tokio::test]
 async fn a_carrier_cannot_forge_replay_or_wander() {
     use patient_administration_system::api::rest::carrier_auth::sign;

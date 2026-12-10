@@ -5,7 +5,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- With per-user authentication, a verified person's or carrier's `X-User-Ip` and `X-User-Agent` are replaced with the connection's peer address and the request's `User-Agent` before the audit row is written; only a trusted service may name them. An `X-User-Ip` that is not an IP address is dropped in every mode (NFR-44).
+- A hostile `Host` header no longer reaches FHIR links or bulk-export file addresses, and the server warns outside development when `PAS_FHIR_BASE_URL` or `PAS_FHIR_R5_BASE_URL` is unset (NFR-45).
+
 ### Added
+- `demo-appointment.sh`: a schedule, a slot and a booking for the development patient, and the identity check when `KEYCLOAK_URL` is set. `demo.sh` sends the development token when there is one.
 - `X-On-Behalf-Of-Role: aggregates-only` from a trusted service holds that request to the aggregates-only limit (FR-244).
 - An aggregates-only role, for application-wide auditing, reporting, regulatory and government compliance, and jurisdictional legal requirements: a token with `role=aggregates-only` reads only the suppressed analytics feed (FR-244).
 

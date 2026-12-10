@@ -190,13 +190,28 @@ pub fn schedule(s: &Schedule) -> Value {
 /// from the request's `Host` (and `X-Forwarded-Proto`). A `searchset` entry's `fullUrl` and the relative
 /// references inside it are resolved against it.
 pub fn base_url(headers: &HeaderMap) -> String {
-    if let Some(b) = crate::config::env::text("PAS_FHIR_R5_BASE_URL") {
+    request_base(R5_BASE_URL_VAR, headers, "/fhir")
+}
+
+/// The setting that fixes the R5 endpoint's address.
+pub const R5_BASE_URL_VAR: &str = "PAS_FHIR_R5_BASE_URL";
+/// The setting that fixes the R4 endpoint's address.
+pub const R4_BASE_URL_VAR: &str = "PAS_FHIR_BASE_URL";
+
+/// The address of a FHIR endpoint: the setting `var` (no trailing slash) when set, otherwise the request's
+/// `Host` (and `X-Forwarded-Proto`) with `path`.
+///
+/// A caller writes its own `Host`, and the answer's links and a bulk export's file addresses are built on it,
+/// so a `Host` that is anything but a name or address with an optional port is not used (NFR-45): the link
+/// then names `localhost`, which leads nowhere, and never a place the caller chose to smuggle in.
+pub fn request_base(var: &str, headers: &HeaderMap, path: &str) -> String {
+    if let Some(b) = crate::config::env::text(var) {
         return b.trim_end_matches('/').to_string();
     }
     let host = headers
         .get(header::HOST)
         .and_then(|h| h.to_str().ok())
-        .filter(|h| !h.trim().is_empty())
+        .filter(|h| plain_host(h))
         .unwrap_or("localhost");
     let scheme = match headers
         .get("x-forwarded-proto")
@@ -205,7 +220,49 @@ pub fn base_url(headers: &HeaderMap) -> String {
         Some("https") => "https",
         _ => "http",
     };
-    format!("{scheme}://{host}/fhir")
+    format!("{scheme}://{host}{path}")
+}
+
+/// Whether `host` is only a host name or an address, with an optional port: no user name, path, query,
+/// space or anything else that would change where a link built on it leads.
+fn plain_host(host: &str) -> bool {
+    let (name, port) = match host.strip_prefix('[') {
+        // An IPv6 literal: `[::1]` or `[::1]:8080`.
+        Some(rest) => match rest.split_once(']') {
+            Some((address, after)) => {
+                if address.parse::<std::net::Ipv6Addr>().is_err() {
+                    return false;
+                }
+                match after.strip_prefix(':') {
+                    Some(port) => (None, Some(port)),
+                    None if after.is_empty() => (None, None),
+                    None => return false,
+                }
+            }
+            None => return false,
+        },
+        None => match host.rsplit_once(':') {
+            Some((name, port)) => (Some(name), Some(port)),
+            None => (Some(host), None),
+        },
+    };
+    let name_ok = name.is_none_or(|n| {
+        !n.is_empty()
+            && n.len() <= 253
+            && n.split('.').all(|label| {
+                !label.is_empty()
+                    && label
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            })
+    });
+    let port_ok = port.is_none_or(|p| {
+        !p.is_empty()
+            && p.len() <= 5
+            && p.bytes().all(|b| b.is_ascii_digit())
+            && p.parse::<u16>().is_ok()
+    });
+    name_ok && port_ok
 }
 
 /// A `searchset` Bundle: each entry has the `fullUrl` and `search.mode` R5 asks for, and the Bundle a `self`
@@ -757,6 +814,61 @@ mod tests {
         assert_eq!(coverage(&c)["relationship"]["text"], "godparent");
         c.relationship = " ".into();
         assert!(coverage(&c).get("relationship").is_none());
+    }
+
+    /// NFR-45: a `Host` that is more than a name or address and a port never reaches a link.
+    #[test]
+    fn a_hostile_host_header_never_reaches_a_link() {
+        // A setting no deployment has, so the request's headers decide.
+        let base = |host: &str| {
+            let mut h = HeaderMap::new();
+            h.insert(header::HOST, host.parse().unwrap());
+            request_base("PAS_TEST_NO_SUCH_BASE_URL", &h, "/fhir")
+        };
+        for good in [
+            "pas.example",
+            "pas.example:8443",
+            "localhost:8080",
+            "10.0.0.5",
+            "[::1]",
+            "[2001:db8::1]:8080",
+            "pas_api.internal",
+        ] {
+            assert_eq!(base(good), format!("http://{good}/fhir"), "{good}");
+        }
+        for bad in [
+            "evil.example/x?",
+            "user:secret@evil.example",
+            "evil.example#",
+            "pas.example:80:80",
+            "pas.example:port",
+            "pas.example:99999",
+            "pas..example",
+            ".",
+            ":8080",
+            "[::1",
+            "[not-an-address]",
+            "[::1]x",
+            "a b",
+            "evil.example\\@pas.example",
+            "evil.example%2f",
+            "<script>",
+        ] {
+            assert_eq!(base(bad), "http://localhost/fhir", "{bad}");
+        }
+        // A missing or unreadable Host is the same.
+        assert_eq!(
+            request_base("PAS_TEST_NO_SUCH_BASE_URL", &HeaderMap::new(), "/fhir/r4"),
+            "http://localhost/fhir/r4"
+        );
+        // The scheme is `https` only when the proxy says exactly that.
+        let mut h = HeaderMap::new();
+        h.insert(header::HOST, "pas.example".parse().unwrap());
+        h.insert("x-forwarded-proto", "javascript".parse().unwrap());
+        assert_eq!(
+            request_base("PAS_TEST_NO_SUCH_BASE_URL", &h, "/fhir"),
+            "http://pas.example/fhir"
+        );
     }
 
     #[test]

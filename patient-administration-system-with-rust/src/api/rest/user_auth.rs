@@ -17,6 +17,10 @@
 //! `svc:<service> for <person>`: the person is the service's assertion, but the service is
 //! authenticated. Any other caller's `X-On-Behalf-Of` is ignored, so a user cannot impersonate.
 //!
+//! The same holds for where a request came from (NFR-44): a verified person's or carrier's `X-User-Ip` and
+//! `X-User-Agent` are replaced with the connection's peer address and the request's own `User-Agent`, and
+//! only a trusted service may name them for the person it acts for.
+//!
 //! # Modes (environment)
 //!
 //! | Configured | Behaviour |
@@ -35,6 +39,7 @@
 //! bearer check in PASETO mode because those peers authenticate by HMAC signature, which their
 //! handlers verify.
 
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -52,6 +57,12 @@ use crate::api::rest::carrier_auth::{self, Carriers};
 /// A trusted service names the person it acts for with this header.
 pub const ON_BEHALF_OF: &str = "x-on-behalf-of";
 const USER_ID: &str = "x-user-id";
+/// The address and the client the audit log records beside the user (NFR-44).
+pub const USER_IP: &str = "x-user-ip";
+/// See [`USER_IP`].
+pub const USER_AGENT: &str = "x-user-agent";
+/// The longest client description kept.
+const MAX_USER_AGENT: usize = 300;
 /// A trusted service (the UI's backend) names the role of the person it acts for, so the API can hold that
 /// person to the role's limit too (FR-244). It can only narrow what the service may do, never widen it.
 pub const ON_BEHALF_OF_ROLE: &str = "x-on-behalf-of-role";
@@ -323,6 +334,46 @@ pub fn audit_identity(claims: &Claims, on_behalf_of: Option<&str>) -> String {
         .collect()
 }
 
+/// Where an authenticated request came from, as the audit log will record it (NFR-44).
+///
+/// A caller writes its own `X-User-Ip` and `X-User-Agent`, so for anyone but a trusted service they are
+/// replaced: the address is the connection's peer (`peer`, none for a request with no connection, such as one
+/// the MLLP listener hands on) and the client is the request's own `User-Agent`. A trusted service calls for
+/// many people from one address, so it may name the person's address and client, as it names the person
+/// (`X-On-Behalf-Of`); an address that is not an IP address is dropped, never stored.
+fn set_origin(headers: &mut HeaderMap, peer: Option<IpAddr>, service: bool) {
+    let said = |headers: &HeaderMap, name: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+    };
+    let (ip, agent) = if service {
+        (
+            said(headers, USER_IP).and_then(|v| v.trim().parse::<IpAddr>().ok()),
+            said(headers, USER_AGENT),
+        )
+    } else {
+        (peer, said(headers, header::USER_AGENT.as_str()))
+    };
+    headers.remove(USER_IP);
+    headers.remove(USER_AGENT);
+    if let Some(v) = ip.and_then(|ip| HeaderValue::from_str(&ip.to_string()).ok()) {
+        headers.insert(USER_IP, v);
+    }
+    let agent: Option<String> = agent
+        .map(|a| {
+            a.chars()
+                .filter(|c| !c.is_control())
+                .take(MAX_USER_AGENT)
+                .collect()
+        })
+        .filter(|a: &String| !a.trim().is_empty());
+    if let Some(v) = agent.and_then(|a| HeaderValue::from_str(&a).ok()) {
+        headers.insert(USER_AGENT, v);
+    }
+}
+
 /// `Authorization: Bearer <token>`; the scheme is case-insensitive (RFC 7235).
 fn bearer(headers: &HeaderMap) -> Option<&str> {
     let v = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
@@ -519,6 +570,8 @@ pub async fn user_auth_middleware(
         if let Ok(v) = HeaderValue::from_str(&id) {
             req.headers_mut().insert(USER_ID, v);
         }
+        let peer = req.extensions().get::<IpAddr>().copied();
+        set_origin(req.headers_mut(), peer, is_service(claims));
     }
     req.extensions_mut().insert(RequestAuth {
         auth: auth.clone(),
@@ -583,6 +636,8 @@ async fn carrier_request(auth: &UserAuth, req: Request, next: Next) -> Response 
     if let Ok(v) = HeaderValue::from_str(&format!("carrier:{id}")) {
         parts.headers.insert(USER_ID, v);
     }
+    let peer = parts.extensions.get::<IpAddr>().copied();
+    set_origin(&mut parts.headers, peer, false);
     next.run(Request::from_parts(parts, Body::from(bytes)))
         .await
 }

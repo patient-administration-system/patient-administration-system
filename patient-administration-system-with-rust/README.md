@@ -3,7 +3,7 @@
 A Rust crate implementing a hospital Patient Administration System — the foundational, non-clinical system of record for healthcare workflow.
 
 [![Rust](https://img.shields.io/badge/rust-1.100.1-orange.svg)](https://www.rust-lang.org/)
-[![License](https://img.shields.io/badge/license-five%20options-blue.svg)](#license)
+[![License](https://img.shields.io/badge/license-eight%20options-blue.svg)](#license)
 
 ## Overview
 
@@ -66,6 +66,12 @@ Server defaults to `http://localhost:8080`. `pas-seed` creates one facility (`DE
 ```
 
 Finds the seeded ward and beds via REST, then walks admit → ward-occupancy → transfer → discharge → audit history. Requires `jq`.
+
+```bash
+./demo-appointment.sh
+```
+
+Makes a schedule and a free slot a week ahead, books it for the development patient, and shows the history. With `KEYCLOAK_URL` set it also records the identity check, so the `patient` user sees the booking in the UI: see [the tutorial](../docs/tutorials/first-appointment.md). Both scripts send the development token (`../.dev-auth/service.token`) when the API requires one.
 
 ### Headline curl flow
 
@@ -144,7 +150,7 @@ patient-administration-system-with-rust/
 
 ## API Endpoint Reference
 
-User context for audit logging is taken from headers: `X-User-Id`, `X-User-Ip`, `X-User-Agent`. When `API_TOKEN` is set, all `/api/*` endpoints (except `/api/health`) require `Authorization: Bearer <token>`. With `PAS_REQUIRE_AUTH=true` they need a per-user token; `../scripts/dev-auth.sh` sets that up for development.
+User context for audit logging is taken from headers: `X-User-Id`, `X-User-Ip`, `X-User-Agent`. With per-user tokens the id is the verified subject and, for anyone but a trusted service, the address and client are the connection's own (NFR-16, NFR-44). When `API_TOKEN` is set, all `/api/*` endpoints (except `/api/health`) require `Authorization: Bearer <token>`. With `PAS_REQUIRE_AUTH=true` they need a per-user token; `../scripts/dev-auth.sh` sets that up for development.
 
 **"Now".** Wherever a request takes an instant (a JSON or CSV field, a FHIR `dateTime` or `instant`, an HL7 v2 date-time), the word `now` is accepted in its place. It means the instant the request was received, and is saved in UTC. It needs no time zone. The OpenAPI document and the FHIR specification do not say so: it is this server's addition. A time of day on its own (a session template's `start_time`) does not take it.
 

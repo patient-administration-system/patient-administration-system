@@ -600,7 +600,7 @@ FHIR endpoints return canonical FHIR resources on success and FHIR `OperationOut
 
 - When `API_TOKEN` is set, every `/api/*` request **except `/api/health`** must carry `Authorization: Bearer <token>` matching the configured value. Mismatched or missing tokens return a `401` problem with `code` `unauthorized`. The bearer middleware is closer to the handlers than CORS/trace/compress, so a 401 still has the response middleware applied.
 - When `API_TOKEN` is unset, the API runs in **trusted-caller mode** with a startup `warn!` log. Full JWT/OAuth identity-provider integration is out of scope.
-- User context for the audit log is taken from headers on every state-changing request: `X-User-Id`, `X-User-Ip`, `X-User-Agent` (all optional, recorded as-is).
+- User context for the audit log is taken from headers on every state-changing request: `X-User-Id`, `X-User-Ip`, `X-User-Agent` (all optional). In trusted-caller and shared-token mode they are the caller's own claim. With per-user authentication the id is the verified subject (NFR-16) and, for anyone but a trusted service, the address and client are the connection's peer and the request's `User-Agent` (NFR-44). An `X-User-Ip` that is not an IP address is never recorded.
 - **Bearer auth does not apply on the MLLP path.** Gate MLLP traffic at the network layer (private VLAN, firewall, mTLS via a sidecar).
 
 ### 8.3 CORS

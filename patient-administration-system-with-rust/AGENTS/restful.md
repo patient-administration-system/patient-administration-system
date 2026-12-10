@@ -69,7 +69,7 @@ User context for the audit log is taken from headers on every state-changing req
 - `X-User-Ip` — caller IP
 - `X-User-Agent` — caller user-agent string
 
-All three are optional and recorded as-is on the `audit_log` row.
+All three are optional. In trusted-caller and shared-token mode they are the caller's own claim; with per-user authentication the id is the verified subject (NFR-16) and, for anyone but a trusted service (`svc=true`), the IP and user-agent are replaced with the connection's peer address and the request's `User-Agent` (NFR-44). An `X-User-Ip` that is not an IP address is never recorded.
 
 ## CORS
 

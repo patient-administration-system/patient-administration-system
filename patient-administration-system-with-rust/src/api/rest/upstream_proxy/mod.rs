@@ -49,7 +49,8 @@ pub use webhooks::*;
 
 /// Build an upstream [`UserContext`] from inbound `X-User-*` headers.
 /// Every header is optional; missing headers leave the corresponding
-/// field as `None`.
+/// field as `None`. An `X-User-Ip` that is not an IP address is left out too (NFR-44): the audit log and the
+/// upstream services get an address or nothing, in every authentication mode.
 pub fn user_context_from_headers(headers: &HeaderMap) -> UserContext {
     let take = |name: &str| -> Option<String> {
         headers
@@ -59,7 +60,9 @@ pub fn user_context_from_headers(headers: &HeaderMap) -> UserContext {
     };
     UserContext {
         user_id: take("x-user-id"),
-        user_ip: take("x-user-ip"),
+        user_ip: take("x-user-ip")
+            .and_then(|v| v.trim().parse::<std::net::IpAddr>().ok())
+            .map(|ip| ip.to_string()),
         user_agent: take("x-user-agent"),
     }
 }
@@ -123,6 +126,30 @@ mod tests {
         assert_eq!(ctx.user_id.as_deref(), Some("alice"));
         assert_eq!(ctx.user_ip.as_deref(), Some("10.0.0.1"));
         assert_eq!(ctx.user_agent.as_deref(), Some("curl/8"));
+    }
+
+    /// NFR-44: an address that is not one is left out, whoever sent it.
+    #[test]
+    fn test_user_context_drops_an_address_that_is_not_one() {
+        for bad in [
+            "10.0.0.1, 10.0.0.2",
+            "unknown",
+            "'; drop table audit_log",
+            "",
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.insert("x-user-ip", HeaderValue::from_str(bad).unwrap());
+            assert!(
+                user_context_from_headers(&headers).user_ip.is_none(),
+                "{bad}"
+            );
+        }
+        let mut headers = HeaderMap::new();
+        headers.insert("x-user-ip", HeaderValue::from_static(" 2001:DB8::1 "));
+        assert_eq!(
+            user_context_from_headers(&headers).user_ip.as_deref(),
+            Some("2001:db8::1")
+        );
     }
 
     #[test]

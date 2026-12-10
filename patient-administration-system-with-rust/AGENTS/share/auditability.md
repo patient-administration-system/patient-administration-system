@@ -8,7 +8,7 @@ Every state-changing API call writes an `audit_log` row in the same transaction 
 
 - `entity_type`, `entity_id`, `action`
 - `old_value` and `new_value` as JSONB
-- `user_id`, `user_ip`, `user_agent` (from `X-User-Id` / `X-User-Ip` / `X-User-Agent` headers, recorded as-is)
+- `user_id`, `user_ip`, `user_agent` (from `X-User-Id` / `X-User-Ip` / `X-User-Agent` headers; with per-user authentication the id is the verified subject and the address and client are the connection's, unless a trusted service names them: NFR-16, NFR-44)
 - `at` timestamp
 
 ## Audit query endpoints

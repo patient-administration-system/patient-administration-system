@@ -63,6 +63,7 @@ async fn run(
     shutdown: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> Result<()> {
     cursor_key()?;
+    fhir_base_urls();
     tracing::info!(
         "PAS server starting on {}:{}",
         cfg.server_host,
@@ -723,6 +724,27 @@ fn cursor_key() -> Result<()> {
     Ok(())
 }
 
+/// Outside development, say so when a FHIR endpoint's address is not fixed: its links and a bulk export's file
+/// addresses are then built from each request's `Host`, which the caller writes (NFR-45). Returns the settings
+/// that were warned about.
+fn fhir_base_urls() -> Vec<&'static str> {
+    use patient_administration_system::api::fhir::r5::{R4_BASE_URL_VAR, R5_BASE_URL_VAR};
+    if !axa_environment::Environment::from_env().is_production_like() {
+        return Vec::new();
+    }
+    let unset: Vec<&'static str> = [R5_BASE_URL_VAR, R4_BASE_URL_VAR]
+        .into_iter()
+        .filter(|var| patient_administration_system::config::env::text(var).is_none())
+        .collect();
+    for var in &unset {
+        tracing::warn!(
+            "{var} is not set: FHIR links are built from each request's Host header, which the caller \
+             writes; set it to the address callers use"
+        );
+    }
+    unset
+}
+
 /// Bind and serve until `shutdown` resolves.
 async fn serve(
     cfg: &Config,
@@ -944,8 +966,21 @@ mod tests {
 
         // Production-like environment without PAS_CURSOR_KEY logs warning and succeeds.
         {
-            let _env = Env::set(&[("AXA_ENV", "production")]);
+            let _env = Env::set(&[("APP_ENV", "production")]);
             cursor_key().expect("cursor key warning in prod");
+            // NFR-45: both FHIR addresses are named when neither is fixed, and neither once they are.
+            if std::env::var("PAS_FHIR_BASE_URL").is_err()
+                && std::env::var("PAS_FHIR_R5_BASE_URL").is_err()
+            {
+                assert_eq!(
+                    fhir_base_urls(),
+                    ["PAS_FHIR_R5_BASE_URL", "PAS_FHIR_BASE_URL"]
+                );
+            }
+        }
+        {
+            let _env = Env::set(&[("APP_ENV", "development")]);
+            assert!(fhir_base_urls().is_empty(), "development is not warned");
         }
 
         // Per-user PASETO auth branch in build_app (with a real Ed25519 public key).

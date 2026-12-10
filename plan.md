@@ -451,3 +451,29 @@ Source: <https://www.open-emr.org/wiki/index.php/Release_Features> (one page, fe
 - **Where we lead.** Appointments as a safety process, waiting lists and RTT clocks, optimistic concurrency, assurance as code, not American-shaped, delegated identity.
 - **Order.** OEMR-1 first (security, small); OEMR-2 and OEMR-3 next (data protection); then OEMR-4, OEMR-5, OEMR-6; OEMR-9 and OEMR-10 with the next release; the four decisions wait for the owner.
 - **Limit.** One page read; "not found" means a text search.
+
+## 23. Production readiness for clinical, hospital and governmental use: review 2026-12-10
+
+Asked for as one goal: better plan, tasks and spec; better documents for someone arriving new; better quality, security, stability and accessibility. The repository is already heavily worked, so the method was to **use it as a stranger would and to read one security boundary end to end**, not to add features. Tasks: SEC-2, SEC-5, DOC-4, DOC-5, DOC-6.
+
+**What walking the newcomer's path found.**
+
+- The install guide and the website's tutorial both ended with "the lists will be empty". True, and a poor first hour: someone weighing the system for a hospital sees nothing of what it does. The cause is a sound decision (the PAS holds ids, not people), so the repair is a script that books an appointment for a bare id and records the identity check the portal demands, not a relaxation of either rule. → DOC-6.
+- `demo.sh` failed with `401` in exactly the mode the website's tutorial tells the reader to start the API in. Nobody had run the two together. A document that is not executed rots; until CI runs it, the tutorial says on its face when and how it was checked. → DOC-5.
+- The FAQ said the appointment list shows UTC. It stopped being true when the pages moved to the clinic's clock. The spec was right and the FAQ was not, which is the order of authority working as intended.
+
+**What reading the proxy boundary found (SEC-2).** The rate limit was already right: it keys on the connection, never on a header. Two things were not.
+
+- *The audit log's address could be forged.* The verified subject replaced `X-User-Id` (NFR-16), but the two headers beside it were recorded as sent. An audit trail whose "who" is verified and whose "from where" is free text invites a wrong conclusion in an investigation. The rule now matches the one for identity: only an authenticated service may speak for someone else. → NFR-44.
+- *A caller's `Host` reached links.* Harmless in a response read by the same caller; less so in a bulk export's file addresses, where the client sends its token to whatever the manifest names, and where a cache or a misconfigured proxy sits between. The fix is deliberately small: refuse a `Host` that is not a plain name and port, and warn when the address is not fixed by a setting. Refusing to start was weighed and not chosen, to match how `PAS_CURSOR_KEY` is treated; a deploying organisation may reasonably want it stricter. → NFR-45.
+- A side effect worth more than either: the new start-up test showed that an existing test's "production" branch had never run, because it set a variable nothing reads. **A test that cannot fail is the same defect as a database test that skips silently** (§1); look for more of them when touching tests that set the environment.
+
+**What was looked at and left alone, with the reason.**
+
+- *`tasks.md` is 440 KB.* It is hard for a newcomer and slow for a tool. Splitting finished work into an archive would be the obvious repair, but the status generator counts ticked boxes in that one file, 286 entries cite each other by position, and other sessions edit it concurrently. Worth doing as its own change, by agreement, not as a side effect. The handoff section at the top and `docs/index.md` are the interim answer.
+- *The operator dashboard has no sign-in* (AXA-3, DASH-1, QUAL-31). The recommendation on file is to retire it; the owner has not answered. Building a sign-in for something likely to be removed is waste, and it is the most serious open item a deployer could trip over: `operations/deployment.md` marks it optional, and it should stay off any network a browser can reach.
+- *A service token may do anything* (TSC-5). The right fix needs a claim agreed with the authentication service's owner. Not invented here.
+- *Accessibility.* Every route is already checked by axe at two viewports in four themes. What is missing is people: a manual audit and usability testing (DTAC-11). No code closes that.
+- *Stability.* The long-lived development database fails nine tests on volume, not on logic; clearing it is the owner's call and is recorded in the handoff.
+
+**Advice for a governmental or hospital adopter, in one paragraph.** The code is not the risk. `governance/path-to-production.md` is the honest list: a named Clinical Safety Officer, a signed DPIA, an outside penetration test, real carriers, reviewed translations, and an organisation that answers for the service. Start those first because they take longest, rehearse on synthetic data with the tutorial's scripts, set `PAS_REQUIRE_AUTH=true`, the two FHIR addresses and `PAS_CURSOR_KEY` from the first day, and keep the operator dashboard off until AXA-3 is decided.

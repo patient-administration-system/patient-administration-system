@@ -9,6 +9,11 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Security, where a request came from (NFR-44, SEC-2):** with per-user authentication, the audit log's `user_ip` and `user_agent` for a verified person or carrier are the connection's peer address and the request's own `User-Agent`; an `X-User-Ip` or `X-User-Agent` they send is discarded, where before it was recorded as sent and passed to `person-service` and `worker-service`. A trusted service may still name them for the person it acts for. In every mode an `X-User-Ip` that is not an IP address is left out. **Operators:** audit rows for people who call the API directly now hold an address where they held none (behind a proxy, the proxy's).
+- **Security, FHIR links (NFR-45, SEC-2):** a `Host` header that is more than a name or address and a port no longer reaches a FHIR `fullUrl`, a `self` or `next` link, or a bulk export's file address; the link names `localhost`. The server warns at start-up, outside development, when `PAS_FHIR_BASE_URL` or `PAS_FHIR_R5_BASE_URL` is unset: set both.
+- **A first appointment to look at:** `patient-administration-system-with-rust/demo-appointment.sh` makes a schedule and a slot, books it for the development patient and, with `KEYCLOAK_URL`, records the identity check, so the portal and the staff calendar have something to show; `demo.sh` and it send the development token when the API requires one. `docs/tutorials/first-appointment.md` walks through it.
+- **For newcomers (DOC-4):** architecture decision records under `docs/decisions/`, a longer glossary (`spec/04-glossary.md`), and first tasks in `CONTRIBUTING.md`.
+
 - **Anonymous-figures page (FR-245, SEC-4):** a person with the Keycloak role `aggregates-only` sees only `/inspector`, the suppressed appointment-outcomes and refill-rates figures, and every other page refuses them. The UI's backend tells the API to hold those calls to the same limit (`X-On-Behalf-Of-Role`).
 
 - **Aggregates-only role (FR-244, SEC-3), for application-wide auditing, reporting, regulatory and government compliance, and jurisdictional legal requirements:** a token with `role=aggregates-only` may read only the suppressed analytics feed (`/api/analytics/appointment-outcomes`, `/api/analytics/refill-rates`) and is refused everything else, whatever other attributes it carries.
