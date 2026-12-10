@@ -32,6 +32,8 @@ call() { curl -sS ${AUTH[@]+"${AUTH[@]}"} "$@"; }
 
 say() { printf "\n\033[1;36m== %s ==\033[0m\n" "$*"; }
 get() { call "$BASE$1"; }
+# Every step that shows a result uses `jq -e`, which fails when the field is missing: a demo that carried on past an
+# error would teach the wrong thing, and scripts/demo-test.sh (run in CI) relies on it.
 # post PATH BODY [VERSION]: VERSION goes in If-Match, which a change to an existing admission needs.
 post() { call -X POST "$BASE$1" -H 'content-type: application/json' ${3:+-H "if-match: $3"} -d "$2"; }
 # A record's current version, from the ETag of its read.
@@ -47,7 +49,7 @@ WARD_ID=$(get "/api/facilities/$FACILITY_ID/wards" | $JQR '.data[] | select(.cod
 echo "facility_id=$FACILITY_ID ward_id=$WARD_ID person_id=$PERSON_ID"
 
 say "Ward occupancy (before admit)"
-get "/api/wards/$WARD_ID/occupancy" | $JQ '.'
+get "/api/wards/$WARD_ID/occupancy" | $JQ -e '.data'
 
 say "Beds in the ward"
 BEDS=$(get "/api/wards/$WARD_ID/beds" | jq -c '.data | map(select(.status == "available")) | sort_by(.code)')
@@ -63,21 +65,21 @@ ADMISSION_ID=$(echo "$ADMIT" | $JQR '.data.admission.id // empty')
 [ -n "$ADMISSION_ID" ] || { echo "the admission was refused" >&2; exit 1; }
 
 say "Ward occupancy (after admit)"
-get "/api/wards/$WARD_ID/occupancy" | $JQ '.'
+get "/api/wards/$WARD_ID/occupancy" | $JQ -e '.data'
 
 say "Transfer to bed1"
-post "/api/admissions/$ADMISSION_ID/transfer" "{\"new_bed_id\":\"$BED1\"}" "$(version "/api/admissions/$ADMISSION_ID")" | $JQ '.'
+post "/api/admissions/$ADMISSION_ID/transfer" "{\"new_bed_id\":\"$BED1\"}" "$(version "/api/admissions/$ADMISSION_ID")" | $JQ -e '.data'
 
 say "Discharge"
-post "/api/admissions/$ADMISSION_ID/discharge" '{}' "$(version "/api/admissions/$ADMISSION_ID")" | $JQ '.'
+post "/api/admissions/$ADMISSION_ID/discharge" '{}' "$(version "/api/admissions/$ADMISSION_ID")" | $JQ -e '.data'
 
 say "Ward occupancy (after discharge)"
-get "/api/wards/$WARD_ID/occupancy" | $JQ '.'
+get "/api/wards/$WARD_ID/occupancy" | $JQ -e '.data'
 
 say "Beds cleaned, so the demo can run again"
 for BED in "$BED0" "$BED1"; do
   call -X PUT "$BASE/api/beds/$BED/status" -H 'content-type: application/json' \
-    -H "if-match: $(version "/api/beds/$BED")" -d '{"status":"available"}' | $JQR '.data.status'
+    -H "if-match: $(version "/api/beds/$BED")" -d '{"status":"available"}' | jq -er '.data.status'
 done
 
 say "What was recorded about the admission"

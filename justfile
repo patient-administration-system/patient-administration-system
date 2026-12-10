@@ -155,7 +155,7 @@ ui-quick:
 
 # The binaries the browser suites run next to the UI.
 e2e-build:
-    cargo build --locked --bin pas-token-issuer --bin patient-administration-system --bin pas-migrate
+    cargo build --locked --bin pas-token-issuer --bin patient-administration-system --bin pas-migrate --bin pas-seed
 
 # PostgreSQL and Keycloak. On a laptop, `podman ps` first and pass that stack's port variables (AGENTS.md).
 e2e-up:
@@ -193,6 +193,11 @@ e2e-suite:
 [working-directory("patient-administration-system-ui-with-svelte")]
 e2e-real-api:
     pnpm exec playwright test -c playwright.real-api.config.ts
+
+# The two demo scripts the tutorials use, against a server it starts on DATABASE_URL (DOC-5). With KEYCLOAK_URL
+# set, the identity check for the development realm's patient as well.
+demos: migrate
+    scripts/demo-test.sh
 
 # The `docs` job. CI also runs lychee through its pinned action; this runs lychee when it is installed.
 docs: docs-scripts script-tests

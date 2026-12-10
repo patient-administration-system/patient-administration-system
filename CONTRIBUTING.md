@@ -12,7 +12,6 @@ Each is open in [`tasks.md`](tasks.md), needs no decision from anyone, and has a
 
 | Task | What | Copy from |
 |---|---|---|
-| DOC-5 | Run `demo.sh` and `demo-appointment.sh` in CI against the built server, so the tutorial cannot rot | the `container` recipe in the `justfile` |
 | QUAL-28 | Turn one more `String` state into an enum checked against its CHECK constraint (about 25 lists are named in the task) | `string_enum!` in `src/models/states.rs`, `tests/qual28_state_lists_test.rs` |
 | QUAL-34 | Declare the response type of one more REST route in the OpenAPI document | any handler with `body = ApiResponse<T>` |
 | TSC-6 | `_lastUpdated` on one more FHIR search | `tests/tsc6_fhir_last_updated_test.rs` |

@@ -459,7 +459,7 @@ Asked for as one goal: better plan, tasks and spec; better documents for someone
 **What walking the newcomer's path found.**
 
 - The install guide and the website's tutorial both ended with "the lists will be empty". True, and a poor first hour: someone weighing the system for a hospital sees nothing of what it does. The cause is a sound decision (the PAS holds ids, not people), so the repair is a script that books an appointment for a bare id and records the identity check the portal demands, not a relaxation of either rule. → DOC-6.
-- `demo.sh` failed with `401` in exactly the mode the website's tutorial tells the reader to start the API in. Nobody had run the two together. A document that is not executed rots; until CI runs it, the tutorial says on its face when and how it was checked. → DOC-5.
+- `demo.sh` failed with `401` in exactly the mode the website's tutorial tells the reader to start the API in. Nobody had run the two together. A document that is not executed rots; until CI ran it, the tutorial said on its face when and how it was checked. → DOC-5, landed the same day: `scripts/demo-test.sh` runs both, and proves it would notice by running copies with a field renamed.
 - The FAQ said the appointment list shows UTC. It stopped being true when the pages moved to the clinic's clock. The spec was right and the FAQ was not, which is the order of authority working as intended.
 
 **What reading the proxy boundary found (SEC-2).** The rate limit was already right: it keys on the connection, never on a header. Two things were not.

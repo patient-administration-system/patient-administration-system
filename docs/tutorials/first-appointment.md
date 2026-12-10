@@ -71,7 +71,7 @@ Stop the API and the UI with `Ctrl` and `C`. `podman compose -f podman/compose.y
 
 ## How this page was checked
 
-By hand on 2026-12-10, on a freshly migrated PostgreSQL 19 with the repository's Keycloak realm: both scripts against the API in trusted-caller mode and with `PAS_REQUIRE_AUTH=true`, then the patient and staff pages in Chromium. It is not yet run in CI (DOC-5 in [`tasks.md`](../../tasks.md)), so if a step fails for you, the page is wrong: please [open an issue](https://github.com/patient-administration-system/patient-administration-system/issues).
+By hand on 2026-12-10, on a freshly migrated PostgreSQL 19 with the repository's Keycloak realm: both scripts against the API in trusted-caller mode and with `PAS_REQUIRE_AUTH=true`, then the patient and staff pages in Chromium. Since then CI runs both scripts on every push (`scripts/demo-test.sh`, at the end of the browser-test job), in trusted-caller mode and with the realm; the pages in the browser are not part of that run. If a step fails for you, the page is wrong: please [open an issue](https://github.com/patient-administration-system/patient-administration-system/issues).
 
 ## Next
 
