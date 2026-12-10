@@ -1,7 +1,6 @@
 1 patient-administration-system-with-rust/domain/src/config/env.rs
 1 patient-administration-system-with-rust/domain/src/time.rs
 1 patient-administration-system-with-rust/load/src/fixtures.rs
-1 patient-administration-system-with-rust/src/api/fhir/ihe_scheduling.rs
 1 patient-administration-system-with-rust/src/api/fhir/r5.rs
 1 patient-administration-system-with-rust/src/api/rest/upstream_proxy/patients.rs
 2 patient-administration-system-with-rust/src/api/rest/upstream_proxy/webhooks.rs
