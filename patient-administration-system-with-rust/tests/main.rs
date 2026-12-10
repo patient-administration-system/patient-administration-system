@@ -59,6 +59,7 @@ mod endpoint_smoke_test;
 mod fhir_bundle_write_test;
 mod fhir_r4_reads_test;
 mod fhir_samples_dump_test;
+mod fr247_audit_actor_test;
 mod health_test;
 mod hub2_hl7_dedupe_test;
 mod hub3_mllp_listener_test;

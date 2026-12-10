@@ -313,7 +313,7 @@ HMAC-SHA256 signed via `X-Upstream-Signature` keyed by `PERSON_SERVICE_WEBHOOK_S
 
 ### 4.9 Observability & Ops
 
-- **Audit query endpoints**: `GET /api/patients/:id/audit`, `GET /api/audit/recent?limit=N` (capped at 500), `GET /api/audit/entity?entity_type=…&entity_id=…&limit=N`.
+- **Audit query endpoints**: `GET /api/patients/:id/audit`, `GET /api/audit/recent?limit=N` (capped at 500), `GET /api/audit/entity?entity_type=…&entity_id=…&limit=N`, `GET /api/audit/actor?user_id=…|user_ip=…&from=…&to=…` (what one account or address did; FR-247).
 - **Outbox diagnostics**: `GET /api/admin/outbox/unpublished?limit=N`.
 - **Dead-letter queue** (v0.5): `GET /api/admin/outbox/dead-letters?limit=N` (newest-first, capped at 500), `POST /api/admin/outbox/dead-letters/{id}/replay` (atomically re-inserts the event back into `outbox_events` with `retry_count = 0` and deletes the DLQ row; returns `{ dead_letter_id, new_outbox_id }`).
 - **Health**: `GET /api/health` pings the DB; returns `{ status: "ok"|"degraded", database: "ok"|"unreachable" }`. Always exempt from bearer auth.

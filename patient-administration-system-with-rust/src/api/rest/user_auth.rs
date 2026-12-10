@@ -782,6 +782,7 @@ mod tests {
             (Method::PUT, "/api/identity-proofings/user-1"),
             (Method::GET, "/api/audit/recent"),
             (Method::GET, "/api/audit/balp"),
+            (Method::GET, "/api/audit/actor"),
             (Method::GET, "/api/patients/export.csv"),
             (Method::GET, "/api/patients/abc/subject-access"),
             (Method::GET, "/fhir/$export"),

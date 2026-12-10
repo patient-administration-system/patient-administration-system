@@ -77,6 +77,131 @@ pub async fn list_for_entity(
     }
 }
 
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+pub struct ActorQuery {
+    /// The actor as the audit log recorded it: a token subject, or `svc:<service> for <person>`.
+    pub user_id: Option<String>,
+    /// The address the request came from, IPv4 or IPv6.
+    pub user_ip: Option<String>,
+    /// Start of the window (inclusive); defaults to 24 hours before `to`.
+    pub from: Option<jiff::Timestamp>,
+    /// End of the window (exclusive); defaults to now.
+    pub to: Option<jiff::Timestamp>,
+}
+
+/// `GET /api/audit/actor?user_id=…` or `?user_ip=…`, with `from` and `to`: everything one account did, or
+/// everything done from one address, in a window of at most 31 days, newest first (FR-247). It answers the
+/// first question of an incident: what did this account, or this address, read and change. Exactly one of
+/// `user_id` and `user_ip` is given. The query is itself audited, with who asked and about whom.
+#[utoipa::path(
+    get,
+    path = "/api/audit/actor",
+    tag = "Audit",
+    params(crate::paging::PageQuery, ActorQuery),
+    responses(
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<Vec<crate::db::entities::audit_log::Model>>),
+        (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
+        (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
+    )
+)]
+pub async fn list_for_actor(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    axum::extract::OriginalUri(uri): axum::extract::OriginalUri,
+    Query(q): Query<ActorQuery>,
+) -> HandlerResult {
+    let page = match crate::paging::Page::new(&uri, 50) {
+        Ok(p) => p,
+        Err(e) => return error_to_response(e),
+    };
+    let (user_id, user_ip, from, to) = match actor_window(&q, state.clock.now()) {
+        Ok(w) => w,
+        Err(e) => return error_to_response(e),
+    };
+    let rows = match AuditLogRepository::list_for_actor(
+        &state.db,
+        user_id.as_deref(),
+        user_ip.as_deref(),
+        from,
+        to,
+        page.rows(),
+    )
+    .await
+    {
+        Ok(rows) => rows,
+        Err(e) => return error_to_response(e),
+    };
+    let ctx = crate::api::rest::handlers::request_audit_ctx(&headers);
+    if let Err(e) = AuditLogRepository::log_with(
+        &state.db,
+        "audit_query",
+        Uuid::new_v4(),
+        "query_actor",
+        None,
+        None,
+        None,
+        Some(serde_json::json!({
+            "user_id": user_id, "user_ip": user_ip, "from": from, "to": to,
+        })),
+        &ctx,
+    )
+    .await
+    {
+        return error_to_response(e);
+    }
+    crate::api::rest::handlers::ok_cursor_page(&page, rows)
+}
+
+/// What an actor query asks for: one account or one address, never both and never neither, and a window of at
+/// most 31 days ending at `to` (default now) and starting at `from` (default 24 hours before).
+fn actor_window(
+    q: &ActorQuery,
+    now: jiff::Timestamp,
+) -> crate::Result<(
+    Option<String>,
+    Option<String>,
+    jiff::Timestamp,
+    jiff::Timestamp,
+)> {
+    let text = |v: &Option<String>| {
+        v.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+    };
+    let (user_id, user_ip) = match (text(&q.user_id), text(&q.user_ip)) {
+        (Some(id), None) => (Some(id), None),
+        // The log holds an address in its normal form, so `2001:DB8::1` finds `2001:db8::1`.
+        (None, Some(ip)) => match ip.parse::<std::net::IpAddr>() {
+            Ok(ip) => (None, Some(ip.to_string())),
+            Err(_) => {
+                return Err(crate::Error::validation(
+                    "user_ip must be an IPv4 or IPv6 address",
+                ));
+            }
+        },
+        _ => {
+            return Err(crate::Error::validation(
+                "give user_id or user_ip, one and not both",
+            ));
+        }
+    };
+    let to = q.to.unwrap_or(now);
+    let from = match q.from {
+        Some(f) => f,
+        None => crate::time::minus(to, jiff::SignedDuration::from_hours(24))?,
+    };
+    if to <= from {
+        return Err(crate::Error::validation("to must be after from"));
+    }
+    if to.duration_since(from) > crate::time::days(31) {
+        return Err(crate::Error::validation(
+            "the window can be at most 31 days",
+        ));
+    }
+    Ok((user_id, user_ip, from, to))
+}
+
 /// `GET /api/patients/:id/audit/local` — PAS-local audit rows whose
 /// `entity_id == person_id`. Useful to inspect just the PAS-owned
 /// actions taken against the person (admit, charge, letter, etc.). The

@@ -342,7 +342,7 @@ impl BackfillService {
         let Some(start) = self.slot_start(offer.slot_id).await? else {
             return Ok(false);
         };
-        // The patient's own language picks the variant (not only English or Welsh), as a reminder's does.
+        // The patient's own language picks the variant, whichever it is, as a reminder's does.
         let language = crate::contact::preferred_language(&self.db, offer.person_id).await?;
         let templates = crate::communication::reminders::ReminderService::new(
             self.db.clone(),

@@ -16,6 +16,9 @@ Every state-changing API call writes an `audit_log` row in the same transaction 
 - `GET /api/patients/:id/audit` — per-patient history.
 - `GET /api/audit/recent?limit=N` — recent activity, capped at 500.
 - `GET /api/audit/entity?entity_type=…&entity_id=…&limit=N` — history for any entity (encounter, charge, consent, etc.).
+- `GET /api/audit/actor?user_id=…` or `?user_ip=…`, with `from` and `to` — what one account or one address did in a window of at most 31 days (FR-247). The query is itself audited.
+
+The table is append-only in the database (NFR-46): never write an `UPDATE` or `DELETE` on `audit_log`, in code or in a test's clean-up.
 
 ## Event streaming
 

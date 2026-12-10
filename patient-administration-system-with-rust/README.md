@@ -167,6 +167,7 @@ The table lists the main routes. [`spec/openapi.json`](../spec/openapi.json) has
 | | GET | `/api/patients/:id/audit` |
 | | GET | `/api/audit/recent` |
 | | GET | `/api/audit/entity?entity_type=…&entity_id=…` |
+| | GET | `/api/audit/actor?user_id=…` or `?user_ip=…` (what one account or address did) |
 | Ops | GET | `/api/admin/outbox/unpublished` |
 | | GET | `/api/admin/outbox/dead-letters` (v0.5) |
 | | POST | `/api/admin/outbox/dead-letters/:id/replay` (v0.5) |

@@ -14,6 +14,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - The date in a reminder, a ladder message or a waiting-list offer is written in the language of the template being sent (`Di., 3. Nov. 09:30` in a German one), from Unicode CLDR data; English and Welsh are unchanged (FR-246). A waiting-list offer picks its variant by the patient's own language, not only between English and Welsh.
 
 ### Added
+- `GET /api/audit/actor`: the audit rows one account (`user_id`) or one address (`user_ip`) wrote in a window of at most 31 days, newest first; administrator only, and itself audited (FR-247, migration 83).
 - `demo-appointment.sh`: a schedule, a slot and a booking for the development patient, and the identity check when `KEYCLOAK_URL` is set. `demo.sh` sends the development token when there is one.
 - `X-On-Behalf-Of-Role: aggregates-only` from a trusted service holds that request to the aggregates-only limit (FR-244).
 - An aggregates-only role, for application-wide auditing, reporting, regulatory and government compliance, and jurisdictional legal requirements: a token with `role=aggregates-only` reads only the suppressed analytics feed (FR-244).

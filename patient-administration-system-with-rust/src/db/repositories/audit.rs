@@ -108,6 +108,38 @@ impl AuditLogRepository {
         .await
     }
 
+    /// Audit rows written by one actor (`user_id`) or from one address (`user_ip`) in `[from, to)`, newest first
+    /// (FR-247). Exactly one of the two is given; the handler checks.
+    pub async fn list_for_actor<C: Conn>(
+        conn: &C,
+        user_id: Option<&str>,
+        user_ip: Option<&str>,
+        from: jiff::Timestamp,
+        to: jiff::Timestamp,
+        rows: impl Into<crate::paging::Rows>,
+    ) -> Result<Vec<audit_log::Model>> {
+        let rows = rows.into();
+        let (column, value) = match (user_id, user_ip) {
+            (Some(id), _) => ("user_id", id),
+            (None, Some(ip)) => ("user_ip", ip),
+            (None, None) => return Ok(Vec::new()),
+        };
+        conn.all_as::<audit_log::Model>(Stmt::new(
+            format!(
+                "SELECT * FROM audit_log WHERE {column} = $1 AND at >= $2 AND at < $3 \
+                 ORDER BY at DESC, id DESC LIMIT $4 OFFSET $5"
+            ),
+            [
+                value.into(),
+                from.into(),
+                to.into(),
+                rows.limit()?.into(),
+                rows.offset()?.into(),
+            ],
+        ))
+        .await
+    }
+
     /// Audit rows for a single entity, newest first.
     pub async fn list_for_entity<C: Conn>(
         conn: &C,

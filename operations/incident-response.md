@@ -43,7 +43,8 @@ Every figure here comes from the database the deployment already has; nothing ne
 | Question | Where |
 |---|---|
 | Who read or changed one patient's record, when, from which address and client | `GET /api/patients/{id}/audit` (the whole trail, person-service's included) or `/audit/local`. A `read` row is written for each successful read of one patient's records |
-| What one member of staff did | `GET /api/practitioners/{id}/audit` |
+| Everything one account did, or everything done from one address, in a period of up to 31 days | `GET /api/audit/actor?user_id=…` or `?user_ip=…`, with `from` and `to` (FR-247). Asking is itself audited |
+| What was recorded against one member of staff's own record | `GET /api/practitioners/{id}/audit` |
 | What happened to one appointment, admission or other record | `GET /api/audit/entity?entity_type=…&entity_id=…` |
 | The latest audit rows across everything | `GET /api/audit/recent` |
 | The audit log for a period, for a security team's tools | `GET /api/audit/balp`: FHIR `AuditEvent`s in the IHE Basic Audit Log Patterns shape. The export is itself audited |
@@ -77,7 +78,7 @@ Read these with their limits in mind:
 
 ## Afterwards
 
-- **Tell the people affected** when the risk to them is high: `GET /api/patients/{id}/audit` over the period, for the account or address concerned, gives the list of patients; `subject-access` gives what was held about each.
+- **Tell the people affected** when the risk to them is high: `GET /api/audit/actor` for the account or address concerned gives the rows, and the `read` rows among them name the patients (`entity_id`); `subject-access` gives what was held about each.
 - **Record the breach** even when it is not notified (GDPR Art. 33(5)): what happened, its effects, what was done.
 - **Tell the project** if the cause was a fault in the software ([`../SECURITY.md`](../SECURITY.md)), so other deployments are warned.
 - **Add a row to [`runbook.md`](runbook.md)** for the symptom that was seen first.
@@ -90,5 +91,4 @@ Stated so nobody finds out during an incident:
 - No copy of the audit log outside the database, and no alert when a row is refused by the append-only trigger.
 - No alerting at all is shipped: the metrics are there (`GET /api/admin/metrics`, and [`runbook.md`](runbook.md) says which to alert on), the rules that page someone are the deployment's to write.
 - No one switch stops every outgoing message.
-- No report that lists, for one account or address over a period, every patient whose record it read: it is one query on `audit_log` (`user_id` or `user_ip`, `at`), and there is no route for it yet.
 - Nobody has run this page as an exercise.

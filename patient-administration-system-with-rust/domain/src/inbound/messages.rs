@@ -56,7 +56,7 @@ const CY_MONTH: [&str; 12] = [
 /// in the given zone: the day and month are named in that language, in the order it uses, from Unicode's CLDR
 /// data (QUAL-40 finding 4). `Di., 3. Nov. 09:30` for German, `mar. 3 nov. 09:30` for French.
 ///
-/// English and Welsh keep the wording of [`when`], which the reply texts and their tests use. So does a locale
+/// The two languages of the reply texts (`en`, `cy`) keep the wording of [`when`], which those texts and their tests use. So does a locale
 /// that is not a language code or that CLDR has no names for: an English date in a message is better than none.
 /// The calendar is always the Gregorian one and the clock always 24-hour, whatever the locale's own custom:
 /// the appointment was booked on that calendar, and `09:30` cannot be read as the evening.
@@ -387,7 +387,7 @@ mod tests {
             ("ar-001", "الثلاثاء، 3 نوفمبر 10:30"),
             ("hi-in", "मंगल, 3 नव॰ 10:30"),
             ("zh-cn", "11月3日周二 10:30"),
-            // English and Welsh are unchanged, whatever the region or the case.
+            // The two languages of the reply texts are unchanged, whatever the region or the case.
             ("en-001", "Tue 3 Nov 10:30"),
             ("en-us", "Tue 3 Nov 10:30"),
             ("CY-GB", "Maw 3 Tach 10:30"),

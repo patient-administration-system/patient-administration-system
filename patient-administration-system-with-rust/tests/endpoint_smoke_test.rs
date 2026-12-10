@@ -55,6 +55,7 @@ const ENDPOINTS: &[(&str, &str)] = &[
     ("GET", "/api/appointments/{id}/rebook-options"),
     ("GET", "/api/appointments/{id}/transport"),
     ("GET", "/api/audit/balp"),
+    ("GET", "/api/audit/actor"),
     ("GET", "/api/audit/entity"),
     ("GET", "/api/audit/recent"),
     ("GET", "/api/beds/{id}"),
