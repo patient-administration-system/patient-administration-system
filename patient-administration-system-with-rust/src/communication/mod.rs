@@ -19,6 +19,7 @@
 //!    status accordingly.
 
 pub mod consent;
+pub mod contact_points;
 pub mod ladder;
 pub mod names;
 pub mod pause;
@@ -622,19 +623,9 @@ fn channel_label(channel: DeliveryChannel) -> &'static str {
     }
 }
 
+/// The email address the record allows today: never one marked old or outside its period (FR-250).
 fn email_from_upstream(person: &serde_json::Value) -> Option<String> {
-    let telecom = person.get("telecom")?.as_array()?;
-    telecom.iter().find_map(|cp| {
-        let system = cp
-            .get("system")
-            .and_then(|v| v.as_str())?
-            .to_ascii_lowercase();
-        if system == "email" {
-            cp.get("value").and_then(|v| v.as_str()).map(String::from)
-        } else {
-            None
-        }
-    })
+    contact_points::choose(person, contact_points::Kind::Email, contact_points::today())
 }
 
 /// The address a channel delivers to, or `None` when the person has no
@@ -653,21 +644,9 @@ pub(crate) fn recipient_for(
     }
 }
 
+/// The number a text may go to today: never one marked old or outside its period, a mobile first (FR-250).
 fn phone_from_upstream(person: &serde_json::Value) -> Option<String> {
-    let telecom = person.get("telecom")?.as_array()?;
-    for cp in telecom {
-        let system = cp
-            .get("system")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if (system == "phone" || system == "sms")
-            && let Some(value) = cp.get("value").and_then(|v| v.as_str())
-        {
-            return Some(value.to_string());
-        }
-    }
-    None
+    contact_points::choose(person, contact_points::Kind::Phone, contact_points::today())
 }
 
 #[cfg(test)]
