@@ -127,7 +127,7 @@ pub fn pid3_identifiers(identifiers: Option<&serde_json::Value>) -> String {
 
 /// Build a minimal PID for a hydrated upstream Person. Reads
 /// `identifiers[0]` (CX), `name[0]` (XPN), `birth_date`, `gender`,
-/// `address[0]` (XAD), `telecom[0]` (XTN). Missing fields are left
+/// `address[0]` (XAD), the usable telecom entry (XTN, FR-250). Missing fields are left
 /// empty — the EMR side is expected to tolerate empty optional fields.
 pub fn build_pid(person: &crate::upstream::Person) -> Segment {
     let data = &person.data;
@@ -146,7 +146,10 @@ pub fn build_pid(person: &crate::upstream::Person) -> Segment {
         // RCA-DECL-1: an absent gender is written blank (PID-8).
         .unwrap_or(String::new());
     let address = address_xad(data.get("addresses").or_else(|| data.get("address")));
-    let phone = telecom_xtn(data.get("telecom").or_else(|| data.get("phone")));
+    let phone = telecom_xtn(
+        data.get("telecom").or_else(|| data.get("phone")),
+        crate::communication::contact_points::today(),
+    );
     let pid3 = pid3_identifiers(data.get("identifiers"));
     // XPN: family^given^middle. A name with no family part keeps its given names in their own component, and a
     // name held only as text (a mononym, or a full name nobody split) goes in the first component whole: XPN
@@ -486,15 +489,35 @@ fn address_xad(v: Option<&serde_json::Value>) -> String {
     )
 }
 
-fn telecom_xtn(v: Option<&serde_json::Value>) -> String {
+/// PID-13: the number to send, chosen as FR-250 chooses one for a message. An entry the record marks `old`, or
+/// outside its `period`, is never sent: the receiving system may call or text it, and it may now be a stranger's.
+/// An email address is not a telephone number. Among the rest the lower `rank` wins, then the order of the list.
+fn telecom_xtn(v: Option<&serde_json::Value>, today: jiff::civil::Date) -> String {
     let Some(v) = v else {
         return String::new();
     };
     match v {
         serde_json::Value::Array(a) => a
             .iter()
-            .find_map(|t| t.get("value").and_then(|x| x.as_str()).map(esc))
-            // RCA-DECL-1: no telecom value is written blank.
+            .enumerate()
+            .filter(|(_, t)| {
+                !t.get("system")
+                    .and_then(|s| s.as_str())
+                    .is_some_and(|s| s.trim().eq_ignore_ascii_case("email"))
+            })
+            .filter(|(_, t)| crate::communication::contact_points::usable(t, today))
+            .filter_map(|(i, t)| {
+                let value = t.get("value").and_then(|x| x.as_str())?;
+                // RCA-DECL-1: an entry with no rank comes after every ranked one.
+                let rank = t
+                    .get("rank")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(u64::MAX);
+                Some(((rank, i), value))
+            })
+            .min_by_key(|(k, _)| *k)
+            .map(|(_, value)| esc(value))
+            // RCA-DECL-1: no usable telecom value is written blank.
             .unwrap_or(String::new()),
         serde_json::Value::String(s) => esc(s),
         _ => String::new(),
@@ -851,16 +874,71 @@ mod tests {
             address_xad(Some(&json!([{ "line": "2 Low Rd", "zip": "90210" }]))),
             "2 Low Rd^^^^90210^"
         );
-        assert_eq!(telecom_xtn(None), "");
-        assert_eq!(telecom_xtn(Some(&json!("0113 496 0000"))), "0113 496 0000");
+        assert_eq!(telecom_xtn(None, jiff::civil::date(2026, 12, 11)), "");
         assert_eq!(
-            telecom_xtn(Some(
-                &json!([{ "system": "email" }, { "value": "+441134960000" }])
-            )),
+            telecom_xtn(
+                Some(&json!("0113 496 0000")),
+                jiff::civil::date(2026, 12, 11)
+            ),
+            "0113 496 0000"
+        );
+        assert_eq!(
+            telecom_xtn(
+                Some(&json!([{ "system": "email" }, { "value": "+441134960000" }])),
+                jiff::civil::date(2026, 12, 11)
+            ),
             "+441134960000"
         );
-        assert_eq!(telecom_xtn(Some(&json!([]))), "");
-        assert_eq!(telecom_xtn(Some(&json!(5))), "");
+        assert_eq!(
+            telecom_xtn(Some(&json!([])), jiff::civil::date(2026, 12, 11)),
+            ""
+        );
+        assert_eq!(
+            telecom_xtn(Some(&json!(5)), jiff::civil::date(2026, 12, 11)),
+            ""
+        );
+    }
+
+    #[test]
+    fn a_number_the_record_says_is_no_longer_the_patients_is_never_sent_downstream() {
+        use serde_json::json;
+        let today = jiff::civil::date(2026, 12, 11);
+        let pick = |v: serde_json::Value| telecom_xtn(Some(&v), today);
+        // Marked old, first on the list: the next one is sent.
+        assert_eq!(
+            pick(json!([
+                { "system": "phone", "value": "111", "use": "old" },
+                { "system": "phone", "value": "222" }
+            ])),
+            "222"
+        );
+        // The only number, and old: nothing is sent.
+        assert_eq!(
+            pick(json!([{ "system": "phone", "value": "111", "use": "old" }])),
+            ""
+        );
+        // Ended yesterday, or not started until tomorrow: skipped.
+        assert_eq!(
+            pick(json!([
+                { "system": "phone", "value": "111", "period": { "end": "2026-12-10" } },
+                { "system": "phone", "value": "333", "period": { "start": "2026-12-12" } },
+                { "system": "phone", "value": "222", "period": { "start": "2026-01-01", "end": "2026-12-11" } }
+            ])),
+            "222"
+        );
+        // An email is never sent as a telephone number, even first and alone.
+        assert_eq!(
+            pick(json!([{ "system": "email", "value": "a@example.org" }])),
+            ""
+        );
+        // Rank before list order.
+        assert_eq!(
+            pick(json!([
+                { "system": "phone", "value": "111", "rank": 2 },
+                { "system": "phone", "value": "222", "rank": 1 }
+            ])),
+            "222"
+        );
     }
 
     #[test]
