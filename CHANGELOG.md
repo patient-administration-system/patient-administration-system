@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Fix, RTT breaches (FR-253, WPAS-10):** a pathway was shown as breaching only after a whole extra week, so an 18-week pathway at 18 weeks and six days was not flagged. A breach is now any time over the target. A repeated start or resume no longer loses time already waited.
 - **Operator pages, breaking for some deployments (DASH-1):** in production the operator pages, which have no sign-in, refuse to start on an address other than loopback unless `PAS_DASHBOARD_BEHIND_SIGN_IN=true` says a sign-in proxy or a private network stands in front.
 - **Fix, audit actor:** with a shared API token or no token (trusted-caller mode), changes made through the UI were audited with no actor, and pausing messages from the UI was refused. The person the UI acts for (`X-On-Behalf-Of`) is now recorded when the request names no `X-User-Id`. Per-user token deployments were not affected.
 - **A daily copy of the audit log (FR-252, SEC-11):** `GET /api/audit/export` gives a day's audit rows as JSON lines with their SHA-256 on the last line. Keep each day's file in storage the PAS cannot write to; exporting the same day again and comparing the digest shows whether any row was added, changed or removed since.

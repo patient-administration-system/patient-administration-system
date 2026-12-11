@@ -101,7 +101,7 @@ pub async fn list_active_pathways(db: &PgPool) -> Result<Vec<PathwayRow>, sqlx::
             status: p.status,
             weeks_waiting: weeks,
             breach_weeks,
-            is_breaching: weeks > breach_weeks,
+            is_breaching: breaches_from_models(events, now, breach_weeks),
         });
     }
 
@@ -118,44 +118,50 @@ pub async fn list_active_pathways(db: &PgPool) -> Result<Vec<PathwayRow>, sqlx::
     Ok(rows)
 }
 
-/// Sum unpaused intervals from `started`/`resumed` events to either the
-/// next `paused`/`stopped` event or `now`, then floor-divide by a week.
-/// Mirrors `compute_active_weeks` from the PAS Axum lib.
+const SECONDS_PER_WEEK: i64 = 7 * 24 * 3600;
+
+/// The seconds the clock has run, by the PAS's rules (`patient_administration_system_domain::models::rtt::
+/// active_seconds`, WPAS-10): it runs from `started` or `resumed` to `paused` or `stopped`, or to `now`; a repeated
+/// start keeps the earlier one; `stopped` closes it until a later `resumed` (a reinstatement); a span that ends before it starts is no time.
 #[expect(
     clippy::arithmetic_side_effects,
-    reason = "RCA-EXC-2: each term is the span between two timestamps, under 6.4e11 seconds, and there is one per event already held in memory, so the sum stays far below i64::MAX"
+    reason = "RCA-EXC-2: each term is the span between two timestamps, at least zero and under 6.4e11 seconds, and there is one per event already held in memory, so the sum stays far below i64::MAX"
 )]
-fn compute_active_weeks_from_models(events: &[EventRecord], now: Timestamp) -> u32 {
-    if events.is_empty() {
-        return 0;
-    }
+fn active_seconds_from_models(events: &[EventRecord], now: Timestamp) -> i64 {
+    let span = |from: Timestamp, to: Timestamp| to.duration_since(from).as_secs().max(0);
     let mut total_seconds: i64 = 0;
-    let mut active_since: Option<Timestamp> = None;
+    let mut running_since: Option<Timestamp> = None;
     for e in events {
         match e.kind.as_str() {
-            "started" | "resumed" => active_since = Some(e.event_at.to_jiff()),
+            "started" | "resumed" => {
+                running_since.get_or_insert(e.event_at.to_jiff());
+            }
             "paused" | "stopped" => {
-                if let Some(start) = active_since.take() {
-                    total_seconds += e.event_at.to_jiff().duration_since(start).as_secs();
+                if let Some(start) = running_since.take() {
+                    total_seconds += span(start, e.event_at.to_jiff());
                 }
             }
             _ => {} // unknown kind — ignore
         }
     }
-    if let Some(start) = active_since {
-        total_seconds += now.duration_since(start).as_secs();
+    if let Some(start) = running_since {
+        total_seconds += span(start, now);
     }
-    const SECONDS_PER_WEEK: i64 = 7 * 24 * 3600;
-    if total_seconds < 0 {
-        return 0;
-    }
-    #[expect(
-        clippy::as_conversions,
-        clippy::cast_possible_truncation,
-        reason = "RCA-CONV-3: the events are in chronological order, so the spans are disjoint and lie inside the calendar's 3.2e11 seconds, which is under 5.3e5 weeks"
-    )]
-    let weeks = (total_seconds / SECONDS_PER_WEEK) as u32;
-    weeks
+    total_seconds
+}
+
+/// Completed weeks the clock has run. Mirrors `compute_active_weeks` from the PAS Axum lib.
+fn compute_active_weeks_from_models(events: &[EventRecord], now: Timestamp) -> u32 {
+    // Never negative; above u32::MAX weeks (not reachable inside the calendar) it reads as the largest count.
+    u32::try_from(active_seconds_from_models(events, now) / SECONDS_PER_WEEK).unwrap_or(u32::MAX)
+}
+
+/// Whether the clock has run longer than `breach_weeks` weeks: at 18 weeks and one second an 18-week target is
+/// breached, though only 18 weeks are complete. Mirrors `breaches` from the PAS Axum lib.
+fn breaches_from_models(events: &[EventRecord], now: Timestamp, breach_weeks: u32) -> bool {
+    i64::from(breach_weeks)
+        .checked_mul(SECONDS_PER_WEEK)
+        .is_some_and(|limit| active_seconds_from_models(events, now) > limit)
 }
 
 #[cfg(test)]
@@ -193,5 +199,23 @@ mod tests {
         // Future start timestamp produces negative duration -> clamped to 0.
         let future = vec![ev("started", "2026-07-01T00:00:00Z")];
         assert_eq!(compute_active_weeks_from_models(&future, now), 0);
+    }
+
+    #[test]
+    fn the_cockpit_flags_a_breach_the_moment_the_target_passes_and_keeps_an_earlier_start() {
+        let start = "2026-01-01T00:00:00Z";
+        let open = vec![ev("started", start)];
+        let target: Timestamp = "2026-05-07T00:00:00Z".parse().expect("18 weeks on"); // 126 days
+        assert!(!breaches_from_models(&open, target, 18));
+        let over = target + jiff::SignedDuration::from_secs(1);
+        assert!(breaches_from_models(&open, over, 18));
+        assert_eq!(compute_active_weeks_from_models(&open, over), 18);
+        // A repeated resume keeps the earlier start; the stop holds the clock.
+        let events = vec![
+            ev("started", start),
+            ev("resumed", "2026-01-15T00:00:00Z"),
+            ev("stopped", "2026-01-29T00:00:00Z"),
+        ];
+        assert_eq!(compute_active_weeks_from_models(&events, over), 4);
     }
 }

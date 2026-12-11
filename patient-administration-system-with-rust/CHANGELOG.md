@@ -12,6 +12,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Breaking (metrics):** background-job metrics label the job `task` instead of `job`, which Prometheus reserves for the scrape (it renamed ours to `exported_job`).
 - `GET /api/audit/export` (FR-252): a closed window of at most 24 hours of `audit_log` as `application/x-ndjson`, with a trailer giving the row count and SHA-256.
 - Fix: `user_context_from_headers` takes the actor from `X-On-Behalf-Of` when `X-User-Id` is absent (shared-token and trusted-caller modes), so UI changes are no longer audited without an actor.
+- Fix (FR-253): `RTTPathway::is_breaching` and the dashboard compare the clock's seconds with `breach_weeks` × 7 days (new `breaches`, `active_seconds`), not completed weeks; repeated starts keep the earlier one.
 - `communication::names::for_templates` gives every template one shape for `patient.name` (FR-249): `given` is always one string, with `given_names`, `family` and `text`.
 - Migration 84 and `communication::pause`: a database row that `CommunicationService` checks before every send but print (FR-248); `GET`, `PUT`, `DELETE /api/admin/messaging/pause`; the reminder, ladder and offer jobs skip their pass while paused; two new gauges.
 - `domain::csv::field` replaces three private copies of the CSV cell writer; the print file gains the tab and carriage-return defusing the other two had. `printing::display_name` falls back to a name's `text`.

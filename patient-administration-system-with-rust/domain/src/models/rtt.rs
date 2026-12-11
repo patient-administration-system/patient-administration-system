@@ -86,9 +86,9 @@ impl RTTPathway {
         }
     }
 
-    /// True iff the active weeks waiting strictly exceeds `breach_weeks`.
+    /// True when the clock has run longer than `breach_weeks` weeks ([`breaches`]).
     pub fn is_breaching(&self, events: &[RTTClockEvent], now: Timestamp) -> bool {
-        compute_active_weeks(events, now) > self.breach_weeks
+        breaches(events, now, self.breach_weeks)
     }
 }
 
@@ -152,57 +152,63 @@ impl RTTClockEvent {
     }
 }
 
-/// Sum the active intervals of an RTT clock and return the total in whole
-/// weeks (floor).
+/// Seconds in a week: the RTT clock is counted in completed weeks.
+pub const SECONDS_PER_WEEK: i64 = 7 * 24 * 3600;
+
+/// The seconds an RTT clock has run (WPAS-10), or `None` when the total is too large for an `i64`.
 ///
-/// Events MUST be sorted by `event_at` ascending. Returns 0 if `events` is
-/// empty. The clock accrues time during intervals opened by `Started` or
-/// `Resumed` and closed by `Paused` or `Stopped` (or, if the clock is still
-/// open at the end of the list, by `now`).
-pub fn compute_active_weeks(events: &[RTTClockEvent], now: Timestamp) -> u32 {
-    if events.is_empty() {
-        return 0;
-    }
-
-    // Seconds waited, summed with checked adds. A total too large for an i64 is far more weeks than a u32 holds,
-    // so it is shown as the largest count (RCA-DECL-1: the figure is derived, not an input).
-    let mut total_active_seconds: i64 = 0;
-    let mut overflowed = false;
-    let mut add = |total: &mut i64, seconds: i64| match total.checked_add(seconds) {
-        Some(t) => *total = t,
-        None => overflowed = true,
-    };
-    let mut active_since: Option<Timestamp> = None;
-
+/// Events MUST be sorted by `event_at` ascending. The clock runs from `Started` or `Resumed` until `Paused` or
+/// `Stopped`, or, while it is still running at the end of the list, until `now`. The edges:
+/// - a `Started` or `Resumed` while the clock is already running does not restart it: the earlier start stands,
+///   so a repeated event never loses time already waited;
+/// - a `Paused` while it is paused adds nothing;
+/// - a `Stopped` closes the clock like a pause; it runs again only from a later `Resumed`, which only a
+///   reinstatement within 90 days of a validation removal writes (FR-234 refuses every other move from stopped);
+/// - an interval that ends before it starts (events recorded out of order) counts as no time, not negative time.
+pub fn active_seconds(events: &[RTTClockEvent], now: Timestamp) -> Option<i64> {
+    let mut total: i64 = 0;
+    let mut running_since: Option<Timestamp> = None;
+    let span = |from: Timestamp, to: Timestamp| to.duration_since(from).as_secs().max(0);
     for event in events {
         match event.kind {
             RTTEventKind::Started | RTTEventKind::Resumed => {
-                active_since = Some(event.event_at);
+                running_since.get_or_insert(event.event_at);
             }
             RTTEventKind::Paused | RTTEventKind::Stopped => {
-                if let Some(start) = active_since.take() {
-                    add(
-                        &mut total_active_seconds,
-                        event.event_at.duration_since(start).as_secs(),
-                    );
+                if let Some(start) = running_since.take() {
+                    total = total.checked_add(span(start, event.event_at))?;
                 }
             }
         }
     }
-
-    if let Some(start) = active_since {
-        add(
-            &mut total_active_seconds,
-            now.duration_since(start).as_secs(),
-        );
+    if let Some(start) = running_since {
+        total = total.checked_add(span(start, now))?;
     }
+    Some(total)
+}
 
-    if overflowed {
-        return u32::MAX;
+/// Sum the active intervals of an RTT clock and return the total in completed weeks (floor), by the rules of
+/// [`active_seconds`]. Returns 0 if `events` is empty. A total too large for an `i64` is far more weeks than a
+/// `u32` holds, so it is shown as the largest count (RCA-DECL-1: the figure is derived, not an input).
+pub fn compute_active_weeks(events: &[RTTClockEvent], now: Timestamp) -> u32 {
+    match active_seconds(events, now) {
+        // Never negative (each span is at least zero), so the conversion fails only above u32::MAX weeks.
+        Some(seconds) => u32::try_from(seconds / SECONDS_PER_WEEK).unwrap_or(u32::MAX),
+        None => u32::MAX,
     }
-    const SECONDS_PER_WEEK: i64 = 7 * 24 * 3600;
-    // Events out of order can make the total negative: that is no time waited, not a huge one.
-    u32::try_from(total_active_seconds / SECONDS_PER_WEEK).unwrap_or(0)
+}
+
+/// Whether a clock has run longer than `breach_weeks` (WPAS-10). "Within 18 weeks" means at most 18 × 7 days, so
+/// a clock at 18 weeks and one second has breached, though its completed weeks still read 18. Compared in seconds,
+/// not completed weeks: counting completed weeks would hide a breach for up to six days.
+pub fn breaches(events: &[RTTClockEvent], now: Timestamp, breach_weeks: u32) -> bool {
+    match active_seconds(events, now) {
+        // u32::MAX weeks is about 2.6e15 seconds, well inside an i64, so the limit always exists (RCA-NONE-3).
+        Some(seconds) => i64::from(breach_weeks)
+            .checked_mul(SECONDS_PER_WEEK)
+            .is_some_and(|limit| seconds > limit),
+        None => true,
+    }
 }
 
 #[cfg(test)]
@@ -222,6 +228,83 @@ mod tests {
             event_at,
             created_at: event_at,
         }
+    }
+
+    fn days(n: i64) -> jiff::SignedDuration {
+        jiff::SignedDuration::from_hours(24 * n)
+    }
+
+    #[test]
+    fn a_clock_breaches_the_moment_it_passes_the_target_not_a_week_later() {
+        let p = Uuid::new_v4();
+        let start = Timestamp::now() - days(400);
+        let ev = vec![event(p, RTTEventKind::Started, start)];
+        let target = start + days(18 * 7);
+        // Exactly 18 weeks: within the target.
+        assert!(!breaches(&ev, target, 18));
+        assert_eq!(compute_active_weeks(&ev, target), 18);
+        // One second over: breached, though only 18 weeks are complete.
+        let over = target + jiff::SignedDuration::from_secs(1);
+        assert!(breaches(&ev, over, 18));
+        assert_eq!(compute_active_weeks(&ev, over), 18);
+        // 18 weeks and six days: the old rule (completed weeks > 18) said no breach.
+        assert!(breaches(&ev, target + days(6), 18));
+    }
+
+    #[test]
+    fn a_pause_holds_the_breach_back_by_exactly_its_length() {
+        let p = Uuid::new_v4();
+        let start = Timestamp::now() - days(400);
+        let ev = vec![
+            event(p, RTTEventKind::Started, start),
+            event(p, RTTEventKind::Paused, start + days(10)),
+            event(p, RTTEventKind::Resumed, start + days(24)),
+        ];
+        let target = start + days(18 * 7 + 14);
+        assert!(!breaches(&ev, target, 18));
+        assert!(breaches(
+            &ev,
+            target + jiff::SignedDuration::from_secs(1),
+            18
+        ));
+    }
+
+    #[test]
+    fn a_repeated_start_or_resume_keeps_the_time_already_waited() {
+        let p = Uuid::new_v4();
+        let start = Timestamp::now() - days(400);
+        let ev = vec![
+            event(p, RTTEventKind::Started, start),
+            event(p, RTTEventKind::Resumed, start + days(21)),
+            event(p, RTTEventKind::Stopped, start + days(35)),
+        ];
+        assert_eq!(compute_active_weeks(&ev, Timestamp::now()), 5);
+        // A second pause while paused adds nothing either.
+        let ev = vec![
+            event(p, RTTEventKind::Started, start),
+            event(p, RTTEventKind::Paused, start + days(7)),
+            event(p, RTTEventKind::Paused, start + days(14)),
+            event(p, RTTEventKind::Resumed, start + days(21)),
+            event(p, RTTEventKind::Stopped, start + days(28)),
+        ];
+        assert_eq!(compute_active_weeks(&ev, Timestamp::now()), 2);
+    }
+
+    #[test]
+    fn a_stop_holds_the_clock_until_a_reinstatement_resumes_it() {
+        let p = Uuid::new_v4();
+        let start = Timestamp::now() - days(400);
+        let stopped = vec![
+            event(p, RTTEventKind::Started, start),
+            event(p, RTTEventKind::Stopped, start + days(14)),
+        ];
+        assert_eq!(compute_active_weeks(&stopped, Timestamp::now()), 2);
+        assert!(!breaches(&stopped, Timestamp::now(), 18));
+        // A reinstatement (FR-173) resumes it at the instant it stopped: the time away is not taken off.
+        let mut reinstated = stopped.clone();
+        reinstated.push(event(p, RTTEventKind::Resumed, start + days(14)));
+        let now = start + days(21);
+        assert_eq!(compute_active_weeks(&reinstated, now), 3);
     }
 
     #[test]

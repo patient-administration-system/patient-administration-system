@@ -6,6 +6,10 @@ crate follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The RTT cockpit flags a breach as soon as the clock passes the target, not a week later, and keeps the earlier start when one is repeated, as the PAS does (FR-253).
+
 ### Security
 
 - In production, `start` refuses an address other than loopback unless `PAS_DASHBOARD_BEHIND_SIGN_IN=true` (DASH-1): these pages have no sign-in, and their forms admit, book and write letters.

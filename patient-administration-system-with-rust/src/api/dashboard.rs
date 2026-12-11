@@ -25,7 +25,7 @@ use crate::api::rest::AppState;
 use crate::db::entities::ward;
 use crate::db::repositories::audit::AuditLogRepository;
 use crate::db::repositories::outbox::OutboxRepository;
-use crate::models::rtt::compute_active_weeks;
+use crate::models::rtt::{breaches, compute_active_weeks};
 
 const TEMPLATE_PAGE: &str = include_str!("../../templates/dashboard.html");
 const TEMPLATE_WARDS: &str = include_str!("../../templates/dashboard_wards.html");
@@ -190,7 +190,7 @@ async fn collect_breaches(state: &AppState) -> Vec<BreachRow> {
         let weeks = compute_active_weeks(&events, now);
         // RCA-DECL-1: a negative threshold is read as none; `max(0)` leaves no other failure.
         let threshold = u32::try_from(p.breach_weeks.max(0)).unwrap_or(0);
-        if weeks > threshold {
+        if breaches(&events, now, threshold) {
             out.push(BreachRow {
                 target_service: p.target_service,
                 person_id_short: short_uuid(p.person_id),
