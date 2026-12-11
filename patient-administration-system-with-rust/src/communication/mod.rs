@@ -20,6 +20,7 @@
 
 pub mod consent;
 pub mod ladder;
+pub mod names;
 pub mod pause;
 pub mod reminders;
 pub mod sender;
@@ -178,7 +179,8 @@ impl CommunicationService {
         extra_context: &serde_json::Value,
     ) -> Result<(String, String)> {
         let mut tctx = tera::Context::new();
-        tctx.insert("patient", person_value);
+        // One shape for the name, whatever the upstream sent (FR-249).
+        tctx.insert("patient", &names::for_templates(person_value));
         // A link to the secure portal, for messages that must not carry the detail themselves
         // ("You have a new message: {{ portal_url }}").
         if let Some(base) = &self.portal_base_url {
