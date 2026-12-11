@@ -80,6 +80,20 @@ async fn run(
     let mut jobs = Jobs::new(db.clone());
     spawn_jobs(&mut jobs, cfg, &db, &publisher, &state)?;
 
+    // The built-in messages exist from the start, so their wording can be read and changed before the first
+    // one is sent (FR-251). Not fatal: a replica that loses the race to create one is told so by the unique
+    // index, and the jobs make any that are missing when they first need them.
+    match patient_administration_system::communication::reminders::ReminderService::new(
+        db.clone(),
+        state.communication.clone(),
+    )
+    .ensure_built_in_templates()
+    .await
+    {
+        Ok(n) => tracing::info!(variants = n, "built-in message templates are in place"),
+        Err(e) => tracing::warn!("could not make the built-in message templates at startup: {e}"),
+    }
+
     // MLLP frames arrive over the dedicated HL7 TCP/mTLS listener (not HTTP bearer auth), so hand it the
     // internal REST router before HTTP auth and HTTP rate limiting wrap the external router.
     let mllp_app = router(state.clone());

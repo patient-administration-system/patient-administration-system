@@ -6,6 +6,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security
+- `ReminderService::ensure_built_in_templates` runs at startup (FR-251); `BUILT_IN_TEMPLATE_NAMES` lists the four messages with wording of their own.
 - `communication::contact_points::choose` picks the upstream contact point for a channel (FR-250): never `use: old` or out of `period`; mobile first for a text, then `rank`, then list order.
 - `communication::names::for_templates` gives every template one shape for `patient.name` (FR-249): `given` is always one string, with `given_names`, `family` and `text`.
 - Migration 84 and `communication::pause`: a database row that `CommunicationService` checks before every send but print (FR-248); `GET`, `PUT`, `DELETE /api/admin/messaging/pause`; the reminder, ladder and offer jobs skip their pass while paused; two new gauges.

@@ -28,6 +28,15 @@ use crate::{Error, Result};
 /// Name administrators edit to change the reminder wording.
 pub const REMINDER_TEMPLATE_NAME: &str = "appointment_reminder";
 
+/// Every message the server has wording of its own for: the reminder, the two later steps of the reminder
+/// ladder, and the offer of a freed slot.
+pub const BUILT_IN_TEMPLATE_NAMES: [&str; 4] = [
+    REMINDER_TEMPLATE_NAME,
+    "appointment_reminder_second",
+    "appointment_reminder_final",
+    "slot_offer",
+];
+
 /// After this many failed delivery attempts for one appointment, stop trying. Without a limit a
 /// carrier outage makes every five-minute scan write a new failed letter for the same appointment,
 /// and a number that bounces is hammered for ever. A person can still follow up (CAP-7).
@@ -119,6 +128,21 @@ impl ReminderService {
             present.push(LetterRepository::create_template(&self.db, &t).await?);
         }
         Ok(present)
+    }
+
+    /// Make sure every built-in message exists, in every required language that has built-in wording
+    /// (FR-251). Run at startup, so an administrator can read and change the words before the first message
+    /// goes out, and not only after. Returns how many variants are active. The same rules as
+    /// [`Self::ensure_templates_named`]: nothing a person wrote or deactivated is touched.
+    pub async fn ensure_built_in_templates(&self) -> Result<usize> {
+        let mut active = 0_usize;
+        for name in BUILT_IN_TEMPLATE_NAMES {
+            let n = self.ensure_templates_named(name).await?.len();
+            active = active
+                .checked_add(n)
+                .ok_or_else(|| Error::internal("template count overflow"))?;
+        }
+        Ok(active)
     }
 
     /// The default-language variant (English unless `PAS_REQUIRED_LOCALES` says otherwise).

@@ -14,7 +14,7 @@ A fresh installation holds no people ([first-appointment tutorial](first-appoint
 curl -s "$BASE/api/letter-templates?limit=5" | jq '.data[] | {name, locale, channels, body_tera}'
 ```
 
-The server makes four messages the first time it needs them, each in English (`en-001`) and Welsh (`cy-001`): `appointment_reminder`, `appointment_reminder_second`, `appointment_reminder_final` and `slot_offer`. Templates that share a `name` are the language versions of one message. The Welsh wording is a first draft that a fluent speaker has not reviewed.
+The server makes four messages when it starts, each in English (`en-001`) and Welsh (`cy-001`), so that you can read and change their wording before any is sent: `appointment_reminder`, `appointment_reminder_second`, `appointment_reminder_final` and `slot_offer`. Templates that share a `name` are the language versions of one message. The Welsh wording is a first draft that a fluent speaker has not reviewed. A version you have changed is never put back to the built-in words, and one you have switched off stays off.
 
 ## 2. What a template can say
 
