@@ -58,26 +58,13 @@ impl Batch {
             out.push_str(&format!(
                 "{},{},{},{},{}\n",
                 r.reference,
-                csv_field(&r.name),
-                csv_field(&r.address),
-                csv_field(&r.subject),
-                csv_field(&r.body)
+                patient_administration_system_domain::csv::field(&r.name),
+                patient_administration_system_domain::csv::field(&r.address),
+                patient_administration_system_domain::csv::field(&r.subject),
+                patient_administration_system_domain::csv::field(&r.body)
             ));
         }
         out
-    }
-}
-
-fn csv_field(v: &str) -> String {
-    let v = if v.starts_with(['=', '+', '-', '@']) {
-        format!("'{v}")
-    } else {
-        v.to_string()
-    };
-    if v.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", v.replace('"', "\"\""))
-    } else {
-        v
     }
 }
 
@@ -97,7 +84,18 @@ fn display_name(p: &crate::upstream::Person) -> String {
         _ => String::new(),
     };
     let family = n.get("family").and_then(|v| v.as_str()).unwrap_or("");
-    format!("{given} {family}").trim().to_string()
+    let parts = format!("{given} {family}").trim().to_string();
+    if !parts.is_empty() {
+        return parts;
+    }
+    // A name with no parts (a mononym, or a full name nobody split) is printed from its text, so the letter
+    // is not addressed to nobody (QUAL-40 finding 10).
+    n.get("text")
+        .and_then(|v| v.as_str())
+        .or_else(|| n.as_str())
+        .map(|t| t.trim().to_string())
+        // RCA-DECL-1: a person with no name at all is printed with a blank name.
+        .unwrap_or(String::new())
 }
 
 pub struct PrintService {
@@ -336,6 +334,21 @@ mod tests {
                 .unwrap(),
         };
         assert_eq!(display_name(&p_no_given), "Evans");
+        for (name, shown) in [
+            (serde_json::json!({ "text": " Björk " }), "Björk"),
+            (serde_json::json!([{ "text": "毛泽东" }]), "毛泽东"),
+            (serde_json::json!("Teller"), "Teller"),
+            (serde_json::json!({}), ""),
+        ] {
+            let p = crate::upstream::Person {
+                id: Uuid::new_v4(),
+                data: serde_json::json!({ "name": name })
+                    .as_object()
+                    .cloned()
+                    .unwrap(),
+            };
+            assert_eq!(display_name(&p), shown);
+        }
 
         let pool = sqlx::postgres::PgPoolOptions::new()
             .connect_lazy("postgres://pas:pas@localhost:5432/pas")

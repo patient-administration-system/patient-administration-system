@@ -108,8 +108,10 @@ impl Report {
                 .map_or_else(String::new, |n| n.to_string())
         };
         for r in &self.rows {
-            let key = csv_field(&r.key);
-            let svc = csv_field(r.service.as_deref().unwrap_or(""));
+            let key = patient_administration_system_domain::csv::field(&r.key);
+            let svc = patient_administration_system_domain::csv::field(
+                r.service.as_deref().unwrap_or(""),
+            );
             out.push_str(&format!(
                 "{key},{svc},{},{},{},{},{},{},{},{},{},,,,,,,,,,,\n",
                 r.booked,
@@ -148,19 +150,6 @@ impl Report {
             self.breaching_pathways,
         ));
         out
-    }
-}
-
-fn csv_field(v: &str) -> String {
-    let v = if v.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        format!("'{v}")
-    } else {
-        v.to_string()
-    };
-    if v.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", v.replace('"', "\"\""))
-    } else {
-        v
     }
 }
 
@@ -512,8 +501,14 @@ mod tests {
 
     #[test]
     fn test_csv_defuses_formulas() {
-        assert_eq!(csv_field("=1+1"), "'=1+1");
-        assert_eq!(csv_field("a,b"), "\"a,b\"");
+        assert_eq!(
+            patient_administration_system_domain::csv::field("=1+1"),
+            "'=1+1"
+        );
+        assert_eq!(
+            patient_administration_system_domain::csv::field("a,b"),
+            "\"a,b\""
+        );
         assert_eq!(GroupBy::parse("day"), Some(GroupBy::Day));
         assert_eq!(GroupBy::parse("schedule"), Some(GroupBy::Schedule));
         assert_eq!(GroupBy::parse("other"), None);

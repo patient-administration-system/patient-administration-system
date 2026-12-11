@@ -90,26 +90,16 @@ impl Report {
         out.push_str(&head.join(","));
         out.push('\n');
         for c in &self.cells {
-            let mut row: Vec<String> = c.dims.iter().map(|(_, v)| csv_field(v)).collect();
+            let mut row: Vec<String> = c
+                .dims
+                .iter()
+                .map(|(_, v)| patient_administration_system_domain::csv::field(v))
+                .collect();
             row.push(c.count.map_or("suppressed".into(), |n| n.to_string()));
             out.push_str(&row.join(","));
             out.push('\n');
         }
         out
-    }
-}
-
-pub(super) fn csv_field(v: &str) -> String {
-    // Also stops a value starting with = + - @ tab or CR from running as a formula in a spreadsheet.
-    let v = if v.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        format!("'{v}")
-    } else {
-        v.to_string()
-    };
-    if v.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", v.replace('"', "\"\""))
-    } else {
-        v
     }
 }
 
@@ -233,7 +223,11 @@ impl RefillReport {
         let num = |v: Option<f64>| v.map_or("suppressed".to_string(), |x| format!("{x:.3}"));
         let int = |v: Option<i64>| v.map_or("suppressed".to_string(), |x| x.to_string());
         for c in &self.cells {
-            let mut row: Vec<String> = c.dims.iter().map(|(_, v)| csv_field(v)).collect();
+            let mut row: Vec<String> = c
+                .dims
+                .iter()
+                .map(|(_, v)| patient_administration_system_domain::csv::field(v))
+                .collect();
             row.extend([
                 int(c.resolved),
                 int(c.refilled),

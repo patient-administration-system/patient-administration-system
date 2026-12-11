@@ -6,6 +6,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security
+- `domain::csv::field` replaces three private copies of the CSV cell writer; the print file gains the tab and carriage-return defusing the other two had. `printing::display_name` falls back to a name's `text`.
 - Outbound HL7 v2 escapes every value that came from a person, an appointment, a bed or configuration (NFR-47); before, only identifiers and the referral reference were. PID-5 keeps a name with no family part (`^Given`) and writes a text-only name whole in its first component.
 - Migration 82: the database refuses `UPDATE`, `DELETE` and `TRUNCATE` on `audit_log` (NFR-46). Nothing in the application did any of them; now nothing can.
 - With per-user authentication, a verified person's or carrier's `X-User-Ip` and `X-User-Agent` are replaced with the connection's peer address and the request's `User-Agent` before the audit row is written; only a trusted service may name them. An `X-User-Ip` that is not an IP address is dropped in every mode (NFR-44).

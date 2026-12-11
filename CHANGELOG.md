@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **CSV:** the three copies of the code that writes one CSV cell are one (`domain::csv::field`). The mail house's print file now also defuses a cell that starts with a tab or a carriage return, as the report and analytics files already did. A printed letter for a person whose name is held only as text is no longer addressed to a blank name.
 - **Security fix, outbound HL7 v2 (NFR-47, SEC-8):** a name, address, telephone number, reason for an appointment or bed code containing `|`, `^`, `&`, `~`, `\` or a line break was written into ADT and SIU messages unescaped, so it could add a field or a segment to what a downstream system received. Every such value is now escaped. A downstream system that compared raw PID-5 text will see escape sequences where it saw the bare character before.
 - **Names (QUAL-40 finding 10):** a person whose name has no family part, or is held only as text, is no longer sent with an empty PID-5 or shown with a blank name.
 - **Accessibility:** the 400% zoom (320 pixel) reflow and WCAG 1.4.12 text-spacing checks now run on every signed-in page, not only the pages a patient reaches from a message. They found nothing to fix.
