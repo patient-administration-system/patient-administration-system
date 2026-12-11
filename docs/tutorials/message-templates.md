@@ -1,6 +1,6 @@
 # Guide: writing a message to patients
 
-A reminder, an offer of a freed slot and any message a member of staff sends are each rendered from a **template**: a subject and a body with placeholders, one per language. This guide shows what a template can say, how to check what it will cost as a text, and how to change one safely. Every call below was run against a development server on 2026-12-11; the answers shown are what it gave.
+A reminder, an offer of a freed slot and any message a member of staff sends are each rendered from a **template**: a subject and a body with placeholders, one per language. This guide shows what a template can say, how to check what it will cost as a text, and how to change one safely. Every call below but the last is run as written by `just demos` in CI, so it stays true; the answers shown are what a development server gave on 2026-12-11.
 
 **Development only.** Use made-up data. `BASE` is the API (default `http://localhost:8080`). If the API was started with `PAS_REQUIRE_AUTH=true`, add `-H "Authorization: Bearer $(cat .dev-auth/service.token)"` to each call.
 

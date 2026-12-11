@@ -10,7 +10,9 @@
 #   2. runs `demo-appointment.sh` for a patient nobody has used, which must book;
 #   3. runs it again for the same patient, which must find that booking and book nothing;
 #   4. with KEYCLOAK_URL set, runs it for the development realm's `patient`, identity check included;
-#   5. runs a copy of each script with one field it reads renamed, which must fail. A demo that carried on
+#   5. runs the shell blocks of docs/tutorials/message-templates.md as they are written (all but the one that
+#      needs a person service);
+#   6. runs a copy of each script with one field it reads renamed, which must fail. A demo that carried on
 #      past a missing field would pass here for ever.
 #
 # PAS_SERVER_BIN and PAS_SEED_BIN name built binaries; without them the script uses `cargo run`.
@@ -98,6 +100,33 @@ if [ -n "${KEYCLOAK_URL:-}" ]; then
 else
   echo "skipped: the Keycloak half of demo-appointment.sh (KEYCLOAK_URL is not set)"
 fi
+
+# The message-template guide's own commands (DOC-7): its shell blocks are cut out in order and run as they are
+# written, so the guide cannot rot unseen. The fifth block needs a person service and is not run.
+guide="$root/docs/tutorials/message-templates.md"
+awk -v dir="$work" '
+  /^```sh$/ { n++; f = dir "/guide-" n ".sh"; print "set -euo pipefail" > f; on = 1; next }
+  /^```$/   { on = 0 }
+  on         { print >> f }
+' "$guide"
+if [ ! -f "$work/guide-5.sh" ] || [ -f "$work/guide-6.sh" ]; then
+  echo "the guide no longer has five shell blocks: bring scripts/demo-test.sh up to date with it" >&2
+  exit 1
+fi
+# edit FILE FROM TO: `sed` must change the file, or the step after it proves nothing.
+edit() {
+  sed "s/$2/$3/" "$1" >"$1.new"
+  if cmp -s "$1" "$1.new"; then echo "the text to replace is not in the guide: $2" >&2; exit 1; fi
+  mv "$1.new" "$1"
+}
+# A name nobody has used, so a second run on the same database adds a new message and is not refused.
+edit "$work/guide-3.sh" '"name": "clinic_moved"' "\"name\": \"clinic_moved_$(new_id | cut -c1-8)\""
+step "guide: the built-in templates are listed" "appointment_reminder" bash "$work/guide-1.sh"
+step "guide: a body is costed as a text" '"segments": 1' bash "$work/guide-2.sh"
+step "guide: a message is added in every required language" '"cy-001"' bash "$work/guide-3.sh"
+template="$(grep -m1 -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' "$work/out.txt" || true)"
+edit "$work/guide-4.sh" '^id=.*' "id=$template"
+step "guide: a template is changed with If-Match" "Reply HELP to talk to us." bash "$work/guide-4.sh"
 
 # One renamed field each. `sed` must change the file, or the check proves nothing.
 mutant() { # file, from, to
