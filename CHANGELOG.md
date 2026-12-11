@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Fix, audit actor:** with a shared API token or no token (trusted-caller mode), changes made through the UI were audited with no actor, and pausing messages from the UI was refused. The person the UI acts for (`X-On-Behalf-Of`) is now recorded when the request names no `X-User-Id`. Per-user token deployments were not affected.
 - **A daily copy of the audit log (FR-252, SEC-11):** `GET /api/audit/export` gives a day's audit rows as JSON lines with their SHA-256 on the last line. Keep each day's file in storage the PAS cannot write to; exporting the same day again and comparing the digest shows whether any row was added, changed or removed since.
 - **Metrics, breaking:** the background-job metrics (`pas_job_runs_total`, `pas_job_last_success_timestamp_seconds`, `pas_job_failures_in_a_row`) label the job `task`, not `job`. Prometheus sets `job` on every scraped series and renamed the server's to `exported_job`, so the example reminder alert could never fire. Change any dashboard or rule that used `job=` or `exported_job=` for these. The example alert rules now have `promtool` tests, run in CI.
 - **Messaging pause in the UI (FR-248):** an administrator can pause and resume every outgoing message to patients from the reminders page, with a reason, and sees who paused them and since when. The 11 new strings are first drafts in every locale but English.

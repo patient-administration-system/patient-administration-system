@@ -21,7 +21,7 @@ The generated contract is the OpenAPI document served at `/api-docs/openapi.json
 | `POST /api/letters/generate` | Render and send one letter |
 | `GET /api/waitlist?service=` | Waitlist for a service |
 
-Authentication: per-user PASETO v4.public tokens verified offline (`PAS_PASETO_KEYS_URL`); or, if that is unset, one shared bearer token; or none in trusted-caller mode. With per-user tokens the audit user id is the verified `sub`, a client `X-User-Id` is discarded, and only a `svc=true` service may add `X-On-Behalf-Of`. Verified by `tests/user_auth_test.rs`. `PAS_REQUIRE_AUTH=true` refuses to start without per-user auth. The UI's server still enforces what a patient may see (NFR-3).
+Authentication: per-user PASETO v4.public tokens verified offline (`PAS_PASETO_KEYS_URL`); or, if that is unset, one shared bearer token; or none in trusted-caller mode. With per-user tokens the audit user id is the verified `sub`, a client `X-User-Id` is discarded, and only a `svc=true` service may add `X-On-Behalf-Of`. With a shared token or in trusted-caller mode the caller is taken at its word: the audit user id is `X-User-Id`, or, when there is none, the person named in `X-On-Behalf-Of` (as the UI's server sends); before 2026-12-11 such a request was recorded with no actor, and the messaging pause (FR-248), which needs one, was refused. Verified by `tests/user_auth_test.rs`. `PAS_REQUIRE_AUTH=true` refuses to start without per-user auth. The UI's server still enforces what a patient may see (NFR-3).
 
 Routes use `{param}` syntax (axum 0.8).
 

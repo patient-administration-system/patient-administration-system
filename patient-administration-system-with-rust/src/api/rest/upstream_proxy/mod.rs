@@ -59,7 +59,15 @@ pub fn user_context_from_headers(headers: &HeaderMap) -> UserContext {
             .map(std::string::ToString::to_string)
     };
     UserContext {
-        user_id: take("x-user-id"),
+        // With per-user tokens the middleware always sets `x-user-id` from the verified token. In the shared-token
+        // and trusted-caller modes a service such as the UI's server names the person it acts for in
+        // `x-on-behalf-of` and no `x-user-id`: without this, every change made through the UI was recorded with no
+        // actor, and an action that needs one (FR-248's pause) was refused.
+        user_id: take("x-user-id")
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| {
+                take(crate::api::rest::user_auth::ON_BEHALF_OF).filter(|s| !s.trim().is_empty())
+            }),
         user_ip: take("x-user-ip")
             .and_then(|v| v.trim().parse::<std::net::IpAddr>().ok())
             .map(|ip| ip.to_string()),
@@ -113,6 +121,31 @@ fn default_limit() -> u32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_person_a_trusted_service_acts_for_is_the_actor_when_it_names_no_user() {
+        use axum::http::{HeaderMap, HeaderValue};
+        let mut h = HeaderMap::new();
+        h.insert("x-on-behalf-of", HeaderValue::from_static("admin-1"));
+        assert_eq!(
+            super::user_context_from_headers(&h).user_id.as_deref(),
+            Some("admin-1")
+        );
+        // An X-User-Id (set from the verified token when there is one) wins.
+        h.insert(
+            "x-user-id",
+            HeaderValue::from_static("svc:pas-ui for admin-1"),
+        );
+        assert_eq!(
+            super::user_context_from_headers(&h).user_id.as_deref(),
+            Some("svc:pas-ui for admin-1")
+        );
+        // Blank names are no name.
+        let mut blank = HeaderMap::new();
+        blank.insert("x-user-id", HeaderValue::from_static(" "));
+        blank.insert("x-on-behalf-of", HeaderValue::from_static(""));
+        assert_eq!(super::user_context_from_headers(&blank).user_id, None);
+    }
+
     use super::*;
     use axum::http::HeaderValue;
 
