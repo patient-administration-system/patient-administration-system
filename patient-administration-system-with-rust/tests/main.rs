@@ -62,6 +62,7 @@ mod fhir_samples_dump_test;
 mod fr247_audit_actor_test;
 mod fr248_messaging_pause_test;
 mod fr249_template_names_test;
+mod fr250_contact_points_test;
 mod health_test;
 mod hub2_hl7_dedupe_test;
 mod hub3_mllp_listener_test;
