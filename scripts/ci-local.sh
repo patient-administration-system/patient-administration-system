@@ -44,12 +44,21 @@ database_epoch() {
   fi
 }
 
-check_clock() {
+# The database clock less this machine's, in seconds, on stdout; 1 if it cannot be read, 3 if past the limit.
+clock_skew() {
   local db host skew
-  db="$(database_epoch)" || { echo "could not read the database clock on $PGHOST:$PGPORT" >&2; exit 1; }
+  db="$(database_epoch)" || { echo "could not read the database clock on $PGHOST:$PGPORT" >&2; return 1; }
   host="$(date +%s)"
   skew=$(( db - host ))
-  if (( ${skew#-} > max_skew )); then
+  echo "$skew"
+  (( ${skew#-} <= max_skew )) || return 3
+}
+
+check_clock() {
+  local skew code=0
+  skew="$(clock_skew)" || code=$?
+  if (( code == 1 )); then exit 1; fi
+  if (( code == 3 )); then
     echo "refusing to run: the database clock is ${skew}s from this machine's (limit ${max_skew}s)." >&2
     echo "Restart the database's virtual machine, then run again." >&2
     exit 3
@@ -89,7 +98,14 @@ for job in $jobs; do
   log="$out/$job.log"
   echo "--- $job"
   from="$(date +%s)"
-  if (cd "$worktree" && just "$job") >"$log" 2>&1; then status=passed; else status=failed; failed=1; fi
+  # The clock is checked again before the database job: a long build can outlast it (a sleeping laptop, a virtual
+  # machine that fell behind), and then a dozen time-window tests fail in a way that looks like the code's fault.
+  skew=0 code=0
+  if [[ "$job" == rust-db ]]; then skew="$(clock_skew)" || code=$?; fi
+  if (( code )); then
+    echo "not run: the database clock is ${skew:-unreadable}s from this machine's (limit ${max_skew}s); resync it and run this job again" >"$log"
+    status=failed; failed=1
+  elif (cd "$worktree" && just "$job") >"$log" 2>&1; then status=passed; else status=failed; failed=1; fi
   took=$(( $(date +%s) - from ))
   printf '%s\t%s\t%s\n' "$job" "$status" "$took" >>"$results"
   echo "    $status in ${took}s"
