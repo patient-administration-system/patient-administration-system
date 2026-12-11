@@ -10,6 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `communication::contact_points::choose` picks the upstream contact point for a channel (FR-250): never `use: old` or out of `period`; mobile first for a text, then `rank`, then list order.
 - HL7 v2 PID-13 uses `contact_points::usable`: no `old`, out-of-period or email entry; lower `rank`, then list order (FR-250).
 - **Breaking (metrics):** background-job metrics label the job `task` instead of `job`, which Prometheus reserves for the scrape (it renamed ours to `exported_job`).
+- `GET /api/audit/export` (FR-252): a closed window of at most 24 hours of `audit_log` as `application/x-ndjson`, with a trailer giving the row count and SHA-256.
 - `communication::names::for_templates` gives every template one shape for `patient.name` (FR-249): `given` is always one string, with `given_names`, `family` and `text`.
 - Migration 84 and `communication::pause`: a database row that `CommunicationService` checks before every send but print (FR-248); `GET`, `PUT`, `DELETE /api/admin/messaging/pause`; the reminder, ladder and offer jobs skip their pass while paused; two new gauges.
 - `domain::csv::field` replaces three private copies of the CSV cell writer; the print file gains the tab and carriage-return defusing the other two had. `printing::display_name` falls back to a name's `text`.

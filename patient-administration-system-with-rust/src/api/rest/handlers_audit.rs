@@ -353,3 +353,222 @@ pub async fn export_balp(
     )
         .into_response()
 }
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+pub struct ExportQuery {
+    /// Start of the window (inclusive); defaults to the start of yesterday (UTC), or to `to` less 24 hours.
+    pub from: Option<jiff::Timestamp>,
+    /// End of the window (exclusive); defaults to `from` plus 24 hours.
+    pub to: Option<jiff::Timestamp>,
+}
+
+/// The longest window one export covers: a day, so an export is a day's file and fits in memory.
+const EXPORT_MAX_HOURS: i64 = 24;
+/// How long ago a window must have closed: a row written by a request still running (or on a database whose
+/// clock is a little behind) could otherwise land in it after the export, and a later export of the same window
+/// would then differ although nothing was changed.
+const EXPORT_SETTLE_MINUTES: i64 = 5;
+/// Rows read from the database at a time.
+const EXPORT_BATCH: i64 = 1000;
+/// The same, as a count of rows read.
+const EXPORT_BATCH_ROWS: usize = 1000;
+
+/// The window an export covers: closed, at most a day, and ended at least five minutes before `now` (FR-252).
+pub(crate) fn export_window(
+    q: &ExportQuery,
+    now: jiff::Timestamp,
+) -> crate::Result<(jiff::Timestamp, jiff::Timestamp)> {
+    let day = jiff::SignedDuration::from_hours(EXPORT_MAX_HOURS);
+    let (from, to) = match (q.from, q.to) {
+        (Some(f), Some(t)) => (f, t),
+        (Some(f), None) => (f, crate::time::plus(f, day)?),
+        (None, Some(t)) => (crate::time::minus(t, day)?, t),
+        (None, None) => {
+            let today = crate::time::start_of_utc_day(crate::time::utc_date(now));
+            (crate::time::minus(today, day)?, today)
+        }
+    };
+    if to <= from {
+        return Err(crate::Error::validation("to must be after from"));
+    }
+    if to.duration_since(from) > day {
+        return Err(crate::Error::validation(
+            "an export covers at most 24 hours; export each day on its own",
+        ));
+    }
+    let settled = crate::time::minus(now, jiff::SignedDuration::from_mins(EXPORT_SETTLE_MINUTES))?;
+    if to > settled {
+        return Err(crate::Error::validation(
+            "the window must have ended at least five minutes ago, so that no row can still arrive in it",
+        ));
+    }
+    Ok((from, to))
+}
+
+/// The SHA-256 of `bytes`, as lowercase hex.
+fn sha256_hex(digest: &[u8]) -> String {
+    use std::fmt::Write as _;
+    digest.iter().fold(String::with_capacity(64), |mut s, b| {
+        // Writing to a String cannot fail.
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
+/// `GET /api/audit/export?from=…&to=…`: every audit row in a closed window of at most 24 hours, oldest first,
+/// one JSON object a line, then a last line with the window, the number of rows and the SHA-256 of the lines
+/// before it (FR-252). A deployment copies each day's export to storage that cannot be changed; exporting the
+/// same window again later and comparing the digest shows whether any row in it was changed, added or removed
+/// since. The export is itself audited (in a later window, never its own).
+#[utoipa::path(
+    get,
+    path = "/api/audit/export",
+    tag = "Audit",
+    params(ExportQuery),
+    responses(
+        (status = 200, description = "Newline-delimited JSON (`application/x-ndjson`): one audit row a line, oldest first, then `{\"export\":\"audit_log\",\"from\",\"to\",\"rows\",\"sha256\"}`"),
+        (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
+        (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
+    )
+)]
+pub async fn export_ndjson(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Query(q): Query<ExportQuery>,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    use sha2::{Digest, Sha256};
+
+    use crate::db::entities::audit_log;
+
+    let (from, to) = match export_window(&q, state.clock.now()) {
+        Ok(w) => w,
+        Err(e) => return error_to_response(e).into_response(),
+    };
+    let mut body = String::new();
+    let mut hasher = Sha256::new();
+    let mut count: u64 = 0;
+    let mut after: Option<(jiff::Timestamp, Uuid)> = None;
+    loop {
+        let (sql, params): (&str, Vec<crate::db::sql::Param>) = match after {
+            None => (
+                "SELECT * FROM audit_log WHERE at >= $1 AND at < $2 ORDER BY at, id LIMIT $3",
+                vec![from.into(), to.into(), EXPORT_BATCH.into()],
+            ),
+            Some((at, id)) => (
+                "SELECT * FROM audit_log WHERE at >= $1 AND at < $2 AND (at, id) > ($3, $4) \
+                 ORDER BY at, id LIMIT $5",
+                vec![
+                    from.into(),
+                    to.into(),
+                    at.into(),
+                    id.into(),
+                    EXPORT_BATCH.into(),
+                ],
+            ),
+        };
+        let rows = match state
+            .db
+            .all_as::<audit_log::Model>(crate::db::sql::Stmt::new(sql, params))
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => return error_to_response(e).into_response(),
+        };
+        for row in &rows {
+            let line = match serde_json::to_string(row) {
+                Ok(l) => l,
+                Err(e) => {
+                    return error_to_response(crate::Error::internal(e.to_string()))
+                        .into_response();
+                }
+            };
+            hasher.update(line.as_bytes());
+            hasher.update(b"\n");
+            body.push_str(&line);
+            body.push('\n');
+            count = match patient_administration_system_domain::arith::add("rows", count, 1) {
+                Ok(n) => n,
+                Err(e) => return error_to_response(e).into_response(),
+            };
+        }
+        match rows.last() {
+            Some(last) if rows.len() >= EXPORT_BATCH_ROWS => {
+                after = Some((last.at, last.id));
+            }
+            _ => break,
+        }
+    }
+    let digest = sha256_hex(&hasher.finalize());
+    let ctx = crate::api::rest::handlers::request_audit_ctx(&headers);
+    if let Err(e) = AuditLogRepository::log_with(
+        &state.db,
+        "audit_export",
+        Uuid::new_v4(),
+        "export_ndjson",
+        None,
+        None,
+        None,
+        Some(serde_json::json!({ "from": from, "to": to, "rows": count, "sha256": digest })),
+        &ctx,
+    )
+    .await
+    {
+        return error_to_response(e).into_response();
+    }
+    let trailer = serde_json::json!({
+        "export": "audit_log", "from": from, "to": to, "rows": count, "sha256": digest,
+    });
+    body.push_str(&trailer.to_string());
+    body.push('\n');
+    (
+        [(axum::http::header::CONTENT_TYPE, "application/x-ndjson")],
+        body,
+    )
+        .into_response()
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::{ExportQuery, export_window, sha256_hex};
+    use crate::time::utc;
+
+    fn q(from: Option<jiff::Timestamp>, to: Option<jiff::Timestamp>) -> ExportQuery {
+        ExportQuery { from, to }
+    }
+
+    #[test]
+    fn with_no_window_an_export_is_yesterday_in_utc() {
+        let now = utc(2026, 12, 11, 10, 30, 0);
+        let (from, to) = export_window(&q(None, None), now).unwrap();
+        assert_eq!(from, utc(2026, 12, 10, 0, 0, 0));
+        assert_eq!(to, utc(2026, 12, 11, 0, 0, 0));
+    }
+
+    #[test]
+    fn a_window_is_closed_at_most_a_day_and_ended_five_minutes_ago() {
+        let now = utc(2026, 12, 11, 10, 30, 0);
+        let at = |h, m| utc(2026, 12, 11, h, m, 0);
+        // One end given: the other is a day away.
+        assert_eq!(
+            export_window(&q(Some(at(1, 0)), None), utc(2026, 12, 12, 2, 0, 0)).unwrap(),
+            (at(1, 0), utc(2026, 12, 12, 1, 0, 0))
+        );
+        assert_eq!(
+            export_window(&q(None, Some(at(9, 0))), now).unwrap(),
+            (utc(2026, 12, 10, 9, 0, 0), at(9, 0))
+        );
+        // Ended exactly five minutes ago: allowed; four minutes ago: refused.
+        assert!(export_window(&q(Some(at(9, 0)), Some(at(10, 25))), now).is_ok());
+        assert!(export_window(&q(Some(at(9, 0)), Some(at(10, 26))), now).is_err());
+        // Back to front, empty, or longer than a day: refused.
+        assert!(export_window(&q(Some(at(9, 0)), Some(at(8, 0))), now).is_err());
+        assert!(export_window(&q(Some(at(9, 0)), Some(at(9, 0))), now).is_err());
+        assert!(export_window(&q(Some(utc(2026, 12, 9, 8, 59, 0)), Some(at(9, 0))), now).is_err());
+    }
+
+    #[test]
+    fn the_digest_is_lowercase_hex_of_every_byte() {
+        assert_eq!(sha256_hex(&[0x00, 0x0f, 0xab, 0xff]), "000fabff");
+    }
+}

@@ -1084,6 +1084,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/audit/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * `GET /api/audit/export?from=…&to=…`: every audit row in a closed window of at most 24 hours, oldest first,
+     *     one JSON object a line, then a last line with the window, the number of rows and the SHA-256 of the lines
+     *     before it (FR-252). A deployment copies each day's export to storage that cannot be changed; exporting the
+     *     same window again later and comparing the digest shows whether any row in it was changed, added or removed
+     *     since. The export is itself audited (in a later window, never its own).
+     */
+    get: operations["get_api_audit_export"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/audit/recent": {
     parameters: {
       query?: never;
@@ -15916,6 +15939,43 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["ApiResponse_Vec_audit.Entry"];
         };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_audit_export: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Start of the window (inclusive); defaults to the start of yesterday (UTC), or to `to` less 24 hours. */
+        from: string | null;
+        /** @description End of the window (exclusive); defaults to `from` plus 24 hours. */
+        to: string | null;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Newline-delimited JSON (`application/x-ndjson`): one audit row a line, oldest first, then `{"export":"audit_log","from","to","rows","sha256"}` */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {

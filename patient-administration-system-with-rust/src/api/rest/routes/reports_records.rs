@@ -37,6 +37,7 @@ pub(super) fn support() -> Router<AppState> {
         .route("/api/noshow/model-card", get(handlers_noshow::model_card))
         .route("/api/noshow/reviews", post(handlers_noshow::record_review))
         .route("/api/audit/balp", get(handlers_audit::export_balp))
+        .route("/api/audit/export", get(handlers_audit::export_ndjson))
         .route(
             "/api/noshow/fairness-audit",
             get(handlers_noshow::fairness_audit),

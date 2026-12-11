@@ -55,7 +55,7 @@ Every figure here comes from the database the deployment already has; nothing ne
 Read these with their limits in mind:
 
 - **The address and client in an audit row are trustworthy only with per-user authentication on** (`PAS_REQUIRE_AUTH=true`). Then they are the connection's own for a person calling directly, and what the trusted UI server passed for a person using the UI (NFR-44). Without it the caller writes them. The web UI passes no address today (SEC-5), so those rows have none.
-- **The audit log cannot be changed through the application's database connection** (NFR-46). A database administrator can remove that protection, and the PAS keeps no copy of the log elsewhere: if the database host itself is in doubt, so is the log. Ship the log, or the `balp` export, to a store the application cannot write to if that matters to you.
+- **The audit log cannot be changed through the application's database connection** (NFR-46). A database administrator can remove that protection, and the PAS keeps no copy of the log elsewhere by itself: if the database host itself is in doubt, so is the log. Copy it out every day with `GET /api/audit/export` (FR-252: yesterday's rows as JSON lines and their SHA-256) to a store the application cannot write to; to check a day later, export it again and compare the `sha256` on the last line with the copy's.
 - **The logs carry no personal data by design** (a test reads every line), so they show what was called and by which token subject, not whose record. Join them to the audit log by time and request id.
 - **Searches and lists are not audited per patient.** A `read` row is for a read of one patient's records; a list of a clinic's appointments is recorded in the request log only.
 - **Log retention is the deployment's.** The server writes to standard output; how long that is kept is set wherever the logs are collected.
@@ -88,7 +88,7 @@ Read these with their limits in mind:
 Stated so nobody finds out during an incident:
 
 - No revocation of an issued token, and no "sign everyone out" switch in the PAS: both are done in the identity provider.
-- No copy of the audit log outside the database, and no alert when a row is refused by the append-only trigger.
+- The daily copy of the audit log (FR-252) is an API call: nothing schedules it or ships it, and no alert fires when a row is refused by the append-only trigger.
 - Alerting is an example only: [`alerts/pas.rules.yml`](alerts/pas.rules.yml) has Prometheus rules for the metrics (`GET /api/admin/metrics`), with thresholds that are guesses and have never run against a live service. Who is paged, and through what, is the deployment's to set up.
 - The pause (FR-248) does not recall a message already handed to a carrier, and does not stop what the identity provider sends.
 - Nobody has run this page as an exercise.

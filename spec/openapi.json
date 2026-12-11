@@ -23831,6 +23831,59 @@
         ]
       }
     },
+    "/api/audit/export": {
+      "get": {
+        "operationId": "get_api_audit_export",
+        "parameters": [
+          {
+            "description": "Start of the window (inclusive); defaults to the start of yesterday (UTC), or to `to` less 24 hours.",
+            "in": "path",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "End of the window (exclusive); defaults to `from` plus 24 hours.",
+            "in": "path",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newline-delimited JSON (`application/x-ndjson`): one audit row a line, oldest first, then `{\"export\":\"audit_log\",\"from\",\"to\",\"rows\",\"sha256\"}`"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/audit/export?from=…&to=…`: every audit row in a closed window of at most 24 hours, oldest first,\none JSON object a line, then a last line with the window, the number of rows and the SHA-256 of the lines\nbefore it (FR-252). A deployment copies each day's export to storage that cannot be changed; exporting the\nsame window again later and comparing the digest shows whether any row in it was changed, added or removed\nsince. The export is itself audited (in a later window, never its own).",
+        "tags": [
+          "Audit"
+        ]
+      }
+    },
     "/api/audit/recent": {
       "get": {
         "operationId": "get_api_audit_recent",

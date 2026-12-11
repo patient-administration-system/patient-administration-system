@@ -433,6 +433,7 @@ impl utoipa::Modify for Credentials {
         crate::api::rest::handlers_audit::list_for_entity,
         crate::api::rest::handlers_audit::list_for_actor,
         crate::api::rest::handlers_audit::export_balp,
+        crate::api::rest::handlers_audit::export_ndjson,
         crate::api::rest::handlers_audit::list_local_for_person,
         crate::api::rest::handlers_subject_access::subject_access,
         crate::api::rest::handlers_disclosures::list,
