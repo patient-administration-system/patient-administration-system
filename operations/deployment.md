@@ -44,6 +44,7 @@ The restore reports `current user cannot be dropped` and `role "pas" already exi
 |---|---|---|
 | `DATABASE_URL` | API | Connection string |
 | `DB_URL`, `DB_URL_FILE` | Operator pages | Connection string for `patient-administration-system-frontend` |
+| `PAS_DASHBOARD_BEHIND_SIGN_IN` | Operator pages | The operator pages have no sign-in of their own. In production they refuse to start on an address other than loopback (`BINDING=127.0.0.1`) unless this is `true`, which says that a sign-in proxy, or a network only operators reach, stands in front of them (DASH-1). Their forms admit, book and write letters |
 | `PAS_PASETO_KEYS_URL` / `PAS_PASETO_KEYS_JSON`, `PAS_PASETO_ISSUER`, `PAS_PASETO_AUDIENCE` | API | Per-user authentication: PASETO v4.public keys (JWKS-style), expected issuer and audience. Keys re-fetched every `PAS_PASETO_KEYS_REFRESH_SECS` (default 300) |
 | `PAS_CARRIER_SECRETS` | API | One signing secret per message carrier: `twilio=<16+ chars>,whatsapp=<old>|<new>`. A carrier signs `timestamp.body` with HMAC-SHA256 (`X-Carrier-Id`, `X-Carrier-Timestamp`, `X-Carrier-Signature: sha256=<hex>`); it can reach `/api/write-back/*` only. To rotate, list both secrets with `|`, move the carrier over, then drop the old one |
 | `PAS_REMINDER_LADDER` | API | `true` runs the reminder ladder (CAP-13) instead of the single reminder. `PAS_REMINDER_STEPS` (default `main=7d,second=4d,call=3d,final=24h`), `PAS_REMINDER_MAX_TOUCHES` (default 4), `PAS_LINK_BASE_URL` (the UI's public address; links are `<base>/r/<token>`) |

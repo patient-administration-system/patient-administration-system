@@ -86,6 +86,8 @@ All write flows (POST endpoints) go through the PAS Axum API so audit + outbox e
 | `APP_ENV` | `development` in a debug build, `production` in a release build | `production` turns on HSTS and refuses to boot without `DB_URL` |
 | `HTTP_CONTENT_SECURITY_POLICY` | the policy in `src/app.rs` | Replaces the `content-security-policy` header. Every environment sends the same one, so a page that breaks under it breaks in development first |
 | `PORT` | `1241` | The port to listen on |
+| `BINDING` | `localhost`; `0.0.0.0` in production | The address to listen on |
+| `PAS_DASHBOARD_BEHIND_SIGN_IN` | unset | These pages have no sign-in. In production, `start` refuses an address other than loopback unless this is `true`: set it only when a sign-in proxy, or a network only operators reach, stands in front (DASH-1) |
 | `PAS_API_URL` | `http://localhost:8080` | Base URL for the PAS Axum API — every write flow routes through it |
 | `PAS_COOKIE_SECURE` | follows the environment | The `pas_csrf` cookie carries the `Secure` flag (HTTPS-only) everywhere production-like, and not in development or test, so plaintext-HTTP localhost works. `1` / `true` / `yes` turns it on and `0` / `false` / `no` turns it off, whatever the environment. |
 
@@ -133,7 +135,7 @@ Patterns the crate uses:
 - **`Routes::new().prefix("/x").add("/y", get(handler))`** for routing; routes are aggregated in `App::routes`.
 
 Not in v0.1.0:
-- No login / session middleware. Add via `axum-login` when you need it. CSRF is in place so the foundation for authenticated write flows is ready.
+- No login / session middleware. In production the service will not listen beyond loopback unless `PAS_DASHBOARD_BEHIND_SIGN_IN=true` says something in front signs operators in (DASH-1). CSRF is in place so the foundation for authenticated write flows is ready.
 - Static asset folder (`assets/static/`) is empty — drop a favicon / custom CSS file in if you want one.
 
 ## See also

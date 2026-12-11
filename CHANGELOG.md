@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Operator pages, breaking for some deployments (DASH-1):** in production the operator pages, which have no sign-in, refuse to start on an address other than loopback unless `PAS_DASHBOARD_BEHIND_SIGN_IN=true` says a sign-in proxy or a private network stands in front.
 - **Fix, audit actor:** with a shared API token or no token (trusted-caller mode), changes made through the UI were audited with no actor, and pausing messages from the UI was refused. The person the UI acts for (`X-On-Behalf-Of`) is now recorded when the request names no `X-User-Id`. Per-user token deployments were not affected.
 - **A daily copy of the audit log (FR-252, SEC-11):** `GET /api/audit/export` gives a day's audit rows as JSON lines with their SHA-256 on the last line. Keep each day's file in storage the PAS cannot write to; exporting the same day again and comparing the digest shows whether any row was added, changed or removed since.
 - **Metrics, breaking:** the background-job metrics (`pas_job_runs_total`, `pas_job_last_success_timestamp_seconds`, `pas_job_failures_in_a_row`) label the job `task`, not `job`. Prometheus sets `job` on every scraped series and renamed the server's to `exported_job`, so the example reminder alert could never fire. Change any dashboard or rule that used `job=` or `exported_job=` for these. The example alert rules now have `promtool` tests, run in CI.

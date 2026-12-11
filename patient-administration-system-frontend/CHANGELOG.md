@@ -6,6 +6,10 @@ crate follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- In production, `start` refuses an address other than loopback unless `PAS_DASHBOARD_BEHIND_SIGN_IN=true` (DASH-1): these pages have no sign-in, and their forms admit, book and write letters.
+
 ### Changed
 
 - axa 0.14 to 0.15, and `axa-test` 0.6 (AXA-12). No code change: what 0.15 adds (unique and cron jobs in the job queues, `axa::mail`, `axa::storage`) is not used here, and nothing here runs a job queue on `connect_existing`, the one case that needs a setup migration first.

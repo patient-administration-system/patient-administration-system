@@ -26,6 +26,42 @@ const STATIC_FOLDER: &str = "assets/static";
 const PAGE_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
                         img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
+/// Set to `true` when something in front of these pages signs operators in, or only a private network
+/// reaches them (DASH-1).
+pub const BEHIND_SIGN_IN: &str = "PAS_DASHBOARD_BEHIND_SIGN_IN";
+
+/// Whether an address is this machine only.
+fn is_loopback(binding: &str) -> bool {
+    let host = binding.trim().trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// DASH-1: these pages have no sign-in of their own, and their forms admit, book and write letters through
+/// the PAS API. In production they listen beyond this machine only when the deployment says that a sign-in
+/// proxy or a private network stands in front ([`BEHIND_SIGN_IN`]). The reason to refuse, or `None`.
+fn exposure_refusal(
+    environment: &Environment,
+    binding: &str,
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
+    if !environment.is_production_like() || is_loopback(binding) {
+        return None;
+    }
+    let vouched = lookup(BEHIND_SIGN_IN)
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+    if vouched {
+        return None;
+    }
+    Some(format!(
+        "the operator pages have no sign-in of their own and would listen on {binding}: bind to 127.0.0.1 \
+         (BINDING) and reach them through an authenticating proxy, or set {BEHIND_SIGN_IN}=true once one, or a \
+         private network only operators reach, stands in front (operations/deployment.md, DASH-1)"
+    ))
+}
+
 pub struct App;
 
 fn defaults() -> Defaults {
@@ -154,6 +190,11 @@ impl App {
         } else {
             cli.config_from_lookup(&environment, &defaults(), lookup)?
         };
+        if matches!(cli.command, Command::Start { .. })
+            && let Some(refusal) = exposure_refusal(&environment, &config.server.binding, lookup)
+        {
+            return Err(Error::string(&refusal));
+        }
         let ctx = Self::context(environment, config).await?;
         axa::logger::init(env!("CARGO_CRATE_NAME"), &ctx.config.logger);
         match cli.command {
@@ -174,6 +215,30 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn production_refuses_to_expose_the_operator_pages_unless_told_a_sign_in_stands_in_front() {
+        use super::{BEHIND_SIGN_IN, exposure_refusal};
+        use axa::Environment;
+        let none = |_: &str| None;
+        let vouched = |n: &str| (n == BEHIND_SIGN_IN).then(|| "true".to_string());
+        let refusal = exposure_refusal(&Environment::Production, "0.0.0.0", none).expect("refused");
+        assert!(refusal.contains(BEHIND_SIGN_IN), "{refusal}");
+        assert!(exposure_refusal(&Environment::Production, "0.0.0.0", vouched).is_none());
+        assert!(
+            exposure_refusal(&Environment::Production, "10.0.0.4", |_: &str| Some(
+                "no".into()
+            ))
+            .is_some()
+        );
+        for local in ["127.0.0.1", "localhost", "::1", "[::1]"] {
+            assert!(
+                exposure_refusal(&Environment::Production, local, none).is_none(),
+                "{local}"
+            );
+        }
+        assert!(exposure_refusal(&Environment::Development, "0.0.0.0", none).is_none());
+    }
+
     use super::*;
 
     fn with_no_environment(environment: &Environment) -> Result<Config> {
