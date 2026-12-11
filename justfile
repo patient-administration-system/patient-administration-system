@@ -277,6 +277,11 @@ restore: need-pg-container
     @# The tamper run must find a difference (exit 1); 0 means it noticed nothing, 2 that the drill itself failed.
     @status=0; RESTORE_DRILL_TAMPER=1 scripts/restore-test.sh || status=$?; if [ "$status" -ne 1 ]; then echo "the tamper run should exit 1 (contents differ), not $status" >&2; exit 1; fi
 
+# OPS-8: restore Keycloak's database into throwaway containers and sign in to it. Needs KC_ADMIN_USER and
+# KC_ADMIN_PASSWORD_FILE (or KC_ADMIN_PASSWORD); reads from KC_SOURCE_CONTAINER (default podman-postgres-1).
+keycloak-restore-drill:
+    scripts/keycloak-restore-drill.sh
+
 [private]
 need-pg-container:
     @test -n "${PG_CONTAINER:-}" || { echo "PG_CONTAINER is not set" >&2; exit 1; }

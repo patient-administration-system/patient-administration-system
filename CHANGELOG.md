@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Keycloak restore drill (OPS-8):** `scripts/keycloak-restore-drill.sh` restores Keycloak's database from a fresh backup into throwaway containers and proves the backup's administrator can sign in and the realm's users are all there. The backup guide gains the Keycloak backup command and the order for restoring the PAS, Keycloak and the upstream services together.
 - **Fix, RTT breaches (FR-253, WPAS-10):** a pathway was shown as breaching only after a whole extra week, so an 18-week pathway at 18 weeks and six days was not flagged. A breach is now any time over the target. A repeated start or resume no longer loses time already waited.
 - **Operator pages, breaking for some deployments (DASH-1):** in production the operator pages, which have no sign-in, refuse to start on an address other than loopback unless `PAS_DASHBOARD_BEHIND_SIGN_IN=true` says a sign-in proxy or a private network stands in front.
 - **Fix, audit actor:** with a shared API token or no token (trusted-caller mode), changes made through the UI were audited with no actor, and pausing messages from the UI was refused. The person the UI acts for (`X-On-Behalf-Of`) is now recorded when the request names no `X-User-Id`. Per-user token deployments were not affected.
