@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  actorShown,
   appointmentEvents,
   noshowText,
   appointmentGantt,
@@ -264,5 +265,18 @@ describe("the no-show support flag (CAP-12)", () => {
     expect(b.values && "support" in b.values).toBe(false);
     // With no flags at all the events are what they were before the score existed.
     expect(appointmentEvents(rows, tt).every((e) => !(e.values && "support" in e.values))).toBe(true);
+  });
+});
+
+describe("actorShown (FR-248)", () => {
+  it("shows the person an action through the UI was for, not the service that carried it", () => {
+    expect(actorShown("svc:pas-ui for admin-1")).toBe("admin-1");
+    expect(actorShown("svc:pas-ui for Ada Lovelace")).toBe("Ada Lovelace");
+  });
+  it("shows anyone else as recorded, and nobody as nothing", () => {
+    expect(actorShown("nurse-7")).toBe("nurse-7");
+    expect(actorShown("svc:pas-ui")).toBe("svc:pas-ui");
+    expect(actorShown(null)).toBe("");
+    expect(actorShown(undefined)).toBe("");
   });
 });

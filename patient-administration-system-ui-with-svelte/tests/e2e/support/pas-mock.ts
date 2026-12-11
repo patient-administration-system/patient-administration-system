@@ -32,6 +32,8 @@ const DEFAULT_TEMPLATE: S["LetterTemplate"] = {
   created_at: "2026-10-01T00:00:00Z",
   updated_at: "2026-10-01T00:00:00Z",
 };
+/** FR-248: whether outgoing messages are paused (null: not paused). */
+let messagingPause: { paused: true; paused_at: string; paused_by: string; reason: string } | null = null;
 let template: S["LetterTemplate"] = { ...DEFAULT_TEMPLATE };
 let proofing = true;
 let emptyAppointments = false;
@@ -166,7 +168,7 @@ const linkOutcome = (status: S["LinkStatus"], extra: Partial<S["LinkOutcome"]> =
   ...extra,
 });
 // The fields of a request body this mock reads: link actions and the template editor's save.
-type RequestBody = { confirmed?: boolean; barrier_code?: string; slot_id?: string } & Partial<
+type RequestBody = { confirmed?: boolean; barrier_code?: string; slot_id?: string; reason?: string } & Partial<
   Pick<S["LetterTemplate"], "subject" | "body_tera" | "channels" | "active">
 >;
 const readBody = (req: http.IncomingMessage) =>
@@ -1104,6 +1106,29 @@ http
       return res.end(
         envelope([{ id: PATIENT, name: { given: ["Ada"], family: "Lovelace" }, birth_date: "1815-12-10" }]),
       );
+    }
+    // FR-248: the messaging pause, one row, as the API keeps it. A reason of 1 to 500 characters is required.
+    if (url.pathname === "/api/admin/messaging/pause") {
+      if (req.method === "PUT") {
+        const body = await readBody(req);
+        const reason = String(body.reason ?? "").trim();
+        if (!reason || [...reason].length > 500) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ type: "about:blank", code: "bad_request", detail: "a reason is required" }));
+        }
+        messagingPause ??= {
+          paused: true,
+          paused_at: new Date().toISOString(),
+          paused_by: `svc:pas-ui for ${String(req.headers["x-on-behalf-of"] ?? "someone")}`,
+          reason,
+        };
+        return res.end(envelope(messagingPause));
+      }
+      if (req.method === "DELETE") {
+        messagingPause = null;
+        return res.end(envelope({ paused: false }));
+      }
+      return res.end(envelope(messagingPause ?? { paused: false }));
     }
     // REM-5: the template editor saves, so the mock keeps the one template it serves and applies a PUT to it.
     if (url.pathname === "/api/letter-templates") return res.end(envelope([template]));

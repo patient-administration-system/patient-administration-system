@@ -74,6 +74,11 @@ main {
 .error {
   color: var(--pas-danger);
 }
+/* A state someone chose that stops something (FR-248's pause): marked by a bar, not by colour alone. */
+.warning {
+  border-inline-start: 4px solid var(--pas-danger);
+  padding-inline-start: 0.75rem;
+}
 table.plain {
   border-collapse: collapse;
   width: 100%;

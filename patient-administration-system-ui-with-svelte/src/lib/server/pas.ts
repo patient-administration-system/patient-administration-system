@@ -217,6 +217,20 @@ export const updateLetterTemplate = (f: FetchFn, t: LetterTemplate, ifMatch?: st
   });
 };
 
+export type MessagingPause = Schemas["MessagingPauseState"];
+
+/** FR-248: whether every outgoing message to patients is paused, and since when, by whom and why. */
+export const messagingPause = (f: FetchFn) => pas<MessagingPause>(f, "/api/admin/messaging/pause");
+
+export const pauseMessaging = (f: FetchFn, reason: string) =>
+  pas<MessagingPause>(f, "/api/admin/messaging/pause", {
+    method: "PUT",
+    body: { reason } satisfies RequestBody<"/api/admin/messaging/pause", "put">,
+  });
+
+export const resumeMessaging = (f: FetchFn) =>
+  pas<MessagingPause>(f, "/api/admin/messaging/pause", { method: "DELETE" });
+
 export type WaitlistEntry = Schemas["WaitlistEntry"];
 
 export const waitlist = (f: FetchFn) => pasArray<WaitlistEntry>(f, "/api/waitlist");

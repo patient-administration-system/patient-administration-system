@@ -285,3 +285,13 @@ export function toleranceAmount(value: number, unit: string, locale: string): { 
   const text = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value);
   return { text, unitKey: unit === "weeks" || unit === "days" ? `tol.unit.${unit}` : null };
 }
+
+/**
+ * Who did something, as a person reads it. The API records an action taken through the UI as
+ * `svc:<service> for <person>` (it is the service's word for who the person is); the page shows the person.
+ */
+export function actorShown(recorded: string | null | undefined): string {
+  const s = (recorded ?? "").trim();
+  const m = /^svc:\S+ for (.+)$/.exec(s);
+  return (m?.[1] ?? s).trim();
+}

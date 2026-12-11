@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Messaging pause in the UI (FR-248):** an administrator can pause and resume every outgoing message to patients from the reminders page, with a reason, and sees who paused them and since when. The 11 new strings are first drafts in every locale but English.
 - **Privacy fix, HL7 v2 (FR-250):** the telephone number sent to other systems in PID-13 is no longer the first on the patient's record whatever it is marked: a number marked `old` or out of its period, or an email address, is never sent.
 - **Accessibility fix:** Escape now closes the language menu and returns the focus to it. The language and theme menus are tested by keyboard in CI.
 - **Accessibility:** every signed-in page is now walked with the Tab key alone in CI (skip link, every control reached, visible focus, no keyboard trap). It found nothing to fix.

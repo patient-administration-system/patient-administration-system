@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- The reminders page (`/admin/reminders`) shows whether outgoing messages to patients are paused (FR-248), since when, by whom and why, with buttons to pause (a reason is required) and to resume. The 11 strings are first drafts in every locale but English.
 - `/privacy`, linked from every page's footer: what the pages keep in the browser (the theme, the language, the sign-in session and its sign-in check), where, for how long and why. The 13 strings are first drafts in every locale but English.
 - A dark theme for staff and patients (NFR-30, UI-4). With no choice made, the page follows the browser's light or dark setting, from the first paint and when it changes. A theme menu on every page offers Follow this device, Light and Dark; the choice is kept in a `theme` cookie for a year, outlives signing out, and works with no script. Every route passes the axe audit in both. The four strings are first drafts in every locale but English.
 
