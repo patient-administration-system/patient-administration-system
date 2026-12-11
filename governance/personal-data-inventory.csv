@@ -847,3 +847,7 @@ work_views,kind,none,"Not personal data (structure, status, timestamps, places, 
 work_views,shared_with_role,none,"Not personal data (structure, status, timestamps, places, templates)",record
 work_views,created_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 work_views,updated_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+messaging_pause,only_one,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+messaging_pause,paused_at,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+messaging_pause,paused_by,staff-identifier,"Who paused every outgoing message, shown to other administrators until it is resumed; the audit log keeps it after",short-lived
+messaging_pause,reason,free-text,"Why messages were paused, written by an administrator: what went wrong, which should not name a patient",short-lived
