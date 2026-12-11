@@ -21,7 +21,7 @@ Automated checks find only part of the problems. They do not replace the manual 
 
 ## Not yet done
 
-- Doing each staff task from the keyboard from start to finish (booking, moving a card on the board, the calendar's arrow keys): the Tab walk above shows that every control can be reached and shows the focus, not that each task can be completed.
+- Doing each staff task from the keyboard from start to finish (booking, moving a card on the board, the calendar's arrow keys): the Tab walk above shows that every control can be reached and shows the focus, not that each task can be completed. The arrow keys inside the appointments calendar (by day, by week, Home and End, Page Down, right to left in Arabic) and the waitlist board (between cards, columns and headings) are tested in `arrow-keys.spec.ts` (2026-12-11); the board is read-only, so moving a card is not tested.
 - Screen-reader testing (NVDA, JAWS, VoiceOver, TalkBack).
 - At 400% zoom on the signed-in pages: whether the tables, calendar and charts that scroll inside their own box can really be used (the machine check above only shows the page around them does not scroll).
 - Review of the Lily calendar, board, chart and grid widgets by assistive-technology users.
