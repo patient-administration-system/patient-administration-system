@@ -89,6 +89,6 @@ Stated so nobody finds out during an incident:
 
 - No revocation of an issued token, and no "sign everyone out" switch in the PAS: both are done in the identity provider.
 - No copy of the audit log outside the database, and no alert when a row is refused by the append-only trigger.
-- No alerting at all is shipped: the metrics are there (`GET /api/admin/metrics`, and [`runbook.md`](runbook.md) says which to alert on), the rules that page someone are the deployment's to write.
+- Alerting is an example only: [`alerts/pas.rules.yml`](alerts/pas.rules.yml) has Prometheus rules for the metrics (`GET /api/admin/metrics`), with thresholds that are guesses and have never run against a live service. Who is paged, and through what, is the deployment's to set up.
 - The pause (FR-248) does not recall a message already handed to a carrier, and does not stop what the identity provider sends.
 - Nobody has run this page as an exercise.

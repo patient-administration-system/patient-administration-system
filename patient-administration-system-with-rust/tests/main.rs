@@ -112,6 +112,7 @@ mod ofh11_dead_letter_replay_test;
 mod ofh12_rtt_clock_test;
 mod ofh1_concurrency_test;
 mod ofh4_bed_hold_test;
+mod ops_alert_rules_test;
 mod perf2_calendar_paging_test;
 mod personal_data_inventory;
 mod pilot10_refill_test;

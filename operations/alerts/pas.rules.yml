@@ -1,0 +1,138 @@
+# Example Prometheus alerting rules for the Patient Administration System.
+#
+# A starting point, not a finished on-call policy: every threshold and every "for" is a guess that a
+# deployment must set from its own traffic, and nobody has run these against a live service. The metrics come
+# from GET /api/admin/metrics, which needs an administrator's token (operations/runbook.md, "Watching the
+# server"). Counters are since the server started; with several replicas each reports its own.
+#
+# tests/ops_alert_rules_test.rs fails if a rule names a metric the server does not emit, or lacks a severity,
+# a summary or a pointer to the runbook.
+
+groups:
+  - name: pas-messages-and-events
+    rules:
+      - alert: PasOutboxNotPublishing
+        expr: pas_outbox_oldest_pending_seconds > 300
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Events have waited more than five minutes to be published"
+          description: "The outbox job is not running or the publisher is failing. Downstream systems (HL7 v2 peers, subscribers) are not being told about changes."
+          runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+      - alert: PasOutboxDeadLetters
+        expr: pas_outbox_dead_letters > 0
+        for: 1m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "An event was given up on and waits for a person"
+          description: "Look at GET /api/admin/outbox/dead-letters, then replay or skip each one."
+          runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+      - alert: PasOutboxDeliveriesStoppedWhileEventsWait
+        expr: pas_outbox_pending > 0 and (time() - pas_outbox_last_delivered_timestamp_seconds) > 900
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Events are waiting and none has been delivered for fifteen minutes"
+          description: "Absent until the first delivery since the server started, so this cannot fire on a fresh start."
+          runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+      - alert: PasMessagingPausedTooLong
+        expr: pas_messaging_paused_seconds > 14400
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Every outgoing message to patients has been paused for more than four hours"
+          description: "Someone paused messages for an incident (FR-248) and nobody has resumed them. GET /api/admin/messaging/pause says who and why. Reminders are not going out."
+          runbook: "operations/incident-response.md"
+
+      - alert: PasMessagingPaused
+        expr: pas_messaging_paused == 1
+        labels:
+          severity: info
+        annotations:
+          summary: "Outgoing messages to patients are paused"
+          description: "Expected during an incident. Tell the clinics; resume with DELETE /api/admin/messaging/pause."
+          runbook: "operations/incident-response.md"
+
+      - alert: PasNoHl7Received
+        # A quiet night is normal and a quiet morning is not: restrict this by hour for your site, for example
+        # "and on() (hour() >= 7 and hour() < 19)". Absent until the first message since the server started.
+        expr: (time() - pas_hl7_last_received_timestamp_seconds) > 3600
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "No HL7 v2 message has arrived for an hour"
+          description: "The feed from the upstream system may be down. Check the sender and the MLLP listener."
+          runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+  - name: pas-background-jobs
+    rules:
+      - alert: PasJobFailingRepeatedly
+        expr: pas_job_failures_in_a_row >= 3
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Background job {{ $labels.job }} has failed three or more times in a row"
+          description: "The job runs but its work does not succeed. If outcome=\"unavailable\" is rising too it cannot reach the database. GET /api/admin/jobs shows when it last succeeded."
+          runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+      - alert: PasJobPanicked
+        expr: increase(pas_job_runs_total{outcome="panicked"}[15m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Background job {{ $labels.job }} panicked"
+          description: "A panic is a bug: the job is restarted on its next tick, but report it with the server log."
+          runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+      - alert: PasRemindersStopped
+        # The ladder runs every five minutes. Use job="reminders" instead when PAS_REMINDER_LADDER is not set.
+        expr: (time() - max(pas_job_last_success_timestamp_seconds{job="ladder"})) > 1800
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "The reminder ladder has not succeeded for thirty minutes"
+          description: "Patients are not being reminded. max() is across replicas: only the one holding the job's lock runs it."
+          runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+  - name: pas-people-and-requests
+    rules:
+      - alert: PasStaffCallsPilingUp
+        expr: pas_staff_call_tasks_open > 50
+        for: 2h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "More than fifty patients are waiting for a phone call from staff"
+          description: "The reminder ladder hands patients it could not reach to staff to phone. Nobody is phoning, or there are too many for the team."
+          runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+      - alert: PasServerErrors
+        expr: sum(rate(pas_http_requests_total{class="5xx"}[5m])) > 0.05 * sum(rate(pas_http_requests_total[5m]))
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "More than one request in twenty is failing with a server error"
+          description: "Find a failing request's X-Request-Id and follow it through the logs."
+          runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+      - alert: PasSlowRequests
+        # A mean, not a percentile: the server keeps a total of time spent, not a histogram. One slow export
+        # can move it; a rise that lasts is what matters.
+        expr: sum(rate(pas_http_request_seconds_total[5m])) / sum(rate(pas_http_requests_total[5m])) > 1
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Requests are taking more than a second on average"
+          description: "Check the database (slow queries, connections) and the upstream person service before the server itself."
+          runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
