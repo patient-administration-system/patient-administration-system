@@ -25,6 +25,18 @@
 
   const rest = $derived(splitPath(page.url.pathname).rest + page.url.search);
 
+  // Escape closes the language menu and puts the focus back on its heading, so that someone using the
+  // keyboard who opened it need not walk through every language to get past it.
+  function escapeCloses(menu: HTMLDetailsElement) {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !menu.open) return;
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+    };
+    menu.addEventListener("keydown", onKey);
+    return { destroy: () => menu.removeEventListener("keydown", onKey) };
+  }
+
   // The server read the choice from the picker's cookie, so the picker starts where the first paint is.
   // svelte-ignore state_referenced_locally (the picker owns the value after the first render)
   let theme = $state<string>(data.theme);
@@ -38,7 +50,7 @@
       <a href={localeHref(item.href)}>{t(item.key)}</a>
     {/each}
   </nav>
-  <details class="languages">
+  <details class="languages" use:escapeCloses>
     <summary>{t("app.language")}</summary>
     <ul>
       {#each LOCALES as code (code)}

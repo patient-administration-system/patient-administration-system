@@ -162,3 +162,61 @@ for (const [who, routes] of [
     });
   });
 }
+
+// The two menus in the header of every page, with the keyboard alone (WCAG 2.1.1, 4.1.2).
+test.describe("the header menus, by keyboard", () => {
+  test("the language menu opens with Enter, Escape closes it, and a language can be chosen", async ({ page }) => {
+    await page.goto("/en-001/privacy");
+    await page.waitForLoadState("networkidle");
+    const menu = page.locator("details.languages");
+    const heading = menu.locator("summary");
+    await heading.focus();
+    await page.keyboard.press("Enter");
+    await expect(menu).toHaveJSProperty("open", true);
+    await page.keyboard.press("Tab");
+    await expect(menu.locator("a").first()).toBeFocused();
+    // Escape closes it and the focus goes back to where it was opened from, not to the top of the page.
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveJSProperty("open", false);
+    await expect(heading).toBeFocused();
+    // Open again and choose the first language: the page comes back in it.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    const chosen = await menu.locator("a").first().getAttribute("hreflang");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("html")).toHaveAttribute("lang", chosen!);
+    expect(new URL(page.url()).pathname).toBe(`/${chosen}/privacy`);
+  });
+
+  test("the theme menu opens with Enter, the arrow keys move, Enter chooses and Escape closes", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/en-001/privacy");
+    await page.waitForLoadState("networkidle");
+    const button = page.locator(".themes button[aria-haspopup=listbox]");
+    const list = page.locator(".themes [role=listbox]");
+    const before = await page.locator("html").getAttribute("data-theme");
+    expect(before).not.toBe("dark");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(list).toBeVisible();
+    // Escape closes without choosing, and the focus is back on the button.
+    await page.keyboard.press("Escape");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(button).toBeFocused();
+    // Nothing was chosen, so nothing is kept (NFR-30: the cookie exists only once a person chooses).
+    await expect(page.locator("html")).toHaveAttribute("data-theme", before!);
+    expect((await context.cookies()).find((c) => c.name === "theme")).toBeUndefined();
+    // Open, move down one (Dark) and choose it.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowDown");
+    await expect(list).toHaveAttribute("aria-activedescendant", /option-1$/);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    expect((await context.cookies()).find((c) => c.name === "theme")?.value).toBe("dark");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(button).toBeFocused();
+  });
+});
