@@ -68,34 +68,18 @@ impl Batch {
     }
 }
 
+/// The name a printed letter is addressed to: the record's own text for the name when it has one, else its
+/// given names and family name; the same reading of the record as a message template gets (FR-249).
 fn display_name(p: &crate::upstream::Person) -> String {
-    let n = match p.data.get("name") {
-        Some(serde_json::Value::Array(a)) => a.first().cloned(),
-        other => other.cloned(),
-    };
-    let Some(n) = n else { return String::new() };
-    let given = match n.get("given") {
-        Some(serde_json::Value::Array(g)) => g
-            .iter()
-            .filter_map(|v| v.as_str())
-            .collect::<Vec<_>>()
-            .join(" "),
-        Some(serde_json::Value::String(s)) => s.clone(),
-        _ => String::new(),
-    };
-    let family = n.get("family").and_then(|v| v.as_str()).unwrap_or("");
-    let parts = format!("{given} {family}").trim().to_string();
-    if !parts.is_empty() {
-        return parts;
-    }
-    // A name with no parts (a mononym, or a full name nobody split) is printed from its text, so the letter
-    // is not addressed to nobody (QUAL-40 finding 10).
-    n.get("text")
-        .and_then(|v| v.as_str())
-        .or_else(|| n.as_str())
-        .map(|t| t.trim().to_string())
+    let person =
+        crate::communication::names::for_templates(&serde_json::Value::Object(p.data.clone()));
+    person
+        .get("name")
+        .and_then(|n| n.get("text"))
+        .and_then(|t| t.as_str())
         // RCA-DECL-1: a person with no name at all is printed with a blank name.
-        .unwrap_or(String::new())
+        .unwrap_or("")
+        .to_string()
 }
 
 pub struct PrintService {

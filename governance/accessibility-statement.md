@@ -13,6 +13,7 @@ We have not claimed conformance to WCAG 2.2 level AA. The UI is **not yet fully 
 - With the WCAG 1.4.12 text-spacing overrides applied (line height 1.5, letter spacing 0.12em, word spacing 0.16em, paragraph spacing 2em), nothing on those pages is clipped or scrolls sideways (same file).
 - The reply link and the offer link can be used from the keyboard alone: the skip link is the first stop, focus is always visible, a button works with Enter or Space, the reasons for cancelling work with the arrow keys and Tab leaves them, and nothing traps focus (same file). The same pages also work with scripts turned off (`reply-link.spec.ts`).
 - Signed in as a patient, as staff and as the anonymous-figures role, no page scrolls sideways at 320 pixels wide, and with the WCAG 1.4.12 text-spacing overrides no text is cut off (`signed-in-reflow.spec.ts`, added 2026-12-10; it found nothing to fix). A table, calendar or chart may scroll inside its own box, which WCAG 1.4.10 allows for content that needs two dimensions; nobody has yet judged whether each such box is usable at that size.
+- Signed in as a patient, as staff and as the anonymous-figures role, every page can be walked with the Tab key alone (`signed-in-keyboard.spec.ts`, added 2026-12-11; it found nothing to fix): the first stop is the skip link and the stop after it is in the main content; every link, button and field on the page is reached; each shows where the focus is; and the focus leaves the page at the end. It does not judge whether the order makes sense, does not open the menus, and does not operate the calendar or the board with the arrow keys.
 - The page declares its language and direction (`lang`, `dir`); Arabic is right to left.
 - A skip link, labelled form fields and visible focus.
 
@@ -20,7 +21,7 @@ Automated checks find only part of the problems. They do not replace the manual 
 
 ## Not yet done
 
-- A keyboard-only walk-through of the staff tasks (the patient reply and offer links are covered above).
+- Doing each staff task from the keyboard from start to finish (booking, moving a card on the board, the calendar's arrow keys): the Tab walk above shows that every control can be reached and shows the focus, not that each task can be completed.
 - Screen-reader testing (NVDA, JAWS, VoiceOver, TalkBack).
 - At 400% zoom on the signed-in pages: whether the tables, calendar and charts that scroll inside their own box can really be used (the machine check above only shows the page around them does not scroll).
 - Review of the Lily calendar, board, chart and grid widgets by assistive-technology users.

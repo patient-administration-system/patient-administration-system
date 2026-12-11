@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Accessibility:** every signed-in page is now walked with the Tab key alone in CI (skip link, every control reached, visible focus, no keyboard trap). It found nothing to fix.
 - **Messages (FR-251):** the built-in reminder and slot-offer templates are created when the server starts, not when the first one is needed, so their wording can be reviewed and changed before any message goes out. A new installation now lists eight templates instead of none.
 - **Docs:** [`docs/tutorials/message-templates.md`](docs/tutorials/message-templates.md), a guide to writing and changing a message to patients: the placeholders, the cost as a text, every language at once, and safe edits.
 - **Fix:** `POST /api/letter-templates/check-sms` can cost a body that uses `patient.name.text`, `family` or `given_names`.
