@@ -23,6 +23,11 @@
           "description": "Tutorial: book one appointment and see it as the patient and as staff"
         },
         {
+          "title": "Message templates",
+          "path": "docs/tutorials/message-templates.md",
+          "description": "Guide: what a message to patients can say, what it costs as a text, and how to change one"
+        },
+        {
           "title": "Documentation map",
           "path": "docs/index.md",
           "description": "Where to read, by what you came to do"

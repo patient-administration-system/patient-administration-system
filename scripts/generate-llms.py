@@ -35,6 +35,7 @@ SECTIONS = [
         ("README", "README.md", "Overview, repository layout, quick start"),
         ("Install", "INSTALL.md", "Run the stack locally with Podman, then the server and the UI"),
         ("First appointment", "docs/tutorials/first-appointment.md", "Tutorial: book one appointment and see it as the patient and as staff"),
+        ("Message templates", "docs/tutorials/message-templates.md", "Guide: what a message to patients can say, what it costs as a text, and how to change one"),
         ("Documentation map", "docs/index.md", "Where to read, by what you came to do"),
         ("Decision records", "docs/decisions/index.md", "Why it is built this way: seven short records"),
         ("Tasks", "tasks.md", "The live work queue: what is done, with its evidence, and what is not"),

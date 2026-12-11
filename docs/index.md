@@ -5,6 +5,7 @@ A map by what you came to do. The specification in [`spec/`](../spec/index.md) d
 | You want to | Start with |
 |---|---|
 | Try it on your own computer | [`INSTALL.md`](../INSTALL.md), then the [first-appointment tutorial](tutorials/first-appointment.md) |
+| Write or change a message to patients | [Guide: writing a message to patients](tutorials/message-templates.md) |
 | Know what it does, and for whom | [`README.md`](../README.md), [stakeholders and users](../spec/03-stakeholders-and-users.md), the [FAQ](faq/index.md) |
 | Learn the words | [Glossary](../spec/04-glossary.md) |
 | Understand why it is built this way | [Decision records](decisions/index.md), [`plan.md`](../plan.md) |

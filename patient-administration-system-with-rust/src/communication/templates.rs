@@ -127,9 +127,13 @@ pub fn sample_sms(
     use crate::inbound::messages::when_in;
     let at = "2026-11-03T09:30:00Z".parse::<jiff::Timestamp>().ok()?;
     let mut ctx = tera::Context::new();
+    // The same shape a real send gives a template (FR-249), so a body that uses `patient.name.text` or
+    // `patient.name.given_names` can be costed.
     ctx.insert(
         "patient",
-        &serde_json::json!({ "name": { "given": "Ffion", "family": "Williams" } }),
+        &super::names::for_templates(
+            &serde_json::json!({ "name": { "given": ["Ffion"], "family": "Williams" } }),
+        ),
     );
     ctx.insert(
         "appointment",
@@ -172,6 +176,35 @@ mod tests {
         );
         // A locale nobody has names for is costed with the English date it will be sent with.
         assert_eq!(units("xx-zz").units, 15);
+    }
+
+    #[test]
+    fn test_a_body_that_uses_any_part_of_the_name_can_be_costed() {
+        // "Ffion", "Ffion Williams", "Ffion": the sample person, in the shape a real send gives.
+        assert_eq!(
+            sample_sms("{{ patient.name.given }}", "en-001")
+                .unwrap()
+                .units,
+            5
+        );
+        assert_eq!(
+            sample_sms("{{ patient.name.text }}", "en-001")
+                .unwrap()
+                .units,
+            14
+        );
+        assert_eq!(
+            sample_sms("{{ patient.name.given_names[0] }}", "en-001")
+                .unwrap()
+                .units,
+            5
+        );
+        assert_eq!(
+            sample_sms("{{ patient.name.family }}", "en-001")
+                .unwrap()
+                .units,
+            8
+        );
     }
 
     #[test]

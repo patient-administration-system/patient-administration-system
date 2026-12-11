@@ -69,6 +69,7 @@ cd patient-administration-system-ui-with-svelte && pnpm run check && pnpm test &
 | If you want | Read |
 |---|---|
 | A first appointment to look at, after installing | [`docs/tutorials/first-appointment.md`](docs/tutorials/first-appointment.md) |
+| To write or change a message to patients | [`docs/tutorials/message-templates.md`](docs/tutorials/message-templates.md) |
 | Everything, by what you came to do | [`docs/index.md`](docs/index.md) |
 | Why it is built this way | [`docs/decisions/`](docs/decisions/index.md) |
 | What the system must do | [`spec/index.md`](spec/index.md) |
