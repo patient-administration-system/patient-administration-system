@@ -322,7 +322,9 @@ fn render_process() -> String {
         .iter()
         .map(|(k, v)| (k.clone(), *v))
         .collect();
-    out.push_str("# HELP pas_job_runs_total Background job ticks since start, by outcome.\n");
+    out.push_str(
+        "# HELP pas_job_runs_total Background job ticks since start, by task and outcome.\n",
+    );
     out.push_str("# TYPE pas_job_runs_total counter\n");
     for (name, s) in &jobs {
         for (outcome, n) in [
@@ -334,7 +336,7 @@ fn render_process() -> String {
         ] {
             let _ = writeln!(
                 out,
-                "pas_job_runs_total{{job=\"{name}\",outcome=\"{outcome}\"}} {n}"
+                "pas_job_runs_total{{task=\"{name}\",outcome=\"{outcome}\"}} {n}"
             );
         }
     }
@@ -346,7 +348,7 @@ fn render_process() -> String {
         if let Some(t) = s.last_success {
             let _ = writeln!(
                 out,
-                "pas_job_last_success_timestamp_seconds{{job=\"{name}\"}} {t}"
+                "pas_job_last_success_timestamp_seconds{{task=\"{name}\"}} {t}"
             );
         }
     }
@@ -357,7 +359,7 @@ fn render_process() -> String {
     for (name, s) in &jobs {
         let _ = writeln!(
             out,
-            "pas_job_failures_in_a_row{{job=\"{name}\"}} {}",
+            "pas_job_failures_in_a_row{{task=\"{name}\"}} {}",
             s.failures_in_a_row
         );
     }
@@ -532,19 +534,19 @@ mod tests {
         job_finished("unit-test-job", Outcome::Panicked);
         let text = render_process();
         assert!(
-            text.contains("pas_job_runs_total{job=\"unit-test-job\",outcome=\"ran\"} 1"),
+            text.contains("pas_job_runs_total{task=\"unit-test-job\",outcome=\"ran\"} 1"),
             "{text}"
         );
         assert!(
-            text.contains("pas_job_runs_total{job=\"unit-test-job\",outcome=\"skipped\"} 1"),
+            text.contains("pas_job_runs_total{task=\"unit-test-job\",outcome=\"skipped\"} 1"),
             "{text}"
         );
         assert!(
-            text.contains("pas_job_runs_total{job=\"unit-test-job\",outcome=\"panicked\"} 1"),
+            text.contains("pas_job_runs_total{task=\"unit-test-job\",outcome=\"panicked\"} 1"),
             "{text}"
         );
         assert!(
-            text.contains("pas_job_last_success_timestamp_seconds{job=\"unit-test-job\"}"),
+            text.contains("pas_job_last_success_timestamp_seconds{task=\"unit-test-job\"}"),
             "{text}"
         );
     }
@@ -587,7 +589,7 @@ mod tests {
                 .lines()
                 .find(|l| {
                     l.starts_with(&format!(
-                        "pas_job_last_success_timestamp_seconds{{job=\"{name}\"}}"
+                        "pas_job_last_success_timestamp_seconds{{task=\"{name}\"}}"
                     ))
                 })
                 .map(String::from)
@@ -605,10 +607,10 @@ mod tests {
         assert_eq!(job_health_at(name, now), JobHealth::Failing);
         let text = render_process();
         for line in [
-            format!("pas_job_runs_total{{job=\"{name}\",outcome=\"failed\"}} 2"),
-            format!("pas_job_runs_total{{job=\"{name}\",outcome=\"unavailable\"}} 1"),
-            format!("pas_job_runs_total{{job=\"{name}\",outcome=\"skipped\"}} 1"),
-            format!("pas_job_failures_in_a_row{{job=\"{name}\"}} 3"),
+            format!("pas_job_runs_total{{task=\"{name}\",outcome=\"failed\"}} 2"),
+            format!("pas_job_runs_total{{task=\"{name}\",outcome=\"unavailable\"}} 1"),
+            format!("pas_job_runs_total{{task=\"{name}\",outcome=\"skipped\"}} 1"),
+            format!("pas_job_failures_in_a_row{{task=\"{name}\"}} 3"),
         ] {
             assert!(text.contains(&line), "{line} in {text}");
         }
@@ -616,7 +618,7 @@ mod tests {
         assert_eq!(job_health_at(name, now), JobHealth::Ok);
         assert!(last_success().is_some());
         assert!(
-            render_process().contains(&format!("pas_job_failures_in_a_row{{job=\"{name}\"}} 0"))
+            render_process().contains(&format!("pas_job_failures_in_a_row{{task=\"{name}\"}} 0"))
         );
     }
 }

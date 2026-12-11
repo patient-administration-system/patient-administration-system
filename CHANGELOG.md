@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Metrics, breaking:** the background-job metrics (`pas_job_runs_total`, `pas_job_last_success_timestamp_seconds`, `pas_job_failures_in_a_row`) label the job `task`, not `job`. Prometheus sets `job` on every scraped series and renamed the server's to `exported_job`, so the example reminder alert could never fire. Change any dashboard or rule that used `job=` or `exported_job=` for these. The example alert rules now have `promtool` tests, run in CI.
 - **Messaging pause in the UI (FR-248):** an administrator can pause and resume every outgoing message to patients from the reminders page, with a reason, and sees who paused them and since when. The 11 new strings are first drafts in every locale but English.
 - **Privacy fix, HL7 v2 (FR-250):** the telephone number sent to other systems in PID-13 is no longer the first on the patient's record whatever it is marked: a number marked `old` or out of its period, or an email address, is never sent.
 - **Accessibility fix:** Escape now closes the language menu and returns the focus to it. The language and theme menus are tested by keyboard in CI.

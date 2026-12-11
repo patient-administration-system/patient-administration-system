@@ -6,7 +6,10 @@
 # server"). Counters are since the server started; with several replicas each reports its own.
 #
 # tests/ops_alert_rules_test.rs fails if a rule names a metric the server does not emit, or lacks a severity,
-# a summary or a pointer to the runbook.
+# a summary or a pointer to the runbook. pas.rules.test.yml shows each rule firing and staying quiet:
+#   promtool test rules operations/alerts/pas.rules.test.yml
+# A background job is labelled task, not job: Prometheus sets job on every scraped series itself and would rename
+# the server's to exported_job, so a rule on job="ladder" would never match.
 
 groups:
   - name: pas-messages-and-events
@@ -79,7 +82,7 @@ groups:
         labels:
           severity: page
         annotations:
-          summary: "Background job {{ $labels.job }} has failed three or more times in a row"
+          summary: "Background job {{ $labels.task }} has failed three or more times in a row"
           description: "The job runs but its work does not succeed. If outcome=\"unavailable\" is rising too it cannot reach the database. GET /api/admin/jobs shows when it last succeeded."
           runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
 
@@ -88,13 +91,13 @@ groups:
         labels:
           severity: ticket
         annotations:
-          summary: "Background job {{ $labels.job }} panicked"
+          summary: "Background job {{ $labels.task }} panicked"
           description: "A panic is a bug: the job is restarted on its next tick, but report it with the server log."
           runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
 
       - alert: PasRemindersStopped
-        # The ladder runs every five minutes. Use job="reminders" instead when PAS_REMINDER_LADDER is not set.
-        expr: (time() - max(pas_job_last_success_timestamp_seconds{job="ladder"})) > 1800
+        # The ladder runs every five minutes. Use task="reminders" instead when PAS_REMINDER_LADDER is not set.
+        expr: (time() - max(pas_job_last_success_timestamp_seconds{task="ladder"})) > 1800
         for: 5m
         labels:
           severity: page

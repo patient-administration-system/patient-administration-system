@@ -239,6 +239,11 @@ jobs:
         with:
           tool: just
       - run: just docs-scripts script-tests
+      # OPS-1: the example alert rules parse, and each alert fires and stays quiet as its tests say.
+      - name: Alert rules (promtool)
+        run: >-
+          docker run --rm -v "$PWD/operations/alerts:/r:ro" --entrypoint promtool
+          docker.io/prom/prometheus:v3.16.0 test rules /r/pas.rules.test.yml
       # SAFE-2 and SAFE-6, against the commit before this one (a pull request's base, or
       # main's previous commit): fails if a hazard row was deleted or a closure line edited,
       # and lists the hazards the change touches in the step summary for the CSO.

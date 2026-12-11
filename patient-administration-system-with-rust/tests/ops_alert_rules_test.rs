@@ -92,3 +92,29 @@ fn the_example_alert_rules_name_only_metrics_the_server_emits_and_miss_none() {
         );
     }
 }
+
+/// Prometheus sets `job` and `instance` on every series it scrapes; a server label of the same name is renamed
+/// to `exported_job` or `exported_instance` (unless the scrape sets `honor_labels`), and a rule that selects
+/// on it silently never matches. The background jobs were labelled `job` until 2026-12-11.
+#[test]
+fn the_server_writes_no_label_that_prometheus_sets_itself() {
+    let source =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/metrics.rs")).unwrap();
+    let production = source.split("#[cfg(test)]").next().unwrap();
+    for label in ["job", "instance"] {
+        for opener in ["{", ","] {
+            let written = format!("{opener}{label}=");
+            assert!(
+                !production.contains(&written),
+                "src/metrics.rs writes a label named {label:?}, which Prometheus renames on scrape"
+            );
+        }
+    }
+    let rules = fs::read_to_string(root().join("operations/alerts/pas.rules.yml")).unwrap();
+    for bad in ["{job=", ",job=", "$labels.job"] {
+        assert!(
+            !rules.contains(bad),
+            "a rule uses the server's old job label: {bad}"
+        );
+    }
+}

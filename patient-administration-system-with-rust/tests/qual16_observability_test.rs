@@ -116,13 +116,13 @@ async fn the_metrics_show_requests_jobs_the_outbox_and_the_call_list() {
     }
     assert!(
         text.contains(&format!(
-            "pas_job_runs_total{{job=\"{job}\",outcome=\"ran\"}} 1"
+            "pas_job_runs_total{{task=\"{job}\",outcome=\"ran\"}} 1"
         )),
         "{text}"
     );
     assert!(
         text.contains(&format!(
-            "pas_job_last_success_timestamp_seconds{{job=\"{job}\"}}"
+            "pas_job_last_success_timestamp_seconds{{task=\"{job}\"}}"
         )),
         "{text}"
     );

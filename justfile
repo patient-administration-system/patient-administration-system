@@ -209,6 +209,14 @@ docs: docs-scripts script-tests
       echo "lychee is not installed: the offline link check was NOT run (CI runs it)" >&2
     fi
 
+# OPS-1: the example alert rules' own tests, with promtool from the Prometheus image (podman or docker).
+alert-rules:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    run="$(command -v podman || command -v docker)"
+    "$run" run --rm -v "$PWD/operations/alerts:/r:ro" --entrypoint promtool \
+      docker.io/prom/prometheus:v3.16.0 test rules /r/pas.rules.test.yml
+
 # The conformance evidence for a release, naming its commit (OEMR-10): target/conformance/evidence-<commit>.md.
 conformance-release:
     python3 scripts/generate-conformance.py --release

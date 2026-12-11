@@ -1,0 +1,277 @@
+# promtool unit tests for pas.rules.yml: each alert fires on a made-up series that should trigger it, and
+# stays quiet on one that should not. Run with:
+#   promtool test rules operations/alerts/pas.rules.test.yml
+# or, without installing Prometheus:
+#   podman run --rm -v "$PWD/operations/alerts:/r:ro" --entrypoint promtool docker.io/prom/prometheus \
+#     test rules /r/pas.rules.test.yml
+# Series carry job and instance as a scrape would add them. Times are minutes from 0.
+
+rule_files:
+  - pas.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  # Events wait more than five minutes for five minutes: fires. Two minutes' wait: quiet.
+  - interval: 1m
+    input_series:
+      - series: 'pas_outbox_oldest_pending_seconds{job="pas",instance="a"}'
+        values: '600x20'
+      - series: 'pas_outbox_oldest_pending_seconds{job="pas",instance="b"}'
+        values: '120x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: PasOutboxNotPublishing
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PasOutboxNotPublishing
+        exp_alerts:
+          - exp_labels: { severity: page, job: pas, instance: a }
+            exp_annotations:
+              summary: "Events have waited more than five minutes to be published"
+              description: "The outbox job is not running or the publisher is failing. Downstream systems (HL7 v2 peers, subscribers) are not being told about changes."
+              runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+  - interval: 1m
+    input_series:
+      - series: 'pas_outbox_dead_letters{job="pas",instance="a"}'
+        values: '0x5 1x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: PasOutboxDeadLetters
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PasOutboxDeadLetters
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: pas, instance: a }
+            exp_annotations:
+              summary: "An event was given up on and waits for a person"
+              description: "Look at GET /api/admin/outbox/dead-letters, then replay or skip each one."
+              runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+  # Events wait and the last delivery was at time 0 (Unix 0): fires once 15 minutes have passed and 5 more held.
+  - interval: 1m
+    input_series:
+      - series: 'pas_outbox_pending{job="pas",instance="a"}'
+        values: '3x40'
+      - series: 'pas_outbox_last_delivered_timestamp_seconds{job="pas",instance="a"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: PasOutboxDeliveriesStoppedWhileEventsWait
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: PasOutboxDeliveriesStoppedWhileEventsWait
+        exp_alerts:
+          - exp_labels: { severity: page, job: pas, instance: a }
+            exp_annotations:
+              summary: "Events are waiting and none has been delivered for fifteen minutes"
+              description: "Absent until the first delivery since the server started, so this cannot fire on a fresh start."
+              runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+  # Nothing waiting: quiet, however long since the last delivery.
+  - interval: 1m
+    input_series:
+      - series: 'pas_outbox_pending{job="pas",instance="a"}'
+        values: '0x40'
+      - series: 'pas_outbox_last_delivered_timestamp_seconds{job="pas",instance="a"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PasOutboxDeliveriesStoppedWhileEventsWait
+        exp_alerts: []
+
+  # Paused at minute 10 and never resumed: the info alert at once, the ticket after four hours.
+  - interval: 1m
+    input_series:
+      - series: 'pas_messaging_paused{job="pas",instance="a"}'
+        values: '0x9 1x300'
+      - series: 'pas_messaging_paused_seconds{job="pas",instance="a"}'
+        values: '0x9 0+60x300'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PasMessagingPaused
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: PasMessagingPaused
+        exp_alerts:
+          - exp_labels: { severity: info, job: pas, instance: a }
+            exp_annotations:
+              summary: "Outgoing messages to patients are paused"
+              description: "Expected during an incident. Tell the clinics; resume with DELETE /api/admin/messaging/pause."
+              runbook: "operations/incident-response.md"
+      - eval_time: 3h
+        alertname: PasMessagingPausedTooLong
+        exp_alerts: []
+      - eval_time: 4h30m
+        alertname: PasMessagingPausedTooLong
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: pas, instance: a }
+            exp_annotations:
+              summary: "Every outgoing message to patients has been paused for more than four hours"
+              description: "Someone paused messages for an incident (FR-248) and nobody has resumed them. GET /api/admin/messaging/pause says who and why. Reminders are not going out."
+              runbook: "operations/incident-response.md"
+
+  # Last HL7 message at time 0: an hour of silence plus ten minutes held.
+  - interval: 1m
+    input_series:
+      - series: 'pas_hl7_last_received_timestamp_seconds{job="pas",instance="a"}'
+        values: '0x90'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: PasNoHl7Received
+        exp_alerts: []
+      - eval_time: 75m
+        alertname: PasNoHl7Received
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: pas, instance: a }
+            exp_annotations:
+              summary: "No HL7 v2 message has arrived for an hour"
+              description: "The feed from the upstream system may be down. Check the sender and the MLLP listener."
+              runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+  # The background-job label is task, which a scrape leaves alone (job is the scrape's own).
+  - interval: 1m
+    input_series:
+      - series: 'pas_job_failures_in_a_row{job="pas",instance="a",task="ladder"}'
+        values: '0x5 3x20'
+      - series: 'pas_job_failures_in_a_row{job="pas",instance="a",task="outbox"}'
+        values: '2x25'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: PasJobFailingRepeatedly
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: PasJobFailingRepeatedly
+        exp_alerts:
+          - exp_labels: { severity: page, job: pas, instance: a, task: ladder }
+            exp_annotations:
+              summary: "Background job ladder has failed three or more times in a row"
+              description: "The job runs but its work does not succeed. If outcome=\"unavailable\" is rising too it cannot reach the database. GET /api/admin/jobs shows when it last succeeded."
+              runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+  - interval: 1m
+    input_series:
+      - series: 'pas_job_runs_total{job="pas",instance="a",task="reminders",outcome="panicked"}'
+        values: '0x10 1x20'
+      - series: 'pas_job_runs_total{job="pas",instance="a",task="reminders",outcome="ran"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PasJobPanicked
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: PasJobPanicked
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: pas, instance: a, task: reminders, outcome: panicked }
+            exp_annotations:
+              summary: "Background job reminders panicked"
+              description: "A panic is a bug: the job is restarted on its next tick, but report it with the server log."
+              runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+  # The ladder last succeeded at time 0 on one replica and never on the other: max() across replicas.
+  - interval: 1m
+    input_series:
+      - series: 'pas_job_last_success_timestamp_seconds{job="pas",instance="a",task="ladder"}'
+        values: '0x60'
+      - series: 'pas_job_last_success_timestamp_seconds{job="pas",instance="b",task="outbox"}'
+        values: '0+60x60'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: PasRemindersStopped
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: PasRemindersStopped
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "The reminder ladder has not succeeded for thirty minutes"
+              description: "Patients are not being reminded. max() is across replicas: only the one holding the job's lock runs it."
+              runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+  # The ladder succeeding every minute on whichever replica holds the lock: quiet.
+  - interval: 1m
+    input_series:
+      - series: 'pas_job_last_success_timestamp_seconds{job="pas",instance="a",task="ladder"}'
+        values: '0+60x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: PasRemindersStopped
+        exp_alerts: []
+
+  # Sixty waiting for two hours on one replica: fires; forty on another: quiet.
+  - interval: 1m
+    input_series:
+      - series: 'pas_staff_call_tasks_open{job="pas",instance="a"}'
+        values: '60x200'
+      - series: 'pas_staff_call_tasks_open{job="pas",instance="b"}'
+        values: '40x200'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: PasStaffCallsPilingUp
+        exp_alerts: []
+      - eval_time: 2h30m
+        alertname: PasStaffCallsPilingUp
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: pas, instance: a }
+            exp_annotations:
+              summary: "More than fifty patients are waiting for a phone call from staff"
+              description: "The reminder ladder hands patients it could not reach to staff to phone. Nobody is phoning, or there are too many for the team."
+              runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+  # 10 of 100 requests a minute fail (10%): fires. Then the same with 1 of 100 (1%): quiet.
+  - interval: 1m
+    input_series:
+      - series: 'pas_http_requests_total{job="pas",instance="a",class="2xx"}'
+        values: '0+90x30'
+      - series: 'pas_http_requests_total{job="pas",instance="a",class="5xx"}'
+        values: '0+10x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: PasServerErrors
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "More than one request in twenty is failing with a server error"
+              description: "Find a failing request's X-Request-Id and follow it through the logs."
+              runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+  - interval: 1m
+    input_series:
+      - series: 'pas_http_requests_total{job="pas",instance="a",class="2xx"}'
+        values: '0+99x30'
+      - series: 'pas_http_requests_total{job="pas",instance="a",class="5xx"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: PasServerErrors
+        exp_alerts: []
+
+  # 100 requests a minute taking 200 seconds between them (2 s each): fires. At 50 seconds (0.5 s): quiet.
+  - interval: 1m
+    input_series:
+      - series: 'pas_http_requests_total{job="pas",instance="a",class="2xx"}'
+        values: '0+100x40'
+      - series: 'pas_http_request_seconds_total{job="pas",instance="a"}'
+        values: '0+200x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PasSlowRequests
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: PasSlowRequests
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: "Requests are taking more than a second on average"
+              description: "Check the database (slow queries, connections) and the upstream person service before the server itself."
+              runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+  - interval: 1m
+    input_series:
+      - series: 'pas_http_requests_total{job="pas",instance="a",class="2xx"}'
+        values: '0+100x40'
+      - series: 'pas_http_request_seconds_total{job="pas",instance="a"}'
+        values: '0+50x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PasSlowRequests
+        exp_alerts: []
