@@ -20,6 +20,7 @@
 
 pub mod consent;
 pub mod ladder;
+pub mod pause;
 pub mod reminders;
 pub mod sender;
 pub mod sms;
@@ -342,7 +343,8 @@ impl CommunicationService {
         Ok(letter)
     }
 
-    /// The refusals every message must pass before anything is written: a letter-only patient is never sent
+    /// The refusals every message must pass before anything is written: nothing but print while messages are
+    /// paused (FR-248); a letter-only patient is never sent
     /// a text, WhatsApp, email or portal message (CAS-10); an opt-out is honoured (PILOT-7); WhatsApp needs
     /// the patient's opt-in and an approved template (CAP-13); a refused kind of message (a survey) is not sent
     /// (TSC-11). No caller can skip this.
@@ -353,6 +355,14 @@ impl CommunicationService {
         template_id: Uuid,
         person_json: &serde_json::Value,
     ) -> Result<()> {
+        // 1. While messages are paused for an incident nothing is sent but a printed letter, which a person
+        //    posts by hand (FR-248).
+        if channel != DeliveryChannel::Print && pause::is_paused(&self.db).await? {
+            return Err(Error::conflict(
+                "outgoing messages are paused; an administrator can resume them",
+            ));
+        }
+
         // 1a. A patient who can only be reached by letter is never sent a text, WhatsApp, email or portal
         //     message (CAS-10). This is the choke point every message passes through.
         if channel != DeliveryChannel::Print

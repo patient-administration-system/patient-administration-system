@@ -236,3 +236,164 @@ pub async fn metrics(State(state): State<AppState>) -> axum::response::Response 
         Err(e) => error_to_response(e).into_response(),
     }
 }
+
+/// Whether outgoing messages to patients are paused, and if so since when, by whom and why (FR-248).
+#[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct MessagingPauseState {
+    pub paused: bool,
+    #[schema(value_type = Option<String>, format = DateTime)]
+    pub paused_at: Option<jiff::Timestamp>,
+    pub paused_by: Option<String>,
+    pub reason: Option<String>,
+}
+
+impl From<Option<crate::communication::pause::Pause>> for MessagingPauseState {
+    fn from(p: Option<crate::communication::pause::Pause>) -> Self {
+        match p {
+            None => Self {
+                paused: false,
+                paused_at: None,
+                paused_by: None,
+                reason: None,
+            },
+            Some(p) => Self {
+                paused: true,
+                paused_at: Some(p.paused_at),
+                paused_by: Some(p.paused_by),
+                reason: Some(p.reason),
+            },
+        }
+    }
+}
+
+/// Why messages are being paused.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct MessagingPauseRequest {
+    /// What happened, in a sentence (1 to 500 characters). It is kept in the audit log.
+    pub reason: String,
+}
+
+/// The audit log's id for the one messaging pause: there is only ever one, so it has no id of its own.
+const MESSAGING_PAUSE_ID: Uuid = Uuid::nil();
+
+/// `GET /api/admin/messaging/pause`: whether outgoing messages are paused (FR-248). Administrators only.
+#[utoipa::path(
+    get,
+    path = "/api/admin/messaging/pause",
+    tag = "Admin",
+    responses(
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<MessagingPauseState>),
+        (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
+        (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
+    )
+)]
+pub async fn messaging_pause_state(State(state): State<AppState>) -> HandlerResult {
+    match crate::communication::pause::current(&state.db).await {
+        Ok(p) => ok_json(MessagingPauseState::from(p)),
+        Err(e) => error_to_response(e),
+    }
+}
+
+/// `PUT /api/admin/messaging/pause`: stop every outgoing message to patients at once (FR-248): reminders, the
+/// reminder ladder, waiting-list offers, and a message a member of staff sends by hand, on every channel but
+/// print. It takes effect on every server at the next send, with no restart. Pausing while paused changes
+/// nothing and returns the pause already in force. Administrators only; audited.
+#[utoipa::path(
+    put,
+    path = "/api/admin/messaging/pause",
+    tag = "Admin",
+    request_body = MessagingPauseRequest,
+    responses(
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<MessagingPauseState>),
+        (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
+        (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
+    )
+)]
+pub async fn pause_messaging(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    axum::Json(body): axum::Json<MessagingPauseRequest>,
+) -> HandlerResult {
+    let ctx = audit_ctx(&user_context_from_headers(&headers));
+    let result = state
+        .db
+        .in_txn::<_, crate::communication::pause::Pause>(|txn| {
+            let ctx = ctx.clone();
+            Box::pin(async move {
+                // RCA-DECL-1: a caller with no identity is refused by `pause`, which needs a name.
+                let by = ctx.user_id.clone().unwrap_or(String::new());
+                let (pause, started) =
+                    crate::communication::pause::pause(txn, &by, &body.reason).await?;
+                if started {
+                    AuditLogRepository::log(
+                        txn,
+                        "messaging_pause",
+                        MESSAGING_PAUSE_ID,
+                        "pause",
+                        None,
+                        Some(serde_json::json!({ "reason": pause.reason })),
+                        &ctx,
+                    )
+                    .await?;
+                }
+                Ok(pause)
+            })
+        })
+        .await;
+    match result {
+        Ok(p) => {
+            tracing::warn!(target: "pas::message", paused_by = %p.paused_by, "outgoing messages are paused");
+            ok_json(MessagingPauseState::from(Some(p)))
+        }
+        Err(e) => error_to_response(e),
+    }
+}
+
+/// `DELETE /api/admin/messaging/pause`: let messages go out again (FR-248). Reminders and ladder steps that
+/// came due during the pause are sent on the next pass of their jobs; nothing sent by hand is retried.
+/// Administrators only; audited.
+#[utoipa::path(
+    delete,
+    path = "/api/admin/messaging/pause",
+    tag = "Admin",
+    responses(
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<MessagingPauseState>),
+        (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
+        (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
+    )
+)]
+pub async fn resume_messaging(State(state): State<AppState>, headers: HeaderMap) -> HandlerResult {
+    let ctx = audit_ctx(&user_context_from_headers(&headers));
+    let result = state
+        .db
+        .in_txn::<_, ()>(|txn| {
+            let ctx = ctx.clone();
+            Box::pin(async move {
+                if let Some(was) = crate::communication::pause::resume(txn).await? {
+                    AuditLogRepository::log(
+                        txn,
+                        "messaging_pause",
+                        MESSAGING_PAUSE_ID,
+                        "resume",
+                        Some(serde_json::json!({
+                            "paused_at": was.paused_at.to_string(),
+                            "paused_by": was.paused_by,
+                            "reason": was.reason,
+                        })),
+                        None,
+                        &ctx,
+                    )
+                    .await?;
+                }
+                Ok(())
+            })
+        })
+        .await;
+    match result {
+        Ok(()) => {
+            tracing::warn!(target: "pas::message", "outgoing messages are resumed");
+            ok_json(MessagingPauseState::from(None))
+        }
+        Err(e) => error_to_response(e),
+    }
+}

@@ -243,6 +243,11 @@ impl BackfillService {
     /// Offer an open release to the next standby patient, if there is one and no offer is live. Returns the
     /// offer and its token (shown once, for the message).
     pub async fn offer_next(&self, release_id: Uuid) -> Result<Option<(Offer, String)>> {
+        // Paused for an incident (FR-248): an offer nobody can be told about would only run out and cost the
+        // patient their turn, so none is made; the freed slot is offered after the pause is lifted.
+        if crate::communication::pause::is_paused(&self.db).await? {
+            return Ok(None);
+        }
         let live = self
             .db
             .one(Stmt::new(

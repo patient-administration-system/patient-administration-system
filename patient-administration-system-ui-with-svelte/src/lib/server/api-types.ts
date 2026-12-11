@@ -134,6 +134,34 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/admin/messaging/pause": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** `GET /api/admin/messaging/pause`: whether outgoing messages are paused (FR-248). Administrators only. */
+    get: operations["get_api_admin_messaging_pause"];
+    /**
+     * `PUT /api/admin/messaging/pause`: stop every outgoing message to patients at once (FR-248): reminders, the
+     *     reminder ladder, waiting-list offers, and a message a member of staff sends by hand, on every channel but
+     *     print. It takes effect on every server at the next send, with no restart. Pausing while paused changes
+     *     nothing and returns the pause already in force. Administrators only; audited.
+     */
+    put: operations["put_api_admin_messaging_pause"];
+    post?: never;
+    /**
+     * `DELETE /api/admin/messaging/pause`: let messages go out again (FR-248). Reminders and ladder steps that
+     *     came due during the pause are sent on the next pass of their jobs; nothing sent by hand is retried.
+     *     Administrators only; audited.
+     */
+    delete: operations["delete_api_admin_messaging_pause"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/admin/metrics": {
     parameters: {
       query?: never;
@@ -7563,6 +7591,22 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_MessagingPauseState: {
+      /** @description Whether outgoing messages to patients are paused, and if so since when, by whom and why (FR-248). */
+      data?: {
+        paused: boolean;
+        /** Format: date-time */
+        paused_at?: string | null;
+        paused_by?: string | null;
+        reason?: string | null;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_ModelCard: {
       /** @description A plain description of the model for a reviewer. */
       data?: {
@@ -11549,6 +11593,19 @@ export interface components {
       /** @description The single-use token the call was placed with. */
       token: string;
     };
+    /** @description Why messages are being paused. */
+    MessagingPauseRequest: {
+      /** @description What happened, in a sentence (1 to 500 characters). It is kept in the audit log. */
+      reason: string;
+    };
+    /** @description Whether outgoing messages to patients are paused, and if so since when, by whom and why (FR-248). */
+    MessagingPauseState: {
+      paused: boolean;
+      /** Format: date-time */
+      paused_at?: string | null;
+      paused_by?: string | null;
+      reason?: string | null;
+    };
     /**
      * @description How the appointment is held (CAP-14).
      * @enum {string}
@@ -13895,6 +13952,112 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ApiResponse_Vec_JobStatus"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_admin_messaging_pause: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_MessagingPauseState"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  put_api_admin_messaging_pause: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MessagingPauseRequest"];
+      };
+    };
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_MessagingPauseState"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  delete_api_admin_messaging_pause: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_MessagingPauseState"];
         };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */

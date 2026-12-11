@@ -3286,6 +3286,60 @@
         ],
         "type": "object"
       },
+      "ApiResponse_MessagingPauseState": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "Whether outgoing messages to patients are paused, and if so since when, by whom and why (FR-248).",
+            "properties": {
+              "paused": {
+                "type": "boolean"
+              },
+              "paused_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "paused_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "paused"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_ModelCard": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -14846,6 +14900,50 @@
         ],
         "type": "object"
       },
+      "MessagingPauseRequest": {
+        "description": "Why messages are being paused.",
+        "properties": {
+          "reason": {
+            "description": "What happened, in a sentence (1 to 500 characters). It is kept in the audit log.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "MessagingPauseState": {
+        "description": "Whether outgoing messages to patients are paused, and if so since when, by whom and why (FR-248).",
+        "properties": {
+          "paused": {
+            "type": "boolean"
+          },
+          "paused_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paused_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "paused"
+        ],
+        "type": "object"
+      },
       "Modality": {
         "description": "How the appointment is held (CAP-14).",
         "enum": [
@@ -21216,6 +21314,108 @@
           }
         ],
         "summary": "`GET /api/admin/jobs`: when each background job last ran, how it ended, when it last succeeded, its runs and\nfailures, and whether it is stale (OEMR-5). No error text. Administrators only.",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/admin/messaging/pause": {
+      "delete": {
+        "operationId": "delete_api_admin_messaging_pause",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MessagingPauseState"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`DELETE /api/admin/messaging/pause`: let messages go out again (FR-248). Reminders and ladder steps that\ncame due during the pause are sent on the next pass of their jobs; nothing sent by hand is retried.\nAdministrators only; audited.",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "get": {
+        "operationId": "get_api_admin_messaging_pause",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MessagingPauseState"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/admin/messaging/pause`: whether outgoing messages are paused (FR-248). Administrators only.",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "put": {
+        "operationId": "put_api_admin_messaging_pause",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessagingPauseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MessagingPauseState"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`PUT /api/admin/messaging/pause`: stop every outgoing message to patients at once (FR-248): reminders, the\nreminder ladder, waiting-list offers, and a message a member of staff sends by hand, on every channel but\nprint. It takes effect on every server at the next send, with no restart. Pausing while paused changes\nnothing and returns the pause already in force. Administrators only; audited.",
         "tags": [
           "Admin"
         ]

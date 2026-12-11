@@ -449,6 +449,8 @@ pub fn administrator_only(method: &Method, path: &str) -> bool {
     // Who may be sent notifications about patients is an administrator's decision (NEW-4).
     let subscriptions =
         rest == "/api/admin/subscriptions" || rest.starts_with("/api/admin/subscriptions/");
+    // Stopping every message to patients, seeing whether they are stopped, and starting them again (FR-248).
+    let messaging_pause = rest == "/api/admin/messaging/pause";
     // Safety/governance gates and sensitive bulk/audit exports require administrator authority.
     let governance_write = matches!(*method, Method::POST | Method::PUT | Method::DELETE)
         && (rest == "/api/noshow/reviews"
@@ -470,6 +472,7 @@ pub fn administrator_only(method: &Method, path: &str) -> bool {
         || (ack && *method == Method::POST)
         || metrics
         || subscriptions
+        || messaging_pause
         || governance_write
         || audit_or_export
         || bulk
@@ -770,6 +773,9 @@ mod tests {
             (Method::POST, "/api/tolerance-alerts/abc/acknowledge"),
             (Method::GET, "/api/admin/metrics"),
             (Method::GET, "/api/admin/jobs"),
+            (Method::GET, "/api/admin/messaging/pause"),
+            (Method::PUT, "/api/admin/messaging/pause"),
+            (Method::DELETE, "/api/admin/messaging/pause"),
             (Method::GET, "/api/admin/subscriptions"),
             (Method::POST, "/api/admin/subscriptions"),
             (Method::DELETE, "/api/admin/subscriptions/abc"),

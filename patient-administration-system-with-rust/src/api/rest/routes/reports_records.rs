@@ -128,6 +128,13 @@ pub(super) fn reporting() -> Router<AppState> {
         .route("/api/audit/actor", get(handlers_audit::list_for_actor))
         .route("/api/admin/metrics", get(handlers_admin::metrics))
         .route("/api/admin/jobs", get(handlers_admin::jobs))
+        // One switch for every outgoing message, for an incident (FR-248).
+        .route(
+            "/api/admin/messaging/pause",
+            get(handlers_admin::messaging_pause_state)
+                .put(handlers_admin::pause_messaging)
+                .delete(handlers_admin::resume_messaging),
+        )
         // Admin: event subscriptions (NEW-4).
         .route(
             "/api/admin/subscriptions",

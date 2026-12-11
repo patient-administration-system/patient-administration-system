@@ -132,6 +132,12 @@ impl ReminderService {
 
     #[tracing::instrument(skip_all, fields(job = "reminders"))]
     pub async fn run_once(&self, now: Timestamp, lead: SignedDuration) -> Result<ReminderReport> {
+        // Paused for an incident (FR-248): nothing is tried, so nothing is marked as failed or skipped, and the
+        // reminders still due go out on the first pass after the pause is lifted.
+        if super::pause::is_paused(&self.db).await? {
+            tracing::warn!(target: "pas::reminders", "outgoing messages are paused; no reminders sent");
+            return Ok(ReminderReport::default());
+        }
         let templates = self.ensure_default_templates().await?;
         let channels = templates
             .first()

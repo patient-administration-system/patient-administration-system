@@ -6,6 +6,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security
+- Migration 84 and `communication::pause`: a database row that `CommunicationService` checks before every send but print (FR-248); `GET`, `PUT`, `DELETE /api/admin/messaging/pause`; the reminder, ladder and offer jobs skip their pass while paused; two new gauges.
 - `domain::csv::field` replaces three private copies of the CSV cell writer; the print file gains the tab and carriage-return defusing the other two had. `printing::display_name` falls back to a name's `text`.
 - Outbound HL7 v2 escapes every value that came from a person, an appointment, a bed or configuration (NFR-47); before, only identifiers and the referral reference were. PID-5 keeps a name with no family part (`^Given`) and writes a text-only name whole in its first component.
 - Migration 82: the database refuses `UPDATE`, `DELETE` and `TRUNCATE` on `audit_log` (NFR-46). Nothing in the application did any of them; now nothing can.

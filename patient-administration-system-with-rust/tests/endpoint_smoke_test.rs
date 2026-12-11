@@ -20,6 +20,7 @@ fn acceptable(status: StatusCode) -> bool {
 }
 
 const ENDPOINTS: &[(&str, &str)] = &[
+    ("DELETE", "/api/admin/messaging/pause"),
     ("DELETE", "/api/admin/subscriptions/{id}"),
     ("DELETE", "/api/coverages/{id}"),
     ("DELETE", "/api/identity-proofings/{subject}"),
@@ -39,6 +40,7 @@ const ENDPOINTS: &[(&str, &str)] = &[
     ("DELETE", "/fhir/Schedule/{id}"),
     ("DELETE", "/fhir/Slot/{id}"),
     ("GET", "/api/accounts/{id}/coverages"),
+    ("GET", "/api/admin/messaging/pause"),
     ("GET", "/api/admin/metrics"),
     ("GET", "/api/admin/outbox/dead-letters"),
     ("GET", "/api/admin/outbox/unpublished"),
@@ -366,6 +368,7 @@ const ENDPOINTS: &[(&str, &str)] = &[
     ("POST", "/fhir/r4/Appointment/$book"),
     ("POST", "/fhir/r4/Appointment/$find"),
     ("POST", "/fhir/r4/Appointment/$hold"),
+    ("PUT", "/api/admin/messaging/pause"),
     ("PUT", "/api/analytics/demographics/{person_id}"),
     ("PUT", "/api/analytics/deprivation-lookup"),
     ("PUT", "/api/appointments/{id}/barrier"),

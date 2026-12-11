@@ -516,6 +516,12 @@ impl LadderService {
     /// One pass: run the next due step of every appointment that has one.
     #[tracing::instrument(skip_all, fields(job = "ladder"))]
     pub async fn run_once(&self, now: Timestamp) -> Result<LadderReport> {
+        // Paused for an incident (FR-248): no step is run or recorded, so the steps still due run on the first
+        // pass after the pause is lifted.
+        if super::pause::is_paused(&self.db).await? {
+            tracing::warn!(target: "pas::ladder", "outgoing messages are paused; no ladder steps run");
+            return Ok(LadderReport::default());
+        }
         let reach = self
             .steps
             .iter()

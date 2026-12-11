@@ -71,7 +71,7 @@ Read these with their limits in mind:
 | `PAS_WEBHOOK_SECRET` is exposed | Change it here and at every receiver | Receivers refuse events until they have the new one |
 | `PAS_EXPORT_KEY` is exposed | Change it, and delete the export files already built | Files already built become unreadable, and every pseudonym changes, so a warehouse can no longer link old and new exports |
 | `PAS_CURSOR_KEY` is exposed | Change it on every replica | Lists already open go back to their first page |
-| Reminders are going to the wrong people | Unset `PAS_REMINDER_LADDER` and `PAS_REMINDERS_ENABLED` (whichever the deployment uses) and restart; replies and links already sent keep working | No reminders until it is switched back; tell the clinics. This stops reminders only: waiting-list offers, validation campaigns and surveys are separate jobs with their own settings ([`deployment.md`](deployment.md)), and there is no one switch for every outgoing message |
+| Messages are going to the wrong people, or with the wrong words | `PUT /api/admin/messaging/pause` with `{"reason": "…"}` as an administrator (FR-248). It stops reminders, the reminder ladder, waiting-list offers and messages sent by hand, on every channel but print, on every server, with no restart. `DELETE` the same address to resume | Nothing goes out until it is resumed; tell the clinics. Reminders that came due go out on the next pass after resuming, unless the appointment has passed. Replies and links already sent keep working; a message already with the carrier is not recalled. Alert on `pas_messaging_paused_seconds` so a pause is not forgotten |
 | A database credential is exposed | Change the password in PostgreSQL and in `DATABASE_URL`, restart every replica | A short outage |
 | Someone is hammering the API | `PAS_RATE_LIMIT_RPM` limits each connecting address; `LOCKOUT_CLIENT_ADDRESS_AFTER_COUNT` refuses an address after repeated `401`s (read its warning first: behind the UI or a proxy it locks everyone out together) | |
 | The data may have been changed | Compare with the last backup: [`backup-and-restore.md`](backup-and-restore.md). The restore drill's table-by-table comparison shows what differs | A restore loses everything since the backup; there is no point-in-time recovery unless the deployment set it up |
@@ -90,5 +90,5 @@ Stated so nobody finds out during an incident:
 - No revocation of an issued token, and no "sign everyone out" switch in the PAS: both are done in the identity provider.
 - No copy of the audit log outside the database, and no alert when a row is refused by the append-only trigger.
 - No alerting at all is shipped: the metrics are there (`GET /api/admin/metrics`, and [`runbook.md`](runbook.md) says which to alert on), the rules that page someone are the deployment's to write.
-- No one switch stops every outgoing message.
+- The pause (FR-248) does not recall a message already handed to a carrier, and does not stop what the identity provider sends.
 - Nobody has run this page as an exercise.

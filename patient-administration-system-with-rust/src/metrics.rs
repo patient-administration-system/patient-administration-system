@@ -418,7 +418,23 @@ pub async fn render(db: &Pool) -> Result<String> {
         "SELECT count(*)::bigint AS n FROM staff_call_tasks WHERE handled_at IS NULL",
     )
     .await?;
+    let paused = one_row(
+        db,
+        "SELECT count(*)::bigint AS n, COALESCE(extract(epoch FROM now() - min(paused_at)), 0)::float8 AS secs \
+         FROM messaging_pause",
+    )
+    .await?;
     let gauges = [
+        (
+            "pas_messaging_paused",
+            "1 while outgoing messages to patients are paused, else 0.",
+            paused.col::<i64>("n")? as f64,
+        ),
+        (
+            "pas_messaging_paused_seconds",
+            "How long outgoing messages have been paused; 0 when they are not.",
+            paused.col::<f64>("secs")?,
+        ),
         (
             "pas_outbox_pending",
             "Outbox events waiting to be published.",
