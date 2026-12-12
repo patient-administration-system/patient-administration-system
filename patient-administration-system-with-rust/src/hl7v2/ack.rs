@@ -23,34 +23,22 @@ pub const MSA3_MAX: usize = 80;
 /// Who we are when the inbound message names no receiving application.
 pub const PAS_APP: &str = "PAS";
 
-/// MSA-1 acknowledgement code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AckCode {
-    /// `AA`: Application Accept.
-    Accept,
-    /// `AE`: Application Error (the message was well-formed but could not be processed).
-    AppError,
-    /// `AR`: Application Reject (the message was rejected before processing).
-    Reject,
+crate::string_enum! {
+    /// MSA-1 acknowledgement code, as `hl7_inbound_messages.ack_code` stores it (QUAL-28).
+    pub enum AckCode {
+        /// `AA`: Application Accept.
+        Accept = "AA",
+        /// `AE`: Application Error (the message was well-formed but could not be processed).
+        AppError = "AE",
+        /// `AR`: Application Reject (the message was rejected before processing).
+        Reject = "AR",
+    }
 }
 
 impl AckCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            AckCode::Accept => "AA",
-            AckCode::AppError => "AE",
-            AckCode::Reject => "AR",
-        }
-    }
-
     /// The code an ACK's MSA-1 names, if it is one of the three.
     pub fn parse(code: &str) -> Option<Self> {
-        match code {
-            "AA" => Some(AckCode::Accept),
-            "AE" => Some(AckCode::AppError),
-            "AR" => Some(AckCode::Reject),
-            _ => None,
-        }
+        code.parse().ok()
     }
 }
 

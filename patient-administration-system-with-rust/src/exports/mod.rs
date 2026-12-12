@@ -28,39 +28,23 @@ use crate::{Error, Result};
 /// The audit entity for export jobs.
 pub const ENTITY: &str = "export_job";
 
-/// Where a job stands, as §export_jobs.status§ stores it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Status {
-    Queued,
-    Running,
-    Done,
-    Failed,
-    Cancelled,
-    Expired,
+crate::string_enum! {
+    /// Where a job stands, as §export_jobs.status§ stores it (QUAL-28).
+    pub enum Status {
+        Queued = "queued",
+        Running = "running",
+        Done = "done",
+        Failed = "failed",
+        Cancelled = "cancelled",
+        Expired = "expired",
+    }
 }
 
 impl Status {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Status::Queued => "queued",
-            Status::Running => "running",
-            Status::Done => "done",
-            Status::Failed => "failed",
-            Status::Cancelled => "cancelled",
-            Status::Expired => "expired",
-        }
-    }
-
+    /// A stored status; any other word is a fault in storage, not in a request.
     pub fn parse(s: &str) -> Result<Self> {
-        Ok(match s {
-            "queued" => Status::Queued,
-            "running" => Status::Running,
-            "done" => Status::Done,
-            "failed" => Status::Failed,
-            "cancelled" => Status::Cancelled,
-            "expired" => Status::Expired,
-            other => return Err(Error::internal(format!("unknown export status {other}"))),
-        })
+        s.parse()
+            .map_err(|_| Error::internal(format!("unknown export status {s}")))
     }
 }
 

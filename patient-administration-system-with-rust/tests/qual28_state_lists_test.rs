@@ -182,7 +182,114 @@ const STATE_CONSTRAINTS: &[(&str, &[&str])] = &[
         "staff_call_tasks_reason_check",
         communication::ladder::CallReason::NAMES,
     ),
+    // Added 2026-12-12: constraints whose code-side list already existed but was not checked here.
+    (
+        "work_items_kind_check",
+        patient_administration_system::work_queue::WorkKind::NAMES,
+    ),
+    (
+        "work_items_status_check",
+        patient_administration_system::work_queue::WorkStatus::NAMES,
+    ),
+    (
+        "unreached_call_outcomes_outcome_check",
+        patient_administration_system::work_queue::PhoneOutcome::NAMES,
+    ),
+    ("referrals_triage_chk", referrals::TriageOutcome::NAMES),
+    (
+        "patient_communication_profiles_interpreter_chk",
+        interpreter::InterpreterKind::NAMES,
+    ),
+    ("validation_items_answer_check", &list_validation::ANSWERS),
+    (
+        "export_jobs_status_check",
+        patient_administration_system::exports::Status::NAMES,
+    ),
+    (
+        "reminder_steps_step_check",
+        communication::ladder::Step::NAMES,
+    ),
+    (
+        "hl7_inbound_messages_ack_code_check",
+        patient_administration_system::hl7v2::ack::AckCode::NAMES,
+    ),
 ];
+
+/// List constraints with no code-side list yet (QUAL-28, `tasks.md`). Each is a state the code writes as a literal
+/// word. Give it a `string_enum!` and move it to `STATE_CONSTRAINTS`.
+const NOT_YET_CHECKED: &[&str] = &[
+    "bed_occupancy_events_event_check",
+    "bed_reservations_reason_chk",
+    "hl7_inbound_messages_state_check",
+    "idempotency_keys_state_check",
+    "inbound_texts_intent_check",
+    "inbound_texts_pending_intent_check",
+    "job_leases_last_outcome_check",
+    "patient_communication_profiles_mobile_verification_method_check",
+    "person_demographics_age_band_check",
+    "reply_tokens_consumed_action_check",
+    "suspected_conditions_booking_priority_check",
+    "work_items_subject_kind_check",
+    "work_views_queue_check",
+];
+
+/// Every CHECK constraint that is a list of words is either compared with its code-side list above or named in
+/// `NOT_YET_CHECKED`, so a new one cannot go unchecked by accident, and a checked one is not also listed.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn every_list_constraint_is_checked_or_named_as_not_yet() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let rows = state
+        .db
+        .all(Stmt::text(
+            "SELECT conname::text AS name FROM pg_constraint \
+             WHERE contype = 'c' AND pg_get_constraintdef(oid) LIKE '%ANY (ARRAY[%'"
+                .to_string(),
+        ))
+        .await
+        .unwrap();
+    let lists: BTreeSet<String> = rows.iter().map(|r| r.col("name").unwrap()).collect();
+    let checked: BTreeSet<String> = STATE_CONSTRAINTS
+        .iter()
+        .map(|(c, _)| c.to_string())
+        .chain(std::iter::once(
+            "reasonable_adjustments_category_check".to_string(),
+        ))
+        .collect();
+    let named: BTreeSet<String> = NOT_YET_CHECKED.iter().map(|c| c.to_string()).collect();
+    let unaccounted: Vec<_> = lists
+        .difference(&checked)
+        .filter(|c| !named.contains(*c))
+        .collect();
+    assert!(
+        unaccounted.is_empty(),
+        "list constraints neither checked nor named: {unaccounted:?}"
+    );
+    let both: Vec<_> = checked.intersection(&named).collect();
+    assert!(
+        both.is_empty(),
+        "checked and also named as not yet: {both:?}"
+    );
+    let gone: Vec<_> = named.difference(&lists).collect();
+    assert!(
+        gone.is_empty(),
+        "named but no longer in the database: {gone:?}"
+    );
+}
+
+/// Every category of the reasonable-adjustment catalogue is one the table accepts, and every category the table
+/// accepts has at least one code (a category with none could never be recorded).
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn the_adjustment_catalogue_uses_exactly_the_categories_the_table_accepts() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let db = allowed(&state.db, "reasonable_adjustments_category_check").await;
+    let code: BTreeSet<String> = patient_administration_system::adjustments::CATALOGUE
+        .iter()
+        .map(|(category, _, _)| category.to_string())
+        .collect();
+    assert_eq!(code, db);
+}
 
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]

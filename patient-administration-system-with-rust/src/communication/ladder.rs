@@ -45,31 +45,19 @@ use crate::{Error, Result};
 pub const DEFAULT_STEPS: &str = "main=7d,second=4d,call=3d,final=24h";
 pub const DEFAULT_MAX_TOUCHES: usize = 4;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Step {
-    Main,
-    Second,
-    Call,
-    Final,
+crate::string_enum! {
+    /// One step of the reminder ladder, as `reminder_steps.step` stores it (QUAL-28).
+    pub enum Step {
+        Main = "main",
+        Second = "second",
+        Call = "call",
+        Final = "final",
+    }
 }
 
 impl Step {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Step::Main => "main",
-            Step::Second => "second",
-            Step::Call => "call",
-            Step::Final => "final",
-        }
-    }
     fn parse(s: &str) -> Option<Step> {
-        match s {
-            "main" => Some(Step::Main),
-            "second" => Some(Step::Second),
-            "call" => Some(Step::Call),
-            "final" => Some(Step::Final),
-            _ => None,
-        }
+        s.parse().ok()
     }
     /// The message sent at this step (the call step sends none: a person phones).
     pub fn template_name(self) -> Option<&'static str> {
