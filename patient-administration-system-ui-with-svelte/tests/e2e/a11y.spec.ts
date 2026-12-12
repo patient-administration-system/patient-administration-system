@@ -25,9 +25,20 @@ function routes(dir = join(process.cwd(), "src/routes"), prefix = ""): string[] 
 
 // Every route is audited somewhere below. Add a new route to one of these lists, or the coverage
 // test fails. `/` only redirects, so it is audited through where it lands.
-async function audit(page: Page, path: string, locale = "en-001") {
+// How a page is judged ready to scan. `networkidle` waits for 500 ms with no request, on every page. `content` waits
+// for the page's heading and its fonts: on the staff and administrator pages (TST-3, 2026-12-12) it gave the same
+// violations at every impact level, the same page content when scanned (element count and text length), and took
+// about 4.2 s a theme instead of 10.6 s, over three runs each at desktop and 390 px width.
+type Ready = "networkidle" | "content";
+
+async function audit(page: Page, path: string, locale = "en-001", ready: Ready = "networkidle") {
   await page.goto(`/${locale}${path}`);
-  await page.waitForLoadState("networkidle");
+  if (ready === "content") {
+    await expect(page.locator("h1").first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+  } else {
+    await page.waitForLoadState("networkidle");
+  }
   const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   expect(
@@ -118,7 +129,7 @@ for (const scheme of ["light", "dark"] as const) {
 
     test("staff and administrator pages", async ({ page }) => {
       await keycloakLogin(page, "admin");
-      for (const r of STAFF_AND_ADMIN_ROUTES) await audit(page, r);
+      for (const r of STAFF_AND_ADMIN_ROUTES) await audit(page, r, "en-001", "content");
     });
 
     test("the anonymous-figures page", async ({ page }) => {
