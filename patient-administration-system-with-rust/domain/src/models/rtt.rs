@@ -235,6 +235,39 @@ mod tests {
     }
 
     #[test]
+    fn every_clock_move_is_allowed_or_refused_with_its_own_reason() {
+        use RTTStatus::{Active, Paused, Stopped};
+        let all = [Active, Paused, Stopped];
+        let allowed = [
+            (Active, Paused),
+            (Active, Stopped),
+            (Paused, Active),
+            (Paused, Stopped),
+        ];
+        for from in all {
+            for to in all {
+                assert_eq!(
+                    from.may_become(to),
+                    allowed.contains(&(from, to)),
+                    "{from:?} -> {to:?}"
+                );
+            }
+        }
+        for to in all {
+            assert!(Stopped.refusal(to).contains("has stopped"), "{to:?}");
+        }
+        assert_eq!(Paused.refusal(Paused), "that RTT clock is already paused");
+        assert_eq!(
+            Active.refusal(Active),
+            "that RTT clock is running, so it cannot be resumed"
+        );
+        assert_eq!(
+            Active.refusal(Paused),
+            "that move of the RTT clock is not allowed"
+        );
+    }
+
+    #[test]
     fn a_clock_breaches_the_moment_it_passes_the_target_not_a_week_later() {
         let p = Uuid::new_v4();
         let start = Timestamp::now() - days(400);

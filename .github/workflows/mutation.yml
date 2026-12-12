@@ -32,12 +32,12 @@ jobs:
           - module: consent
             shard: "0/2"
             file: "**/communication/consent.rs"
-            tests: "pilot7_consent_test qual18_quiet_hours_test cas10_letter_only_test"
+            tests: "pilot7_consent_test qual18_quiet_hours_test cas10_letter_only_test tsc11_message_kinds_test"
             must_be_clean: true
           - module: consent
             shard: "1/2"
             file: "**/communication/consent.rs"
-            tests: "pilot7_consent_test qual18_quiet_hours_test cas10_letter_only_test"
+            tests: "pilot7_consent_test qual18_quiet_hours_test cas10_letter_only_test tsc11_message_kinds_test"
             must_be_clean: true
           - module: support
             file: "**/support/mod.rs"
