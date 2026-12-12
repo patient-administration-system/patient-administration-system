@@ -28,10 +28,13 @@ function routes(dir = join(process.cwd(), "src/routes"), prefix = ""): string[] 
 // How a page is judged ready to scan. `networkidle` waits for 500 ms with no request, on every page. `content` waits
 // for the page's heading and its fonts: on the staff and administrator pages (TST-3, 2026-12-12) it gave the same
 // violations at every impact level, the same page content when scanned (element count and text length), and took
-// about 4.2 s a theme instead of 10.6 s, over three runs each at desktop and 390 px width.
+// about 4.2 s a theme instead of 10.6 s, over three runs each at desktop and 390 px width. The patient and anonymous-figures
+// sweeps (TST-7) took about 1.1 s instead of 2.2 s each, and the public pages (sign-in, privacy, reply and offer links in
+// their locales) about 18 s instead of 32 to 42 s in all, each with the same violations and content. So every page here
+// waits for its content; `networkidle` stays for a page that may need it.
 type Ready = "networkidle" | "content";
 
-async function audit(page: Page, path: string, locale = "en-001", ready: Ready = "networkidle") {
+async function audit(page: Page, path: string, locale = "en-001", ready: Ready = "content") {
   await page.goto(`/${locale}${path}`);
   if (ready === "content") {
     await expect(page.locator("h1").first()).toBeVisible();
@@ -129,7 +132,7 @@ for (const scheme of ["light", "dark"] as const) {
 
     test("staff and administrator pages", async ({ page }) => {
       await keycloakLogin(page, "admin");
-      for (const r of STAFF_AND_ADMIN_ROUTES) await audit(page, r, "en-001", "content");
+      for (const r of STAFF_AND_ADMIN_ROUTES) await audit(page, r);
     });
 
     test("the anonymous-figures page", async ({ page }) => {
