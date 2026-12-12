@@ -130,7 +130,9 @@ fn app(auth: Arc<UserAuth>) -> Router {
         .route("/api/analytics/refill-rates", get(echo))
         .route("/api/reports/clinic-activity", get(echo))
         .route("/api/patients", get(echo))
-        .route("/fhir/Patient/1", get(echo));
+        .route("/fhir/Patient/1", get(echo))
+        .route("/api/hl7/v2/admit", post(echo))
+        .route("/api/audit/export", get(echo));
     with_user_auth(r, auth)
 }
 
@@ -248,6 +250,44 @@ async fn every_kind_of_bad_token_is_refused_with_401_and_none_is_echoed_back() {
                 "{name}: the token must never be echoed in an error"
             );
         }
+    }
+}
+
+/// TSC-5: a service credential that names its integration is refused outside it, even with `svc=true`.
+#[tokio::test]
+async fn a_credential_for_one_integration_is_refused_outside_it() {
+    let app = app(per_user().await);
+    let audit = Tok::default()
+        .attr("svc", "true")
+        .attr("integration", "audit-export")
+        .mint();
+    let hl7 = Tok::default()
+        .attr("svc", "true")
+        .attr("integration", "hl7v2")
+        .mint();
+    let unknown = Tok::default()
+        .attr("svc", "true")
+        .attr("integration", "anything")
+        .mint();
+    let unlimited = Tok::default().attr("svc", "true").mint();
+    for (token, method, path, want) in [
+        (&audit, "GET", "/api/audit/export", StatusCode::OK),
+        (&audit, "GET", "/api/patients", StatusCode::FORBIDDEN),
+        (&audit, "POST", "/api/hl7/v2/admit", StatusCode::FORBIDDEN),
+        (&audit, "DELETE", "/api/echo", StatusCode::FORBIDDEN),
+        (&hl7, "POST", "/api/hl7/v2/admit", StatusCode::OK),
+        (&hl7, "GET", "/fhir/Patient/1", StatusCode::FORBIDDEN),
+        (&hl7, "GET", "/api/audit/export", StatusCode::FORBIDDEN),
+        (&unknown, "GET", "/api/patients", StatusCode::FORBIDDEN),
+        // Without the attribute a service may do what it could before.
+        (&unlimited, "GET", "/api/audit/export", StatusCode::OK),
+        (&unlimited, "DELETE", "/api/echo", StatusCode::OK),
+    ] {
+        assert_eq!(
+            call(&app, method, path, Some(token), &[]).await.0,
+            want,
+            "{method} {path}"
+        );
     }
 }
 

@@ -166,6 +166,7 @@ Point the API at `http://<issuer>:8195/keys.json` (`PAS_PASETO_KEYS_URL`), set `
 - **Rotation:** generate a new key under a new `kid`, publish both public keys (merge the two `keys.json` documents) until the longest token has expired, switch the issuer to the new key, then drop the old one. The API re-reads the keys every `PAS_PASETO_KEYS_REFRESH_SECS`.
 - **Per-person tokens** at the API (rather than the UI acting for people) need a full authentication service in place of this issuer. The API does not change: it only reads the key set.
 - **Development:** `sh scripts/dev-auth.sh` does all of the above with a throwaway key.
+- **One token per integration (TSC-5).** Give each integration its own token limited to its job, so a leaked one can do nothing else: `--attr svc=true --attr integration=audit-export` (`--attr` replaces the default `svc=true`, so name it again). The integrations are `hl7v2`, `fhir-read`, `fhir-bulk`, `reporting`, `changes` and `audit-export` (spec/09); repeat `--attr integration=…` for more than one. A name the API does not know reaches nothing. The UI's own token stays unlimited: it acts for every role.
 
 ## Voice keypad and WhatsApp (CAP-13)
 

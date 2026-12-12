@@ -284,6 +284,11 @@ impl UserAuth {
                         ))
                     };
                 }
+                // TSC-5: a credential that names its integration reaches only that integration's endpoints,
+                // whatever else its attributes allow. Checked before the wider rules, so none of them can widen it.
+                if let Some(reason) = integration_refusal(claims, method, path) {
+                    return Err(Denied::Forbidden(reason));
+                }
                 if path.starts_with("/api/proxy/")
                     && !is_service(claims)
                     && !has_attr(claims, "access", "admin")
@@ -426,6 +431,87 @@ fn acts_for_aggregates_only(headers: &HeaderMap) -> bool {
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(','))
         .any(|r| r.trim() == AGGREGATES_ONLY.1)
+}
+
+/// The token attribute that limits a credential to named integrations (TSC-5).
+pub const INTEGRATION: &str = "integration";
+
+/// Every integration a credential may be limited to, and what it reaches (TSC-5). A token with
+/// `integration=<name>` (the attribute may repeat) reaches only the union of its integrations' endpoints; a
+/// name not in this list reaches nothing. A token with no `integration` attribute is not limited by this.
+pub const INTEGRATIONS: &[(&str, &str)] = &[
+    (
+        "hl7v2",
+        "POST /api/hl7/v2/*: HL7 v2 messages from an interface engine",
+    ),
+    (
+        "fhir-read",
+        "GET /fhir/* except the bulk export: FHIR reads and searches",
+    ),
+    (
+        "fhir-bulk",
+        "GET /fhir/$export, /fhir/$export-status/*, /fhir/$export-file/*: FHIR bulk export",
+    ),
+    (
+        "reporting",
+        "GET /api/reports/* and /api/analytics/*: reports and analytics",
+    ),
+    (
+        "changes",
+        "GET /api/appointments, /api/referrals, /api/waitlist, /api/rtt: the change polls (TSC-6)",
+    ),
+    (
+        "audit-export",
+        "GET /api/audit/export: the daily copy of the audit log (FR-252)",
+    ),
+];
+
+/// Whether integration `name` reaches `method path`; `None` for a name that is not an integration.
+pub fn integration_may(name: &str, method: &Method, path: &str) -> Option<bool> {
+    let path = path.trim_end_matches('/');
+    let get = *method == Method::GET;
+    let bulk = path.starts_with("/fhir/$export");
+    Some(match name {
+        "hl7v2" => *method == Method::POST && path.starts_with("/api/hl7/v2/"),
+        "fhir-read" => get && path.starts_with("/fhir/") && !bulk,
+        "fhir-bulk" => get && bulk,
+        "reporting" => {
+            get && (path.starts_with("/api/reports/") || path.starts_with("/api/analytics/"))
+        }
+        "changes" => {
+            get && matches!(
+                path,
+                "/api/appointments" | "/api/referrals" | "/api/waitlist" | "/api/rtt"
+            )
+        }
+        "audit-export" => get && path == "/api/audit/export",
+        _ => return None,
+    })
+}
+
+/// Why a credential limited to its integrations may not make this request, or `None` when it may (or is not
+/// limited).
+fn integration_refusal(claims: &Claims, method: &Method, path: &str) -> Option<String> {
+    let names = claims.attrs.get(INTEGRATION)?;
+    if names
+        .iter()
+        .any(|n| integration_may(n.trim(), method, path) == Some(true))
+    {
+        return None;
+    }
+    let unknown: Vec<&str> = names
+        .iter()
+        .map(|n| n.trim())
+        .filter(|n| integration_may(n, method, path).is_none())
+        .collect();
+    Some(if unknown.is_empty() {
+        format!("this credential is for {} only", names.join(", "))
+    } else {
+        format!(
+            "this credential names an integration the server does not know: {}",
+            unknown.join(", ")
+        )
+    })
 }
 
 fn is_service(claims: &Claims) -> bool {
@@ -681,6 +767,85 @@ pub fn spawn_key_refresh(auth: Arc<UserAuth>, every: Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_integration_reaches_its_own_endpoints_and_nothing_else() {
+        let get = Method::GET;
+        let post = Method::POST;
+        assert_eq!(
+            integration_may("hl7v2", &post, "/api/hl7/v2/admit"),
+            Some(true)
+        );
+        assert_eq!(
+            integration_may("hl7v2", &get, "/api/hl7/v2/admit"),
+            Some(false)
+        );
+        assert_eq!(
+            integration_may("hl7v2", &post, "/api/patients"),
+            Some(false)
+        );
+        assert_eq!(
+            integration_may("fhir-read", &get, "/fhir/Patient/1"),
+            Some(true)
+        );
+        assert_eq!(
+            integration_may("fhir-read", &get, "/fhir/$export"),
+            Some(false)
+        );
+        assert_eq!(integration_may("fhir-read", &post, "/fhir"), Some(false));
+        assert_eq!(
+            integration_may("fhir-bulk", &get, "/fhir/$export-status/1"),
+            Some(true)
+        );
+        assert_eq!(
+            integration_may("reporting", &get, "/api/reports/clinic-activity"),
+            Some(true)
+        );
+        assert_eq!(
+            integration_may("reporting", &get, "/api/patients"),
+            Some(false)
+        );
+        assert_eq!(integration_may("changes", &get, "/api/rtt"), Some(true));
+        assert_eq!(integration_may("changes", &get, "/api/rtt/1"), Some(false));
+        assert_eq!(
+            integration_may("audit-export", &get, "/api/audit/export"),
+            Some(true)
+        );
+        assert_eq!(
+            integration_may("audit-export", &get, "/api/audit/balp"),
+            Some(false)
+        );
+        assert_eq!(integration_may("everything", &get, "/api/patients"), None);
+        for (name, _) in INTEGRATIONS {
+            assert!(
+                integration_may(name, &get, "/").is_some(),
+                "{name} is listed but not decided"
+            );
+        }
+
+        let limited = claims(&[
+            ("svc", "true"),
+            (INTEGRATION, "audit-export"),
+            (INTEGRATION, "reporting"),
+        ]);
+        assert!(integration_refusal(&limited, &get, "/api/audit/export").is_none());
+        assert!(integration_refusal(&limited, &get, "/api/reports/clinic-activity").is_none());
+        let refused =
+            integration_refusal(&limited, &Method::DELETE, "/api/appointments/1").unwrap();
+        assert!(
+            refused.contains("audit-export, reporting only"),
+            "{refused}"
+        );
+        let unknown = claims(&[(INTEGRATION, "everything")]);
+        assert!(
+            integration_refusal(&unknown, &get, "/api/patients")
+                .unwrap()
+                .contains("does not know")
+        );
+        assert!(
+            integration_refusal(&claims(&[("svc", "true")]), &Method::DELETE, "/api/x").is_none()
+        );
+    }
 
     fn claims(attrs: &[(&str, &str)]) -> Claims {
         let mut c = Claims {

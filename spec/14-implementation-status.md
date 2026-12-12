@@ -5,7 +5,7 @@ The block below is generated from the repository by [`scripts/generate-status.sh
 <!-- status:begin -->
 | Measure | Count |
 |---|---|
-| Rust test functions (server, front-end, migrations) | 1481 |
+| Rust test functions (server, front-end, migrations) | 1483 |
 | of which `#[ignore]`d (need PostgreSQL) | 696 |
 | Server route registrations | 346 |
 | Migrations | 86 |
