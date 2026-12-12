@@ -18,4 +18,5 @@ Working drafts that feed the [DTAC self-assessment](../docs/united-kingdom/natio
 | [`language-statement.md`](language-statement.md) | Welsh Language Standards | Draft |
 | [`translation-review.md`](translation-review.md) | NFR-5 | Open: no human review yet |
 | [`european-union.md`](european-union.md) | GDPR, MDR, AI Act, NIS2, EHDS, accessibility, eIDAS | Draft map for a deployer in the European Union; not legal advice, read by no lawyer |
+| [`nis2-security-measures.md`](nis2-security-measures.md) | NIS2 Art. 21 (EU-5) | Draft: each measure, what the project provides, what the deployer must do, what is missing; read by no lawyer or auditor |
 | [`path-to-production.md`](path-to-production.md) | all | What production means, and an estimate for each item still needed |

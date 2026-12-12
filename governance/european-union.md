@@ -43,7 +43,7 @@ These are in [`national-assumptions.md`](national-assumptions.md) and stay open:
 1. **Name the deployer's Member State, controller and data protection officer** (EU-1). Nothing else can be finished without them.
 2. **Rewrite the data protection drafts against the GDPR and that state's law** (EU-2), and write the medical-device and AI Act positions (EU-3, EU-4) with a regulatory specialist. These take longest and block a pilot.
 3. **The code that a first Union patient would notice:** the reply texts and default wording in their language (QUAL-40 findings 4 and 6; the date in a reminder is done, FR-246), then the waiting-time rule set if the service uses one.
-4. **Security assurance the deployer's own NIS2 duties will demand of a supplier:** the incident procedure, an outside test (EU-5, DTAC-10).
+4. **Security assurance the deployer's own NIS2 duties will demand of a supplier:** the incident procedure, the [statement of measures against Article 21](nis2-security-measures.md) (both drafted), an outside test (EU-5, DTAC-10).
 5. **Watch, do not build yet:** the European Health Data Space and the Cyber Resilience Act, until someone qualified says what they ask of a PAS (EU-6, EU-9).
 
 ## Sources
