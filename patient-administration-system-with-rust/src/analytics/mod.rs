@@ -41,6 +41,21 @@ impl AnalyticsService {
 mod tests {
     use super::*;
 
+    /// `age_band` gives exactly the bands of `AGE_BANDS`, in order, so the database drift test of that list
+    /// (QUAL-28) covers what is stored.
+    #[test]
+    fn age_band_gives_exactly_the_listed_bands() {
+        let today = jiff::civil::date(2026, 12, 12);
+        let mut seen: Vec<&str> = Vec::new();
+        for years in 0..=120 {
+            let band = age_band(jiff::civil::date(2026 - years, 1, 1), today);
+            if seen.last() != Some(&band) {
+                seen.push(band);
+            }
+        }
+        assert_eq!(seen, AGE_BANDS);
+    }
+
     fn rows(counts: &[i64]) -> Vec<(Vec<(String, String)>, i64)> {
         counts
             .iter()
@@ -119,6 +134,11 @@ fn is_postcode(p: &str) -> bool {
         && p.chars().all(|c| c.is_ascii_alphanumeric())
         && p.chars().rev().nth(2).is_some_and(|c| c.is_ascii_digit())
 }
+
+/// The age bands, youngest first, as `person_demographics.age_band` stores them (QUAL-28).
+pub const AGE_BANDS: [&str; 8] = [
+    "0-15", "16-24", "25-34", "35-44", "45-54", "55-64", "65-74", "75+",
+];
 
 /// The coarse band for a date of birth on a given day (`0-15` ... `75+`).
 pub fn age_band(born: jiff::civil::Date, today: jiff::civil::Date) -> &'static str {

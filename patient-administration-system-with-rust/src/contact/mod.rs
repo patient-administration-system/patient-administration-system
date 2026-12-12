@@ -40,6 +40,10 @@ pub const ACCESSIBILITY_NEEDS: [&str; 5] = [
     // No digital message of any kind: letters only (CAS-10). Enforced where every message is generated.
     "letter_only",
 ];
+/// How a mobile number was verified, as `patient_communication_profiles.mobile_verification_method` stores it
+/// (QUAL-28): by a member of staff, through the portal, or by a code sent to the number.
+pub const VERIFICATION_METHODS: [&str; 3] = ["staff", "portal", "sms_code"];
+
 pub const CHANNELS: [&str; 6] = [
     "print",
     "email",
@@ -459,7 +463,7 @@ impl ContactService {
         method: &str,
         ctx: &UserContext,
     ) -> Result<Profile> {
-        if !matches!(method, "staff" | "portal" | "sms_code") {
+        if !VERIFICATION_METHODS.contains(&method) {
             return Err(Error::validation(
                 "method must be staff, portal or sms_code",
             ));

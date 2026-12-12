@@ -136,22 +136,14 @@ impl WaitlistRepository {
 // --- conversion helpers ---
 
 pub(crate) fn priority_to_str(p: Priority) -> &'static str {
-    match p {
-        Priority::Routine => "routine",
-        Priority::Urgent => "urgent",
-        Priority::TwoWeekWait => "two_week_wait",
-        Priority::Emergency => "emergency",
-    }
+    p.as_str()
 }
 
 pub(crate) fn priority_from_str(s: &str) -> Result<Priority> {
-    match s {
-        "routine" => Ok(Priority::Routine),
-        "urgent" => Ok(Priority::Urgent),
-        "two_week_wait" => Ok(Priority::TwoWeekWait),
-        "emergency" => Ok(Priority::Emergency),
-        other => Err(Error::internal(format!("unknown priority: {other}"))),
-    }
+    Priority::ALL
+        .into_iter()
+        .find(|p| p.as_str() == s)
+        .ok_or_else(|| Error::internal(format!("unknown priority: {s}")))
 }
 
 pub(crate) fn waitlist_status_to_str(s: WaitlistStatus) -> &'static str {

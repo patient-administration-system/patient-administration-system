@@ -21,6 +21,26 @@ pub enum Priority {
     Emergency,
 }
 
+impl Priority {
+    /// Every priority, lowest first.
+    pub const ALL: [Self; 4] = [
+        Self::Routine,
+        Self::Urgent,
+        Self::TwoWeekWait,
+        Self::Emergency,
+    ];
+
+    /// The stored and sent word, as `suspected_conditions.booking_priority` keeps it (QUAL-28).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Routine => "routine",
+            Self::Urgent => "urgent",
+            Self::TwoWeekWait => "two_week_wait",
+            Self::Emergency => "emergency",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WaitlistStatus {

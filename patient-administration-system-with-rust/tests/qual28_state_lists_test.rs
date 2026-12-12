@@ -215,6 +215,41 @@ const STATE_CONSTRAINTS: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// Lists the code builds rather than declares, compared the same way.
+fn computed_lists() -> Vec<(&'static str, Vec<&'static str>)> {
+    vec![
+        (
+            "person_demographics_age_band_check",
+            patient_administration_system::analytics::AGE_BANDS.to_vec(),
+        ),
+        (
+            "suspected_conditions_booking_priority_check",
+            patient_administration_system::models::waitlist::Priority::ALL
+                .iter()
+                .map(|p| p.as_str())
+                .collect(),
+        ),
+        (
+            "patient_communication_profiles_mobile_verification_method_check",
+            contact::VERIFICATION_METHODS.to_vec(),
+        ),
+        (
+            "work_views_queue_check",
+            patient_administration_system::work_queue::WorkKind::queues().to_vec(),
+        ),
+    ]
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn every_computed_state_list_matches_its_check_constraint() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    for (constraint, code) in computed_lists() {
+        let code: BTreeSet<String> = code.iter().map(|s| s.to_string()).collect();
+        assert_eq!(code, allowed(&state.db, constraint).await, "{constraint}");
+    }
+}
+
 /// List constraints with no code-side list yet (QUAL-28, `tasks.md`). Each is a state the code writes as a literal
 /// word. Give it a `string_enum!` and move it to `STATE_CONSTRAINTS`.
 const NOT_YET_CHECKED: &[&str] = &[
@@ -225,12 +260,8 @@ const NOT_YET_CHECKED: &[&str] = &[
     "inbound_texts_intent_check",
     "inbound_texts_pending_intent_check",
     "job_leases_last_outcome_check",
-    "patient_communication_profiles_mobile_verification_method_check",
-    "person_demographics_age_band_check",
     "reply_tokens_consumed_action_check",
-    "suspected_conditions_booking_priority_check",
     "work_items_subject_kind_check",
-    "work_views_queue_check",
 ];
 
 /// Every CHECK constraint that is a list of words is either compared with its code-side list above or named in
@@ -255,6 +286,7 @@ async fn every_list_constraint_is_checked_or_named_as_not_yet() {
         .chain(std::iter::once(
             "reasonable_adjustments_category_check".to_string(),
         ))
+        .chain(computed_lists().into_iter().map(|(c, _)| c.to_string()))
         .collect();
     let named: BTreeSet<String> = NOT_YET_CHECKED.iter().map(|c| c.to_string()).collect();
     let unaccounted: Vec<_> = lists
