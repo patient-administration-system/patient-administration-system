@@ -450,6 +450,57 @@ async fn a_merge_moves_the_rows_of_the_old_record_to_the_new_one_and_audits_it()
     }
 }
 
+/// TSC-6: a worker merge marks the rows it moves to the surviving worker as changed.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_worker_merge_marks_the_moved_appointment_changed() {
+    use patient_administration_system::db::row::RowExt;
+    use patient_administration_system::db::sql::{Conn, Stmt};
+    let _env_guard = ENV_LOCK.lock().await;
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let db = state.db.clone();
+    let app = patient_administration_system::api::rest::router(state);
+    unsafe {
+        std::env::set_var("WORKER_SERVICE_WEBHOOK_SECRET", "wsecret");
+    }
+    let (old_worker, new_worker, appt) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    db.run(Stmt::new(
+        "INSERT INTO appointments (id, person_id, worker_id, start_datetime, end_datetime, status, created_at, updated_at) \
+         VALUES ($1, $2, $3, now() + interval '30 days', now() + interval '30 days 30 minutes', 'booked', now(), '2001-01-01Z')",
+        [appt.into(), Uuid::new_v4().into(), old_worker.into()],
+    ))
+    .await
+    .unwrap();
+    let body =
+        serde_json::to_vec(&serde_json::json!({"source_id": old_worker, "target_id": new_worker}))
+            .unwrap();
+    let (st, _) = post_webhook(
+        &app,
+        "/api/upstream/worker-merged",
+        &body,
+        Some(&sign(b"wsecret", &body)),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let row = db
+        .one(Stmt::new(
+            "SELECT worker_id, updated_at > now() - interval '1 hour' AS fresh FROM appointments WHERE id = $1",
+            [appt.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.col::<Uuid>("worker_id").unwrap(), new_worker);
+    assert!(
+        row.col::<bool>("fresh").unwrap(),
+        "the worker merge sets updated_at"
+    );
+    unsafe {
+        std::env::remove_var("WORKER_SERVICE_WEBHOOK_SECRET");
+    }
+}
+
 /// RCA-IN-2: an event-id header that is present and not an id is refused; it is not replaced by an id made up
 /// from the body, which would let a bad header pass as a fresh event.
 #[tokio::test]

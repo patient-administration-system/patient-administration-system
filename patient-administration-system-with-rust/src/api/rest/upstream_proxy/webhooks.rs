@@ -159,25 +159,8 @@ pub(crate) async fn apply_person_merge(
                 return Ok(false);
             }
             let (src, dst) = (outcome.source_id, outcome.target_id);
-            // TSC-6: a row moved to the surviving person has changed, so a "what changed since" poll must see it.
-            // Which tables keep `updated_at` is read from the schema, so a table that gains the column is covered.
-            let stamped: Vec<String> = txn
-                .all(crate::db::sql::Stmt::text(
-                    "SELECT table_name::text AS t FROM information_schema.columns \
-                     WHERE table_schema = current_schema() AND column_name = 'updated_at'"
-                        .to_string(),
-                ))
-                .await?
-                .iter()
-                .map(|r| crate::db::row::RowExt::col::<String>(r, "t"))
-                .collect::<Result<_, _>>()?;
-            let touch = |table: &str| {
-                if stamped.iter().any(|t| t == table) {
-                    ", updated_at = now()"
-                } else {
-                    ""
-                }
-            };
+            let stamped = updated_at_tables(txn).await?;
+            let touch = |table: &str| touch(&stamped, table);
             for table in PLAIN_PERSON_TABLES {
                 let r = txn
                     .run(crate::db::sql::Stmt::new(
@@ -312,6 +295,30 @@ pub(crate) async fn apply_person_merge(
     .await
 }
 
+/// The tables that keep `updated_at`. A row a merge moves to the surviving person or worker has changed, so a "what
+/// changed since" poll must see it (TSC-6). Read from the schema inside the merge, so a table that gains the column
+/// later is covered with no change here.
+async fn updated_at_tables(txn: &crate::db::sql::Txn) -> Result<Vec<String>, Error> {
+    txn.all(crate::db::sql::Stmt::text(
+        "SELECT table_name::text AS t FROM information_schema.columns \
+         WHERE table_schema = current_schema() AND column_name = 'updated_at'"
+            .to_string(),
+    ))
+    .await?
+    .iter()
+    .map(|r| crate::db::row::RowExt::col::<String>(r, "t"))
+    .collect()
+}
+
+/// `, updated_at = now()` for a table in `stamped`, nothing for another.
+fn touch(stamped: &[String], table: &str) -> &'static str {
+    if stamped.iter().any(|t| t == table) {
+        ", updated_at = now()"
+    } else {
+        ""
+    }
+}
+
 async fn apply_worker_merge(
     db: &crate::db::sql::Pool,
     event_id: Uuid,
@@ -327,6 +334,7 @@ async fn apply_worker_merge(
             if !record_inbox_tx(txn, event_id, source).await? {
                 return Ok(false);
             }
+            let stamped = updated_at_tables(txn).await?;
             for (table, column) in [
                 ("encounters", "worker_id"),
                 ("appointments", "worker_id"),
@@ -336,7 +344,10 @@ async fn apply_worker_merge(
                 ("referrals", "referring_worker_id"),
             ] {
                 let sql = crate::db::sql::Stmt::new(
-                    format!("UPDATE {table} SET {column} = $1 WHERE {column} = $2"),
+                    format!(
+                        "UPDATE {table} SET {column} = $1{} WHERE {column} = $2",
+                        touch(&stamped, table)
+                    ),
                     [outcome.target_id.into(), outcome.source_id.into()],
                 );
                 let result = txn.run(sql).await?;
@@ -359,7 +370,10 @@ async fn apply_worker_merge(
             // Schedules owned by a practitioner carry worker UUID in `owner_id`.
             let sched = txn
                 .run(crate::db::sql::Stmt::new(
-                    "UPDATE schedules SET owner_id = $1 WHERE owner_kind = 'practitioner' AND owner_id = $2",
+                    format!(
+                        "UPDATE schedules SET owner_id = $1{} WHERE owner_kind = 'practitioner' AND owner_id = $2",
+                        touch(&stamped, "schedules")
+                    ),
                     [outcome.target_id.into(), outcome.source_id.into()],
                 ))
                 .await?;
