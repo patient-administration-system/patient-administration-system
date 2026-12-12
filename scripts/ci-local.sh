@@ -132,4 +132,10 @@ record = {
 json.dump(record, open(path, "w"), indent=2)
 print(f"record: {path}")
 PY
+# Not part of the gate, a reminder: the weekly runs report only on GitHub, and failures there went unseen for three
+# weeks in 2026 (scripts/check-scheduled-runs.sh).
+if ! "$root/scripts/check-scheduled-runs.sh" >"$out/scheduled.txt" 2>&1; then
+  echo "--- warning: a scheduled run failed, or could not be checked (not counted in this gate):"
+  cat "$out/scheduled.txt"
+fi
 exit "$failed"

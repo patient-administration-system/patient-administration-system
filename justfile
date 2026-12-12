@@ -236,6 +236,7 @@ docs-scripts:
 # Tests of the local gate and the hook; no database or build needed.
 script-tests:
     scripts/ci-local-test.sh
+    scripts/check-scheduled-runs-test.sh
     scripts/backup-test.sh
     scripts/restore-drill-test.sh
     python3 scripts/check-hazard-log.py --self-test
@@ -254,6 +255,10 @@ hazards base="HEAD^1":
     #!/usr/bin/env bash
     set -euo pipefail
     git diff --name-only "{{ base }}" HEAD | xargs python3 scripts/check-hazard-log.py --base "{{ base }}" --changed
+
+# The last scheduled run of each workflow (fuzz, mutation, load, CodeQL): exit 1 if one failed. Asks GitHub.
+scheduled:
+    scripts/check-scheduled-runs.sh
 
 # The whole local gate on one commit, in its own worktree, with its own database and build directory (QUAL-42).
 gate *args:

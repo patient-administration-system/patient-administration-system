@@ -24,5 +24,6 @@ A check is not finished until one command runs it on a developer's machine and t
 - **Local gate (QUAL-42).** A clean worktree, its own build directory, a fresh database per run, and a refusal when the database clock and the host clock differ by more than 30 seconds. A time-based test with a clock that has drifted fails for a reason that has nothing to do with the code (seen 2026-11-04).
 - **Quick hook (QUAL-45).** Format, generated files, links, UI lint: under two minutes, opt-in.
 - **Independent check.** The local machine is arm64 macOS; CI is x86_64 Linux. A local pass does not show that the image builds or that an x86_64-only fault is absent. Until a second CI exists (QUAL-44), GitHub's `ci-ok` stays the required, independent check. The local result is a record, and becomes an authority only by a decision (QUAL-43).
+- **Weekly runs.** Fuzzing, mutation testing and the load test run on a schedule, where no push is waiting for them, and from 21 November to 6 December 2026 two of them failed every week unseen. `just scheduled` (`scripts/check-scheduled-runs.sh`) lists the last scheduled run of each workflow and fails when one failed; the local gate ends with it as a warning, not counted in its result. It reaches whoever runs the gate; nothing pages anyone.
 - **Public repository.** Fork pull requests are never run on a self-hosted runner.
 
