@@ -19,6 +19,15 @@ use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
+crate::string_enum! {
+    /// How a run that held the lease ended, as `job_leases.last_outcome` stores it (QUAL-28).
+    pub enum LastOutcome {
+        Ran = "ran",
+        Failed = "failed",
+        Panicked = "panicked",
+    }
+}
+
 /// What happened to one tick of a job. Only `Ran` is a success; `Skipped` is the normal answer on a
 /// replica that did not get the lock; the other three are failures, counted apart so an operator can tell a
 /// job that errs from one that cannot reach the database (audit PA-10).
@@ -103,10 +112,11 @@ where
         }
     };
     let ended = match outcome {
-        Outcome::Ran => "ran",
-        Outcome::Failed => "failed",
-        _ => "panicked",
-    };
+        Outcome::Ran => LastOutcome::Ran,
+        Outcome::Failed => LastOutcome::Failed,
+        _ => LastOutcome::Panicked,
+    }
+    .as_str();
     let every_secs: Option<i32> = every.and_then(|d| i32::try_from(d.as_secs().max(1)).ok());
     // Give the job back at once, with what came of the run; if this fails the lease lapses on its own.
     if let Err(e) = db

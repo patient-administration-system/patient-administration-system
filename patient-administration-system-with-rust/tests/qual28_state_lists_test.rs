@@ -202,6 +202,22 @@ const STATE_CONSTRAINTS: &[(&str, &[&str])] = &[
     ),
     ("validation_items_answer_check", &list_validation::ANSWERS),
     (
+        "job_leases_last_outcome_check",
+        patient_administration_system::jobs::LastOutcome::NAMES,
+    ),
+    (
+        "reply_tokens_consumed_action_check",
+        patient_administration_system::reply_links::ConsumedAction::NAMES,
+    ),
+    (
+        "inbound_texts_pending_intent_check",
+        patient_administration_system::reply_links::ConsumedAction::NAMES,
+    ),
+    (
+        "inbound_texts_intent_check",
+        &patient_administration_system::inbound::INTENT_WORDS,
+    ),
+    (
         "export_jobs_status_check",
         patient_administration_system::exports::Status::NAMES,
     ),
@@ -257,10 +273,6 @@ const NOT_YET_CHECKED: &[&str] = &[
     "bed_reservations_reason_chk",
     "hl7_inbound_messages_state_check",
     "idempotency_keys_state_check",
-    "inbound_texts_intent_check",
-    "inbound_texts_pending_intent_check",
-    "job_leases_last_outcome_check",
-    "reply_tokens_consumed_action_check",
     "work_items_subject_kind_check",
 ];
 

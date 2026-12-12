@@ -206,6 +206,22 @@ fn done(
     }
 }
 
+use crate::reply_links::ConsumedAction;
+
+/// Every word `intent_str` gives, as `inbound_texts.intent` stores it (QUAL-28).
+pub const INTENT_WORDS: [&str; 10] = [
+    "confirm",
+    "cancel",
+    "reschedule",
+    "stop",
+    "start",
+    "stop_surveys",
+    "start_surveys",
+    "help",
+    "choice",
+    "unknown",
+];
+
 fn intent_str(i: Intent) -> &'static str {
     match i {
         Intent::Confirm => "confirm",
@@ -612,10 +628,11 @@ impl InboundService {
                             .map(|(_, at)| messages::when(*at, who.lang, who.tz.clone()))
                             .collect();
                         let pending = match intent {
-                            Intent::Confirm => "confirm",
-                            Intent::Cancel => "cancel",
-                            _ => "reschedule",
-                        };
+                            Intent::Confirm => ConsumedAction::Confirm,
+                            Intent::Cancel => ConsumedAction::Cancel,
+                            _ => ConsumedAction::Reschedule,
+                        }
+                        .as_str();
                         Target::Answer(Decision {
                             intent,
                             outcome: TextOutcome::Asked,
@@ -659,7 +676,7 @@ impl InboundService {
                 person_id: Some(who.person),
                 appointment_id: Some(appointment_id),
                 candidates: Some(ids),
-                pending_intent: Some("rebook"),
+                pending_intent: Some(ConsumedAction::Rebook.as_str()),
                 reply_text: Some(messages::rebook_options(who.lang, &whens)),
                 lang: Some(who.lang),
             });
@@ -839,5 +856,29 @@ impl InboundService {
             ))
             .await?;
         Ok(r.rows_affected() > 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `intent_str` gives exactly `INTENT_WORDS`, which the database drift test compares with the CHECK.
+    #[test]
+    fn intent_str_gives_exactly_the_listed_words() {
+        let all = [
+            Intent::Confirm,
+            Intent::Cancel,
+            Intent::Reschedule,
+            Intent::Stop,
+            Intent::Start,
+            Intent::StopSurveys,
+            Intent::StartSurveys,
+            Intent::Help,
+            Intent::Choice(1),
+            Intent::Unknown,
+        ];
+        let words: Vec<&str> = all.into_iter().map(intent_str).collect();
+        assert_eq!(words, INTENT_WORDS);
     }
 }

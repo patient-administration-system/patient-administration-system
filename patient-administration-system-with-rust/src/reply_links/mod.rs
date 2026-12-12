@@ -32,6 +32,17 @@ use crate::rebooking::RebookService;
 use crate::writeback::{ReplyAction, ReplyRequest, ReplyStatus, WriteBackService};
 use crate::{Error, Result};
 
+crate::string_enum! {
+    /// What a reply used a link or a question for, as `reply_tokens.consumed_action` and
+    /// `inbound_texts.pending_intent` store it (QUAL-28).
+    pub enum ConsumedAction {
+        Confirm = "confirm",
+        Cancel = "cancel",
+        Reschedule = "reschedule",
+        Rebook = "rebook",
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkAction {
     Confirm,
