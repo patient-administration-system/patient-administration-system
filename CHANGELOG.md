@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Indexes for change polls and the audit export (migration 85):** the "what changed since" lists and the daily audit export read their window from an index instead of the whole table. On a large database the migration takes a moment per table while it builds them.
 - **FHIR Encounter changes (TSC-6):** `GET /fhir/Encounter?_lastUpdated=ge…` gives the visits and admissions changed in a window, oldest change first, a page at a time, as the Appointment search already did.
 - **Keycloak restore drill (OPS-8):** `scripts/keycloak-restore-drill.sh` restores Keycloak's database from a fresh backup into throwaway containers and proves the backup's administrator can sign in and the realm's users are all there. The backup guide gains the Keycloak backup command and the order for restoring the PAS, Keycloak and the upstream services together.
 - **Fix, RTT breaches (FR-253, WPAS-10):** a pathway was shown as breaching only after a whole extra week, so an 18-week pathway at 18 weeks and six days was not flagged. A breach is now any time over the target. A repeated start or resume no longer loses time already waited.

@@ -14,6 +14,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Fix: `user_context_from_headers` takes the actor from `X-On-Behalf-Of` when `X-User-Id` is absent (shared-token and trusted-caller modes), so UI changes are no longer audited without an actor.
 - Fix (FR-253): `RTTPathway::is_breaching` and the dashboard compare the clock's seconds with `breach_weeks` × 7 days (new `breaches`, `active_seconds`), not completed weeks; repeated starts keep the earlier one.
 - `GET /fhir/Encounter` (TSC-6): `_lastUpdated`, `_count` and `_offset`, as `GET /fhir/Appointment`; `EncounterRepository::list_changed`. The CapabilityStatement's date moves to 2026-12-12.
+- Migration 85 (`changed_since_indexes`): `(updated_at, id)` on `appointments`, `referrals`, `waitlist_entries` and `encounters` (where not deleted), and `audit_log (at, id)`. It takes a write lock on each table while its index builds.
 - `communication::names::for_templates` gives every template one shape for `patient.name` (FR-249): `given` is always one string, with `given_names`, `family` and `text`.
 - Migration 84 and `communication::pause`: a database row that `CommunicationService` checks before every send but print (FR-248); `GET`, `PUT`, `DELETE /api/admin/messaging/pause`; the reminder, ladder and offer jobs skip their pass while paused; two new gauges.
 - `domain::csv::field` replaces three private copies of the CSV cell writer; the print file gains the tab and carriage-return defusing the other two had. `printing::display_name` falls back to a name's `text`.
