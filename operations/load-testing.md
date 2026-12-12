@@ -17,7 +17,7 @@ Neither says what a deployment needs. That depends on its demand (clinics, booki
 | Load test, a profile | `just load load`, `just load stress`, `just load spike`, `just load soak 2h` | `DATABASE_URL` |
 | Against a server you run | `cargo run --release -p patient-administration-system-load -- --url URL --profile load` | `DATABASE_URL` of that server's database |
 
-`just load` runs `scripts/load-test.sh`: it builds release binaries, starts the server on `LOAD_PORT` (default 8095) with `PAS_RATE_LIMIT_RPM=0` and logging at `warn`, waits for `/api/health`, runs `pas-load`, and stops the server. The server's log is `target/load-server.log` and the report `target/load-report.json`. Criterion writes HTML reports to `target/criterion/`.
+`just load` runs `scripts/load-test.sh`: it builds release binaries, starts the server on `LOAD_PORT` (default 8095) with `PAS_RATE_LIMIT_RPM=0` and `PAS_LOOP_LIMIT=0` (the rate limit and the loop guard would otherwise answer the load with 429) and logging at `warn`, waits for `/api/health`, runs `pas-load`, and stops the server. The server's log is `target/load-server.log` and the report `target/load-report.json`. Criterion writes HTML reports to `target/criterion/`.
 
 **The rate limit must be off on the server under test.** One client sending thousands of requests a minute is what the limit exists to stop; with it on, the numbers measure the limit. A 429 fails the run.
 

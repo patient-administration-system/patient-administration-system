@@ -2,7 +2,7 @@
 #
 # `benches` runs the Criterion benchmarks (pure ones, then the ones against PostgreSQL) and keeps their
 # reports. A shared runner's timings vary from week to week, so the benchmarks are evidence, not a gate.
-# `load` starts a release server with the rate limit off, runs `pas-load` (the smoke profile, then the load
+# `load` starts a release server with the rate limit and the loop guard (TSC-12) off, runs `pas-load` (the smoke profile, then the load
 # profile's steady phase and a spike) and FAILS when a correctness check fails (a slot booked twice, a
 # booking with no audit row or outbox event, a 429) or a budget in load/budgets.json is broken. The reports
 # are kept as artefacts either way.

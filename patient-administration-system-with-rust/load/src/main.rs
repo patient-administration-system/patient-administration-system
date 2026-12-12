@@ -231,7 +231,7 @@ async fn correctness(db: &Db, ctx: &Ctx, saw_429: bool) -> Result<Vec<Correctnes
         name: "not rate limited",
         passed: !saw_429,
         detail: if saw_429 {
-            "the server answered 429: run it with PAS_RATE_LIMIT_RPM=0, or the numbers measure the limit".into()
+            "the server answered 429: run it with PAS_RATE_LIMIT_RPM=0 and PAS_LOOP_LIMIT=0, or the numbers measure the limits".into()
         } else {
             "no 429".into()
         },
