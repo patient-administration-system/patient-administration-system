@@ -367,7 +367,7 @@ async fn a_merge_moves_the_rows_of_the_old_record_to_the_new_one_and_audits_it()
     let appt = Uuid::new_v4();
     db.run(Stmt::new(
         "INSERT INTO appointments (id, person_id, worker_id, start_datetime, end_datetime, status, created_at, updated_at) \
-         VALUES ($1,$2,$3, now() + interval '30 days', now() + interval '30 days 30 minutes', 'booked', now(), now())",
+         VALUES ($1,$2,$3, now() + interval '30 days', now() + interval '30 days 30 minutes', 'booked', now(), '2001-01-01Z')",
         [appt.into(), old_person.into(), old_worker.into()],
     ))
     .await
@@ -409,7 +409,7 @@ async fn a_merge_moves_the_rows_of_the_old_record_to_the_new_one_and_audits_it()
 
     let row = db
         .one(Stmt::new(
-            "SELECT person_id, worker_id FROM appointments WHERE id = $1",
+            "SELECT person_id, worker_id, updated_at > now() - interval '1 hour' AS fresh FROM appointments WHERE id = $1",
             [appt.into()],
         ))
         .await
@@ -417,6 +417,10 @@ async fn a_merge_moves_the_rows_of_the_old_record_to_the_new_one_and_audits_it()
         .unwrap();
     assert_eq!(row.col::<Uuid>("person_id").unwrap(), new_person);
     assert_eq!(row.col::<Uuid>("worker_id").unwrap(), new_worker);
+    assert!(
+        row.col::<bool>("fresh").unwrap(),
+        "TSC-6: the merge sets the moved appointment's updated_at"
+    );
     let moved = db
         .one(Stmt::new(
             "SELECT person_id, updated_at > now() - interval '1 hour' AS fresh FROM reasonable_adjustments WHERE id = $1",

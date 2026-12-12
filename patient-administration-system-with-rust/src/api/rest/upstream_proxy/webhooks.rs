@@ -159,10 +159,32 @@ pub(crate) async fn apply_person_merge(
                 return Ok(false);
             }
             let (src, dst) = (outcome.source_id, outcome.target_id);
+            // TSC-6: a row moved to the surviving person has changed, so a "what changed since" poll must see it.
+            // Which tables keep `updated_at` is read from the schema, so a table that gains the column is covered.
+            let stamped: Vec<String> = txn
+                .all(crate::db::sql::Stmt::text(
+                    "SELECT table_name::text AS t FROM information_schema.columns \
+                     WHERE table_schema = current_schema() AND column_name = 'updated_at'"
+                        .to_string(),
+                ))
+                .await?
+                .iter()
+                .map(|r| crate::db::row::RowExt::col::<String>(r, "t"))
+                .collect::<Result<_, _>>()?;
+            let touch = |table: &str| {
+                if stamped.iter().any(|t| t == table) {
+                    ", updated_at = now()"
+                } else {
+                    ""
+                }
+            };
             for table in PLAIN_PERSON_TABLES {
                 let r = txn
                     .run(crate::db::sql::Stmt::new(
-                        format!("UPDATE {table} SET person_id = $1 WHERE person_id = $2"),
+                        format!(
+                            "UPDATE {table} SET person_id = $1{} WHERE person_id = $2",
+                            touch(table)
+                        ),
                         [dst.into(), src.into()],
                     ))
                     .await?;
@@ -172,8 +194,9 @@ pub(crate) async fn apply_person_merge(
                 let r = txn
                     .run(crate::db::sql::Stmt::new(
                         format!(
-                            "UPDATE {table} SET person_id = $1 WHERE person_id = $2 \
-                             AND NOT EXISTS (SELECT 1 FROM {table} WHERE person_id = $1)"
+                            "UPDATE {table} SET person_id = $1{} WHERE person_id = $2 \
+                             AND NOT EXISTS (SELECT 1 FROM {table} WHERE person_id = $1)",
+                            touch(table)
                         ),
                         [dst.into(), src.into()],
                     ))
@@ -190,7 +213,7 @@ pub(crate) async fn apply_person_merge(
             .await?;
             let r = txn
                 .run(crate::db::sql::Stmt::new(
-                    "UPDATE standby_entries SET person_id = $1 WHERE person_id = $2",
+                    "UPDATE standby_entries SET person_id = $1, updated_at = now() WHERE person_id = $2",
                     [dst.into(), src.into()],
                 ))
                 .await?;
