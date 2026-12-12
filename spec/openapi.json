@@ -733,6 +733,11 @@
                   "string",
                   "null"
                 ]
+              },
+              "updated_at": {
+                "description": "When it last changed: recorded, ended, or moved to another person at a merge (TSC-6).",
+                "format": "date-time",
+                "type": "string"
               }
             },
             "required": [
@@ -747,6 +752,7 @@
               "recorded_at",
               "ended_by",
               "ended_at",
+              "updated_at",
               "fhir"
             ],
             "type": "object"
@@ -6276,6 +6282,11 @@
                     "string",
                     "null"
                   ]
+                },
+                "updated_at": {
+                  "description": "When it last changed: recorded, ended, or moved to another person at a merge (TSC-6).",
+                  "format": "date-time",
+                  "type": "string"
                 }
               },
               "required": [
@@ -6290,6 +6301,7 @@
                 "recorded_at",
                 "ended_by",
                 "ended_at",
+                "updated_at",
                 "fhir"
               ],
               "type": "object"
@@ -37665,10 +37677,28 @@
         "operationId": "get_fhir_Flag",
         "parameters": [
           {
-            "description": "The patient, as `Patient/<id>` or the bare id (required)",
+            "description": "The patient, as `Patient/<id>` or the bare id (required unless `_lastUpdated` is given)",
             "in": "query",
             "name": "patient",
-            "required": true,
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`active` or `inactive`, with `patient`",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Every patient's flags changed in this window (TSC-6): `ge` or `gt` an instant (required), and optionally `lt` or `le` one; repeat the parameter for both. Taken only with `_count` and `_offset`",
+            "in": "query",
+            "name": "_lastUpdated",
+            "required": false,
             "schema": {
               "type": "string"
             }

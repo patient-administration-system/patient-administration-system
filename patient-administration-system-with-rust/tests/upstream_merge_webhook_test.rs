@@ -372,6 +372,15 @@ async fn a_merge_moves_the_rows_of_the_old_record_to_the_new_one_and_audits_it()
     ))
     .await
     .unwrap();
+    // TSC-6: an adjustment moved to the surviving person is a change a Flag poll sees.
+    let adj = Uuid::new_v4();
+    db.run(Stmt::new(
+        "INSERT INTO reasonable_adjustments (id, person_id, category, code, recorded_by, recorded_at, updated_at) \
+         VALUES ($1, $2, 'physical_access', 'step_free', 'Receptionist', '2001-01-01Z', '2001-01-01Z')",
+        [adj.into(), old_person.into()],
+    ))
+    .await
+    .unwrap();
 
     let send = |path: &'static str, secret: &'static [u8], src: Uuid, dst: Uuid| {
         let app = app.clone();
@@ -408,6 +417,19 @@ async fn a_merge_moves_the_rows_of_the_old_record_to_the_new_one_and_audits_it()
         .unwrap();
     assert_eq!(row.col::<Uuid>("person_id").unwrap(), new_person);
     assert_eq!(row.col::<Uuid>("worker_id").unwrap(), new_worker);
+    let moved = db
+        .one(Stmt::new(
+            "SELECT person_id, updated_at > now() - interval '1 hour' AS fresh FROM reasonable_adjustments WHERE id = $1",
+            [adj.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(moved.col::<Uuid>("person_id").unwrap(), new_person);
+    assert!(
+        moved.col::<bool>("fresh").unwrap(),
+        "the move sets updated_at"
+    );
     for action in ["upstream_person_merged", "upstream_worker_merged"] {
         let n = db
             .count(Stmt::new(

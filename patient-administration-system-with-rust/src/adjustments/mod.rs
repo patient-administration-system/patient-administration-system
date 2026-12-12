@@ -122,6 +122,8 @@ pub struct Adjustment {
     pub ended_by: Option<String>,
     #[schema(required = true)]
     pub ended_at: Option<Timestamp>,
+    /// When it last changed: recorded, ended, or moved to another person at a merge (TSC-6).
+    pub updated_at: Timestamp,
     /// The same adjustment as a FHIR `Flag`.
     #[schema(value_type = Object)]
     pub fhir: Value,
@@ -147,11 +149,11 @@ pub fn to_flag(a: &Adjustment) -> Value {
         "code": code,
         "subject": { "reference": format!("Patient/{}", a.person_id) },
         "period": period,
+        "meta": { "lastUpdated": a.updated_at },
     })
 }
 
-const COLS: &str =
-    "id, person_id, category, code, note, review_by, recorded_by, recorded_at, ended_by, ended_at";
+const COLS: &str = "id, person_id, category, code, note, review_by, recorded_by, recorded_at, ended_by, ended_at, updated_at";
 
 fn from_row(r: &Row) -> Result<Adjustment> {
     let code: String = r.col("code")?;
@@ -168,6 +170,7 @@ fn from_row(r: &Row) -> Result<Adjustment> {
         recorded_at: r.col("recorded_at")?,
         ended_by: r.col("ended_by")?,
         ended_at: r.col("ended_at")?,
+        updated_at: r.col("updated_at")?,
         fhir: Value::Null,
     };
     a.fhir = to_flag(&a);
@@ -284,7 +287,7 @@ impl AdjustmentService {
         )?;
         let txn = self.db.begin_txn().await?;
         let done = txn
-            .run(Stmt::new("UPDATE reasonable_adjustments SET ended_by = $2, ended_at = $3 WHERE id = $1 AND ended_at IS NULL",
+            .run(Stmt::new("UPDATE reasonable_adjustments SET ended_by = $2, ended_at = $3, updated_at = now() WHERE id = $1 AND ended_at IS NULL",
                 [id.into(), by.into(), at.into()],
             ))
 .await?;
@@ -351,6 +354,32 @@ impl AdjustmentService {
             .await?;
         rows.iter().map(from_row).collect()
     }
+
+    /// Every patient's adjustments that changed in `[since, before)`, oldest change first (ties by id), for a
+    /// system that polls (TSC-6). Ended ones are included: their `ended_at` says so.
+    pub async fn changed(
+        &self,
+        since: Timestamp,
+        before: Option<Timestamp>,
+        rows: crate::paging::Rows,
+    ) -> Result<Vec<Adjustment>> {
+        let rows = self
+            .db
+            .all(Stmt::new(
+                format!(
+                    "SELECT {COLS} FROM reasonable_adjustments WHERE updated_at >= $1 \
+                     AND ($2::timestamptz IS NULL OR updated_at < $2) ORDER BY updated_at, id LIMIT $3 OFFSET $4"
+                ),
+                [
+                    since.into(),
+                    before.into(),
+                    rows.fetch()?.into(),
+                    rows.offset()?.into(),
+                ],
+            ))
+            .await?;
+        rows.iter().map(from_row).collect()
+    }
 }
 
 #[cfg(test)]
@@ -400,10 +429,12 @@ mod tests {
             recorded_at: now,
             ended_by: None,
             ended_at: None,
+            updated_at: now,
             fhir: Value::Null,
         };
         let f = to_flag(&a);
         assert_eq!(f["resourceType"], "Flag");
+        assert_eq!(f["meta"]["lastUpdated"], json!(now));
         assert_eq!(f["status"], "active");
         assert_eq!(f["code"]["coding"][0]["code"], "large_print");
         assert_eq!(f["code"]["text"], "N24 font");

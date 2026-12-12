@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **FHIR Flag changes (TSC-6):** `GET /fhir/Flag?_lastUpdated=ge…` gives every patient's reasonable adjustments recorded, ended or moved at a merge in a window, oldest change first, a page at a time; each Flag now carries `meta.lastUpdated`. Migration 87 adds `updated_at` to `reasonable_adjustments`, filling existing rows from when they were recorded or ended.
 - **A token for one integration (TSC-5):** a service token with `integration=<name>` (`hl7v2`, `fhir-read`, `fhir-bulk`, `reporting`, `changes` or `audit-export`) reaches only that integration's endpoints, so a leaked interface-engine or export token can do nothing else. Tokens without it behave as before. See "Issuing API tokens" in `operations/deployment.md`.
 - **RTT pathways that changed (TSC-6):** `GET /api/rtt?updated_since=…` lists the pathways started, paused, resumed, stopped or reinstated in a window, a page at a time, for a system that polls (migration 86 indexes it).
 - **Indexes for change polls and the audit export (migration 85):** the "what changed since" lists and the daily audit export read their window from an index instead of the whole table. On a large database the migration takes a moment per table while it builds them.

@@ -197,7 +197,7 @@ pub(crate) async fn apply_person_merge(
             audit_merge_rows(txn, "standby_entries", src, dst, r.rows_affected(), &ctx).await?;
 
             txn.run(crate::db::sql::Stmt::new(
-                "UPDATE reasonable_adjustments s SET ended_at = now(), ended_by = 'person-merge' \
+                "UPDATE reasonable_adjustments s SET ended_at = now(), ended_by = 'person-merge', updated_at = now() \
                  WHERE s.person_id = $2 AND s.ended_at IS NULL \
                    AND EXISTS (SELECT 1 FROM reasonable_adjustments t WHERE t.person_id = $1 AND t.ended_at IS NULL AND t.code = s.code)",
                 [dst.into(), src.into()],
@@ -205,7 +205,7 @@ pub(crate) async fn apply_person_merge(
             .await?;
             let r = txn
                 .run(crate::db::sql::Stmt::new(
-                    "UPDATE reasonable_adjustments SET person_id = $1 WHERE person_id = $2",
+                    "UPDATE reasonable_adjustments SET person_id = $1, updated_at = now() WHERE person_id = $2",
                     [dst.into(), src.into()],
                 ))
                 .await?;

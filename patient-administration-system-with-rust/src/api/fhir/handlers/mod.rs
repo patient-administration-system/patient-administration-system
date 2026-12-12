@@ -373,9 +373,10 @@ mod tests {
         assert!(get_slot(State(state.clone()), Path(id)).await.is_err());
         assert!(get_location(State(state.clone()), Path(id)).await.is_err());
         assert!(search_subscriptions(State(state.clone())).await.is_err());
-        let mut q = std::collections::HashMap::new();
-        q.insert("patient".to_string(), format!("Patient/{id}"));
-        q.insert("status".to_string(), "invalid".to_string());
+        let q = vec![
+            ("patient".to_string(), format!("Patient/{id}")),
+            ("status".to_string(), "invalid".to_string()),
+        ];
         assert_eq!(
             search_flags(State(state), headers, axum::extract::Query(q))
                 .await

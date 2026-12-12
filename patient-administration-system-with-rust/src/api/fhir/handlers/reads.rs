@@ -417,7 +417,11 @@ pub async fn get_location(State(state): State<AppState>, Path(id): Path<Uuid>) -
     path = "/fhir/Flag",
     tag = "FHIR",
     summary = "Search flags (reasonable adjustments)",
-    params(("patient" = String, Query, description = "The patient, as `Patient/<id>` or the bare id (required)")),
+    params(
+        ("patient" = Option<String>, Query, description = "The patient, as `Patient/<id>` or the bare id (required unless `_lastUpdated` is given)"),
+        ("status" = Option<String>, Query, description = "`active` or `inactive`, with `patient`"),
+        ("_lastUpdated" = Option<String>, Query, description = "Every patient's flags changed in this window (TSC-6): `ge` or `gt` an instant (required), and optionally `lt` or `le` one; repeat the parameter for both. Taken only with `_count` and `_offset`"),
+    ),
     responses(
         (status = 200, description = "FHIR resource, Bundle or OperationOutcome"),
         (status = "4XX", description = "Error; an OperationOutcome"),
@@ -427,8 +431,12 @@ pub async fn get_location(State(state): State<AppState>, Path(id): Path<Uuid>) -
 pub async fn search_flags(
     State(state): State<AppState>,
     headers: HeaderMap,
-    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+    axum::extract::Query(pairs): axum::extract::Query<Vec<(String, String)>>,
 ) -> FhirResult {
+    if pairs.iter().any(|(k, _)| k == "_lastUpdated") {
+        return changed_flags(&state, &headers, &pairs).await;
+    }
+    let q: std::collections::HashMap<String, String> = pairs.into_iter().collect();
     let patient = q
         .get("patient")
         .map(|p| p.strip_prefix("Patient/").unwrap_or(p))
@@ -462,6 +470,28 @@ pub async fn search_flags(
         &self_url,
         flags,
     )))
+}
+
+/// `GET /fhir/Flag?_lastUpdated=ge…` (TSC-6): every patient's reasonable adjustments changed in a window, oldest
+/// change first, each with `meta.lastUpdated`; an ended one is `inactive`. The same window rules and paging as
+/// the Appointment search.
+async fn changed_flags(
+    state: &AppState,
+    headers: &HeaderMap,
+    q: &[(String, String)],
+) -> FhirResult {
+    let page = ChangedPage::parse(q, "Flag").map_err(error_to_response)?;
+    let mut rows = crate::adjustments::AdjustmentService::new(state.db.clone())
+        .changed(
+            page.since,
+            page.before,
+            crate::paging::Rows::window(page.fetch().map_err(error_to_response)?, page.offset),
+        )
+        .await
+        .map_err(error_to_response)?;
+    let more = page.trim(&mut rows);
+    let flags: Vec<Value> = rows.into_iter().map(|a| a.fhir).collect();
+    Ok(Json(page.bundle(headers, "Flag", flags, more)))
 }
 
 #[utoipa::path(

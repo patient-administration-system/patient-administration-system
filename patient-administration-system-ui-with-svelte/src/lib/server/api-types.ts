@@ -6702,6 +6702,11 @@ export interface components {
         recorded_by: string;
         /** Format: date */
         review_by: string | null;
+        /**
+         * Format: date-time
+         * @description When it last changed: recorded, ended, or moved to another person at a merge (TSC-6).
+         */
+        updated_at: string;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -8638,6 +8643,11 @@ export interface components {
         recorded_by: string;
         /** Format: date */
         review_by: string | null;
+        /**
+         * Format: date-time
+         * @description When it last changed: recorded, ended, or moved to another person at a merge (TSC-6).
+         */
+        updated_at: string;
       }[];
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -27538,9 +27548,13 @@ export interface operations {
   };
   get_fhir_Flag: {
     parameters: {
-      query: {
-        /** @description The patient, as `Patient/<id>` or the bare id (required) */
-        patient: string;
+      query?: {
+        /** @description The patient, as `Patient/<id>` or the bare id (required unless `_lastUpdated` is given) */
+        patient?: string;
+        /** @description `active` or `inactive`, with `patient` */
+        status?: string;
+        /** @description Every patient's flags changed in this window (TSC-6): `ge` or `gt` an instant (required), and optionally `lt` or `le` one; repeat the parameter for both. Taken only with `_count` and `_offset` */
+        _lastUpdated?: string;
       };
       header?: never;
       path?: never;
