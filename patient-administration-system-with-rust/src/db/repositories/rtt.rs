@@ -81,6 +81,29 @@ impl RttRepository {
     }
 
     /// Every open pathway. Unbounded on purpose: a report over the waiting list must count the whole of it.
+    /// Pathways changed in `[since, before)` (a start, pause, resume, stop or reinstatement), oldest change first
+    /// (ties by id): `GET /api/rtt?updated_since=…` (TSC-6).
+    pub async fn list_changed<C: Conn>(
+        conn: &C,
+        since: jiff::Timestamp,
+        before: Option<jiff::Timestamp>,
+        rows: crate::paging::Rows,
+    ) -> Result<Vec<RTTPathway>> {
+        let found = conn
+            .all_as::<rtt_pathway::Model>(Stmt::new(
+                "SELECT * FROM rtt_pathways WHERE updated_at >= $1 AND ($2::timestamptz IS NULL OR updated_at < $2) \
+                 ORDER BY updated_at, id LIMIT $3 OFFSET $4",
+                [
+                    since.into(),
+                    before.into(),
+                    rows.fetch()?.into(),
+                    rows.offset()?.into(),
+                ],
+            ))
+            .await?;
+        found.into_iter().map(pathway_from_model).collect()
+    }
+
     pub async fn open_pathways<C: Conn>(conn: &C) -> Result<Vec<RTTPathway>> {
         let rows = conn
             .all_as::<rtt_pathway::Model>(Stmt::text(

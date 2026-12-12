@@ -253,6 +253,7 @@ pub(super) fn waiting() -> Router<AppState> {
             "/api/waitlist/{id}/follow-up-target",
             put(handlers_follow_up_delay::set_target),
         )
+        .route("/api/rtt", get(handlers_waitlist::rtt_list_changed))
         .route("/api/rtt/start", post(handlers_waitlist::rtt_start))
         .route("/api/rtt/{id}", get(handlers_waitlist::rtt_get))
         .route("/api/rtt/{id}/pause", post(handlers_waitlist::rtt_pause))

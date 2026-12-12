@@ -60,6 +60,12 @@ async fn each_change_poll_and_the_audit_export_reads_its_window_from_an_index_in
             ),
         ),
         (
+            "idx_rtt_pathways_updated",
+            format!(
+                "SELECT * FROM rtt_pathways WHERE updated_at >= {window} AND updated_at < {end} ORDER BY updated_at, id LIMIT 101"
+            ),
+        ),
+        (
             "idx_audit_log_at",
             format!(
                 "SELECT * FROM audit_log WHERE at >= {window} AND at < {end} ORDER BY at, id LIMIT 1000"

@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **RTT pathways that changed (TSC-6):** `GET /api/rtt?updated_since=…` lists the pathways started, paused, resumed, stopped or reinstated in a window, a page at a time, for a system that polls (migration 86 indexes it).
 - **Indexes for change polls and the audit export (migration 85):** the "what changed since" lists and the daily audit export read their window from an index instead of the whole table. On a large database the migration takes a moment per table while it builds them.
 - **FHIR Encounter changes (TSC-6):** `GET /fhir/Encounter?_lastUpdated=ge…` gives the visits and admissions changed in a window, oldest change first, a page at a time, as the Appointment search already did.
 - **Keycloak restore drill (OPS-8):** `scripts/keycloak-restore-drill.sh` restores Keycloak's database from a fresh backup into throwaway containers and proves the backup's administrator can sign in and the realm's users are all there. The backup guide gains the Keycloak backup command and the order for restoring the PAS, Keycloak and the upstream services together.

@@ -4235,6 +4235,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/rtt": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * `GET /api/rtt?updated_since=…` (TSC-6): one page of the RTT pathways changed in a window (a start, pause,
+     *     resume, stop or reinstatement moves `updated_at`), oldest change first, for an integrator that polls. Read a
+     *     pathway's clock with `GET /api/rtt/{id}/weeks-waiting`. There is no list of all pathways.
+     */
+    get: operations["get_api_rtt"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/rtt/start": {
     parameters: {
       query?: never;
@@ -9355,6 +9376,32 @@ export interface components {
         /** @description True when the mobile is missing, unverified, or last verified more than a year ago. */
         mobile_stale: boolean;
       })[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_Vec_RTTPathway: {
+      data?: {
+        /** Format: int32 */
+        breach_weeks: number;
+        /** Format: date-time */
+        created_at: string;
+        /** Format: uuid */
+        id: string;
+        /** Format: uuid */
+        person_id: string;
+        /** Format: date-time */
+        started_at: string;
+        status: components["schemas"]["RTTStatus"];
+        /** Format: date-time */
+        stopped_at?: string | null;
+        target_service: string;
+        /** Format: date-time */
+        updated_at: string;
+      }[];
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
     };
@@ -23350,6 +23397,53 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ApiResponse_Room"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_rtt: {
+    parameters: {
+      query?: {
+        /** @description Rows to return, 1 to 500. Each list has its own default. */
+        limit?: number;
+        /**
+         * @description The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this
+         *     list and its filters.
+         */
+        cursor?: string;
+      };
+      header?: never;
+      path: {
+        /** @description Rows changed at or after this time (RFC 3339). */
+        updated_since: string | null;
+        /** @description Rows changed before this time (RFC 3339); only with `updated_since`. */
+        updated_before: string | null;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_RTTPathway"];
         };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */

@@ -233,6 +233,51 @@ pub async fn book_from_waitlist(
 
 // ─── RTT ───────────────────────────────────────────────────────────────
 
+/// `GET /api/rtt?updated_since=…` (TSC-6): one page of the RTT pathways changed in a window (a start, pause,
+/// resume, stop or reinstatement moves `updated_at`), oldest change first, for an integrator that polls. Read a
+/// pathway's clock with `GET /api/rtt/{id}/weeks-waiting`. There is no list of all pathways.
+#[utoipa::path(
+    get,
+    path = "/api/rtt",
+    tag = "Rtt",
+    params(crate::paging::ChangedQuery, crate::paging::PageQuery),
+    responses(
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<Vec<crate::models::rtt::RTTPathway>>),
+        (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
+        (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
+    )
+)]
+pub async fn rtt_list_changed(
+    State(state): State<AppState>,
+    axum::extract::OriginalUri(uri): axum::extract::OriginalUri,
+    Query(changed): Query<crate::paging::ChangedQuery>,
+) -> HandlerResult {
+    let (since, before) = match changed.window() {
+        Ok(Some(w)) => w,
+        Ok(None) => {
+            return error_to_response(crate::error::Error::validation(
+                "updated_since is required: this lists the pathways that changed",
+            ));
+        }
+        Err(e) => return error_to_response(e),
+    };
+    let page = match crate::paging::Page::new(&uri, 100) {
+        Ok(p) => p,
+        Err(e) => return error_to_response(e),
+    };
+    match crate::db::repositories::rtt::RttRepository::list_changed(
+        &state.db,
+        since,
+        before,
+        page.rows(),
+    )
+    .await
+    {
+        Ok(rows) => crate::api::rest::handlers::ok_cursor_page(&page, rows),
+        Err(e) => error_to_response(e),
+    }
+}
+
 /// `POST /api/rtt/start`.
 #[utoipa::path(
     post,

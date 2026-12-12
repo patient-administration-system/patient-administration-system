@@ -163,6 +163,7 @@ mod tsc6_changed_since_indexes_test;
 mod tsc6_changed_since_test;
 mod tsc6_fhir_encounter_last_updated_test;
 mod tsc6_fhir_last_updated_test;
+mod tsc6_rtt_changed_test;
 mod tsc7_work_views_test;
 mod tsc8_unreached_test;
 mod upstream_merge_webhook_test;
