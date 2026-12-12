@@ -49,6 +49,7 @@ pub fn router(state: AppState) -> Router {
                 .put(super::handlers::update_patient)
                 .delete(super::handlers::delete_patient),
         )
+        .route("/fhir/Encounter", get(super::handlers::search_encounters))
         .route("/fhir/Encounter/{id}", get(super::handlers::get_encounter))
         .route(
             "/fhir/Appointment",

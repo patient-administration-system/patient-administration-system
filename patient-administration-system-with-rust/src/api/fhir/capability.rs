@@ -37,7 +37,7 @@ pub const SUPPORTED: &[Supported] = &[
     },
     Supported {
         resource: "Encounter",
-        interactions: &["read"],
+        interactions: &["read", "search-type"],
     },
     Supported {
         resource: "Location",
@@ -80,7 +80,7 @@ pub fn statement() -> Value {
         "resourceType": "CapabilityStatement",
         "status": "active",
         // When SUPPORTED last changed; FHIR asks for the date the statement was last revised.
-        "date": "2026-11-05",
+        "date": "2026-12-12",
         "kind": "instance",
         "software": { "name": "patient-administration-system", "version": env!("CARGO_PKG_VERSION") },
         "implementation": {

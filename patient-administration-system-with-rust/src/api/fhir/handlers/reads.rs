@@ -142,52 +142,18 @@ pub async fn search_appointments(
     headers: HeaderMap,
     axum::extract::Query(q): axum::extract::Query<Vec<(String, String)>>,
 ) -> FhirResult {
-    let values = |name: &str| -> Vec<&str> {
-        q.iter()
-            .filter(|(k, _)| k == name)
-            .map(|(_, v)| v.as_str())
-            .collect()
-    };
-    if let Some((k, _)) = q
-        .iter()
-        .find(|(k, _)| !matches!(k.as_str(), "_lastUpdated" | "_count" | "_offset"))
-    {
-        return Err(error_to_response(Error::validation(format!(
-            "Appointment search does not support {k}; it takes _lastUpdated, _count and _offset"
-        ))));
-    }
-    let (since, before) =
-        last_updated_window(&values("_lastUpdated")).map_err(error_to_response)?;
-    let number = |name: &str, default: i64, min: i64, max: i64| -> Result<i64, Error> {
-        match values(name).as_slice() {
-            [] => Ok(default),
-            [v] => v
-                .parse::<i64>()
-                .ok()
-                .filter(|n| (min..=max).contains(n))
-                .ok_or_else(|| {
-                    Error::validation(format!("{name} must be a whole number from {min} to {max}"))
-                }),
-            _ => Err(Error::validation(format!("{name} is given once"))),
-        }
-    };
-    let count = number("_count", 100, 1, 500).map_err(error_to_response)?;
-    let offset = number("_offset", 0, 0, i64::MAX).map_err(error_to_response)?;
-    let fetch = count
-        .checked_add(1)
-        .ok_or_else(|| error_to_response(Error::validation("_count")))?;
+    let page = ChangedPage::parse(&q, "Appointment").map_err(error_to_response)?;
     let mut rows = AppointmentRepository::list_changed(
         &state.db,
-        since,
-        before,
+        page.since,
+        page.before,
         None,
         None,
-        crate::paging::Rows::window(fetch, offset),
+        crate::paging::Rows::window(page.fetch().map_err(error_to_response)?, page.offset),
     )
     .await
     .map_err(error_to_response)?;
-    let more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > count;
-    rows.truncate(usize::try_from(count).unwrap_or(usize::MAX));
+    let more = page.trim(&mut rows);
     let resources: Vec<Value> = rows
         .iter()
         .map(|a| {
@@ -204,29 +170,154 @@ pub async fn search_appointments(
             r
         })
         .collect();
-    let mut query = format!("_lastUpdated=ge{since}");
-    if let Some(b) = before {
-        query.push_str(&format!("&_lastUpdated=lt{b}"));
-    }
-    query.push_str(&format!("&_count={count}"));
-    let base = crate::api::fhir::r5::base_url(&headers);
-    let mut bundle = crate::api::fhir::r5::searchset(
-        &base,
-        &format!("/Appointment?{query}&_offset={offset}").replace('+', "%2B"),
-        resources,
-    );
-    if let Value::Object(m) = &mut bundle {
-        // The page's size is not the number of matches, so no total is claimed.
-        m.remove("total");
-        if more && let Some(Value::Array(links)) = m.get_mut("link") {
-            let next = offset.checked_add(count).unwrap_or(i64::MAX);
-            links.push(serde_json::json!({
-                "relation": "next",
-                "url": format!("{base}/Appointment?{query}&_offset={next}").replace('+', "%2B"),
-            }));
+    Ok(Json(page.bundle(&headers, "Appointment", resources, more)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/fhir/Encounter",
+    tag = "FHIR",
+    summary = "Search encounters by when they last changed",
+    params(
+        ("_lastUpdated" = String, Query, description = "Changed in this window: `ge` or `gt` an instant (required), and optionally `lt` or `le` one; repeat the parameter for both"),
+        ("_count" = Option<i64>, Query, description = "Entries per page, 1 to 500 (default 100); a `next` link gives the rest"),
+        ("_offset" = Option<i64>, Query, description = "Where the page starts; set by the `next` link"),
+    ),
+    responses(
+        (status = 200, description = "FHIR resource, Bundle or OperationOutcome"),
+        (status = "4XX", description = "Error; an OperationOutcome"),
+        (status = "5XX", description = "Server or upstream error; an OperationOutcome"),
+    )
+)]
+/// `GET /fhir/Encounter?_lastUpdated=ge…` (TSC-6): encounters (visits and admissions) changed in a window, oldest
+/// change first, each with `meta.lastUpdated`, for a system that polls. Encounters are never deleted; a
+/// cancelled one is in the list with its status. The same window rules and paging as the Appointment search.
+pub async fn search_encounters(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    axum::extract::Query(q): axum::extract::Query<Vec<(String, String)>>,
+) -> FhirResult {
+    let page = ChangedPage::parse(&q, "Encounter").map_err(error_to_response)?;
+    let mut rows = crate::db::repositories::encounter::EncounterRepository::list_changed(
+        &state.db,
+        page.since,
+        page.before,
+        crate::paging::Rows::window(page.fetch().map_err(error_to_response)?, page.offset),
+    )
+    .await
+    .map_err(error_to_response)?;
+    let more = page.trim(&mut rows);
+    let resources: Vec<Value> = rows
+        .iter()
+        .map(|e| {
+            let mut r = crate::api::fhir::r5::encounter(e);
+            if let Value::Object(m) = &mut r {
+                m.insert(
+                    "meta".into(),
+                    serde_json::json!({ "lastUpdated": e.updated_at }),
+                );
+            }
+            r
+        })
+        .collect();
+    Ok(Json(page.bundle(&headers, "Encounter", resources, more)))
+}
+
+/// One page of a `_lastUpdated` search (TSC-6): the window, the page size and where it starts.
+struct ChangedPage {
+    since: jiff::Timestamp,
+    before: Option<jiff::Timestamp>,
+    count: i64,
+    offset: i64,
+}
+
+impl ChangedPage {
+    /// Reads `_lastUpdated`, `_count` and `_offset`, and refuses any other parameter.
+    fn parse(q: &[(String, String)], resource: &str) -> Result<Self, Error> {
+        let values = |name: &str| -> Vec<&str> {
+            q.iter()
+                .filter(|(k, _)| k == name)
+                .map(|(_, v)| v.as_str())
+                .collect()
+        };
+        if let Some((k, _)) = q
+            .iter()
+            .find(|(k, _)| !matches!(k.as_str(), "_lastUpdated" | "_count" | "_offset"))
+        {
+            return Err(Error::validation(format!(
+                "{resource} search does not support {k}; it takes _lastUpdated, _count and _offset"
+            )));
         }
+        let (since, before) = last_updated_window(&values("_lastUpdated"))?;
+        let number = |name: &str, default: i64, min: i64, max: i64| -> Result<i64, Error> {
+            match values(name).as_slice() {
+                [] => Ok(default),
+                [v] => v
+                    .parse::<i64>()
+                    .ok()
+                    .filter(|n| (min..=max).contains(n))
+                    .ok_or_else(|| {
+                        Error::validation(format!(
+                            "{name} must be a whole number from {min} to {max}"
+                        ))
+                    }),
+                _ => Err(Error::validation(format!("{name} is given once"))),
+            }
+        };
+        Ok(Self {
+            since,
+            before,
+            count: number("_count", 100, 1, 500)?,
+            offset: number("_offset", 0, 0, i64::MAX)?,
+        })
     }
-    Ok(Json(bundle))
+
+    /// Rows to read: one more than the page, to learn whether there is a next one.
+    fn fetch(&self) -> Result<i64, Error> {
+        self.count
+            .checked_add(1)
+            .ok_or_else(|| Error::validation("_count"))
+    }
+
+    /// Cuts the extra row off; whether there was one.
+    fn trim<T>(&self, rows: &mut Vec<T>) -> bool {
+        let more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > self.count;
+        rows.truncate(usize::try_from(self.count).unwrap_or(usize::MAX));
+        more
+    }
+
+    /// The searchset, with a `next` link when there is more. The page's size is not the number of matches, so no
+    /// total is claimed.
+    fn bundle(
+        &self,
+        headers: &HeaderMap,
+        resource: &str,
+        resources: Vec<Value>,
+        more: bool,
+    ) -> Value {
+        let mut query = format!("_lastUpdated=ge{}", self.since);
+        if let Some(b) = self.before {
+            query.push_str(&format!("&_lastUpdated=lt{b}"));
+        }
+        query.push_str(&format!("&_count={}", self.count));
+        let base = crate::api::fhir::r5::base_url(headers);
+        let mut bundle = crate::api::fhir::r5::searchset(
+            &base,
+            &format!("/{resource}?{query}&_offset={}", self.offset).replace('+', "%2B"),
+            resources,
+        );
+        if let Value::Object(m) = &mut bundle {
+            m.remove("total");
+            if more && let Some(Value::Array(links)) = m.get_mut("link") {
+                let next = self.offset.checked_add(self.count).unwrap_or(i64::MAX);
+                links.push(serde_json::json!({
+                    "relation": "next",
+                    "url": format!("{base}/{resource}?{query}&_offset={next}").replace('+', "%2B"),
+                }));
+            }
+        }
+        bundle
+    }
 }
 
 #[utoipa::path(

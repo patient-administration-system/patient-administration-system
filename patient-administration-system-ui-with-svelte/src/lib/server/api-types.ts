@@ -5990,6 +5990,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/fhir/Encounter": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Search encounters by when they last changed */
+    get: operations["get_fhir_Encounter"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/fhir/Encounter/{id}": {
     parameters: {
       query?: never;
@@ -27324,6 +27341,45 @@ export interface operations {
         /** @description Path parameter `id` */
         id: string;
       };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description FHIR resource, Bundle or OperationOutcome */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error; an OperationOutcome */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an OperationOutcome */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_fhir_Encounter: {
+    parameters: {
+      query: {
+        /** @description Changed in this window: `ge` or `gt` an instant (required), and optionally `lt` or `le` one; repeat the parameter for both */
+        _lastUpdated: string;
+        /** @description Entries per page, 1 to 500 (default 100); a `next` link gives the rest */
+        _count?: number;
+        /** @description Where the page starts; set by the `next` link */
+        _offset?: number;
+      };
+      header?: never;
+      path?: never;
       cookie?: never;
     };
     requestBody?: never;

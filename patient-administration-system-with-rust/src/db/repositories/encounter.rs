@@ -27,6 +27,29 @@ impl EncounterRepository {
         m.map(from_model).transpose()
     }
 
+    /// Encounters changed in `[since, before)`, oldest change first (ties by id): the FHIR `_lastUpdated` search
+    /// (TSC-6).
+    pub async fn list_changed<C: Conn>(
+        conn: &C,
+        since: jiff::Timestamp,
+        before: Option<jiff::Timestamp>,
+        rows: crate::paging::Rows,
+    ) -> Result<Vec<Encounter>> {
+        let found = conn
+            .all_as::<encounter::Model>(Stmt::new(
+                "SELECT * FROM encounters WHERE deleted_at IS NULL AND updated_at >= $1 \
+                 AND ($2::timestamptz IS NULL OR updated_at < $2) ORDER BY updated_at, id LIMIT $3 OFFSET $4",
+                [
+                    since.into(),
+                    before.into(),
+                    rows.fetch()?.into(),
+                    rows.offset()?.into(),
+                ],
+            ))
+            .await?;
+        found.into_iter().map(from_model).collect()
+    }
+
     pub async fn update<C: Conn>(conn: &C, e: &Encounter) -> Result<Encounter> {
         to_row(e).update_row(conn).await?;
         Ok(e.clone())

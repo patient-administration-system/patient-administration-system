@@ -106,6 +106,8 @@ A `Patient` or `Practitioner` entry answers `400`: `person-service` and `worker-
 
 `GET /fhir/Observation?encounter=Encounter/<id>` returns each triage assessment of an emergency encounter as a FHIR R5 `Observation` (searchset, oldest first). Round trip: `triage::interchange::category_of_observation` reads the category back (unit test for all five).
 
+**What changed since (TSC-6).** `GET /fhir/Appointment` and `GET /fhir/Encounter` take only `_lastUpdated` (a lower bound `ge` or `gt`, required, and optionally an upper `lt` or `le`), `_count` (1 to 500, default 100) and `_offset`, and return the resources changed in that window, oldest change first (ties by id), each with `meta.lastUpdated`, a page at a time with a `next` link and no `total`. Any other parameter is a 400 OperationOutcome. A deleted appointment is returned as `entered-in-error`; encounters are not deleted. A poller walks a fixed window and uses its upper bound as the next poll's lower bound. Tests: `tests/tsc6_fhir_last_updated_test.rs`, `tests/tsc6_fhir_encounter_last_updated_test.rs`.
+
 | PAS category | SNOMED CT concept (UK preferred term) | Manchester level | Wales EDDS Triage Category |
 |---|---|---|---|
 | `immediate` | 1064891000000107 (Immediate resuscitation level emergency care) | Red, Priority 1 | 01 |

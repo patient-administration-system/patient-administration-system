@@ -37410,6 +37410,62 @@
         ]
       }
     },
+    "/fhir/Encounter": {
+      "get": {
+        "operationId": "get_fhir_Encounter",
+        "parameters": [
+          {
+            "description": "Changed in this window: `ge` or `gt` an instant (required), and optionally `lt` or `le` one; repeat the parameter for both",
+            "in": "query",
+            "name": "_lastUpdated",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Entries per page, 1 to 500 (default 100); a `next` link gives the rest",
+            "in": "query",
+            "name": "_count",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Where the page starts; set by the `next` link",
+            "in": "query",
+            "name": "_offset",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FHIR resource, Bundle or OperationOutcome"
+          },
+          "4XX": {
+            "description": "Error; an OperationOutcome"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an OperationOutcome"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Search encounters by when they last changed",
+        "tags": [
+          "FHIR"
+        ]
+      }
+    },
     "/fhir/Encounter/{id}": {
       "get": {
         "operationId": "get_fhir_Encounter__id",

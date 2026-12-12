@@ -160,6 +160,7 @@ mod tsc1_work_queue_http_test;
 mod tsc1_work_queue_test;
 mod tsc2_purpose_rechecked_test;
 mod tsc6_changed_since_test;
+mod tsc6_fhir_encounter_last_updated_test;
 mod tsc6_fhir_last_updated_test;
 mod tsc7_work_views_test;
 mod tsc8_unreached_test;
