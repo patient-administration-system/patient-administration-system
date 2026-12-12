@@ -14,7 +14,10 @@ import { keycloakLogin } from "./support/login";
 
 async function audit(page: Page, path: string) {
   await page.goto(`/en-001${path}`);
-  await page.waitForLoadState("networkidle");
+  // Ready when the heading and fonts are there, not after 500 ms of network quiet: the same overflow, violations and
+  // page content in three runs each way, about a third faster (TST-7, 2026-12-12).
+  await expect(page.locator("h1").first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
