@@ -621,7 +621,7 @@ impl BackfillService {
     }
 
     /// Offers for a release, oldest first (for staff).
-    pub async fn offers_for_release(&self, release_id: Uuid) -> Result<Vec<serde_json::Value>> {
+    pub async fn offers_for_release(&self, release_id: Uuid) -> Result<Vec<ReleaseOffer>> {
         let rows = self
             .db
             .all(Stmt::new(
@@ -632,16 +632,26 @@ impl BackfillService {
             .await?;
         rows.iter()
             .map(|r| {
-                Ok(serde_json::json!({
-                    "id": r.col::<Uuid>("id")?,
-                    "status": r.col::<String>("status")?.parse::<SlotOfferStatus>()?,
-                    "offered_at": r.col::<Timestamp>("offered_at")?,
-                    "expires_at": r.col::<Timestamp>("expires_at")?,
-                    "message_sent": r.col::<bool>("message_sent")?,
-                }))
+                Ok(ReleaseOffer {
+                    id: r.col("id")?,
+                    status: r.col::<String>("status")?.parse::<SlotOfferStatus>()?,
+                    offered_at: r.col("offered_at")?,
+                    expires_at: r.col("expires_at")?,
+                    message_sent: r.col("message_sent")?,
+                })
             })
             .collect()
     }
+}
+
+/// One offer of a released slot and how it ended (`GET /api/slot-releases/{id}/offers`).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct ReleaseOffer {
+    pub id: Uuid,
+    pub status: SlotOfferStatus,
+    pub offered_at: Timestamp,
+    pub expires_at: Timestamp,
+    pub message_sent: bool,
 }
 
 #[cfg(test)]

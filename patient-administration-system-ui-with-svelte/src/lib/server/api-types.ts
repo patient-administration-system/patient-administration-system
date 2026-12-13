@@ -9647,6 +9647,21 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_Vec_LetterReceipt: {
+      data?: {
+        carrier: string;
+        detail: string | null;
+        event: string;
+        /** Format: date-time */
+        occurred_at: string;
+      }[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_Vec_LetterTemplate: {
       data?: {
         active: boolean;
@@ -9709,6 +9724,27 @@ export interface components {
         person_id: string | null;
         /** Format: uuid */
         reservation_id: string | null;
+      }[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_Vec_OpenCall: {
+      data?: {
+        /** Format: uuid */
+        appointment_id: string;
+        /** Format: date-time */
+        appointment_start: string;
+        /** Format: date-time */
+        due_at: string;
+        /** Format: uuid */
+        id: string;
+        /** Format: uuid */
+        person_id: string;
+        reason: string;
       }[];
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -9836,6 +9872,24 @@ export interface components {
          * @description The record's version (OFH-11): sent back as `If-Match` to close or triage it. Also returned as `ETag`.
          */
         updated_at: string;
+      }[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_Vec_ReleaseOffer: {
+      data?: {
+        /** Format: date-time */
+        expires_at: string;
+        /** Format: uuid */
+        id: string;
+        message_sent: boolean;
+        /** Format: date-time */
+        offered_at: string;
+        status: components["schemas"]["SlotOfferStatus"];
       }[];
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -12159,6 +12213,14 @@ export interface components {
     LetterBody: {
       sent_by: string;
     };
+    /** @description One thing the carrier said about a letter or message, oldest first (`GET /api/letters/{id}/receipts`). */
+    LetterReceipt: {
+      carrier: string;
+      detail: string | null;
+      event: string;
+      /** Format: date-time */
+      occurred_at: string;
+    };
     /** @enum {string} */
     LetterStatus: "pending" | "sent" | "failed";
     /** @description A letter without its words. */
@@ -12497,6 +12559,20 @@ export interface components {
       service_type: string;
       /** @description Needed when the service is on the urgent follow-up list: the clinician who says PIFU is safe for it. */
       urgent_override_by?: string | null;
+    };
+    /** @description A patient the ladder could not reach, for a person to phone (`GET /api/staff-call-tasks/open`). */
+    OpenCall: {
+      /** Format: uuid */
+      appointment_id: string;
+      /** Format: date-time */
+      appointment_start: string;
+      /** Format: date-time */
+      due_at: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      person_id: string;
+      reason: string;
     };
     OptInBody: {
       recorded_by: string;
@@ -13116,6 +13192,17 @@ export interface components {
      * @enum {string}
      */
     ReleaseClass: "early_release" | "late_release" | "silent_miss";
+    /** @description One offer of a released slot and how it ended (`GET /api/slot-releases/{id}/offers`). */
+    ReleaseOffer: {
+      /** Format: date-time */
+      expires_at: string;
+      /** Format: uuid */
+      id: string;
+      message_sent: boolean;
+      /** Format: date-time */
+      offered_at: string;
+      status: components["schemas"]["SlotOfferStatus"];
+    };
     /**
      * @description Where a released slot stands.
      * @enum {string}
@@ -13452,6 +13539,12 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
     };
+    /**
+     * @description What `slot_offers.status` stores (QUAL-28). An `open` offer past `expires_at` is read as expired before the
+     *     sweep marks it; `missed` means the slot was taken by someone else while the offer was being accepted.
+     * @enum {string}
+     */
+    SlotOfferStatus: "open" | "accepted" | "declined" | "expired" | "missed";
     SlotRelease: {
       /** Format: uuid */
       appointment_id: string;
@@ -20002,7 +20095,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_LetterReceipt"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -24815,7 +24910,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_ReleaseOffer"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -25052,7 +25149,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_OpenCall"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {

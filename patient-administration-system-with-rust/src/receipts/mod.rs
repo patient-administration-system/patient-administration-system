@@ -272,7 +272,7 @@ impl ReceiptService {
     }
 
     /// The receipts for one letter, oldest first.
-    pub async fn for_letter(&self, letter_id: Uuid) -> Result<Vec<serde_json::Value>> {
+    pub async fn for_letter(&self, letter_id: Uuid) -> Result<Vec<LetterReceipt>> {
         let rows = self
             .db
             .all(Stmt::new("SELECT event, carrier, detail, occurred_at FROM message_receipts WHERE letter_id = $1 ORDER BY occurred_at",
@@ -281,15 +281,25 @@ impl ReceiptService {
 .await?;
         rows.iter()
             .map(|r| {
-                Ok(serde_json::json!({
-                    "event": r.col::<String>("event")?,
-                    "carrier": r.col::<String>("carrier")?,
-                    "detail": r.col::<Option<String>>("detail")?,
-                    "occurred_at": r.col::<Timestamp>("occurred_at")?,
-                }))
+                Ok(LetterReceipt {
+                    event: r.col("event")?,
+                    carrier: r.col("carrier")?,
+                    detail: r.col("detail")?,
+                    occurred_at: r.col("occurred_at")?,
+                })
             })
             .collect()
     }
+}
+
+/// One thing the carrier said about a letter or message, oldest first (`GET /api/letters/{id}/receipts`).
+#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct LetterReceipt {
+    pub event: String,
+    pub carrier: String,
+    #[schema(required = true)]
+    pub detail: Option<String>,
+    pub occurred_at: Timestamp,
 }
 
 #[cfg(test)]

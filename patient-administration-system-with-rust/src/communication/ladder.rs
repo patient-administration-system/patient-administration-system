@@ -681,10 +681,7 @@ impl LadderService {
     }
 
     /// Open staff call tasks, soonest first.
-    pub async fn open_calls(
-        &self,
-        rows: impl Into<crate::paging::Rows>,
-    ) -> Result<Vec<serde_json::Value>> {
+    pub async fn open_calls(&self, rows: impl Into<crate::paging::Rows>) -> Result<Vec<OpenCall>> {
         let rows = rows.into();
         let rows = self
             .db
@@ -695,14 +692,14 @@ impl LadderService {
 .await?;
         rows.iter()
             .map(|r| {
-                Ok(serde_json::json!({
-                    "id": r.col::<Uuid>("id")?,
-                    "appointment_id": r.col::<Uuid>("appointment_id")?,
-                    "person_id": r.col::<Uuid>("person_id")?,
-                    "reason": r.col::<String>("reason")?,
-                    "due_at": r.col::<Timestamp>("due_at")?,
-                    "appointment_start": r.col::<Timestamp>("start_datetime")?,
-                }))
+                Ok(OpenCall {
+                    id: r.col("id")?,
+                    appointment_id: r.col("appointment_id")?,
+                    person_id: r.col("person_id")?,
+                    reason: r.col("reason")?,
+                    due_at: r.col("due_at")?,
+                    appointment_start: r.col("start_datetime")?,
+                })
             })
             .collect()
     }
@@ -720,6 +717,17 @@ impl LadderService {
 .await?;
         Ok(r.rows_affected() > 0)
     }
+}
+
+/// A patient the ladder could not reach, for a person to phone (`GET /api/staff-call-tasks/open`).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct OpenCall {
+    pub id: Uuid,
+    pub appointment_id: Uuid,
+    pub person_id: Uuid,
+    pub reason: String,
+    pub due_at: Timestamp,
+    pub appointment_start: Timestamp,
 }
 
 #[cfg(test)]

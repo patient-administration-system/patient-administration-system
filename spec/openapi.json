@@ -9165,6 +9165,60 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Vec_LetterReceipt": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "One thing the carrier said about a letter or message, oldest first (`GET /api/letters/{id}/receipts`).",
+              "properties": {
+                "carrier": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "event": {
+                  "type": "string"
+                },
+                "occurred_at": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "event",
+                "carrier",
+                "detail",
+                "occurred_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Vec_LetterTemplate": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -9359,6 +9413,69 @@
                 "person_id",
                 "actor",
                 "at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Vec_OpenCall": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "A patient the ladder could not reach, for a person to phone (`GET /api/staff-call-tasks/open`).",
+              "properties": {
+                "appointment_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "appointment_start": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "due_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "person_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "appointment_id",
+                "person_id",
+                "reason",
+                "due_at",
+                "appointment_start"
               ],
               "type": "object"
             },
@@ -9769,6 +9886,63 @@
                 "redirected_to_service",
                 "redirected_referral_id",
                 "updated_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Vec_ReleaseOffer": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "One offer of a released slot and how it ended (`GET /api/slot-releases/{id}/offers`).",
+              "properties": {
+                "expires_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "message_sent": {
+                  "type": "boolean"
+                },
+                "offered_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "status": {
+                  "$ref": "#/components/schemas/SlotOfferStatus"
+                }
+              },
+              "required": [
+                "id",
+                "status",
+                "offered_at",
+                "expires_at",
+                "message_sent"
               ],
               "type": "object"
             },
@@ -16292,6 +16466,34 @@
         ],
         "type": "object"
       },
+      "LetterReceipt": {
+        "description": "One thing the carrier said about a letter or message, oldest first (`GET /api/letters/{id}/receipts`).",
+        "properties": {
+          "carrier": {
+            "type": "string"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event",
+          "carrier",
+          "detail",
+          "occurred_at"
+        ],
+        "type": "object"
+      },
       "LetterStatus": {
         "enum": [
           "pending",
@@ -17244,6 +17446,43 @@
           "conditions",
           "expires_at",
           "opened_by"
+        ],
+        "type": "object"
+      },
+      "OpenCall": {
+        "description": "A patient the ladder could not reach, for a person to phone (`GET /api/staff-call-tasks/open`).",
+        "properties": {
+          "appointment_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "appointment_start": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "due_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "appointment_id",
+          "person_id",
+          "reason",
+          "due_at",
+          "appointment_start"
         ],
         "type": "object"
       },
@@ -18983,6 +19222,37 @@
         ],
         "type": "string"
       },
+      "ReleaseOffer": {
+        "description": "One offer of a released slot and how it ended (`GET /api/slot-releases/{id}/offers`).",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "message_sent": {
+            "type": "boolean"
+          },
+          "offered_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SlotOfferStatus"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "offered_at",
+          "expires_at",
+          "message_sent"
+        ],
+        "type": "object"
+      },
       "ReleaseStatus": {
         "description": "Where a released slot stands.",
         "enum": [
@@ -19917,6 +20187,17 @@
           "updated_at"
         ],
         "type": "object"
+      },
+      "SlotOfferStatus": {
+        "description": "What `slot_offers.status` stores (QUAL-28). An `open` offer past `expires_at` is read as expired before the\nsweep marks it; `missed` means the slot was taken by someone else while the offer was being accepted.",
+        "enum": [
+          "open",
+          "accepted",
+          "declined",
+          "expired",
+          "missed"
+        ],
+        "type": "string"
       },
       "SlotRelease": {
         "properties": {
@@ -29502,6 +29783,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_LetterReceipt"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -35436,6 +35724,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_ReleaseOffer"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -35727,6 +36022,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_OpenCall"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {

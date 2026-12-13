@@ -151,7 +151,7 @@ impl W {
             .await
             .unwrap()
             .iter()
-            .map(|o| o["status"].as_str().unwrap().to_string())
+            .map(|o| o.status.as_str().to_string())
             .collect()
     }
     async fn expire_live_offer(&self, release: Uuid) {

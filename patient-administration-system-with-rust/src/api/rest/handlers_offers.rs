@@ -5,13 +5,12 @@
 
 use axa::extract::Path;
 use axum::{extract::State, http::HeaderMap};
-use serde_json::Value;
 use uuid::Uuid;
 
 use crate::Error;
 use crate::api::rest::AppState;
+use crate::api::rest::handlers::ok_json;
 use crate::api::rest::handlers::{HandlerResult, error_to_response};
-use crate::api::rest::handlers::{ok, ok_json};
 use crate::api::rest::upstream_proxy::user_context_from_headers;
 use crate::db::repositories::audit::UserContext as RepoUserContext;
 
@@ -79,14 +78,14 @@ pub async fn post_offer_action(
     tag = "Slot releases",
     params(("id" = String, Path, description = "Path parameter `id`")),
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<Vec<crate::backfill::ReleaseOffer>>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
 )]
 pub async fn release_offers(State(state): State<AppState>, Path(id): Path<Uuid>) -> HandlerResult {
     match state.backfill.offers_for_release(id).await {
-        Ok(v) => ok(Value::Array(v)),
+        Ok(v) => ok_json(v),
         Err(e) => error_to_response(e),
     }
 }

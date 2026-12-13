@@ -848,6 +848,22 @@ async fn the_letter_routes_send_the_types_they_declare() {
     )
     .await;
     assert_eq!(sent.id, letter.id);
+    let returned: patient_administration_system::receipts::Receipt = call(
+        &app,
+        "POST",
+        &format!("/api/letters/{}/returned", letter.id),
+        Some(json!({"reason": "gone_away"})),
+    )
+    .await;
+    assert_eq!(returned.letter_id, letter.id);
+    let receipts: Vec<patient_administration_system::receipts::LetterReceipt> = call(
+        &app,
+        "GET",
+        &format!("/api/letters/{}/receipts", letter.id),
+        None,
+    )
+    .await;
+    assert_eq!(receipts.len(), 1);
 
     let sms: SmsLength = call(
         &app,
@@ -949,6 +965,20 @@ async fn the_standby_and_slot_release_routes_send_the_types_they_declare() {
     )
     .await;
     assert!(candidates.iter().all(|c| c.active));
+    let _: patient_administration_system::api::rest::handlers_offers::OfferNow = call(
+        &app,
+        "POST",
+        &format!("/api/slot-releases/{}/offer", release.id),
+        None,
+    )
+    .await;
+    let _: Vec<patient_administration_system::backfill::ReleaseOffer> = call(
+        &app,
+        "GET",
+        &format!("/api/slot-releases/{}/offers", release.id),
+        None,
+    )
+    .await;
 
     let booked: Appointment = call(
         &app,
@@ -1996,6 +2026,8 @@ async fn the_tolerance_report_and_review_routes_send_the_fields_they_declare() {
     let health = data(send(&app, "GET", "/api/health", None).await);
     assert_fields_match_schema("Health", &health);
     assert_fields_match_schema("OutboxState", &health["outbox"]);
+    let _: Vec<patient_administration_system::communication::ladder::OpenCall> =
+        call(&app, "GET", "/api/staff-call-tasks/open", None).await;
     let due = data(send(&app, "GET", "/api/communication-needs/due-review", None).await);
     for row in due.as_array().unwrap() {
         assert_fields_match_schema("DueReview", row);
