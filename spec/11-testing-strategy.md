@@ -27,3 +27,19 @@ A check is not finished until one command runs it on a developer's machine and t
 - **Weekly runs.** Fuzzing, mutation testing and the load test run on a schedule, where no push is waiting for them, and from 21 November to 6 December 2026 two of them failed every week unseen. `just scheduled` (`scripts/check-scheduled-runs.sh`) lists the last scheduled run of each workflow and fails when one failed; the local gate ends with it as a warning, not counted in its result. It reaches whoever runs the gate; nothing pages anyone.
 - **Public repository.** Fork pull requests are never run on a self-hosted runner.
 
+## The database test runner (TST-4)
+
+**Decision, 2026-12-13: the gate keeps nextest**, one process per test (`just rust-db`). Libtest, every test in one process (`cargo test -- --ignored --test-threads=1`), is faster, and it suits a quick local run. Nextest stays the gate because 46 test sites set environment variables, and in one process a test that forgets to restore one changes every later test. Nextest also gives each test its own timeout and a JUnit report. Revisit if the database tests start to take long enough to matter, which is also the condition for splitting them in two (TST-5).
+
+The measurement behind it: the server's `main` test binary, its 675 database tests, on fresh copies of one migrated database (Postgres in the Podman VM, Apple silicon), alternating order. The machine was not quiet: another build was running, and the load average is given for each run. Both runners ran the same 675 test names, and every run passed all of them.
+
+| Run | Runner | Seconds | Load average at start |
+|---|---|---|---|
+| 1 | libtest | 96 | 21.9 |
+| 2 | nextest | 157 | 20.3 |
+| 3 | nextest | 118 | 18.2 |
+| 4 | libtest | 88 | 10.4 |
+| 5 | nextest | 127 | 10.1 |
+| 6 | libtest | 89 | 12.5 |
+
+During run 1, at most 3 connections to the test database were open at any moment, sampled every 5 seconds. So the guess from an earlier attempt, that one process lets earlier tests' pools pile up, does not hold. That attempt's `PoolTimedOut` failures came with a VM clock 28 minutes behind and another project loading the machine.
