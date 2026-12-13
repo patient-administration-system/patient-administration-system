@@ -619,6 +619,33 @@ mod tests {
         tera::Tera::one_off(body, &ctx, false).unwrap_or_else(|e| panic!("{name}/{lang}: {e}"));
     }
 
+    /// NFR-26 (finding 6 of `governance/national-assumptions.md`): the server writes its default messages in
+    /// exactly the languages the UI ships (`spec/locales.md`), so a language added to one is added to the other.
+    #[test]
+    fn test_the_default_messages_cover_exactly_the_languages_the_ui_ships() {
+        let table = include_str!("../../../spec/locales.md");
+        let mut ui: Vec<&str> = table
+            .lines()
+            .filter(|l| l.starts_with("| `"))
+            .flat_map(|l| l.split('|').nth(1).unwrap_or("").split(','))
+            .filter_map(|code| code.trim().trim_matches('`').split('-').next())
+            .filter(|lang| !lang.is_empty())
+            .collect();
+        ui.sort_unstable();
+        ui.dedup();
+        let mut server: Vec<&str> = wording::languages().chain(["en", "cy"]).collect();
+        server.sort_unstable();
+        server.dedup();
+        assert!(
+            ui.len() >= 20,
+            "read too few locales from spec/locales.md: {ui:?}"
+        );
+        assert_eq!(
+            server, ui,
+            "the server's default wording and the UI's locales differ"
+        );
+    }
+
     /// Every default message exists, with the same variables and reply words, in every language the
     /// server writes (not only English and Welsh), and regional codes use their language's wording.
     #[test]
