@@ -714,18 +714,7 @@ async fn scheduling_cancelling_ihe_series_and_group_sessions_edge_cases() {
         .await
         .unwrap();
     let p = &props[0];
-    let held = state
-        .scheduling
-        .hold_proposal(p.id, now, SignedDuration::from_mins(10), &ctx)
-        .await
-        .unwrap();
-    let reheld = state
-        .scheduling
-        .hold_proposal(held.id, now, SignedDuration::from_mins(10), &ctx)
-        .await
-        .unwrap();
-    assert_eq!(reheld.id, held.id);
-
+    // Another patient is offered the same slot before the first holds it.
     let props2 = state
         .scheduling
         .find_proposals(
@@ -742,23 +731,37 @@ async fn scheduling_cancelling_ihe_series_and_group_sessions_edge_cases() {
         )
         .await
         .unwrap();
-    if let Some(other) = props2.first() {
-        assert!(
-            state
-                .scheduling
-                .hold_proposal(other.id, now, SignedDuration::from_mins(10), &ctx)
-                .await
-                .is_err()
-        );
-        let future = now + SignedDuration::from_hours(2);
-        assert!(
-            state
-                .scheduling
-                .book_proposal(other.id, future, &ctx)
-                .await
-                .is_err()
-        );
-    }
+    let other = props2
+        .iter()
+        .find(|q| q.slot_id == p.slot_id)
+        .expect("the free slot is offered to another patient too");
+    let held = state
+        .scheduling
+        .hold_proposal(p.id, now, SignedDuration::from_mins(10), &ctx)
+        .await
+        .unwrap();
+    // Holding it again is idempotent.
+    let reheld = state
+        .scheduling
+        .hold_proposal(held.id, now, SignedDuration::from_mins(10), &ctx);
+    assert_eq!(reheld.await.unwrap().id, held.id);
+
+    // The slot is now held by the first patient: the other's proposal for it cannot be held or booked.
+    assert!(
+        state
+            .scheduling
+            .hold_proposal(other.id, now, SignedDuration::from_mins(10), &ctx)
+            .await
+            .is_err()
+    );
+    let future = now + SignedDuration::from_hours(2);
+    assert!(
+        state
+            .scheduling
+            .book_proposal(other.id, future, &ctx)
+            .await
+            .is_err()
+    );
 
     // GroupSessionService::set_capacity: unknown slot and past slot.
     let gs = GroupSessionService::new(state.db.clone());
