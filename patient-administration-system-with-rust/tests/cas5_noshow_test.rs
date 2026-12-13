@@ -403,6 +403,19 @@ async fn the_call_list_is_the_top_few_matched_to_capacity_not_a_probability_cut_
         "beyond the horizon"
     );
 
+    // Once calibrated, the list shows the percentage, to one decimal place (0.50 is 50.0).
+    set("PAS_NOSHOW_SHOW_PERCENT", "true");
+    let shown = common::every_page(|r| s.noshow.priority_list(r)).await;
+    let top = shown
+        .iter()
+        .find(|x| x.appointment_id.to_string() == ids[1]);
+    assert_eq!(
+        top.and_then(|x| x.probability_percent),
+        Some(50.0),
+        "{shown:?}"
+    );
+    unset("PAS_NOSHOW_SHOW_PERCENT");
+
     // Zero capacity lists nobody.
     set("PAS_NOSHOW_CALL_CAPACITY", "0");
     s.db.run(Stmt::text(
@@ -940,8 +953,78 @@ async fn the_evaluation_reports_calibration_and_before_after_against_clinics_sti
         "{clinic}"
     );
     assert!(clinic["live_since"].is_string());
+    // A rate is shown when its window has exactly k appointments, and hidden at one fewer.
+    let n = clinic["after"]["appointments"].as_i64().unwrap();
+    let at_k = |v: &serde_json::Value| {
+        v["clinics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["service_type"] == "test-clinic")
+            .unwrap()["after"]["no_show_rate"]
+            .clone()
+    };
+    let exact = serde_json::to_value(s.noshow.evaluation(180, Some(n)).await.unwrap()).unwrap();
+    assert!(at_k(&exact).is_number(), "n = k = {n}: {exact}");
+    let over = serde_json::to_value(s.noshow.evaluation(180, Some(n + 1)).await.unwrap()).unwrap();
+    assert!(at_k(&over).is_null(), "k = {}: {over}", n + 1);
     // No identifier anywhere in the evaluation.
     let text = v.to_string();
     assert!(!text.contains("person_id") && !text.contains("appointment_id"));
+    reset(&s).await;
+}
+
+/// The checks before a clinic goes live, each on its own: with enough shadow data, a blank name and a
+/// note one character short are refused for their own reason, and a note of exactly 20 characters and
+/// exactly the minimum number of shadow days are enough (QUAL-18 found these boundaries untested).
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored --test-threads=1`"]
+async fn going_live_checks_the_name_note_and_shadow_days_each_at_its_boundary() {
+    let s = state().await;
+    reset(&s).await;
+    set("PAS_NOSHOW_SCORE", "true");
+    set("PAS_NOSHOW_SHADOW_MIN_DAYS", "14");
+    approve_both(&s).await;
+    let a = booked(&s, Uuid::new_v4(), 3).await;
+    s.noshow.for_appointment(a.id).await.unwrap();
+    let shadow_days = |d: i64| {
+        Stmt::text(format!(
+            "UPDATE noshow_assessments SET computed_at = now() - interval '{d} days' - interval '1 hour'"
+        ))
+    };
+    s.db.run(shadow_days(14)).await.unwrap();
+
+    let twenty = "Twenty characters ok";
+    assert_eq!(twenty.chars().count(), 20);
+    let e = s
+        .noshow
+        .set_stage("test-clinic", "live", " ", twenty, &sys())
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("name the clinic"), "{e}");
+    let e = s
+        .noshow
+        .set_stage("test-clinic", "live", "Dr A", &twenty[..19], &sys())
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("20 characters"), "{e}");
+
+    // Exactly 14 days of shadow data is enough; 13 is not.
+    s.noshow
+        .set_stage("test-clinic", "live", "Dr A", twenty, &sys())
+        .await
+        .unwrap();
+    s.noshow
+        .set_stage("test-clinic", "shadow", "Dr A", twenty, &sys())
+        .await
+        .unwrap();
+    s.db.run(shadow_days(13)).await.unwrap();
+    let e = s
+        .noshow
+        .set_stage("test-clinic", "live", "Dr A", twenty, &sys())
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("13 days of shadow data"), "{e}");
+    unset("PAS_NOSHOW_SHADOW_MIN_DAYS");
     reset(&s).await;
 }
