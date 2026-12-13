@@ -31,7 +31,7 @@
 These are useful whatever the answers above, because a manufacturer that builds on this project needs them from its supplier. None is required of the project as things stand.
 
 - **A vulnerability policy that is already there:** [`SECURITY.md`](../SECURITY.md) says how to report a vulnerability. Art. 24(1) asks a steward for such a policy "in a verifiable manner"; a manufacturer needs the same from its upstream.
-- **A software bill of materials:** the project does not produce one today. `cargo deny` and the lock files list the dependencies, but no SBOM file (CycloneDX or SPDX) is built or released. **Not checked in this note:** the exact SBOM wording of the Act's essential requirements (Annex I). It was not read.
+- **A software bill of materials that is already there:** each release builds CycloneDX SBOMs for the Rust workspace (`cargo cyclonedx`) and the UI (`pnpm sbom`) in the `sbom` job of [`release.yml`](../.github/workflows/release.yml), and [`SECURITY.md`](../SECURITY.md) says a release ships them. *(Corrected 2026-12-13: the first draft of this note said there was none.)* **Not checked in this note:** whether they meet the SBOM wording of the Act's essential requirements (Annex I), which was not read.
 - **Security updates kept apart from feature releases:** the changelog does not mark security fixes separately today.
 
 ## Not done
