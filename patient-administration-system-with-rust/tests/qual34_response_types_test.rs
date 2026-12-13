@@ -30,7 +30,10 @@ async fn send(app: &axum::Router, method: &str, uri: &str, body: Option<Value>) 
         .method(method)
         .uri(uri)
         .header("if-match", "*");
-    if uri.starts_with("/api/analytics") {
+    if uri.starts_with("/api/analytics")
+        || uri.starts_with("/api/noshow/fairness-audit")
+        || uri.starts_with("/api/noshow/evaluation")
+    {
         // A caller of its own: the budget is per caller, and a long-used database remembers the anonymous one's.
         req = req.header("x-user-id", format!("qual34-{}", Uuid::new_v4()));
     }

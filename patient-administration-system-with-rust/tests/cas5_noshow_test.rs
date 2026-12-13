@@ -683,7 +683,12 @@ async fn the_http_endpoints_report_status_the_card_and_refuse_while_off() {
     let call = |method: &'static str, uri: String, body: Option<serde_json::Value>| {
         let app = app.clone();
         async move {
+            let budgeted = uri.contains("/api/noshow/fairness-audit");
             let mut r = Request::builder().method(method).uri(uri);
+            if budgeted {
+                // A caller of its own: the audit is charged to the caller's daily analytics budget.
+                r = r.header("x-user-id", format!("cas5-{}", Uuid::new_v4()));
+            }
             let body = match body {
                 Some(v) => {
                     r = r.header("content-type", "application/json");

@@ -1895,10 +1895,19 @@ async fn noshow_http_handlers_and_hl7_self_merge_edge_cases() {
         let app = app.clone();
         let uri = uri.to_string();
         async move {
-            app.oneshot(Request::builder().uri(&uri).body(Body::empty()).unwrap())
-                .await
-                .unwrap()
-                .status()
+            // A caller of its own: the no-show audits are charged to the caller's daily analytics budget, and a
+            // database the tests have run on all day has spent the anonymous caller's.
+            let caller = format!("wave4-{}", uuid::Uuid::new_v4());
+            app.oneshot(
+                Request::builder()
+                    .uri(&uri)
+                    .header("x-user-id", caller)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .status()
         }
     };
     assert_eq!(

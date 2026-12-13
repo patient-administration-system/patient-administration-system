@@ -14,6 +14,11 @@ use uuid::Uuid;
 
 async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
     let mut b = Request::builder().method(method).uri(uri);
+    if uri.starts_with("/api/noshow/fairness-audit") || uri.starts_with("/api/noshow/evaluation") {
+        // A caller of its own: these are charged to the caller's daily analytics budget, and a database the
+        // tests have run on all day has spent the anonymous caller's.
+        b = b.header("x-user-id", format!("noshow-test-{}", uuid::Uuid::new_v4()));
+    }
     let body = match body {
         Some(v) => {
             b = b.header("content-type", "application/json");
