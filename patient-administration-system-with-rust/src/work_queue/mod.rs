@@ -123,11 +123,22 @@ pub struct SyncReport {
     pub open_now: usize,
 }
 
+crate::string_enum! {
+    /// What a work item is about, as `work_items.subject_kind` stores it (QUAL-28).
+    pub enum SubjectKind {
+        Appointment = "appointment",
+        Pathway = "pathway",
+        Profile = "profile",
+        Alert = "alert",
+        WaitlistEntry = "waitlist_entry",
+    }
+}
+
 /// One open item of a source list.
 struct Open {
     source_id: Uuid,
     person_id: Option<Uuid>,
-    subject_kind: Option<&'static str>,
+    subject_kind: Option<SubjectKind>,
     subject_id: Option<Uuid>,
     /// The source's own due date, when it has one.
     due: Option<Timestamp>,
@@ -323,7 +334,7 @@ impl WorkQueueService {
                 Open {
                     source_id: r.col("id")?,
                     person_id: r.col("person_id")?,
-                    subject_kind: Some("appointment"),
+                    subject_kind: Some(SubjectKind::Appointment),
                     subject_id: r.col("appointment_id")?,
                     due: Some(r.col("due_at")?),
                     since: r.col("created_at")?,
@@ -333,7 +344,7 @@ impl WorkQueueService {
             WorkKind::FollowUp => Open {
                 source_id: r.col("id")?,
                 person_id: r.col("person_id")?,
-                subject_kind: Some("appointment"),
+                subject_kind: Some(SubjectKind::Appointment),
                 subject_id: r.col("appointment_id")?,
                 due: Some(r.col("due_at")?),
                 since: r.col("created_at")?,
@@ -344,7 +355,7 @@ impl WorkQueueService {
                 Open {
                     source_id: r.col("id")?,
                     person_id: r.col("person_id")?,
-                    subject_kind: Some("pathway"),
+                    subject_kind: Some(SubjectKind::Pathway),
                     subject_id: r.col("pathway_id")?,
                     due: match final_by {
                         Some(d) => Some(end_of(d, self.tz()?)?),
@@ -359,7 +370,7 @@ impl WorkQueueService {
                 Open {
                     source_id: person,
                     person_id: Some(person),
-                    subject_kind: Some("profile"),
+                    subject_kind: Some(SubjectKind::Profile),
                     subject_id: Some(person),
                     due: None,
                     since: now,
@@ -375,7 +386,7 @@ impl WorkQueueService {
                 Open {
                     source_id: r.col("id")?,
                     person_id: r.col("person_id")?,
-                    subject_kind: Some("appointment"),
+                    subject_kind: Some(SubjectKind::Appointment),
                     subject_id: r.col("appointment_id")?,
                     due: Some(due),
                     since,
@@ -387,11 +398,11 @@ impl WorkQueueService {
                 Open {
                     source_id: r.col("source_id")?,
                     person_id: r.col("person_id")?,
-                    subject_kind: match subject.as_str() {
-                        "appointment" => Some("appointment"),
-                        "pathway" => Some("pathway"),
-                        _ => Some("profile"),
-                    },
+                    subject_kind: Some(match subject.as_str() {
+                        "appointment" => SubjectKind::Appointment,
+                        "pathway" => SubjectKind::Pathway,
+                        _ => SubjectKind::Profile,
+                    }),
                     subject_id: r.col("subject_id")?,
                     due: None,
                     since: r.col("since")?,
@@ -404,7 +415,7 @@ impl WorkQueueService {
                 Open {
                     source_id: id,
                     person_id: r.col("person_id")?,
-                    subject_kind: Some("appointment"),
+                    subject_kind: Some(SubjectKind::Appointment),
                     subject_id: Some(id),
                     due: None,
                     since: r.col("end_datetime")?,
@@ -427,7 +438,7 @@ impl WorkQueueService {
                 Open {
                     source_id: id,
                     person_id: r.col("person_id")?,
-                    subject_kind: Some("waitlist_entry"),
+                    subject_kind: Some(SubjectKind::WaitlistEntry),
                     subject_id: Some(id),
                     due: None,
                     since,
@@ -439,7 +450,7 @@ impl WorkQueueService {
                 Open {
                     source_id: id,
                     person_id: None,
-                    subject_kind: Some("alert"),
+                    subject_kind: Some(SubjectKind::Alert),
                     subject_id: Some(id),
                     due: None,
                     since: r.col("raised_at")?,
@@ -498,7 +509,7 @@ impl WorkQueueService {
                             kind.as_str().into(),
                             o.source_id.into(),
                             o.person_id.into(),
-                            o.subject_kind.map(str::to_string).into(),
+                            o.subject_kind.map(|s| s.as_str().to_string()).into(),
                             o.subject_id.into(),
                             kind.queue().into(),
                             o.priority.into(),

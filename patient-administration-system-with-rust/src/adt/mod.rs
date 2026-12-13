@@ -35,7 +35,7 @@ mod leave;
 mod movements;
 mod reservations;
 
-pub use reservations::OccupancyEvent;
+pub use reservations::{OccupancyEvent, OccupancyEventKind, ReleaseReason};
 
 /// The combined result of a successful admission: the new encounter, the
 /// admission record, and the active bed assignment.

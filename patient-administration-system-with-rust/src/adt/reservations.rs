@@ -34,6 +34,33 @@ pub struct OccupancyEvent {
     pub at: Timestamp,
 }
 
+crate::string_enum! {
+    /// Why a hold on a bed ended, as `bed_reservations.release_reason` stores it (QUAL-28).
+    pub enum ReleaseReason {
+        Cancelled = "cancelled",
+        Expired = "expired",
+    }
+}
+
+crate::string_enum! {
+    /// What happened to a hold on a bed, as `bed_occupancy_events.event` stores it (QUAL-28).
+    pub enum OccupancyEventKind {
+        Reserved = "reserved",
+        Cancelled = "cancelled",
+        Expired = "expired",
+    }
+}
+
+impl ReleaseReason {
+    /// The occupancy event that records this release.
+    pub fn event(self) -> OccupancyEventKind {
+        match self {
+            Self::Cancelled => OccupancyEventKind::Cancelled,
+            Self::Expired => OccupancyEventKind::Expired,
+        }
+    }
+}
+
 impl AdtService {
     /// How long a hold lasts: the caller's `hold_minutes`, else `PAS_BED_HOLD_MINUTES`, else no expiry.
     pub(super) fn hold_for(hold_minutes: Option<i64>) -> Result<Option<SignedDuration>> {
@@ -54,7 +81,7 @@ impl AdtService {
     async fn event(
         txn: &Txn,
         bed_id: Uuid,
-        event: &str,
+        event: OccupancyEventKind,
         reservation_id: Uuid,
         person_id: Uuid,
         actor: Option<&str>,
@@ -64,7 +91,7 @@ impl AdtService {
             [
                 Uuid::new_v4().into(),
                 bed_id.into(),
-                event.into(),
+                event.as_str().into(),
                 reservation_id.into(),
                 person_id.into(),
                 actor.map(str::to_string).into(),
@@ -99,7 +126,15 @@ impl AdtService {
             ],
         ))
 .await?;
-        Self::event(txn, bed_id, "reserved", id, person_id, actor).await
+        Self::event(
+            txn,
+            bed_id,
+            OccupancyEventKind::Reserved,
+            id,
+            person_id,
+            actor,
+        )
+        .await
     }
 
     /// The encounter that cancelling `bed_id`'s pre-admission ends, and whether it is still `Planned`. It is the one
@@ -147,19 +182,19 @@ impl AdtService {
     pub(super) async fn close_reservation(
         txn: &Txn,
         bed_id: Uuid,
-        reason: &str,
+        reason: ReleaseReason,
         actor: Option<&str>,
     ) -> Result<()> {
         let closed = txn
             .one(Stmt::new(
                 "UPDATE bed_reservations SET released_at = now(), release_reason = $2 \
                  WHERE bed_id = $1 AND released_at IS NULL RETURNING id, person_id",
-                [bed_id.into(), reason.into()],
+                [bed_id.into(), reason.as_str().into()],
             ))
             .await?;
         if let Some(row) = closed {
             let (id, person): (Uuid, Uuid) = (row.col("id")?, row.col("person_id")?);
-            Self::event(txn, bed_id, reason, id, person, actor).await?;
+            Self::event(txn, bed_id, reason.event(), id, person, actor).await?;
         }
         Ok(())
     }
@@ -242,7 +277,8 @@ impl AdtService {
                         )
                         .await?;
                     }
-                    Self::close_reservation(txn, bed_id, "expired", Some("system")).await?;
+                    Self::close_reservation(txn, bed_id, ReleaseReason::Expired, Some("system"))
+                        .await?;
                     AuditLogRepository::log(
                         txn,
                         "bed_reservation",

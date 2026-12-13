@@ -202,6 +202,18 @@ const STATE_CONSTRAINTS: &[(&str, &[&str])] = &[
     ),
     ("validation_items_answer_check", &list_validation::ANSWERS),
     (
+        "bed_reservations_reason_chk",
+        patient_administration_system::adt::ReleaseReason::NAMES,
+    ),
+    (
+        "bed_occupancy_events_event_check",
+        patient_administration_system::adt::OccupancyEventKind::NAMES,
+    ),
+    (
+        "work_items_subject_kind_check",
+        patient_administration_system::work_queue::SubjectKind::NAMES,
+    ),
+    (
         "job_leases_last_outcome_check",
         patient_administration_system::jobs::LastOutcome::NAMES,
     ),
@@ -269,11 +281,8 @@ async fn every_computed_state_list_matches_its_check_constraint() {
 /// List constraints with no code-side list yet (QUAL-28, `tasks.md`). Each is a state the code writes as a literal
 /// word. Give it a `string_enum!` and move it to `STATE_CONSTRAINTS`.
 const NOT_YET_CHECKED: &[&str] = &[
-    "bed_occupancy_events_event_check",
-    "bed_reservations_reason_chk",
     "hl7_inbound_messages_state_check",
     "idempotency_keys_state_check",
-    "work_items_subject_kind_check",
 ];
 
 /// Every CHECK constraint that is a list of words is either compared with its code-side list above or named in

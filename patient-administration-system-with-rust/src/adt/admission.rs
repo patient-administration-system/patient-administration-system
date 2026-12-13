@@ -268,7 +268,7 @@ impl AdtService {
                     } else {
                         enc
                     };
-                    Self::close_reservation(txn, bed_id, "cancelled", ctx_clone.user_id.as_deref())
+                    Self::close_reservation(txn, bed_id, super::reservations::ReleaseReason::Cancelled, ctx_clone.user_id.as_deref())
                         .await?;
                     AuditLogRepository::log(
                         txn,
