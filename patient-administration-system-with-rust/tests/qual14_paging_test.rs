@@ -94,10 +94,12 @@ async fn templates_experiments_and_due_checks_say_when_they_were_cut() {
     ))
     .await
     .unwrap();
+    // Started in 1980, before any other test's pathway, so they come first in clock-start order. The page reads at
+    // most ten pages' worth, so on a used database older pathways under the threshold could otherwise fill it.
     let service = format!("qual48-{tag}");
     s.db.run(Stmt::new(
         "WITH new AS (INSERT INTO rtt_pathways (id, person_id, target_service, started_at, created_at, updated_at) \
-           SELECT gen_random_uuid(), gen_random_uuid(), $1, now() - interval '2 years', now(), now() \
+           SELECT gen_random_uuid(), gen_random_uuid(), $1, timestamptz '1980-01-01T00:00:00Z', now(), now() \
            FROM generate_series(1, 2) RETURNING id, started_at) \
          INSERT INTO rtt_clock_events (id, pathway_id, kind, event_at, created_at) \
          SELECT gen_random_uuid(), id, 'started', started_at, now() FROM new",

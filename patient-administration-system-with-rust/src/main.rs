@@ -1292,11 +1292,21 @@ mod tests {
             .unwrap()
             .col("id")
             .unwrap();
+        // Date the row before every other test's (hub4 uses 2000), so it is the oldest due row and a tick of one
+        // settles it: a used database can hold thousands of undelivered rows ahead of it otherwise.
+        db.run(Stmt::new(
+            "UPDATE outbox_events SET at = timestamptz '1999-12-31 00:00:00+00' WHERE id = $1",
+            [outbox_id.into()],
+        ))
+        .await
+        .unwrap();
         // Drain the outbox until this admission's row is delivered.
         for _ in 0..50 {
-            patient_administration_system::streaming::dispatcher::tick(&db, &publisher, 5)
-                .await
-                .unwrap();
+            patient_administration_system::streaming::dispatcher::tick_with_limit(
+                &db, &publisher, 5, 1,
+            )
+            .await
+            .unwrap();
             let published: bool = db
                 .one(Stmt::new(
                     "SELECT published FROM outbox_events WHERE id = $1",
