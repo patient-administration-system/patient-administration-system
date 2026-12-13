@@ -18376,12 +18376,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18408,12 +18410,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18440,12 +18444,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18472,12 +18478,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18504,12 +18512,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18536,12 +18546,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18568,12 +18580,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18600,12 +18614,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18632,12 +18648,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18664,12 +18682,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18696,12 +18716,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18728,12 +18750,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18760,12 +18784,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18792,12 +18818,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18824,12 +18852,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18856,12 +18886,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18888,12 +18920,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18920,12 +18954,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18952,12 +18988,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18984,12 +19022,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -19016,12 +19056,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -19048,12 +19090,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -19080,12 +19124,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -19112,12 +19158,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -19144,12 +19192,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -19176,12 +19226,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success; the `ApiResponse` envelope */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {

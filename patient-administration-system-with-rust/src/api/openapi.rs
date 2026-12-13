@@ -726,6 +726,26 @@ mod tests {
     }
 
     #[test]
+    fn every_hl7_route_declares_the_text_ack_it_sends() {
+        // QUAL-34: the HL7 v2 routes answer with an ACK frame as `text/plain` (`handlers_hl7v2::TEXT_PLAIN`),
+        // never the JSON envelope.
+        let doc = serde_json::to_value(ApiDoc::openapi()).expect("serialise");
+        let paths = doc["paths"].as_object().expect("paths");
+        let mut seen = 0;
+        for (path, ops) in paths.iter().filter(|(p, _)| p.starts_with("/api/hl7/")) {
+            for (method, op) in ops.as_object().expect("operations") {
+                let ok = &op["responses"]["200"]["content"];
+                assert!(
+                    ok.get("text/plain").is_some() && ok.get("application/json").is_none(),
+                    "{method} {path} should declare its ACK as text/plain: {ok}"
+                );
+                seen += 1;
+            }
+        }
+        assert!(seen >= 20, "only {seen} HL7 operations found");
+    }
+
+    #[test]
     fn every_operation_has_its_own_id() {
         alias_api_patients_search_get();
         alias_api_practitioners_search_get();

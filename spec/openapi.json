@@ -28074,7 +28074,14 @@
         "operationId": "post_api_hl7_v2_admit",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28099,7 +28106,14 @@
         "operationId": "post_api_hl7_v2_batch",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28124,7 +28138,14 @@
         "operationId": "post_api_hl7_v2_cancel_admit",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28149,7 +28170,14 @@
         "operationId": "post_api_hl7_v2_cancel_discharge",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28174,7 +28202,14 @@
         "operationId": "post_api_hl7_v2_cancel_pre_admit",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28199,7 +28234,14 @@
         "operationId": "post_api_hl7_v2_cancel_transfer",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28224,7 +28266,14 @@
         "operationId": "post_api_hl7_v2_change_to_inpatient",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28249,7 +28298,14 @@
         "operationId": "post_api_hl7_v2_change_to_outpatient",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28274,7 +28330,14 @@
         "operationId": "post_api_hl7_v2_delete_patient",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28299,7 +28362,14 @@
         "operationId": "post_api_hl7_v2_dft",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28324,7 +28394,14 @@
         "operationId": "post_api_hl7_v2_discharge",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28349,7 +28426,14 @@
         "operationId": "post_api_hl7_v2_leave_end",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28374,7 +28458,14 @@
         "operationId": "post_api_hl7_v2_leave_start",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28399,7 +28490,14 @@
         "operationId": "post_api_hl7_v2_merge",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28424,7 +28522,14 @@
         "operationId": "post_api_hl7_v2_mfn_location",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28449,7 +28554,14 @@
         "operationId": "post_api_hl7_v2_mfn_staff",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28474,7 +28586,14 @@
         "operationId": "post_api_hl7_v2_parse",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28499,7 +28618,14 @@
         "operationId": "post_api_hl7_v2_patient",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28524,7 +28650,14 @@
         "operationId": "post_api_hl7_v2_pre_admit",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28549,7 +28682,14 @@
         "operationId": "post_api_hl7_v2_register",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28574,7 +28714,14 @@
         "operationId": "post_api_hl7_v2_schedule_book",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28599,7 +28746,14 @@
         "operationId": "post_api_hl7_v2_schedule_cancel",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28624,7 +28778,14 @@
         "operationId": "post_api_hl7_v2_schedule_modify",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28649,7 +28810,14 @@
         "operationId": "post_api_hl7_v2_schedule_reschedule",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28674,7 +28842,14 @@
         "operationId": "post_api_hl7_v2_transfer",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
@@ -28699,7 +28874,14 @@
         "operationId": "post_api_hl7_v2_update",
         "responses": {
           "200": {
-            "description": "Success; the `ApiResponse` envelope"
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments"
           },
           "4XX": {
             "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
