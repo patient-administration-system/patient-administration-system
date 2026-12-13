@@ -44,7 +44,7 @@ jobs:
             tests: "cap10_support_test"
             must_be_clean: true
           - module: noshow
-            file: "**/noshow/mod.rs"
+            file: "**/noshow/{mod,assess}.rs"
             tests: "cas5_noshow_test"
             must_be_clean: false
           - module: analytics

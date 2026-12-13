@@ -246,6 +246,23 @@ async fn a_new_booking_gets_a_probability_with_its_factors_and_a_rerun_the_same_
         .find(|f| f.name == "past_visits")
         .unwrap();
     assert!(past.detail.contains("missed 3 of 4"), "{}", past.detail);
+    // The lead time is read in days from the booking's dates (a survivor of QUAL-18 when it was not checked).
+    let lead = shown
+        .factors
+        .iter()
+        .find(|f| f.name == "lead_time")
+        .unwrap();
+    let days: f64 = lead
+        .detail
+        .trim_start_matches("booked ")
+        .trim_end_matches(" days ahead")
+        .parse()
+        .unwrap_or_else(|_| panic!("{}", lead.detail));
+    assert!(
+        (39.0..=41.0).contains(&days),
+        "booked 40 days ahead: {}",
+        lead.detail
+    );
     assert!(
         shown.probability > 0.30,
         "three misses in four is not low: {}",

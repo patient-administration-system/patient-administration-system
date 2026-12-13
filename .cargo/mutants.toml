@@ -11,5 +11,8 @@ exclude_re = [
     "consent.rs:67:23: replace < with <= in QuietHours::contains",
     # `Inbound::unknown` is `Self::default()`, so the mutant that returns `Default::default()` is the same code;
     # the name stays because ten call sites read better for it.
+    # `recalculate_all` compares the number of appointments read with its limit only to decide whether to log a
+    # warning; the work done and the count returned are the same either way.
+    "assess.rs:209:53: replace == with != in NoShowService::recalculate_all",
     "ack.rs:98:9: replace Inbound::unknown -> Self with Default::default\\(\\)",
 ]
