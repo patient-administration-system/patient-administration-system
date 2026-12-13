@@ -302,7 +302,8 @@ impl UserAuth {
                     && !has_attr(claims, "access", "admin")
                 {
                     return Err(Denied::Forbidden(
-                        "setting a tolerance or acknowledging its alert is for the project administrator".into(),
+                        "this is for the project administrator (a credential with access=admin)"
+                            .into(),
                     ));
                 }
                 let d = self

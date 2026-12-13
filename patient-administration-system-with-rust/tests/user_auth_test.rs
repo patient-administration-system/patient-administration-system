@@ -1077,23 +1077,59 @@ async fn a_handler_can_ask_about_a_resource_the_path_does_not_name() {
 
 #[tokio::test]
 async fn administrator_only_routes_refuse_a_user_without_the_admin_attribute() {
+    // OFH-6: one route or more from each administrator row of the role table in
+    // spec/03-stakeholders-and-users.md, refused for a read-only and for a write user, let through for an
+    // administrator and for the UI's trusted service token.
     let app = app(per_user().await);
     let plain = Tok::default().mint();
+    let write = Tok::default().attr("access", "write").mint();
     let admin = Tok::default().attr("access", "admin").mint();
+    let svc = Tok::default().attr("svc", "true").mint();
     for (method, path) in [
+        // Tolerances: set, reset, acknowledge an alert.
         ("PUT", "/api/tolerances/lateness"),
         ("DELETE", "/api/tolerances/lateness"),
         ("POST", "/api/tolerance-alerts/1/acknowledge"),
+        // Operational metrics, notification subscribers, the messaging pause.
         ("GET", "/api/admin/metrics"),
+        ("GET", "/api/admin/jobs"),
         ("GET", "/api/admin/subscriptions"),
         ("POST", "/api/admin/subscriptions/1"),
+        ("PUT", "/api/admin/messaging/pause"),
+        // Audit reads and bulk exports.
+        ("GET", "/api/audit/recent"),
+        ("GET", "/api/audit/export"),
+        ("GET", "/api/patients/export.csv"),
+        ("GET", "/api/patients/1/subject-access"),
+        ("GET", "/fhir/$export"),
+        // Safety and governance gates.
+        ("POST", "/api/noshow/reviews"),
+        ("PUT", "/api/noshow/rollout/cardiology"),
+        ("PUT", "/api/follow-up-policies/oncology"),
+        ("PUT", "/api/virtual-ok-services/dermatology"),
+        ("PUT", "/api/analytics/deprivation-lookup"),
+        ("PUT", "/api/identity-proofings/user-1"),
     ] {
-        let (st, _) = call(&app, method, path, Some(&plain), &[]).await;
-        assert_eq!(st, StatusCode::FORBIDDEN, "{method} {path}");
-        // The administrator is let through (to a route this tiny app does not have).
-        let (st, _) = call(&app, method, path, Some(&admin), &[]).await;
+        for (who, token) in [("read-only", &plain), ("write", &write)] {
+            let (st, _) = call(&app, method, path, Some(token), &[]).await;
+            assert_eq!(st, StatusCode::FORBIDDEN, "{who}: {method} {path}");
+        }
+        // The administrator and the service token are let through (to a route this tiny app may not have).
+        for token in [&admin, &svc] {
+            let (st, _) = call(&app, method, path, Some(token), &[]).await;
+            assert_ne!(st, StatusCode::FORBIDDEN, "{method} {path}");
+            assert_ne!(st, StatusCode::UNAUTHORIZED, "{method} {path}");
+        }
+    }
+    // The staff rows stay open to a write user: reading tolerances, and the staff routes.
+    for (method, path) in [
+        ("GET", "/api/tolerances"),
+        ("GET", "/api/tolerances/status"),
+        ("GET", "/api/patients"),
+        ("POST", "/api/echo"),
+    ] {
+        let (st, _) = call(&app, method, path, Some(&write), &[]).await;
         assert_ne!(st, StatusCode::FORBIDDEN, "{method} {path}");
-        assert_ne!(st, StatusCode::UNAUTHORIZED, "{method} {path}");
     }
 }
 
