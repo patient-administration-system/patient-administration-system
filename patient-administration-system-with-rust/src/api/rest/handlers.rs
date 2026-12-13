@@ -178,27 +178,12 @@ pub async fn health(State(state): State<AppState>) -> HandlerResult {
         .upstream_probe
         .check(state.person_client.as_ref(), state.worker_client.as_ref())
         .await;
-    let outbox = outbox_health(&state, db_ok).await;
+    // The outbox and the job records are read at the same time, each in one statement, so under load the
+    // check waits for a pooled connection twice (the ping, then these), not five times in turn (PERF-2).
+    let (outbox, stale_jobs) =
+        tokio::join!(outbox_health(&state, db_ok), stale_jobs(&state, db_ok));
     let mllp = crate::hl7v2::listener::listener_state();
     let (hl7_quiet, outbox_quiet) = crate::metrics::silence_at(jiff::Timestamp::now().as_second());
-    // A job this process runs that has not succeeded for twice its interval, by the record every replica shares
-    // (OEMR-5). Jobs it does not run (a retired one, another replica's) are not its to answer for.
-    let stale_jobs: Vec<String> = if db_ok {
-        let here = crate::metrics::registered_jobs();
-        match crate::jobs::statuses(&state.db).await {
-            Ok(all) => all
-                .into_iter()
-                .filter(|j| j.stale && here.contains(&j.name))
-                .map(|j| j.name)
-                .collect(),
-            Err(e) => {
-                tracing::error!(error = %e, "the job records could not be read for health");
-                Vec::new()
-            }
-        }
-    } else {
-        Vec::new()
-    };
     let status = if db_ok
         && !upstream.is_degraded()
         && !outbox.degraded
@@ -270,10 +255,28 @@ struct OutboxHealth {
     degraded: bool,
 }
 
+/// A job this process runs that has not succeeded for twice its interval, by the record every replica shares
+/// (OEMR-5). Jobs it does not run (a retired one, another replica's) are not its to answer for.
+async fn stale_jobs(state: &AppState, db_ok: bool) -> Vec<String> {
+    if !db_ok {
+        return Vec::new();
+    }
+    let here = crate::metrics::registered_jobs();
+    match crate::jobs::statuses(&state.db).await {
+        Ok(all) => all
+            .into_iter()
+            .filter(|j| j.stale && here.contains(&j.name))
+            .map(|j| j.name)
+            .collect(),
+        Err(e) => {
+            tracing::error!(error = %e, "the job records could not be read for health");
+            Vec::new()
+        }
+    }
+}
+
 async fn outbox_health(state: &AppState, db_ok: bool) -> OutboxHealth {
-    use crate::db::repositories::outbox::{DeadLetterRepository, OutboxRepository};
-    use crate::db::row::RowExt;
-    use crate::db::sql::{Conn, Stmt};
+    use crate::db::repositories::outbox::OutboxRepository;
     let dispatcher = crate::metrics::job_health("outbox");
     // A staleness limit that is set and unusable is reported, and the outbox then counts as degraded (RCA-IN-2).
     let stale = crate::config::env::int("PAS_OUTBOX_STALE_SECONDS");
@@ -281,20 +284,13 @@ async fn outbox_health(state: &AppState, db_ok: bool) -> OutboxHealth {
         tracing::error!(error = %e, "the outbox staleness setting is unusable");
     }
     let (oldest_seconds, held, dead_letters) = if db_ok {
-        let oldest = state
-            .db
-            .one(Stmt::text(
-                "SELECT extract(epoch FROM now() - min(at))::bigint AS s FROM outbox_events WHERE published = false",
-            ))
-            .await
-            .ok()
-            .flatten()
-            .and_then(|r| r.col::<Option<i64>>("s").ok().flatten());
-        (
-            oldest,
-            OutboxRepository::count_held(&state.db).await.ok(),
-            DeadLetterRepository::count(&state.db).await.ok(),
-        )
+        match OutboxRepository::health_counts(&state.db).await {
+            Ok((oldest, held, dead)) => (oldest, Some(held), Some(dead)),
+            Err(e) => {
+                tracing::error!(error = %e, "the outbox could not be read for health");
+                (None, None, None)
+            }
+        }
     } else {
         (None, None, None)
     };

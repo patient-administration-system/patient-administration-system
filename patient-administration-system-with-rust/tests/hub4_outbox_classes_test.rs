@@ -243,6 +243,20 @@ async fn a_dead_letter_holds_its_person_until_a_person_skips_it() {
         .await
         .unwrap();
     assert!(held >= 1);
+    // The health check's single statement (PERF-2) reports the same counts as the separate queries.
+    let (oldest, held_h, dead_h) =
+        patient_administration_system::db::repositories::outbox::OutboxRepository::health_counts(
+            &w.db,
+        )
+        .await
+        .unwrap();
+    assert_eq!(held_h, held);
+    assert_eq!(dead_h, DeadLetterRepository::count(&w.db).await.unwrap());
+    assert!(dead_h >= 1);
+    assert!(
+        oldest.is_some_and(|s| s >= 0),
+        "the held event is waiting: {oldest:?}"
+    );
     // Skipping releases it; the dead letter is gone and the next event is delivered.
     let (event_type, original) = DeadLetterRepository::skip(&w.db, dl).await.unwrap();
     assert_eq!((event_type.as_str(), original), ("Hub4Test", first));

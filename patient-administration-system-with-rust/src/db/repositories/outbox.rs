@@ -75,6 +75,29 @@ impl OutboxRepository {
         .await
     }
 
+    /// What `/api/health` reports about the outbox, in one statement rather than three, so a health check under
+    /// load waits for one pooled connection, not three in turn (PERF-2): the age in seconds of the oldest
+    /// undelivered event (none when nothing waits), the events held behind a dead letter of their record (as
+    /// [`Self::count_held`]), and the number of dead letters.
+    pub async fn health_counts<C: Conn>(conn: &C) -> Result<(Option<i64>, u64, u64)> {
+        use crate::db::row::RowExt;
+        let r = conn
+            .one(Stmt::text(
+                "SELECT \
+                   (SELECT extract(epoch FROM now() - min(at))::bigint FROM outbox_events WHERE published = false) AS oldest, \
+                   (SELECT count(*) FROM outbox_events o WHERE o.published = false AND o.aggregate_key IS NOT NULL \
+                      AND EXISTS (SELECT 1 FROM outbox_dead_letters d WHERE d.aggregate_key = o.aggregate_key)) AS held, \
+                   (SELECT count(*) FROM outbox_dead_letters) AS dead",
+            ))
+            .await?
+            .ok_or_else(|| Error::internal("the outbox health query returned no row"))?;
+        let count = |c: &str| -> Result<u64> {
+            u64::try_from(r.col::<i64>(c)?)
+                .map_err(|_| Error::internal("a count came back negative"))
+        };
+        Ok((r.col("oldest")?, count("held")?, count("dead")?))
+    }
+
     /// Mark a single outbox row as published. Idempotent.
     pub async fn mark_published<C: Conn>(conn: &C, id: Uuid) -> Result<()> {
         let m = conn
