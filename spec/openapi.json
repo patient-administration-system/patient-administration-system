@@ -5178,7 +5178,7 @@
                 "type": "boolean"
               },
               "event": {
-                "type": "string"
+                "$ref": "#/components/schemas/ReceiptEvent"
               },
               "letter_id": {
                 "format": "uuid",
@@ -9182,7 +9182,7 @@
                   ]
                 },
                 "event": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ReceiptEvent"
                 },
                 "occurred_at": {
                   "format": "date-time",
@@ -9383,8 +9383,7 @@
                   "type": "string"
                 },
                 "event": {
-                  "description": "`reserved`, `cancelled` or `expired`.",
-                  "type": "string"
+                  "$ref": "#/components/schemas/OccupancyEventKind"
                 },
                 "id": {
                   "format": "uuid",
@@ -16479,7 +16478,7 @@
             ]
           },
           "event": {
-            "type": "string"
+            "$ref": "#/components/schemas/ReceiptEvent"
           },
           "occurred_at": {
             "format": "date-time",
@@ -17214,8 +17213,7 @@
             "type": "string"
           },
           "event": {
-            "description": "`reserved`, `cancelled` or `expired`.",
-            "type": "string"
+            "$ref": "#/components/schemas/OccupancyEventKind"
           },
           "id": {
             "format": "uuid",
@@ -17246,6 +17244,15 @@
           "at"
         ],
         "type": "object"
+      },
+      "OccupancyEventKind": {
+        "description": "What happened to a hold on a bed, as `bed_occupancy_events.event` stores it (QUAL-28).",
+        "enum": [
+          "reserved",
+          "cancelled",
+          "expired"
+        ],
+        "type": "string"
       },
       "Offer": {
         "properties": {
@@ -18815,7 +18822,7 @@
             "type": "boolean"
           },
           "event": {
-            "type": "string"
+            "$ref": "#/components/schemas/ReceiptEvent"
           },
           "letter_id": {
             "format": "uuid",
@@ -18869,6 +18876,15 @@
           "event"
         ],
         "type": "object"
+      },
+      "ReceiptEvent": {
+        "description": "What a carrier said about a message, as `message_receipts.event` stores it (QUAL-28).",
+        "enum": [
+          "delivered",
+          "bounced",
+          "replied"
+        ],
+        "type": "string"
       },
       "RecordBody": {
         "properties": {

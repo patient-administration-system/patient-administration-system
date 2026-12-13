@@ -22,8 +22,7 @@ const SWEEP_BATCH: i64 = 100;
 pub struct OccupancyEvent {
     pub id: Uuid,
     pub bed_id: Uuid,
-    /// `reserved`, `cancelled` or `expired`.
-    pub event: String,
+    pub event: OccupancyEventKind,
     #[schema(required = true)]
     pub reservation_id: Option<Uuid>,
     #[schema(required = true)]
@@ -339,7 +338,7 @@ impl AdtService {
                 Ok(OccupancyEvent {
                     id: r.col("id")?,
                     bed_id: r.col("bed_id")?,
-                    event: r.col("event")?,
+                    event: r.col::<String>("event")?.parse()?,
                     reservation_id: r.col("reservation_id")?,
                     person_id: r.col("person_id")?,
                     actor: r.col("actor")?,

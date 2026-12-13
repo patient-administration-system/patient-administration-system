@@ -58,7 +58,10 @@ const STATE_CONSTRAINTS: &[(&str, &[&str])] = &[
         follow_up::TaskOutcome::NAMES,
     ),
     ("identity_proofings_method_check", &identity::METHODS),
-    ("message_receipts_event_check", &receipts::EVENTS),
+    (
+        "message_receipts_event_check",
+        receipts::ReceiptEvent::NAMES,
+    ),
     ("message_optouts_channel_check", OptOutChannel::NAMES),
     ("message_optouts_source_check", OptOutSource::NAMES),
     ("message_kind_refusals_kind_check", OptionalKind::NAMES),

@@ -8319,7 +8319,7 @@ export interface components {
       data?: {
         /** @description True when this receipt had been stored before and nothing changed. */
         duplicate: boolean;
-        event: string;
+        event: components["schemas"]["ReceiptEvent"];
         /** Format: uuid */
         letter_id: string;
       };
@@ -9651,7 +9651,7 @@ export interface components {
       data?: {
         carrier: string;
         detail: string | null;
-        event: string;
+        event: components["schemas"]["ReceiptEvent"];
         /** Format: date-time */
         occurred_at: string;
       }[];
@@ -9716,8 +9716,7 @@ export interface components {
         at: string;
         /** Format: uuid */
         bed_id: string;
-        /** @description `reserved`, `cancelled` or `expired`. */
-        event: string;
+        event: components["schemas"]["OccupancyEventKind"];
         /** Format: uuid */
         id: string;
         /** Format: uuid */
@@ -12217,7 +12216,7 @@ export interface components {
     LetterReceipt: {
       carrier: string;
       detail: string | null;
-      event: string;
+      event: components["schemas"]["ReceiptEvent"];
       /** Format: date-time */
       occurred_at: string;
     };
@@ -12481,8 +12480,7 @@ export interface components {
       at: string;
       /** Format: uuid */
       bed_id: string;
-      /** @description `reserved`, `cancelled` or `expired`. */
-      event: string;
+      event: components["schemas"]["OccupancyEventKind"];
       /** Format: uuid */
       id: string;
       /** Format: uuid */
@@ -12490,6 +12488,11 @@ export interface components {
       /** Format: uuid */
       reservation_id: string | null;
     };
+    /**
+     * @description What happened to a hold on a bed, as `bed_occupancy_events.event` stores it (QUAL-28).
+     * @enum {string}
+     */
+    OccupancyEventKind: "reserved" | "cancelled" | "expired";
     Offer: {
       /** Format: uuid */
       appointment_id: string;
@@ -13035,7 +13038,7 @@ export interface components {
     Receipt: {
       /** @description True when this receipt had been stored before and nothing changed. */
       duplicate: boolean;
-      event: string;
+      event: components["schemas"]["ReceiptEvent"];
       /** Format: uuid */
       letter_id: string;
     };
@@ -13055,6 +13058,11 @@ export interface components {
       /** @description The carrier's id for this report. The idempotency key with the carrier name. */
       receipt_id: string;
     };
+    /**
+     * @description What a carrier said about a message, as `message_receipts.event` stores it (QUAL-28).
+     * @enum {string}
+     */
+    ReceiptEvent: "delivered" | "bounced" | "replied";
     RecordBody: {
       /** @description A code from `GET /api/reasonable-adjustments/codes`. */
       code: string;

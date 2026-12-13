@@ -36,8 +36,7 @@ pub struct Proposal {
     pub person_id: Uuid,
     pub start: Timestamp,
     pub end: Timestamp,
-    /// `proposed`, `held` or `booked`.
-    pub status: String,
+    pub status: ProposalStatus,
     pub expires_at: Timestamp,
     pub appointment_id: Option<Uuid>,
     /// The owner of the slot's schedule: `practitioner`, `room`, `bed` or `equipment`.
@@ -70,7 +69,7 @@ fn proposal_of(r: &Row) -> Result<Proposal> {
         person_id: r.col("person_id")?,
         start: r.col("start_datetime")?,
         end: r.col("end_datetime")?,
-        status: r.col("status")?,
+        status: r.col::<String>("status")?.parse()?,
         expires_at: r.col("expires_at")?,
         appointment_id: r.col("appointment_id")?,
         owner_kind: r.col("owner_kind")?,
@@ -206,12 +205,12 @@ impl SchedulingService {
                         .ok_or_else(gone)?;
                     let slot_id: Uuid = p.col("slot_id")?;
                     let person_id: Uuid = p.col("person_id")?;
-                    let status: String = p.col("status")?;
+                    let status: ProposalStatus = p.col::<String>("status")?.parse()?;
                     let expires_at: Timestamp = p.col("expires_at")?;
-                    match status.as_str() {
-                        "booked" => return Err(gone()),
-                        "held" if expires_at > now => return Ok(()),
-                        "proposed" if expires_at <= now => return Err(gone()),
+                    match status {
+                        ProposalStatus::Booked => return Err(gone()),
+                        ProposalStatus::Held if expires_at > now => return Ok(()),
+                        ProposalStatus::Proposed if expires_at <= now => return Err(gone()),
                         _ => {}
                     }
                     let slot = SlotRepository::select_for_update(txn, slot_id)
@@ -291,11 +290,13 @@ impl SchedulingService {
                         .ok_or_else(gone)?;
                     let slot_id: Uuid = p.col("slot_id")?;
                     let person_id: Uuid = p.col("person_id")?;
-                    let status: String = p.col("status")?;
+                    let status: ProposalStatus = p.col::<String>("status")?.parse()?;
                     let expires_at: Timestamp = p.col("expires_at")?;
-                    match status.as_str() {
-                        "booked" => return Err(Error::conflict("that appointment is already booked")),
-                        "proposed" if expires_at <= now => return Err(gone()),
+                    match status {
+                        ProposalStatus::Booked => {
+                            return Err(Error::conflict("that appointment is already booked"));
+                        }
+                        ProposalStatus::Proposed if expires_at <= now => return Err(gone()),
                         _ => {}
                     }
                     let appt = Self::book_inner(txn, slot_id, person_id, EntryLink::None, &ctx).await?;

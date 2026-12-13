@@ -169,9 +169,10 @@ impl Params {
 /// A proposal, hold or booking as an R4 `Appointment`. `proposed` while only offered, `pending` while held,
 /// `booked` once booked.
 pub fn to_appointment(p: &Proposal) -> Value {
-    let (status, id, accepted) = match (p.status.as_str(), p.appointment_id) {
-        ("booked", Some(a)) => ("booked", a, true),
-        ("held", _) => ("pending", p.id, false),
+    use crate::scheduling::ihe::ProposalStatus;
+    let (status, id, accepted) = match (p.status, p.appointment_id) {
+        (ProposalStatus::Booked, Some(a)) => ("booked", a, true),
+        (ProposalStatus::Held, _) => ("pending", p.id, false),
         _ => ("proposed", p.id, false),
     };
     let owner = match p.owner_kind.as_str() {
@@ -429,7 +430,7 @@ mod tests {
             person_id: Uuid::new_v4(),
             start: Timestamp::now(),
             end: Timestamp::now() + SignedDuration::from_mins(15),
-            status: status.into(),
+            status: status.parse().unwrap(),
             expires_at: Timestamp::now(),
             appointment_id: appointment,
             owner_kind: "practitioner".into(),

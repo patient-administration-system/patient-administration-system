@@ -21,7 +21,14 @@ use uuid::Uuid;
 use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::{Error, Result};
 
-pub const EVENTS: [&str; 3] = ["delivered", "bounced", "replied"];
+crate::string_enum! {
+    /// What a carrier said about a message, as `message_receipts.event` stores it (QUAL-28).
+    pub enum ReceiptEvent {
+        Delivered = "delivered",
+        Bounced = "bounced",
+        Replied = "replied",
+    }
+}
 
 /// The carrier name a returned paper letter is recorded under (TSC-8).
 pub const POST_CARRIER: &str = "post";
@@ -42,7 +49,7 @@ pub fn retry_delay(failed_attempts: i64) -> SignedDuration {
 #[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct Receipt {
     pub letter_id: Uuid,
-    pub event: String,
+    pub event: ReceiptEvent,
     /// True when this receipt had been stored before and nothing changed.
     pub duplicate: bool,
 }
@@ -118,11 +125,9 @@ impl ReceiptService {
         occurred_at: Option<Timestamp>,
         ctx: &UserContext,
     ) -> Result<Receipt> {
-        if !EVENTS.contains(&event) {
-            return Err(Error::validation(
-                "event must be delivered, bounced or replied",
-            ));
-        }
+        let event: ReceiptEvent = event
+            .parse()
+            .map_err(|_| Error::validation("event must be delivered, bounced or replied"))?;
         let (carrier, receipt_id) = (carrier.trim(), receipt_id.trim());
         if carrier.is_empty() || receipt_id.is_empty() || receipt_id.len() > 200 {
             return Err(Error::validation(
@@ -152,7 +157,7 @@ impl ReceiptService {
                 [
                     Uuid::new_v4().into(),
                     letter_id.into(),
-                    event.into(),
+                    event.as_str().into(),
                     carrier.into(),
                     receipt_id.into(),
                     detail.map(String::from).into(),
@@ -164,11 +169,11 @@ impl ReceiptService {
             txn.rollback().await.map_err(Error::Database)?;
             return Ok(Receipt {
                 letter_id,
-                event: event.into(),
+                event,
                 duplicate: true,
             });
         }
-        if event == "bounced" && status == "sent" {
+        if event == ReceiptEvent::Bounced && status == "sent" {
             txn.run(Stmt::new("UPDATE generated_letters SET status = 'failed', updated_at = now() WHERE id = $1 AND status = 'sent'",
                 [letter_id.into()],
             ))
@@ -189,7 +194,7 @@ impl ReceiptService {
         txn.commit().await.map_err(Error::Database)?;
         Ok(Receipt {
             letter_id,
-            event: event.into(),
+            event,
             duplicate: false,
         })
     }
@@ -282,7 +287,7 @@ impl ReceiptService {
         rows.iter()
             .map(|r| {
                 Ok(LetterReceipt {
-                    event: r.col("event")?,
+                    event: r.col::<String>("event")?.parse()?,
                     carrier: r.col("carrier")?,
                     detail: r.col("detail")?,
                     occurred_at: r.col("occurred_at")?,
@@ -295,7 +300,7 @@ impl ReceiptService {
 /// One thing the carrier said about a letter or message, oldest first (`GET /api/letters/{id}/receipts`).
 #[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct LetterReceipt {
-    pub event: String,
+    pub event: ReceiptEvent,
     pub carrier: String,
     #[schema(required = true)]
     pub detail: Option<String>,
