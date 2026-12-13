@@ -8,9 +8,7 @@ use uuid::Uuid;
 
 use crate::analytics::AnalyticsService;
 use crate::api::rest::AppState;
-use crate::api::rest::handlers::{
-    HandlerResult, error_to_response, ok, ok_json, request_audit_ctx,
-};
+use crate::api::rest::handlers::{HandlerResult, error_to_response, ok_json, request_audit_ctx};
 use crate::follow_up_delay::FollowUpDelayService;
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -30,7 +28,7 @@ pub struct TargetBody {
     params(("id" = String, Path, description = "Path parameter `id`")),
     request_body = TargetBody,
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<FollowUpTargetSet>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
@@ -57,7 +55,10 @@ pub async fn set_target(
         )
         .await
     {
-        Ok(()) => ok(serde_json::json!({ "id": id, "follow_up_target": b.target_date })),
+        Ok(()) => ok_json(FollowUpTargetSet {
+            id,
+            follow_up_target: b.target_date,
+        }),
         Err(e) => error_to_response(e),
     }
 }
@@ -102,4 +103,11 @@ pub async fn delay_report(
         Ok(r) => ok_json(r),
         Err(e) => error_to_response(e),
     }
+}
+
+/// What `PUT /api/waitlist/{id}/follow-up-target` sends back: the entry and its follow-up target date.
+#[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct FollowUpTargetSet {
+    pub id: Uuid,
+    pub follow_up_target: jiff::civil::Date,
 }

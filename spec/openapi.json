@@ -2875,6 +2875,47 @@
         ],
         "type": "object"
       },
+      "ApiResponse_FollowUpTargetSet": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "What `PUT /api/waitlist/{id}/follow-up-target` sends back: the entry and its follow-up target date.",
+            "properties": {
+              "follow_up_target": {
+                "format": "date",
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "follow_up_target"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Generated": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -3298,6 +3339,57 @@
             "required": [
               "kind",
               "refused"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_LeadTime": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "properties": {
+              "appointment_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "booked_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "lead_days": {
+                "description": "Whole days from booking to the visit (negative never: an appointment starts after it is made).",
+                "format": "int64",
+                "type": "integer"
+              },
+              "starts_at": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "appointment_id",
+              "booked_at",
+              "starts_at",
+              "lead_days"
             ],
             "type": "object"
           },
@@ -4220,6 +4312,56 @@
             "required": [
               "waiting",
               "letters"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_PrioritySet": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "What `PUT /api/waitlist/{id}/clinical-priority` sends back: the priority as set, and the entry's new version.",
+            "properties": {
+              "clinical_priority": {
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "review_by": {
+                "format": "date",
+                "type": "string"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "clinical_priority",
+              "review_by",
+              "updated_at"
             ],
             "type": "object"
           },
@@ -5380,6 +5522,58 @@
             "required": [
               "series",
               "appointments"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Session": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "properties": {
+              "attendees": {
+                "items": {
+                  "$ref": "#/components/schemas/Attendee"
+                },
+                "type": "array"
+              },
+              "booked": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "capacity": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "slot_id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "slot_id",
+              "capacity",
+              "booked",
+              "attendees"
             ],
             "type": "object"
           },
@@ -8790,6 +8984,62 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Vec_OverdueReview": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "items": {
+              "properties": {
+                "clinical_priority": {
+                  "type": "string"
+                },
+                "entry_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "person_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "review_by": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "target_service": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entry_id",
+                "person_id",
+                "target_service",
+                "clinical_priority",
+                "review_by"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Vec_Policy": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -12109,6 +12359,27 @@
         ],
         "type": "object"
       },
+      "Attendee": {
+        "properties": {
+          "appointment_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AppointmentStatus"
+          }
+        },
+        "required": [
+          "appointment_id",
+          "person_id",
+          "status"
+        ],
+        "type": "object"
+      },
       "Authority": {
         "properties": {
           "basis": {
@@ -14345,6 +14616,24 @@
         ],
         "type": "object"
       },
+      "FollowUpTargetSet": {
+        "description": "What `PUT /api/waitlist/{id}/follow-up-target` sends back: the entry and its follow-up target date.",
+        "properties": {
+          "follow_up_target": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "follow_up_target"
+        ],
+        "type": "object"
+      },
       "Frequency": {
         "description": "Recurrence frequency. RFC 5545's `FREQ`, minus the variants v0.9\ndoes not implement (yearly, hourly, minutely, secondly).",
         "enum": [
@@ -16137,6 +16426,36 @@
         ],
         "type": "string"
       },
+      "OverdueReview": {
+        "properties": {
+          "clinical_priority": {
+            "type": "string"
+          },
+          "entry_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "review_by": {
+            "format": "date",
+            "type": "string"
+          },
+          "target_service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry_id",
+          "person_id",
+          "target_service",
+          "clinical_priority",
+          "review_by"
+        ],
+        "type": "object"
+      },
       "PageMeta": {
         "description": "What a list response says about itself, under `meta` in the envelope.",
         "properties": {
@@ -16574,6 +16893,33 @@
           "clinical_priority",
           "review_by",
           "set_by"
+        ],
+        "type": "object"
+      },
+      "PrioritySet": {
+        "description": "What `PUT /api/waitlist/{id}/clinical-priority` sends back: the priority as set, and the entry's new version.",
+        "properties": {
+          "clinical_priority": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "review_by": {
+            "format": "date",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "clinical_priority",
+          "review_by",
+          "updated_at"
         ],
         "type": "object"
       },
@@ -18392,6 +18738,35 @@
         "required": [
           "series",
           "appointments"
+        ],
+        "type": "object"
+      },
+      "Session": {
+        "properties": {
+          "attendees": {
+            "items": {
+              "$ref": "#/components/schemas/Attendee"
+            },
+            "type": "array"
+          },
+          "booked": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "capacity": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "slot_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot_id",
+          "capacity",
+          "booked",
+          "attendees"
         ],
         "type": "object"
       },
@@ -23824,6 +24199,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_LeadTime"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -24882,6 +25264,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_OverdueReview"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -28068,6 +28457,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Receipt"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -34014,6 +34410,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Session"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -36579,6 +36982,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PrioritySet"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -36625,6 +37035,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_FollowUpTargetSet"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {

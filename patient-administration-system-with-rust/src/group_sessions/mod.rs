@@ -42,14 +42,14 @@ pub async fn is_group(txn: &Txn, slot_id: Uuid) -> Result<bool> {
     Ok(places(txn, slot_id).await?.0 > 1)
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct Attendee {
     pub appointment_id: Uuid,
     pub person_id: Uuid,
     pub status: AppointmentStatus,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct Session {
     pub slot_id: Uuid,
     pub capacity: i64,

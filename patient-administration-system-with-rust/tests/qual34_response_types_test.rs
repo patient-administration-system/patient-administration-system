@@ -1879,3 +1879,72 @@ async fn the_slot_rtt_and_adjustment_reads_send_the_types_they_declare() {
     .await;
     assert_eq!((ended.id, ended.status.as_str()), (adjustment.id, "ended"));
 }
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn the_lead_time_priority_target_and_attendee_routes_send_the_types_they_declare() {
+    use patient_administration_system::api::rest::handlers_clinical_priority::PrioritySet;
+    use patient_administration_system::api::rest::handlers_follow_up_delay::FollowUpTargetSet;
+    use patient_administration_system::clinical_priority::OverdueReview;
+    use patient_administration_system::group_sessions::Session;
+    use patient_administration_system::waits::LeadTime;
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let app = router(state.clone());
+    let service = format!("svc-{}", Uuid::new_v4());
+    let entry: WaitlistEntry = call(
+        &app,
+        "POST",
+        "/api/waitlist",
+        Some(
+            json!({"person_id": Uuid::new_v4(), "target_service": service, "priority": "routine"}),
+        ),
+    )
+    .await;
+
+    let set: PrioritySet = call(
+        &app,
+        "PUT",
+        &format!("/api/waitlist/{}/clinical-priority", entry.id),
+        Some(json!({"clinical_priority": "P2", "review_by": "2099-01-31", "set_by": "Dr A"})),
+    )
+    .await;
+    assert_eq!((set.id, set.clinical_priority.as_str()), (entry.id, "P2"));
+    let target: FollowUpTargetSet = call(
+        &app,
+        "PUT",
+        &format!("/api/waitlist/{}/follow-up-target", entry.id),
+        Some(json!({"target_date": "2099-02-28", "set_by": "Dr A"})),
+    )
+    .await;
+    assert_eq!(target.id, entry.id);
+    assert_eq!(target.follow_up_target.to_string(), "2099-02-28");
+    let _: Vec<OverdueReview> =
+        call(&app, "GET", "/api/clinical-priority-reviews/overdue", None).await;
+
+    let sched = common::new_schedule_for(&state.db, &service).await;
+    let slot = common::free_slot(&state.db, sched.id, 40).await;
+    let booked: Appointment = call(
+        &app,
+        "POST",
+        &format!("/api/waitlist/{}/book", entry.id),
+        Some(json!({"slot_id": slot.id})),
+    )
+    .await;
+    let lead: LeadTime = call(
+        &app,
+        "GET",
+        &format!("/api/appointments/{}/lead-time", booked.id),
+        None,
+    )
+    .await;
+    assert_eq!(lead.appointment_id, booked.id);
+    let session: Session = call(
+        &app,
+        "GET",
+        &format!("/api/slots/{}/attendees", slot.id),
+        None,
+    )
+    .await;
+    assert_eq!((session.slot_id, session.booked), (slot.id, 1));
+    assert_eq!(session.attendees[0].appointment_id, booked.id);
+}

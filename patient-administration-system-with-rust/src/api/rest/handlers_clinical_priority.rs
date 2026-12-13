@@ -7,7 +7,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::api::rest::AppState;
-use crate::api::rest::handlers::{HandlerResult, error_to_response, ok, request_audit_ctx};
+use crate::api::rest::handlers::{HandlerResult, error_to_response, ok_json, request_audit_ctx};
 use crate::clinical_priority::ClinicalPriorityService;
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -29,7 +29,7 @@ pub struct PriorityBody {
     params(("id" = String, Path, description = "Path parameter `id`")),
     request_body = PriorityBody,
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<PrioritySet>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
@@ -56,12 +56,12 @@ pub async fn set_priority(
         )
         .await
     {
-        Ok(updated_at) => ok(serde_json::json!({
-            "id": id,
-            "clinical_priority": b.clinical_priority,
-            "review_by": b.review_by,
-            "updated_at": updated_at,
-        })),
+        Ok(updated_at) => ok_json(PrioritySet {
+            id,
+            clinical_priority: b.clinical_priority,
+            review_by: b.review_by,
+            updated_at,
+        }),
         Err(e) => error_to_response(e),
     }
 }
@@ -74,7 +74,7 @@ pub async fn set_priority(
     tag = "Waitlist",
     params(crate::paging::PageQuery),
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<Vec<crate::clinical_priority::OverdueReview>>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
@@ -99,4 +99,13 @@ pub async fn overdue(
         Ok(rows) => crate::api::rest::handlers::ok_cursor_page(&page, rows),
         Err(e) => error_to_response(e),
     }
+}
+
+/// What `PUT /api/waitlist/{id}/clinical-priority` sends back: the priority as set, and the entry's new version.
+#[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct PrioritySet {
+    pub id: Uuid,
+    pub clinical_priority: String,
+    pub review_by: jiff::civil::Date,
+    pub updated_at: jiff::Timestamp,
 }

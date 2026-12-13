@@ -7500,6 +7500,21 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_FollowUpTargetSet: {
+      /** @description What `PUT /api/waitlist/{id}/follow-up-target` sends back: the entry and its follow-up target date. */
+      data?: {
+        /** Format: date */
+        follow_up_target: string;
+        /** Format: uuid */
+        id: string;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_Generated: {
       data?: {
         /**
@@ -7672,6 +7687,27 @@ export interface components {
       data?: {
         kind: components["schemas"]["OptionalKind"];
         refused: boolean;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_LeadTime: {
+      data?: {
+        /** Format: uuid */
+        appointment_id: string;
+        /** Format: date-time */
+        booked_at: string;
+        /**
+         * Format: int64
+         * @description Whole days from booking to the visit (negative never: an appointment starts after it is made).
+         */
+        lead_days: number;
+        /** Format: date-time */
+        starts_at: string;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -7984,6 +8020,24 @@ export interface components {
         letters: components["schemas"]["QueuedLetter"][];
         /** Format: int64 */
         waiting: number;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_PrioritySet: {
+      /** @description What `PUT /api/waitlist/{id}/clinical-priority` sends back: the priority as set, and the entry's new version. */
+      data?: {
+        clinical_priority: string;
+        /** Format: uuid */
+        id: string;
+        /** Format: date */
+        review_by: string;
+        /** Format: date-time */
+        updated_at: string;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -8369,6 +8423,23 @@ export interface components {
       data?: {
         appointments: components["schemas"]["Appointment"][];
         series: components["schemas"]["AppointmentSeries"];
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_Session: {
+      data?: {
+        attendees: components["schemas"]["Attendee"][];
+        /** Format: int64 */
+        booked: number;
+        /** Format: int64 */
+        capacity: number;
+        /** Format: uuid */
+        slot_id: string;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -9497,6 +9568,24 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_Vec_OverdueReview: {
+      data?: {
+        clinical_priority: string;
+        /** Format: uuid */
+        entry_id: string;
+        /** Format: uuid */
+        person_id: string;
+        /** Format: date */
+        review_by: string;
+        target_service: string;
+      }[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_Vec_Policy: {
       data?: {
         /** Format: date-time */
@@ -10575,6 +10664,13 @@ export interface components {
       /** @description `phone`, `sms`, `whatsapp`, `email` or `in_person`. */
       channel: string;
     };
+    Attendee: {
+      /** Format: uuid */
+      appointment_id: string;
+      /** Format: uuid */
+      person_id: string;
+      status: components["schemas"]["AppointmentStatus"];
+    };
     Authority: {
       basis: string;
       /** Format: date-time */
@@ -11438,6 +11534,13 @@ export interface components {
       /** @description The clinician who first saw the patient. */
       seen_by: string;
     };
+    /** @description What `PUT /api/waitlist/{id}/follow-up-target` sends back: the entry and its follow-up target date. */
+    FollowUpTargetSet: {
+      /** Format: date */
+      follow_up_target: string;
+      /** Format: uuid */
+      id: string;
+    };
     /**
      * @description Recurrence frequency. RFC 5545's `FREQ`, minus the variants v0.9
      *     does not implement (yearly, hourly, minutely, secondly).
@@ -12103,6 +12206,16 @@ export interface components {
      * @enum {string}
      */
     OptionalKind: "survey" | "experiment";
+    OverdueReview: {
+      clinical_priority: string;
+      /** Format: uuid */
+      entry_id: string;
+      /** Format: uuid */
+      person_id: string;
+      /** Format: date */
+      review_by: string;
+      target_service: string;
+    };
     /** @description What a list response says about itself, under `meta` in the envelope. */
     PageMeta: {
       /**
@@ -12279,6 +12392,16 @@ export interface components {
       review_by: string;
       /** @description The clinician setting it. */
       set_by: string;
+    };
+    /** @description What `PUT /api/waitlist/{id}/clinical-priority` sends back: the priority as set, and the entry's new version. */
+    PrioritySet: {
+      clinical_priority: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: date */
+      review_by: string;
+      /** Format: date-time */
+      updated_at: string;
     };
     Profile: {
       conditions: components["schemas"]["Condition"][];
@@ -12903,6 +13026,15 @@ export interface components {
     SeriesWithOccurrences: {
       appointments: components["schemas"]["Appointment"][];
       series: components["schemas"]["AppointmentSeries"];
+    };
+    Session: {
+      attendees: components["schemas"]["Attendee"][];
+      /** Format: int64 */
+      booked: number;
+      /** Format: int64 */
+      capacity: number;
+      /** Format: uuid */
+      slot_id: string;
     };
     SetBedStatusBody: {
       status: components["schemas"]["BedStatus"];
@@ -15804,7 +15936,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_LeadTime"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -16568,7 +16702,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_OverdueReview"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -19520,7 +19656,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Receipt"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -24360,7 +24498,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Session"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -26378,7 +26518,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_PrioritySet"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -26417,7 +26559,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_FollowUpTargetSet"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {

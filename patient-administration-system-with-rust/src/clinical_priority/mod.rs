@@ -21,7 +21,7 @@ use crate::{Error, Result};
 /// The clinical priority codes, in the order of urgency.
 pub const CODES: [&str; 7] = ["P1a", "P1b", "P2", "P3", "P4", "P5", "P6"];
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct OverdueReview {
     pub entry_id: Uuid,
     pub person_id: Uuid,
