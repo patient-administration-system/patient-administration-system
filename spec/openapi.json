@@ -37544,6 +37544,45 @@
         ]
       }
     },
+    "/fhir/Coverage": {
+      "get": {
+        "operationId": "get_fhir_Coverage",
+        "parameters": [
+          {
+            "description": "Changed in a window: `ge<instant>` or `gt<instant>` (required), optionally `lt`/`le` (TSC-6)",
+            "in": "query",
+            "name": "_lastUpdated",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FHIR resource, Bundle or OperationOutcome"
+          },
+          "4XX": {
+            "description": "Error; an OperationOutcome"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an OperationOutcome"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Coverages changed in a window",
+        "tags": [
+          "FHIR"
+        ]
+      }
+    },
     "/fhir/Coverage/{id}": {
       "get": {
         "operationId": "get_fhir_Coverage__id",

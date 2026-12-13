@@ -328,6 +328,7 @@ pub fn coverage(c: &Coverage) -> Value {
     let mut r = json!({
         "resourceType": "Coverage",
         "id": c.id,
+        "meta": { "lastUpdated": c.updated_at },
         "status": match c.status {
             CoverageStatus::Active => "active",
             CoverageStatus::Cancelled => "cancelled",

@@ -518,6 +518,7 @@ impl utoipa::Modify for Credentials {
         crate::api::fhir::handlers::delete_slot,
         crate::api::fhir::handlers::get_location,
         crate::api::fhir::handlers::get_coverage,
+        crate::api::fhir::handlers::search_coverages,
         alias_api_patients_search_get,
         alias_api_practitioners_search_get,
     ),

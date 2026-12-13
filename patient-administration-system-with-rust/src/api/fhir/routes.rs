@@ -124,6 +124,7 @@ pub fn router(state: AppState) -> Router {
             "/fhir/Observation",
             get(super::handlers::search_observations),
         )
+        .route("/fhir/Coverage", get(super::handlers::search_coverages))
         .route("/fhir/Coverage/{id}", get(super::handlers::get_coverage))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),

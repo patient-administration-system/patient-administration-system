@@ -333,6 +333,41 @@ impl ChangedPage {
     )
 )]
 pub async fn get_coverage(State(state): State<AppState>, Path(id): Path<Uuid>) -> FhirResult {
+    get_coverage_by_id(&state, id).await
+}
+
+#[utoipa::path(
+    get,
+    path = "/fhir/Coverage",
+    tag = "FHIR",
+    summary = "Coverages changed in a window",
+    params(("_lastUpdated" = Vec<String>, Query, description = "Changed in a window: `ge<instant>` or `gt<instant>` (required), optionally `lt`/`le` (TSC-6)")),
+    responses(
+        (status = 200, description = "FHIR resource, Bundle or OperationOutcome"),
+        (status = "4XX", description = "Error; an OperationOutcome"),
+        (status = "5XX", description = "Server or upstream error; an OperationOutcome"),
+    )
+)]
+pub async fn search_coverages(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    axum::extract::Query(pairs): axum::extract::Query<Vec<(String, String)>>,
+) -> FhirResult {
+    let page = ChangedPage::parse(&pairs, "Coverage").map_err(error_to_response)?;
+    let mut rows = CoverageRepository::changed(
+        &state.db,
+        page.since,
+        page.before,
+        crate::paging::Rows::window(page.fetch().map_err(error_to_response)?, page.offset),
+    )
+    .await
+    .map_err(error_to_response)?;
+    let more = page.trim(&mut rows);
+    let found: Vec<Value> = rows.iter().map(crate::api::fhir::r5::coverage).collect();
+    Ok(Json(page.bundle(&headers, "Coverage", found, more)))
+}
+
+async fn get_coverage_by_id(state: &AppState, id: Uuid) -> FhirResult {
     match CoverageRepository::find_by_id(&state.db, id).await {
         Ok(Some(c)) => Ok(Json(crate::api::fhir::r5::coverage(&c))),
         Ok(None) => Err((

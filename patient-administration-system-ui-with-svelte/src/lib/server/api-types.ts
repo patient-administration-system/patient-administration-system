@@ -5994,6 +5994,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/fhir/Coverage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Coverages changed in a window */
+    get: operations["get_fhir_Coverage"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/fhir/Coverage/{id}": {
     parameters: {
       query?: never;
@@ -27410,6 +27427,41 @@ export interface operations {
         /** @description Path parameter `id` */
         id: string;
       };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description FHIR resource, Bundle or OperationOutcome */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error; an OperationOutcome */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an OperationOutcome */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_fhir_Coverage: {
+    parameters: {
+      query: {
+        /** @description Changed in a window: `ge<instant>` or `gt<instant>` (required), optionally `lt`/`le` (TSC-6) */
+        _lastUpdated: string[];
+      };
+      header?: never;
+      path?: never;
       cookie?: never;
     };
     requestBody?: never;

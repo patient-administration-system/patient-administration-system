@@ -110,6 +110,29 @@ impl CoverageRepository {
         from_model(updated)
     }
 
+    /// The coverages changed in `[since, before)` (TSC-6), oldest change first, ties by id. Cancelling one is a
+    /// change of status, so a poll sees it.
+    pub async fn changed<C: Conn>(
+        conn: &C,
+        since: jiff::Timestamp,
+        before: Option<jiff::Timestamp>,
+        rows: crate::paging::Rows,
+    ) -> Result<Vec<Coverage>> {
+        let rows = conn
+            .all_as::<coverage::Model>(Stmt::new(
+                "SELECT * FROM coverages WHERE updated_at >= $1 AND ($2::timestamptz IS NULL OR updated_at < $2) \
+                 ORDER BY updated_at, id LIMIT $3 OFFSET $4",
+                [
+                    since.into(),
+                    before.into(),
+                    rows.fetch()?.into(),
+                    rows.offset()?.into(),
+                ],
+            ))
+            .await?;
+        rows.into_iter().map(from_model).collect()
+    }
+
     /// All coverage rows for a patient, newest-first.
     pub async fn list_by_patient<C: Conn>(conn: &C, person_id: Uuid) -> Result<Vec<Coverage>> {
         let rows = conn

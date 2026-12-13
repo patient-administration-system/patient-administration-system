@@ -42,6 +42,12 @@ async fn each_change_poll_and_the_audit_export_reads_its_window_from_an_index_in
             ),
         ),
         (
+            "idx_coverages_updated",
+            format!(
+                "SELECT * FROM coverages WHERE updated_at >= {window} AND updated_at < {end} ORDER BY updated_at, id LIMIT 101"
+            ),
+        ),
+        (
             "idx_referrals_updated",
             format!(
                 "SELECT * FROM referrals r WHERE r.updated_at >= {window} AND r.updated_at < {end} ORDER BY r.updated_at, r.id LIMIT 101"

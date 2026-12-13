@@ -45,7 +45,7 @@ pub const SUPPORTED: &[Supported] = &[
     },
     Supported {
         resource: "Coverage",
-        interactions: &["read"],
+        interactions: &["read", "search-type"],
     },
     Supported {
         resource: "Flag",
