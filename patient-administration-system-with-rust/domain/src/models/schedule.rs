@@ -43,7 +43,7 @@ impl Schedule {
 }
 
 /// The status of a slot in a schedule.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SlotStatus {
     Free,
@@ -73,7 +73,7 @@ impl SlotStatus {
 }
 
 /// A bookable slot within a schedule.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Slot {
     pub id: Uuid,
     pub schedule_id: Uuid,

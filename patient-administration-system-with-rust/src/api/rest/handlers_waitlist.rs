@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::api::rest::AppState;
 use crate::api::rest::handlers::{HandlerResult, error_to_response};
-use crate::api::rest::handlers::{audit_ctx, ok, ok_json};
+use crate::api::rest::handlers::{audit_ctx, ok_json};
 use crate::api::rest::upstream_proxy::user_context_from_headers;
 use crate::models::waitlist::Priority;
 
@@ -428,7 +428,7 @@ pub async fn rtt_stop(
     tag = "Rtt",
     params(("id" = String, Path, description = "Path parameter `id`")),
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<WeeksWaiting>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
@@ -438,7 +438,10 @@ pub async fn rtt_weeks_waiting(
     Path(pathway_id): Path<Uuid>,
 ) -> HandlerResult {
     match state.rtt.weeks_waiting(pathway_id).await {
-        Ok(w) => ok(serde_json::json!({ "pathway_id": pathway_id, "weeks_waiting": w })),
+        Ok(w) => ok_json(WeeksWaiting {
+            pathway_id,
+            weeks_waiting: w,
+        }),
         Err(e) => error_to_response(e),
     }
 }
@@ -450,7 +453,7 @@ pub async fn rtt_weeks_waiting(
     tag = "Rtt",
     params(("id" = String, Path, description = "Path parameter `id`")),
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<Breaching>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
@@ -460,7 +463,24 @@ pub async fn rtt_is_breaching(
     Path(pathway_id): Path<Uuid>,
 ) -> HandlerResult {
     match state.rtt.is_breaching(pathway_id).await {
-        Ok(b) => ok(serde_json::json!({ "pathway_id": pathway_id, "breaching": b })),
+        Ok(b) => ok_json(Breaching {
+            pathway_id,
+            breaching: b,
+        }),
         Err(e) => error_to_response(e),
     }
+}
+
+/// What `GET /api/rtt/{id}/weeks-waiting` sends back: whole weeks on the pathway's clock.
+#[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct WeeksWaiting {
+    pub pathway_id: Uuid,
+    pub weeks_waiting: u32,
+}
+
+/// What `GET /api/rtt/{id}/breaching` sends back: whether the pathway is past its target.
+#[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct Breaching {
+    pub pathway_id: Uuid,
+    pub breaching: bool,
 }

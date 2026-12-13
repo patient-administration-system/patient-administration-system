@@ -99,14 +99,20 @@ pub async fn release_offers(State(state): State<AppState>, Path(id): Path<Uuid>)
     tag = "Slot releases",
     params(("id" = String, Path, description = "Path parameter `id`")),
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<OfferNow>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
 )]
 pub async fn offer_now(State(state): State<AppState>, Path(id): Path<Uuid>) -> HandlerResult {
     match state.backfill.offer_and_notify(id).await {
-        Ok(made) => ok(serde_json::json!({ "offered": made })),
+        Ok(made) => ok_json(OfferNow { offered: made }),
         Err(e) => error_to_response(e),
     }
+}
+
+/// What `POST /api/slot-releases/{id}/offer` sends back: whether an offer was made now.
+#[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct OfferNow {
+    pub offered: bool,
 }

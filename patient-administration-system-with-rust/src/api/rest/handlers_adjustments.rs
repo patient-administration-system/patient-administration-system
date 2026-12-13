@@ -8,9 +8,7 @@ use uuid::Uuid;
 
 use crate::adjustments::{AdjustmentService, CATALOGUE, NewAdjustment};
 use crate::api::rest::AppState;
-use crate::api::rest::handlers::{
-    HandlerResult, error_to_response, ok, ok_json, request_audit_ctx,
-};
+use crate::api::rest::handlers::{HandlerResult, error_to_response, ok_json, request_audit_ctx};
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct RecordBody {
@@ -106,18 +104,22 @@ pub async fn list(
     path = "/api/reasonable-adjustments/codes",
     tag = "Patients",
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<AdjustmentCodes>),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
 )]
 pub async fn codes() -> HandlerResult {
-    ok(serde_json::json!({
-        "system": crate::adjustments::CODE_SYSTEM,
-        "codes": CATALOGUE
+    ok_json(AdjustmentCodes {
+        system: crate::adjustments::CODE_SYSTEM.to_string(),
+        codes: CATALOGUE
             .iter()
-            .map(|(category, code, display)| serde_json::json!({ "category": category, "code": code, "display": display }))
-            .collect::<Vec<_>>(),
-    }))
+            .map(|(category, code, display)| Adjustment {
+                code: (*code).to_string(),
+                category: (*category).to_string(),
+                display: (*display).to_string(),
+            })
+            .collect(),
+    })
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
@@ -205,7 +207,7 @@ pub struct EndBody {
     params(("id" = String, Path, description = "Path parameter `id`")),
     request_body = EndBody,
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<AdjustmentEnded>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
@@ -225,7 +227,24 @@ pub async fn end(
         )
         .await
     {
-        Ok(()) => ok(serde_json::json!({ "id": id, "status": "ended" })),
+        Ok(()) => ok_json(AdjustmentEnded {
+            id,
+            status: "ended".into(),
+        }),
         Err(e) => error_to_response(e),
     }
+}
+
+/// The catalogue of reasonable-adjustment codes and the system they belong to.
+#[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct AdjustmentCodes {
+    pub system: String,
+    pub codes: Vec<Adjustment>,
+}
+
+/// What `POST /api/reasonable-adjustments/{id}/end` sends back: the adjustment, now ended.
+#[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct AdjustmentEnded {
+    pub id: Uuid,
+    pub status: String,
 }

@@ -6,9 +6,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::api::rest::AppState;
-use crate::api::rest::handlers::{
-    HandlerResult, error_to_response, ok, ok_json, request_audit_ctx,
-};
+use crate::api::rest::handlers::{HandlerResult, error_to_response, ok_json, request_audit_ctx};
 use crate::group_sessions::GroupSessionService;
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -28,7 +26,7 @@ pub struct CapacityBody {
     params(("id" = String, Path, description = "Path parameter `id`")),
     request_body = CapacityBody,
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<CapacitySet>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
@@ -53,7 +51,10 @@ pub async fn set_capacity(
         )
         .await
     {
-        Ok(()) => ok(serde_json::json!({ "slot_id": id, "capacity": b.capacity })),
+        Ok(()) => ok_json(CapacitySet {
+            slot_id: id,
+            capacity: b.capacity,
+        }),
         Err(e) => error_to_response(e),
     }
 }
@@ -76,4 +77,11 @@ pub async fn attendees(State(state): State<AppState>, Path(id): Path<Uuid>) -> H
         Ok(s) => ok_json(s),
         Err(e) => error_to_response(e),
     }
+}
+
+/// What `PUT /api/slots/{id}/capacity` sends back: the slot and its new capacity.
+#[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct CapacitySet {
+    pub slot_id: Uuid,
+    pub capacity: i32,
 }

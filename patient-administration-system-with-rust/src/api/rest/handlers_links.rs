@@ -11,8 +11,8 @@ use uuid::Uuid;
 
 use crate::Error;
 use crate::api::rest::AppState;
+use crate::api::rest::handlers::ok_json;
 use crate::api::rest::handlers::{HandlerResult, error_to_response};
-use crate::api::rest::handlers::{ok, ok_json};
 use crate::api::rest::upstream_proxy::user_context_from_headers;
 use crate::db::repositories::audit::UserContext as RepoUserContext;
 use crate::reply_links::LinkAction;
@@ -174,7 +174,7 @@ pub struct CallOutcomeBody {
     params(("id" = String, Path, description = "Path parameter `id`")),
     request_body = CallOutcomeBody,
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<CallHandled>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
@@ -191,8 +191,14 @@ pub async fn call_outcome(
         .complete_call(id, &b.outcome, uc.user_id.as_deref())
         .await
     {
-        Ok(true) => ok(serde_json::json!({ "handled": true })),
+        Ok(true) => ok_json(CallHandled { handled: true }),
         Ok(false) => error_to_response(Error::not_found("no open call task with that id")),
         Err(e) => error_to_response(e),
     }
+}
+
+/// What `POST /api/staff-call-tasks/{id}/outcome` sends back once the call is recorded.
+#[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct CallHandled {
+    pub handled: bool,
 }

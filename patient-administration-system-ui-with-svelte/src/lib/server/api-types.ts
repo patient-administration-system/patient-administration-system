@@ -6552,6 +6552,17 @@ export interface components {
       code: string;
       display: string;
     };
+    /** @description The catalogue of reasonable-adjustment codes and the system they belong to. */
+    AdjustmentCodes: {
+      codes: components["schemas"]["Adjustment"][];
+      system: string;
+    };
+    /** @description What `POST /api/reasonable-adjustments/{id}/end` sends back: the adjustment, now ended. */
+    AdjustmentEnded: {
+      /** Format: uuid */
+      id: string;
+      status: string;
+    };
     /** @description A patient's placement into a bed at the start of an inpatient stay. */
     Admission: {
       /** Format: date-time */
@@ -6724,6 +6735,33 @@ export interface components {
          * @description When it last changed: recorded, ended, or moved to another person at a merge (TSC-6).
          */
         updated_at: string;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_AdjustmentCodes: {
+      /** @description The catalogue of reasonable-adjustment codes and the system they belong to. */
+      data?: {
+        codes: components["schemas"]["Adjustment"][];
+        system: string;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_AdjustmentEnded: {
+      /** @description What `POST /api/reasonable-adjustments/{id}/end` sends back: the adjustment, now ended. */
+      data?: {
+        /** Format: uuid */
+        id: string;
+        status: string;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -6992,6 +7030,32 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_Breaching: {
+      /** @description What `GET /api/rtt/{id}/breaching` sends back: whether the pathway is past its target. */
+      data?: {
+        breaching: boolean;
+        /** Format: uuid */
+        pathway_id: string;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_CallHandled: {
+      /** @description What `POST /api/staff-call-tasks/{id}/outcome` sends back once the call is recorded. */
+      data?: {
+        handled: boolean;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_CapacityReport: {
       data?: {
         /** Format: int64 */
@@ -7030,6 +7094,21 @@ export interface components {
         /** Format: int64 */
         ring_fenced_slots: number;
         service_type: string;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_CapacitySet: {
+      /** @description What `PUT /api/slots/{id}/capacity` sends back: the slot and its new capacity. */
+      data?: {
+        /** Format: int32 */
+        capacity: number;
+        /** Format: uuid */
+        slot_id: string;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -7780,6 +7859,18 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_OfferNow: {
+      /** @description What `POST /api/slot-releases/{id}/offer` sends back: whether an offer was made now. */
+      data?: {
+        offered: boolean;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_OfferOutcome: {
       data?: {
         /** Format: date-time */
@@ -8331,6 +8422,30 @@ export interface components {
         event_type: string;
         /** Format: uuid */
         original_id: string;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_Slot: {
+      /** @description A bookable slot within a schedule. */
+      data?: {
+        /** Format: date-time */
+        created_at: string;
+        /** Format: date-time */
+        end_datetime: string;
+        /** Format: uuid */
+        id: string;
+        /** Format: uuid */
+        schedule_id: string;
+        /** Format: date-time */
+        start_datetime: string;
+        status: components["schemas"]["SlotStatus"];
+        /** Format: date-time */
+        updated_at: string;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -10107,6 +10222,21 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_WeeksWaiting: {
+      /** @description What `GET /api/rtt/{id}/weeks-waiting` sends back: whole weeks on the pathway's clock. */
+      data?: {
+        /** Format: uuid */
+        pathway_id: string;
+        /** Format: int32 */
+        weeks_waiting: number;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     "ApiResponse_analytics.RefillReport": {
       data?: {
         cells: components["schemas"]["RefillCell"][];
@@ -10608,6 +10738,12 @@ export interface components {
      * @enum {string}
      */
     BookingStatus: "requested" | "booked" | "cancelled" | "failed" | "no_provider" | "unconfirmed";
+    /** @description What `GET /api/rtt/{id}/breaching` sends back: whether the pathway is past its target. */
+    Breaching: {
+      breaching: boolean;
+      /** Format: uuid */
+      pathway_id: string;
+    };
     /**
      * @description Predicted against observed for one tenth of predicted probability. A tenth under the minimum size is
      *     listed with `suppressed: true` and none of the figures.
@@ -10623,6 +10759,10 @@ export interface components {
       observed_no_show_rate?: number;
       predicted_tenth: string;
       suppressed: boolean;
+    };
+    /** @description What `POST /api/staff-call-tasks/{id}/outcome` sends back once the call is recorded. */
+    CallHandled: {
+      handled: boolean;
     };
     /** @description One booked appointment on the call list: the risk and why, and the task a person works from. */
     CallItem: {
@@ -10716,6 +10856,13 @@ export interface components {
       /** Format: int64 */
       ring_fenced_slots: number;
       service_type: string;
+    };
+    /** @description What `PUT /api/slots/{id}/capacity` sends back: the slot and its new capacity. */
+    CapacitySet: {
+      /** Format: int32 */
+      capacity: number;
+      /** Format: uuid */
+      slot_id: string;
     };
     CategoryWaits: {
       /** Format: int32 */
@@ -11870,6 +12017,10 @@ export interface components {
       state: components["schemas"]["OfferState"];
       time_zone: string;
     };
+    /** @description What `POST /api/slot-releases/{id}/offer` sends back: whether an offer was made now. */
+    OfferNow: {
+      offered: boolean;
+    };
     OfferOutcome: {
       /** Format: date-time */
       starts_at?: string | null;
@@ -12808,6 +12959,22 @@ export interface components {
       /** Format: uuid */
       original_id: string;
     };
+    /** @description A bookable slot within a schedule. */
+    Slot: {
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      end_datetime: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      schedule_id: string;
+      /** Format: date-time */
+      start_datetime: string;
+      status: components["schemas"]["SlotStatus"];
+      /** Format: date-time */
+      updated_at: string;
+    };
     SlotRelease: {
       /** Format: uuid */
       appointment_id: string;
@@ -12831,6 +12998,11 @@ export interface components {
       start_datetime: string;
       status: components["schemas"]["ReleaseStatus"];
     };
+    /**
+     * @description The status of a slot in a schedule.
+     * @enum {string}
+     */
+    SlotStatus: "free" | "busy" | "blocked_out";
     SmsLength: {
       encoding: components["schemas"]["Encoding"];
       /** @description The first character that forced UCS-2, when it did. */
@@ -13295,6 +13467,13 @@ export interface components {
       occupancy: components["schemas"]["WardOccupancy"];
       /** Format: uuid */
       ward_id: string;
+    };
+    /** @description What `GET /api/rtt/{id}/weeks-waiting` sends back: whole weeks on the pathway's clock. */
+    WeeksWaiting: {
+      /** Format: uuid */
+      pathway_id: string;
+      /** Format: int32 */
+      weeks_waiting: number;
     };
     /** @description The live weights, as the model card shows them. The fields are those of [`Weights`]. */
     WeightsCard: {
@@ -22649,7 +22828,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_AdjustmentCodes"];
+        };
       };
       /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
       "5XX": {
@@ -22718,7 +22899,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_AdjustmentEnded"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -23581,7 +23764,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Breaching"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -23735,7 +23920,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_WeeksWaiting"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -24064,7 +24251,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_OfferNow"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -24134,7 +24323,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Slot"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -24249,7 +24440,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_CapacitySet"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -24369,7 +24562,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_CallHandled"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {

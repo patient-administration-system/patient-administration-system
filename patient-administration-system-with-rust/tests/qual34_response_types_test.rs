@@ -1806,3 +1806,76 @@ async fn the_follow_up_experiment_and_facility_lists_send_the_types_they_declare
     let _here: Vec<InFacility> = call(&app, "GET", "/api/facility/in-facility", None).await;
     assert!(policies.iter().all(|p| !p.service_type.is_empty()));
 }
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn the_slot_rtt_and_adjustment_reads_send_the_types_they_declare() {
+    use patient_administration_system::api::rest::handlers_adjustments::{
+        AdjustmentCodes, AdjustmentEnded,
+    };
+    use patient_administration_system::api::rest::handlers_group_sessions::CapacitySet;
+    use patient_administration_system::api::rest::handlers_waitlist::{Breaching, WeeksWaiting};
+    use patient_administration_system::models::schedule::Slot;
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let app = router(state.clone());
+    let service = format!("svc-{}", Uuid::new_v4());
+    let person = Uuid::new_v4();
+
+    let sched = common::new_schedule_for(&state.db, &service).await;
+    let free = common::free_slot(&state.db, sched.id, 30).await;
+    let slot: Slot = call(&app, "GET", &format!("/api/slots/{}", free.id), None).await;
+    assert_eq!(slot.id, free.id);
+    let set: CapacitySet = call(
+        &app,
+        "PUT",
+        &format!("/api/slots/{}/capacity", free.id),
+        Some(json!({"capacity": 4, "set_by": "Clinic lead"})),
+    )
+    .await;
+    assert_eq!((set.slot_id, set.capacity), (free.id, 4));
+
+    let pathway: RTTPathway = call(
+        &app,
+        "POST",
+        "/api/rtt/start",
+        Some(json!({"person_id": person, "target_service": service})),
+    )
+    .await;
+    let weeks: WeeksWaiting = call(
+        &app,
+        "GET",
+        &format!("/api/rtt/{}/weeks-waiting", pathway.id),
+        None,
+    )
+    .await;
+    assert_eq!((weeks.pathway_id, weeks.weeks_waiting), (pathway.id, 0));
+    let breaching: Breaching = call(
+        &app,
+        "GET",
+        &format!("/api/rtt/{}/breaching", pathway.id),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (breaching.pathway_id, breaching.breaching),
+        (pathway.id, false)
+    );
+
+    let codes: AdjustmentCodes = call(&app, "GET", "/api/reasonable-adjustments/codes", None).await;
+    assert!(codes.codes.iter().any(|c| c.code == "large_print"));
+    let adjustment: patient_administration_system::adjustments::Adjustment = call(
+        &app,
+        "POST",
+        &format!("/api/patients/{person}/reasonable-adjustments"),
+        Some(json!({"code": "large_print", "recorded_by": "Nurse A"})),
+    )
+    .await;
+    let ended: AdjustmentEnded = call(
+        &app,
+        "POST",
+        &format!("/api/reasonable-adjustments/{}/end", adjustment.id),
+        Some(json!({"ended_by": "Nurse B"})),
+    )
+    .await;
+    assert_eq!((ended.id, ended.status.as_str()), (adjustment.id, "ended"));
+}

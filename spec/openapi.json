@@ -321,6 +321,42 @@
         ],
         "type": "object"
       },
+      "AdjustmentCodes": {
+        "description": "The catalogue of reasonable-adjustment codes and the system they belong to.",
+        "properties": {
+          "codes": {
+            "items": {
+              "$ref": "#/components/schemas/Adjustment"
+            },
+            "type": "array"
+          },
+          "system": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "system",
+          "codes"
+        ],
+        "type": "object"
+      },
+      "AdjustmentEnded": {
+        "description": "What `POST /api/reasonable-adjustments/{id}/end` sends back: the adjustment, now ended.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "type": "object"
+      },
       "Admission": {
         "description": "A patient's placement into a bed at the start of an inpatient stay.",
         "properties": {
@@ -754,6 +790,88 @@
               "ended_at",
               "updated_at",
               "fhir"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_AdjustmentCodes": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "The catalogue of reasonable-adjustment codes and the system they belong to.",
+            "properties": {
+              "codes": {
+                "items": {
+                  "$ref": "#/components/schemas/Adjustment"
+                },
+                "type": "array"
+              },
+              "system": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "system",
+              "codes"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_AdjustmentEnded": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "What `POST /api/reasonable-adjustments/{id}/end` sends back: the adjustment, now ended.",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "status"
             ],
             "type": "object"
           },
@@ -1554,6 +1672,81 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Breaching": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "What `GET /api/rtt/{id}/breaching` sends back: whether the pathway is past its target.",
+            "properties": {
+              "breaching": {
+                "type": "boolean"
+              },
+              "pathway_id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "pathway_id",
+              "breaching"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_CallHandled": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "What `POST /api/staff-call-tasks/{id}/outcome` sends back once the call is recorded.",
+            "properties": {
+              "handled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "handled"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_CapacityReport": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -1650,6 +1843,47 @@
               "gap_per_week",
               "method",
               "not_computed"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_CapacitySet": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "What `PUT /api/slots/{id}/capacity` sends back: the slot and its new capacity.",
+            "properties": {
+              "capacity": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "slot_id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "slot_id",
+              "capacity"
             ],
             "type": "object"
           },
@@ -3635,6 +3869,41 @@
         ],
         "type": "object"
       },
+      "ApiResponse_OfferNow": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "What `POST /api/slot-releases/{id}/offer` sends back: whether an offer was made now.",
+            "properties": {
+              "offered": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "offered"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_OfferOutcome": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -5263,6 +5532,71 @@
               "dead_letter_id",
               "event_type",
               "original_id"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Slot": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "A bookable slot within a schedule.",
+            "properties": {
+              "created_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "end_datetime": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "schedule_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "start_datetime": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "status": {
+                "$ref": "#/components/schemas/SlotStatus"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "schedule_id",
+              "start_datetime",
+              "end_datetime",
+              "status",
+              "created_at",
+              "updated_at"
             ],
             "type": "object"
           },
@@ -10715,6 +11049,48 @@
         ],
         "type": "object"
       },
+      "ApiResponse_WeeksWaiting": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "What `GET /api/rtt/{id}/weeks-waiting` sends back: whole weeks on the pathway's clock.",
+            "properties": {
+              "pathway_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "weeks_waiting": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "pathway_id",
+              "weeks_waiting"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_analytics.RefillReport": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -12175,6 +12551,23 @@
         ],
         "type": "string"
       },
+      "Breaching": {
+        "description": "What `GET /api/rtt/{id}/breaching` sends back: whether the pathway is past its target.",
+        "properties": {
+          "breaching": {
+            "type": "boolean"
+          },
+          "pathway_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pathway_id",
+          "breaching"
+        ],
+        "type": "object"
+      },
       "CalibrationCell": {
         "description": "Predicted against observed for one tenth of predicted probability. A tenth under the minimum size is\nlisted with `suppressed: true` and none of the figures.",
         "properties": {
@@ -12204,6 +12597,18 @@
         "required": [
           "predicted_tenth",
           "suppressed"
+        ],
+        "type": "object"
+      },
+      "CallHandled": {
+        "description": "What `POST /api/staff-call-tasks/{id}/outcome` sends back once the call is recorded.",
+        "properties": {
+          "handled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "handled"
         ],
         "type": "object"
       },
@@ -12445,6 +12850,24 @@
           "gap_per_week",
           "method",
           "not_computed"
+        ],
+        "type": "object"
+      },
+      "CapacitySet": {
+        "description": "What `PUT /api/slots/{id}/capacity` sends back: the slot and its new capacity.",
+        "properties": {
+          "capacity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "slot_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot_id",
+          "capacity"
         ],
         "type": "object"
       },
@@ -15494,6 +15917,18 @@
         ],
         "type": "object"
       },
+      "OfferNow": {
+        "description": "What `POST /api/slot-releases/{id}/offer` sends back: whether an offer was made now.",
+        "properties": {
+          "offered": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "offered"
+        ],
+        "type": "object"
+      },
       "OfferOutcome": {
         "properties": {
           "starts_at": {
@@ -18110,6 +18545,48 @@
         ],
         "type": "object"
       },
+      "Slot": {
+        "description": "A bookable slot within a schedule.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "end_datetime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "schedule_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "start_datetime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SlotStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "schedule_id",
+          "start_datetime",
+          "end_datetime",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
       "SlotRelease": {
         "properties": {
           "appointment_id": {
@@ -18183,6 +18660,15 @@
           "status"
         ],
         "type": "object"
+      },
+      "SlotStatus": {
+        "description": "The status of a slot in a schedule.",
+        "enum": [
+          "free",
+          "busy",
+          "blocked_out"
+        ],
+        "type": "string"
       },
       "SmsLength": {
         "properties": {
@@ -19587,6 +20073,25 @@
           "ward_id",
           "occupancy",
           "beds"
+        ],
+        "type": "object"
+      },
+      "WeeksWaiting": {
+        "description": "What `GET /api/rtt/{id}/weeks-waiting` sends back: whole weeks on the pathway's clock.",
+        "properties": {
+          "pathway_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "weeks_waiting": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pathway_id",
+          "weeks_waiting"
         ],
         "type": "object"
       },
@@ -31471,6 +31976,13 @@
         "operationId": "get_api_reasonable_adjustments_codes",
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AdjustmentCodes"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "5XX": {
@@ -31557,6 +32069,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_AdjustmentEnded"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -32700,6 +33219,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Breaching"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -32885,6 +33411,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_WeeksWaiting"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -33359,6 +33892,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_OfferNow"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -33431,6 +33971,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Slot"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope. The `ETag` header is the slot's version"
           },
           "4XX": {
@@ -33566,6 +34113,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_CapacitySet"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -33711,6 +34265,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_CallHandled"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {

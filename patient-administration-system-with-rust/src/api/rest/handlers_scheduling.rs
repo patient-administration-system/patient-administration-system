@@ -227,7 +227,7 @@ pub async fn get_appointment(
     tag = "Scheduling",
     params(("id" = String, Path, description = "Path parameter `id`")),
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope. The `ETag` header is the slot's version"),
+        (status = 200, description = "Success; the `ApiResponse` envelope. The `ETag` header is the slot's version", body = crate::api::ApiResponse<crate::models::schedule::Slot>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
