@@ -160,20 +160,67 @@ impl TriageService {
                 [encounter_id.into()],
             ))
 .await?;
+        rows.iter().map(|r| assessment(r, encounter_id)).collect()
+    }
+}
+
+/// One assessment from a row of `triage_assessments`.
+fn assessment(r: &crate::db::sql::Row, encounter_id: Uuid) -> Result<TriageAssessment> {
+    let category: String = r.col("category")?;
+    Ok(TriageAssessment {
+        id: r.col("id")?,
+        encounter_id,
+        triage_system: r.col("triage_system")?,
+        system_version: r.col("system_version")?,
+        colour: colour(&category),
+        category,
+        flowchart: r.col("flowchart")?,
+        assessed_by: r.col("assessed_by")?,
+        assessed_at: r.col("assessed_at")?,
+    })
+}
+
+impl TriageService {
+    /// The Observations changed in `[since, before)` (TSC-6), oldest change first, ties by id. An assessment is
+    /// never edited, so it changes when it is recorded and when its encounter changes: a person merge moves the
+    /// encounter, which changes the Observation's subject. Its last change is the later of the two, carried as
+    /// `meta.lastUpdated`. A deleted encounter's Observations are left out, as the search by encounter does.
+    pub async fn changed(
+        &self,
+        since: Timestamp,
+        before: Option<Timestamp>,
+        rows: crate::paging::Rows,
+    ) -> Result<Vec<serde_json::Value>> {
+        let rows = self
+            .db
+            .all(Stmt::new(
+                "SELECT * FROM (SELECT t.id, t.encounter_id, t.triage_system, t.system_version, t.category, \
+                   t.flowchart, t.assessed_by, t.assessed_at, e.person_id, \
+                   GREATEST(t.created_at, e.updated_at) AS last_updated \
+                   FROM triage_assessments t JOIN encounters e ON e.id = t.encounter_id \
+                   WHERE e.deleted_at IS NULL) c \
+                 WHERE last_updated >= $1 AND ($2::timestamptz IS NULL OR last_updated < $2) \
+                 ORDER BY last_updated, id LIMIT $3 OFFSET $4",
+                [
+                    since.into(),
+                    before.into(),
+                    rows.fetch()?.into(),
+                    rows.offset()?.into(),
+                ],
+            ))
+            .await?;
         rows.iter()
             .map(|r| {
-                let category: String = r.col("category")?;
-                Ok(TriageAssessment {
-                    id: r.col("id")?,
-                    encounter_id,
-                    triage_system: r.col("triage_system")?,
-                    system_version: r.col("system_version")?,
-                    colour: colour(&category),
-                    category,
-                    flowchart: r.col("flowchart")?,
-                    assessed_by: r.col("assessed_by")?,
-                    assessed_at: r.col("assessed_at")?,
-                })
+                let a = assessment(r, r.col("encounter_id")?)?;
+                let at: Timestamp = r.col("last_updated")?;
+                let mut o = interchange::to_observation(&a, r.col("person_id")?);
+                if let Some(obj) = o.as_object_mut() {
+                    let meta = obj.entry("meta").or_insert_with(|| serde_json::json!({}));
+                    if let Some(meta) = meta.as_object_mut() {
+                        meta.insert("lastUpdated".into(), at.to_string().into());
+                    }
+                }
+                Ok(o)
             })
             .collect()
     }

@@ -499,7 +499,10 @@ async fn changed_flags(
     path = "/fhir/Observation",
     tag = "FHIR",
     summary = "Search triage categories as Observations",
-    params(("encounter" = String, Query, description = "The encounter, as `Encounter/<id>` or the bare id (required)")),
+    params(
+        ("encounter" = Option<String>, Query, description = "The encounter, as `Encounter/<id>` or the bare id (required unless `_lastUpdated` is given)"),
+        ("_lastUpdated" = Option<Vec<String>>, Query, description = "Changed in a window: `ge<instant>` or `gt<instant>`, optionally `lt`/`le` (TSC-6); then `encounter` is refused"),
+    ),
     responses(
         (status = 200, description = "FHIR resource, Bundle or OperationOutcome"),
         (status = "4XX", description = "Error; an OperationOutcome"),
@@ -509,8 +512,22 @@ async fn changed_flags(
 pub async fn search_observations(
     State(state): State<AppState>,
     headers: HeaderMap,
-    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+    axum::extract::Query(pairs): axum::extract::Query<Vec<(String, String)>>,
 ) -> FhirResult {
+    if pairs.iter().any(|(k, _)| k == "_lastUpdated") {
+        let page = ChangedPage::parse(&pairs, "Observation").map_err(error_to_response)?;
+        let mut rows = crate::triage::TriageService::new(state.db.clone())
+            .changed(
+                page.since,
+                page.before,
+                crate::paging::Rows::window(page.fetch().map_err(error_to_response)?, page.offset),
+            )
+            .await
+            .map_err(error_to_response)?;
+        let more = page.trim(&mut rows);
+        return Ok(Json(page.bundle(&headers, "Observation", rows, more)));
+    }
+    let q: std::collections::HashMap<String, String> = pairs.into_iter().collect();
     let encounter = q
         .get("encounter")
         .map(|p| p.strip_prefix("Encounter/").unwrap_or(p))

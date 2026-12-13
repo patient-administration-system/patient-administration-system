@@ -27622,9 +27622,11 @@ export interface operations {
   };
   get_fhir_Observation: {
     parameters: {
-      query: {
-        /** @description The encounter, as `Encounter/<id>` or the bare id (required) */
-        encounter: string;
+      query?: {
+        /** @description The encounter, as `Encounter/<id>` or the bare id (required unless `_lastUpdated` is given) */
+        encounter?: string;
+        /** @description Changed in a window: `ge<instant>` or `gt<instant>`, optionally `lt`/`le` (TSC-6); then `encounter` is refused */
+        _lastUpdated?: string[];
       };
       header?: never;
       path?: never;
