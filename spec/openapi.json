@@ -1995,6 +1995,96 @@
         ],
         "type": "object"
       },
+      "ApiResponse_ClinicActivityReport": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "properties": {
+              "breaching_pathways": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "busy_slots": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "from": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "group_by": {
+                "type": "string"
+              },
+              "lead_time_days": {
+                "$ref": "#/components/schemas/ClinicActivityStats",
+                "description": "Days from booking to the visit, for appointments in the range."
+              },
+              "open_pathway_weeks": {
+                "$ref": "#/components/schemas/ClinicActivityStats",
+                "description": "Weeks waited on the pathways open now (not limited to the range)."
+              },
+              "rows": {
+                "items": {
+                  "$ref": "#/components/schemas/ClinicActivityRow"
+                },
+                "type": "array"
+              },
+              "to": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "total_appointments": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "total_slots": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "utilization": {
+                "description": "`null` when there are no slots in the range.",
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "group_by",
+              "total_appointments",
+              "total_slots",
+              "busy_slots",
+              "utilization",
+              "rows",
+              "lead_time_days",
+              "open_pathway_weeks",
+              "breaching_pathways"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Confirmed": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -2320,6 +2410,60 @@
             "required": [
               "referral",
               "duplicate"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_DelayReport": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "The report: one cell per (booked, band), small ones withheld, and the true total.",
+            "properties": {
+              "as_of": {
+                "format": "date",
+                "type": "string"
+              },
+              "cells": {
+                "items": {
+                  "$ref": "#/components/schemas/Cell"
+                },
+                "type": "array"
+              },
+              "k": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "total": {
+                "description": "Every follow-up entry with a target that is waiting or booked.",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "as_of",
+              "k",
+              "total",
+              "cells"
             ],
             "type": "object"
           },
@@ -6493,6 +6637,61 @@
         ],
         "type": "object"
       },
+      "ApiResponse_ToleranceEvaluation": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "What one check did.",
+            "properties": {
+              "checked": {
+                "description": "Readings looked at.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "cleared": {
+                "description": "Alerts closed because the measure is no longer red.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "open": {
+                "description": "Alerts open now.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "raised": {
+                "description": "New alerts.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "checked",
+              "raised",
+              "cleared",
+              "open"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_ToleranceStatus": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -8019,6 +8218,60 @@
                 "person_id",
                 "target_service",
                 "weeks_waited"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Vec_DueReview": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "items": {
+              "properties": {
+                "accessibility_needs": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "needs_reviewed_at": {
+                  "description": "`None` when the needs were never reviewed.",
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "person_id": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "person_id",
+                "accessibility_needs",
+                "needs_reviewed_at"
               ],
               "type": "object"
             },
@@ -10073,6 +10326,102 @@
                 "versions"
               ],
               "type": "object"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Vec_ToleranceSetting": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Limits"
+                },
+                {
+                  "properties": {
+                    "customised": {
+                      "description": "False while the built-in default applies.",
+                      "type": "boolean"
+                    },
+                    "direction": {
+                      "$ref": "#/components/schemas/Direction"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "metric": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "scope_key": {
+                      "type": "string"
+                    },
+                    "scope_kind": {
+                      "$ref": "#/components/schemas/ScopeKind"
+                    },
+                    "set_by": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "metric",
+                    "kind",
+                    "label",
+                    "unit",
+                    "direction",
+                    "scope_kind",
+                    "scope_key",
+                    "customised",
+                    "set_by",
+                    "note",
+                    "updated_at"
+                  ],
+                  "type": "object"
+                }
+              ],
+              "description": "A measure's settings as they stand now."
             },
             "type": "array"
           },
@@ -13325,6 +13674,190 @@
         ],
         "type": "object"
       },
+      "ClinicActivityReport": {
+        "properties": {
+          "breaching_pathways": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "busy_slots": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "group_by": {
+            "type": "string"
+          },
+          "lead_time_days": {
+            "$ref": "#/components/schemas/ClinicActivityStats",
+            "description": "Days from booking to the visit, for appointments in the range."
+          },
+          "open_pathway_weeks": {
+            "$ref": "#/components/schemas/ClinicActivityStats",
+            "description": "Weeks waited on the pathways open now (not limited to the range)."
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ClinicActivityRow"
+            },
+            "type": "array"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "total_appointments": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_slots": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "utilization": {
+            "description": "`null` when there are no slots in the range.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "group_by",
+          "total_appointments",
+          "total_slots",
+          "busy_slots",
+          "utilization",
+          "rows",
+          "lead_time_days",
+          "open_pathway_weeks",
+          "breaching_pathways"
+        ],
+        "type": "object"
+      },
+      "ClinicActivityRow": {
+        "properties": {
+          "attended": {
+            "description": "Arrived or completed.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "booked": {
+            "description": "Still to happen: booked or proposed.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "busy_slots": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cancelled_early": {
+            "description": "Cancelled with three or more days' notice.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cancelled_late": {
+            "description": "Cancelled with less.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "did_not_attend": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "service": {
+            "description": "For `schedule` grouping, the service the schedule is for.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "slots": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "utilization": {
+            "description": "`busy_slots / slots`; `null` when there are no slots (RCA-P-3).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "service",
+          "booked",
+          "attended",
+          "did_not_attend",
+          "cancelled_early",
+          "cancelled_late",
+          "total",
+          "slots",
+          "busy_slots",
+          "utilization"
+        ],
+        "type": "object"
+      },
+      "ClinicActivityStats": {
+        "properties": {
+          "max": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "mean": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "median": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "n": {
+            "description": "How many values there were. With none, every figure below is `null`, not zero (RCA-P-3).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "p90": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "n",
+          "mean",
+          "median",
+          "p90",
+          "max"
+        ],
+        "type": "object"
+      },
       "ClinicEffect": {
         "description": "One clinic's rate before and after it went live, beside the clinics still in shadow.",
         "properties": {
@@ -13826,6 +14359,37 @@
         ],
         "type": "object"
       },
+      "DelayReport": {
+        "description": "The report: one cell per (booked, band), small ones withheld, and the true total.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "type": "string"
+          },
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/Cell"
+            },
+            "type": "array"
+          },
+          "k": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Every follow-up entry with a target that is waiting or booked.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "as_of",
+          "k",
+          "total",
+          "cells"
+        ],
+        "type": "object"
+      },
       "Deleted": {
         "description": "The answer to a delete.",
         "properties": {
@@ -13985,6 +14549,34 @@
           "person_id",
           "target_service",
           "weeks_waited"
+        ],
+        "type": "object"
+      },
+      "DueReview": {
+        "properties": {
+          "accessibility_needs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "needs_reviewed_at": {
+            "description": "`None` when the needs were never reviewed.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "accessibility_needs",
+          "needs_reviewed_at"
         ],
         "type": "object"
       },
@@ -19912,6 +20504,108 @@
         ],
         "type": "string"
       },
+      "ToleranceEvaluation": {
+        "description": "What one check did.",
+        "properties": {
+          "checked": {
+            "description": "Readings looked at.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cleared": {
+            "description": "Alerts closed because the measure is no longer red.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "open": {
+            "description": "Alerts open now.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "raised": {
+            "description": "New alerts.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked",
+          "raised",
+          "cleared",
+          "open"
+        ],
+        "type": "object"
+      },
+      "ToleranceSetting": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Limits"
+          },
+          {
+            "properties": {
+              "customised": {
+                "description": "False while the built-in default applies.",
+                "type": "boolean"
+              },
+              "direction": {
+                "$ref": "#/components/schemas/Direction"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "metric": {
+                "type": "string"
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope_key": {
+                "type": "string"
+              },
+              "scope_kind": {
+                "$ref": "#/components/schemas/ScopeKind"
+              },
+              "set_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "unit": {
+                "type": "string"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "metric",
+              "kind",
+              "label",
+              "unit",
+              "direction",
+              "scope_kind",
+              "scope_key",
+              "customised",
+              "set_by",
+              "note",
+              "updated_at"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A measure's settings as they stand now."
+      },
       "ToleranceStatus": {
         "properties": {
           "by_service": {
@@ -25331,6 +26025,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_DueReview"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -33185,6 +33886,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ClinicActivityReport"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -33225,6 +33933,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DelayReport"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -35553,6 +36268,13 @@
         "operationId": "get_api_tolerances",
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_ToleranceSetting"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -35605,6 +36327,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ToleranceEvaluation"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {

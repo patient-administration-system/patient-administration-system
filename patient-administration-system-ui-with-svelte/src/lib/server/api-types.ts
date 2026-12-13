@@ -7169,6 +7169,39 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_ClinicActivityReport: {
+      data?: {
+        /** Format: int64 */
+        breaching_pathways: number;
+        /** Format: int64 */
+        busy_slots: number;
+        /** Format: date-time */
+        from: string;
+        group_by: string;
+        /** @description Days from booking to the visit, for appointments in the range. */
+        lead_time_days: components["schemas"]["ClinicActivityStats"];
+        /** @description Weeks waited on the pathways open now (not limited to the range). */
+        open_pathway_weeks: components["schemas"]["ClinicActivityStats"];
+        rows: components["schemas"]["ClinicActivityRow"][];
+        /** Format: date-time */
+        to: string;
+        /** Format: int64 */
+        total_appointments: number;
+        /** Format: int64 */
+        total_slots: number;
+        /**
+         * Format: double
+         * @description `null` when there are no slots in the range.
+         */
+        utilization: number | null;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_Confirmed: {
       /** @description An interpreter request that is now confirmed. */
       data?: {
@@ -7328,6 +7361,27 @@ export interface components {
       data?: {
         duplicate: boolean;
         referral: components["schemas"]["Referral"];
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_DelayReport: {
+      /** @description The report: one cell per (booked, band), small ones withheld, and the true total. */
+      data?: {
+        /** Format: date */
+        as_of: string;
+        cells: components["schemas"]["Cell"][];
+        /** Format: int64 */
+        k: number;
+        /**
+         * Format: int64
+         * @description Every follow-up entry with a target that is waiting or booked.
+         */
+        total: number;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -8744,6 +8798,28 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_ToleranceEvaluation: {
+      /** @description What one check did. */
+      data?: {
+        /** @description Readings looked at. */
+        checked: number;
+        /** @description Alerts closed because the measure is no longer red. */
+        cleared: number;
+        /**
+         * Format: int64
+         * @description Alerts open now.
+         */
+        open: number;
+        /** @description New alerts. */
+        raised: number;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_ToleranceStatus: {
       data?: {
         /** @description The measures that can be read for one service, for each service that has data (or its own tolerance). */
@@ -9270,6 +9346,24 @@ export interface components {
         target_service: string;
         /** Format: int32 */
         weeks_waited: number;
+      }[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_Vec_DueReview: {
+      data?: {
+        accessibility_needs: string[];
+        /**
+         * Format: date-time
+         * @description `None` when the needs were never reviewed.
+         */
+        needs_reviewed_at: string | null;
+        /** Format: uuid */
+        person_id: string;
       }[];
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -9905,6 +9999,29 @@ export interface components {
         schedule_id: string;
         versions: components["schemas"]["VersionView"][];
       }[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_Vec_ToleranceSetting: {
+      data?: (components["schemas"]["Limits"] & {
+        /** @description False while the built-in default applies. */
+        customised: boolean;
+        direction: components["schemas"]["Direction"];
+        kind: string;
+        label: string;
+        metric: string;
+        note: string | null;
+        scope_key: string;
+        scope_kind: components["schemas"]["ScopeKind"];
+        set_by: string | null;
+        unit: string;
+        /** Format: date-time */
+        updated_at: string | null;
+      })[];
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
     };
@@ -11037,6 +11154,84 @@ export interface components {
       /** Format: uuid */
       slot_id: string;
     };
+    ClinicActivityReport: {
+      /** Format: int64 */
+      breaching_pathways: number;
+      /** Format: int64 */
+      busy_slots: number;
+      /** Format: date-time */
+      from: string;
+      group_by: string;
+      /** @description Days from booking to the visit, for appointments in the range. */
+      lead_time_days: components["schemas"]["ClinicActivityStats"];
+      /** @description Weeks waited on the pathways open now (not limited to the range). */
+      open_pathway_weeks: components["schemas"]["ClinicActivityStats"];
+      rows: components["schemas"]["ClinicActivityRow"][];
+      /** Format: date-time */
+      to: string;
+      /** Format: int64 */
+      total_appointments: number;
+      /** Format: int64 */
+      total_slots: number;
+      /**
+       * Format: double
+       * @description `null` when there are no slots in the range.
+       */
+      utilization: number | null;
+    };
+    ClinicActivityRow: {
+      /**
+       * Format: int64
+       * @description Arrived or completed.
+       */
+      attended: number;
+      /**
+       * Format: int64
+       * @description Still to happen: booked or proposed.
+       */
+      booked: number;
+      /** Format: int64 */
+      busy_slots: number;
+      /**
+       * Format: int64
+       * @description Cancelled with three or more days' notice.
+       */
+      cancelled_early: number;
+      /**
+       * Format: int64
+       * @description Cancelled with less.
+       */
+      cancelled_late: number;
+      /** Format: int64 */
+      did_not_attend: number;
+      key: string;
+      /** @description For `schedule` grouping, the service the schedule is for. */
+      service: string | null;
+      /** Format: int64 */
+      slots: number;
+      /** Format: int64 */
+      total: number;
+      /**
+       * Format: double
+       * @description `busy_slots / slots`; `null` when there are no slots (RCA-P-3).
+       */
+      utilization: number | null;
+    };
+    ClinicActivityStats: {
+      /** Format: double */
+      max: number | null;
+      /** Format: double */
+      mean: number | null;
+      /** Format: double */
+      median: number | null;
+      /**
+       * Format: int64
+       * @description How many values there were. With none, every figure below is `null`, not zero (RCA-P-3).
+       */
+      n: number;
+      /** Format: double */
+      p90: number | null;
+    };
     /** @description One clinic's rate before and after it went live, beside the clinics still in shadow. */
     ClinicEffect: {
       after: components["schemas"]["RateWindow"];
@@ -11254,6 +11449,19 @@ export interface components {
       decision: string;
       note?: string | null;
     };
+    /** @description The report: one cell per (booked, band), small ones withheld, and the true total. */
+    DelayReport: {
+      /** Format: date */
+      as_of: string;
+      cells: components["schemas"]["Cell"][];
+      /** Format: int64 */
+      k: number;
+      /**
+       * Format: int64
+       * @description Every follow-up entry with a target that is waiting or booked.
+       */
+      total: number;
+    };
     /** @description The answer to a delete. */
     Deleted: {
       deleted: boolean;
@@ -11320,6 +11528,16 @@ export interface components {
       target_service: string;
       /** Format: int32 */
       weeks_waited: number;
+    };
+    DueReview: {
+      accessibility_needs: string[];
+      /**
+       * Format: date-time
+       * @description `None` when the needs were never reviewed.
+       */
+      needs_reviewed_at: string | null;
+      /** Format: uuid */
+      person_id: string;
     };
     EligibleBody: {
       basis: string;
@@ -13435,6 +13653,36 @@ export interface components {
       | "no_open_reminder"
       | "stop_kind"
       | "start_kind";
+    /** @description What one check did. */
+    ToleranceEvaluation: {
+      /** @description Readings looked at. */
+      checked: number;
+      /** @description Alerts closed because the measure is no longer red. */
+      cleared: number;
+      /**
+       * Format: int64
+       * @description Alerts open now.
+       */
+      open: number;
+      /** @description New alerts. */
+      raised: number;
+    };
+    /** @description A measure's settings as they stand now. */
+    ToleranceSetting: components["schemas"]["Limits"] & {
+      /** @description False while the built-in default applies. */
+      customised: boolean;
+      direction: components["schemas"]["Direction"];
+      kind: string;
+      label: string;
+      metric: string;
+      note: string | null;
+      scope_key: string;
+      scope_kind: components["schemas"]["ScopeKind"];
+      set_by: string | null;
+      unit: string;
+      /** Format: date-time */
+      updated_at: string | null;
+    };
     ToleranceStatus: {
       /** @description The measures that can be read for one service, for each service that has data (or its own tolerance). */
       by_service: components["schemas"]["Reading"][];
@@ -16747,7 +16995,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_DueReview"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -23561,7 +23811,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_ClinicActivityReport"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -23596,7 +23848,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_DelayReport"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -25412,7 +25666,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_ToleranceSetting"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -25452,7 +25708,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_ToleranceEvaluation"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {

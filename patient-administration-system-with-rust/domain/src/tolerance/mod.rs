@@ -81,7 +81,8 @@ pub fn metric(key: &str) -> Option<&'static Metric> {
 }
 
 /// A measure's settings as they stand now.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+#[schema(as = ToleranceSetting)]
 pub struct Setting {
     pub metric: &'static str,
     pub kind: &'static str,
@@ -94,8 +95,11 @@ pub struct Setting {
     pub limits: Limits,
     /// False while the built-in default applies.
     pub customised: bool,
+    #[schema(required = true)]
     pub set_by: Option<String>,
+    #[schema(required = true)]
     pub note: Option<String>,
+    #[schema(required = true)]
     pub updated_at: Option<Timestamp>,
 }
 
@@ -166,7 +170,8 @@ pub struct Alert {
 }
 
 /// What one check did.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+#[schema(as = ToleranceEvaluation)]
 pub struct Evaluation {
     /// Readings looked at.
     pub checked: usize,

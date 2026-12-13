@@ -210,10 +210,29 @@ fn assert_fields_match_schema(schema_name: &str, sent: &Value) {
     use utoipa::OpenApi;
     let doc = serde_json::to_value(patient_administration_system::api::openapi::ApiDoc::openapi())
         .unwrap();
-    let schema = &doc["components"]["schemas"][schema_name];
-    let declared = schema["properties"]
-        .as_object()
-        .unwrap_or_else(|| panic!("no schema {schema_name}"));
+    // A flattened field makes the schema an `allOf` of a referenced schema and the rest: merge the parts.
+    let schemas = &doc["components"]["schemas"];
+    let top = &schemas[schema_name];
+    let parts: Vec<&Value> = match top["allOf"].as_array() {
+        Some(all) => all
+            .iter()
+            .map(|p| match p["$ref"].as_str() {
+                Some(r) => &schemas[r.trim_start_matches("#/components/schemas/")],
+                None => p,
+            })
+            .collect(),
+        None => vec![top],
+    };
+    let mut declared = serde_json::Map::new();
+    let mut required = Vec::new();
+    for part in &parts {
+        if let Some(p) = part["properties"].as_object() {
+            declared.extend(p.clone());
+        }
+        required.extend(part["required"].as_array().into_iter().flatten().cloned());
+    }
+    assert!(!declared.is_empty(), "no schema {schema_name}");
+    let schema = json!({ "required": required });
     let object = sent
         .as_object()
         .unwrap_or_else(|| panic!("{schema_name}: not an object: {sent}"));
@@ -1947,4 +1966,35 @@ async fn the_lead_time_priority_target_and_attendee_routes_send_the_types_they_d
     .await;
     assert_eq!((session.slot_id, session.booked), (slot.id, 1));
     assert_eq!(session.attendees[0].appointment_id, booked.id);
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn the_tolerance_report_and_review_routes_send_the_fields_they_declare() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let app = router(state.clone());
+    let data = |bytes: Vec<u8>| serde_json::from_slice::<Value>(&bytes).unwrap()["data"].clone();
+
+    let settings = data(send(&app, "GET", "/api/tolerances", None).await);
+    let first = settings
+        .as_array()
+        .and_then(|a| a.first())
+        .expect("the built-in settings");
+    assert_fields_match_schema("ToleranceSetting", first);
+    let evaluation = data(send(&app, "POST", "/api/tolerances/evaluate", None).await);
+    assert_fields_match_schema("ToleranceEvaluation", &evaluation);
+
+    let report = data(send(&app, "GET", "/api/reports/clinic-activity", None).await);
+    assert_fields_match_schema("ClinicActivityReport", &report);
+    assert_fields_match_schema("ClinicActivityStats", &report["lead_time_days"]);
+    for row in report["rows"].as_array().unwrap() {
+        assert_fields_match_schema("ClinicActivityRow", row);
+    }
+
+    let delay = data(send(&app, "GET", "/api/reports/follow-up-delay", None).await);
+    assert_fields_match_schema("DelayReport", &delay);
+    let due = data(send(&app, "GET", "/api/communication-needs/due-review", None).await);
+    for row in due.as_array().unwrap() {
+        assert_fields_match_schema("DueReview", row);
+    }
 }

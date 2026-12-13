@@ -18,11 +18,12 @@ use crate::{Error, Result};
 /// The review period when the caller gives none, in months.
 pub const DEFAULT_MONTHS: u32 = 12;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct DueReview {
     pub person_id: Uuid,
     pub accessibility_needs: Vec<String>,
     /// `None` when the needs were never reviewed.
+    #[schema(required = true)]
     pub needs_reviewed_at: Option<Timestamp>,
 }
 

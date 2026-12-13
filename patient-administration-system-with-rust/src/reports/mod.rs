@@ -39,10 +39,12 @@ impl GroupBy {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, utoipa::ToSchema)]
+#[schema(as = ClinicActivityRow)]
 pub struct Row {
     pub key: String,
     /// For `schedule` grouping, the service the schedule is for.
+    #[schema(required = true)]
     pub service: Option<String>,
     /// Still to happen: booked or proposed.
     pub booked: i64,
@@ -57,20 +59,27 @@ pub struct Row {
     pub slots: i64,
     pub busy_slots: i64,
     /// `busy_slots / slots`; `null` when there are no slots (RCA-P-3).
+    #[schema(required = true)]
     pub utilization: Option<f64>,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, utoipa::ToSchema)]
+#[schema(as = ClinicActivityStats)]
 pub struct Stats {
     /// How many values there were. With none, every figure below is `null`, not zero (RCA-P-3).
     pub n: i64,
+    #[schema(required = true)]
     pub mean: Option<f64>,
+    #[schema(required = true)]
     pub median: Option<f64>,
+    #[schema(required = true)]
     pub p90: Option<f64>,
+    #[schema(required = true)]
     pub max: Option<f64>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+#[schema(as = ClinicActivityReport)]
 pub struct Report {
     pub from: Timestamp,
     pub to: Timestamp,
@@ -79,6 +88,7 @@ pub struct Report {
     pub total_slots: i64,
     pub busy_slots: i64,
     /// `null` when there are no slots in the range.
+    #[schema(required = true)]
     pub utilization: Option<f64>,
     pub rows: Vec<Row>,
     /// Days from booking to the visit, for appointments in the range.

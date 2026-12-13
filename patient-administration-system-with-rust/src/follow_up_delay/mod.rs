@@ -53,7 +53,7 @@ pub fn band(percent: i64) -> &'static str {
 }
 
 /// The report: one cell per (booked, band), small ones withheld, and the true total.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct DelayReport {
     pub as_of: Date,
     pub k: i64,
