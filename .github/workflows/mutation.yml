@@ -43,15 +43,20 @@ jobs:
             file: "**/support/mod.rs"
             tests: "cap10_support_test"
             must_be_clean: true
-          # The scoring, the call list and the go-live checks: about 58 mutants, so split in two like consent.
+          # The scoring, the call list, the go-live checks and the reviews: about 94 mutants, so split in three.
           - module: noshow
-            shard: "0/2"
-            file: "**/noshow/{mod,assess,call_list,rollout}.rs"
+            shard: "0/3"
+            file: "**/noshow/{mod,assess,call_list,rollout,review}.rs"
             tests: "cas5_noshow_test"
             must_be_clean: false
           - module: noshow
-            shard: "1/2"
-            file: "**/noshow/{mod,assess,call_list,rollout}.rs"
+            shard: "1/3"
+            file: "**/noshow/{mod,assess,call_list,rollout,review}.rs"
+            tests: "cas5_noshow_test"
+            must_be_clean: false
+          - module: noshow
+            shard: "2/3"
+            file: "**/noshow/{mod,assess,call_list,rollout,review}.rs"
             tests: "cas5_noshow_test"
             must_be_clean: false
           - module: analytics

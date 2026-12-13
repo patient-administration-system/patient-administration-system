@@ -1028,3 +1028,100 @@ async fn going_live_checks_the_name_note_and_shadow_days_each_at_its_boundary() 
     unset("PAS_NOSHOW_SHADOW_MIN_DAYS");
     reset(&s).await;
 }
+
+/// The review checks, each on its own and at its edge (QUAL-18 found them untested): the switched-off reason
+/// names only the reviews that are missing; an approval's notes may be exactly 40 characters; with age
+/// weighted, a fairness approval that discusses age is accepted; notes may be 1,000 characters, not 1,001.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored --test-threads=1`"]
+async fn the_review_checks_each_hold_at_their_boundary() {
+    let s = state().await;
+    reset(&s).await;
+    set("PAS_NOSHOW_SCORE", "true");
+    let reason = |st: patient_administration_system::noshow::Status| {
+        st.reason.expect("a reason while it is off")
+    };
+    let r = reason(s.noshow.status().await.unwrap());
+    assert!(
+        r.contains("fairness review") && r.contains("clinical safety review"),
+        "{r}"
+    );
+    assert!(!r.contains("PAS_NOSHOW_SCORE"), "it is switched on: {r}");
+
+    let forty = "Read the audit; every quintile is fine..";
+    assert_eq!(forty.chars().count(), 40);
+    s.noshow
+        .record_review("fairness", "Dr A. Reviewer", "approved", forty, &sys())
+        .await
+        .unwrap();
+    let r = reason(s.noshow.status().await.unwrap());
+    assert!(
+        !r.contains("fairness review") && r.contains("clinical safety review"),
+        "{r}"
+    );
+    clear_reviews(&s).await;
+    s.noshow
+        .record_review("clinical_safety", "Dr B. Safety", "approved", forty, &sys())
+        .await
+        .unwrap();
+    let r = reason(s.noshow.status().await.unwrap());
+    assert!(
+        r.contains("fairness review") && !r.contains("clinical safety review"),
+        "{r}"
+    );
+    assert!(
+        s.noshow
+            .record_review(
+                "fairness",
+                "Dr A. Reviewer",
+                "approved",
+                &forty[..39],
+                &sys()
+            )
+            .await
+            .is_err(),
+        "39 characters is one short"
+    );
+
+    // With age weighted, an approval that discusses age is accepted.
+    set(
+        "PAS_NOSHOW_WEIGHTS",
+        r#"{"base":0.2,"history":0,"lead":0,"age":{"16-24":0.05}}"#,
+    );
+    s.noshow
+        .record_review(
+            "fairness",
+            "Dr A. Reviewer",
+            "approved",
+            "Using age is justified: the 16-24 band misses twice as often, checked in the audit.",
+            &sys(),
+        )
+        .await
+        .unwrap();
+    // "aged" counts as discussing it, as "age" and "ages" do.
+    s.noshow
+        .record_review(
+            "fairness",
+            "Dr A. Reviewer",
+            "approved",
+            "Patients aged 16 to 24 miss twice as often; the weighting is justified by the audit.",
+            &sys(),
+        )
+        .await
+        .unwrap();
+    unset("PAS_NOSHOW_WEIGHTS");
+
+    // Notes: at most 1,000 characters, for a rejection as for an approval.
+    let long = "x".repeat(1000);
+    s.noshow
+        .record_review("fairness", "Dr C", "rejected", &long, &sys())
+        .await
+        .unwrap();
+    let e = s
+        .noshow
+        .record_review("fairness", "Dr C", "rejected", &format!("{long}x"), &sys())
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("1 to 1000"), "{e}");
+    reset(&s).await;
+}
