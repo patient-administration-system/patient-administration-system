@@ -164,7 +164,7 @@ pub fn audit_ctx(uc: &crate::upstream::UserContext) -> crate::db::repositories::
     path = "/api/health",
     tag = "Health",
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<Health>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
@@ -210,23 +210,55 @@ pub async fn health(State(state): State<AppState>) -> HandlerResult {
         "degraded"
     };
     let database = if db_ok { "ok" } else { "unreachable" };
-    ok(serde_json::json!({
-        "status": status,
-        "database": database,
-        "person_service": upstream.person_service.as_str(),
-        "worker_service": upstream.worker_service.as_str(),
-        "outbox": {
-            "dispatcher": outbox.dispatcher,
-            "oldest_undelivered_seconds": outbox.oldest_seconds,
-            "held_behind_dead_letters": outbox.held,
-            "dead_letters": outbox.dead_letters,
+    ok_json(Health {
+        status,
+        database,
+        person_service: upstream.person_service.as_str(),
+        worker_service: upstream.worker_service.as_str(),
+        outbox: OutboxState {
+            dispatcher: outbox.dispatcher,
+            oldest_undelivered_seconds: outbox.oldest_seconds,
+            held_behind_dead_letters: outbox.held,
+            dead_letters: outbox.dead_letters,
         },
-        "mllp_listener": mllp,
-        "stale_jobs": stale_jobs,
+        mllp_listener: mllp,
+        stale_jobs,
         // Information for silence alarms, never a fault here: how quiet is normal depends on the hour.
-        "hl7_last_received_seconds_ago": hl7_quiet,
-        "outbox_last_delivered_seconds_ago": outbox_quiet,
-    }))
+        hl7_last_received_seconds_ago: hl7_quiet,
+        outbox_last_delivered_seconds_ago: outbox_quiet,
+    })
+}
+
+/// What `GET /api/health` reports: `status` is `ok` or `degraded`, and the parts it was judged from.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct Health {
+    pub status: &'static str,
+    /// `ok` or `unreachable`.
+    pub database: &'static str,
+    pub person_service: &'static str,
+    pub worker_service: &'static str,
+    pub outbox: OutboxState,
+    /// The HL7 v2 MLLP listener: `accepting`, `stopped` or another state it reports.
+    pub mllp_listener: &'static str,
+    /// Jobs this process runs that have not succeeded for twice their interval.
+    pub stale_jobs: Vec<String>,
+    #[schema(required = true)]
+    pub hl7_last_received_seconds_ago: Option<i64>,
+    #[schema(required = true)]
+    pub outbox_last_delivered_seconds_ago: Option<i64>,
+}
+
+/// The outbox part of the health report.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct OutboxState {
+    pub dispatcher: &'static str,
+    /// `null` when nothing waits, or the database could not say.
+    #[schema(required = true)]
+    pub oldest_undelivered_seconds: Option<i64>,
+    #[schema(required = true)]
+    pub held_behind_dead_letters: Option<u64>,
+    #[schema(required = true)]
+    pub dead_letters: Option<u64>,
 }
 
 struct OutboxHealth {

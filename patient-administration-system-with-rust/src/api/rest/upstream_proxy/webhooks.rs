@@ -405,7 +405,7 @@ async fn apply_worker_merge(
     path = "/api/upstream/person-merged",
     tag = "Upstream",
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<MergeAck>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
@@ -477,18 +477,9 @@ pub async fn person_merged_webhook(
         };
     if !applied {
         // Replay — ACK 200 but skip side-effects.
-        return ok(serde_json::json!({
-            "event_id": event_id,
-            "applied": false,
-            "reason": "duplicate"
-        }));
+        return ok_json(MergeAck::duplicate(event_id));
     }
-    ok(serde_json::json!({
-        "event_id": event_id,
-        "applied": true,
-        "source_id": body.source_id,
-        "target_id": body.target_id,
-    }))
+    ok_json(MergeAck::applied(event_id, body.source_id, body.target_id))
 }
 
 /// `POST /api/upstream/worker-merged` — same shape as person-merged but
@@ -498,7 +489,7 @@ pub async fn person_merged_webhook(
     path = "/api/upstream/worker-merged",
     tag = "Upstream",
     responses(
-        (status = 200, description = "Success; the `ApiResponse` envelope"),
+        (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<MergeAck>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
@@ -559,16 +550,44 @@ pub async fn worker_merged_webhook(
             Err(e) => return error_to_response(e),
         };
     if !applied {
-        return ok(serde_json::json!({
-            "event_id": event_id,
-            "applied": false,
-            "reason": "duplicate"
-        }));
+        return ok_json(MergeAck::duplicate(event_id));
     }
-    ok(serde_json::json!({
-        "event_id": event_id,
-        "applied": true,
-        "source_id": body.source_id,
-        "target_id": body.target_id,
-    }))
+    ok_json(MergeAck::applied(event_id, body.source_id, body.target_id))
+}
+
+/// What a merge webhook sends back: whether this event was applied, or was a repeat of one already applied.
+#[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct MergeAck {
+    pub event_id: Uuid,
+    pub applied: bool,
+    /// `duplicate` when the event had been applied before; absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The merged-away record; absent on a duplicate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_id: Option<Uuid>,
+    /// The surviving record; absent on a duplicate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_id: Option<Uuid>,
+}
+
+impl MergeAck {
+    fn duplicate(event_id: Uuid) -> Self {
+        Self {
+            event_id,
+            applied: false,
+            reason: Some("duplicate".into()),
+            source_id: None,
+            target_id: None,
+        }
+    }
+    fn applied(event_id: Uuid, source_id: Uuid, target_id: Uuid) -> Self {
+        Self {
+            event_id,
+            applied: true,
+            reason: None,
+            source_id: Some(source_id),
+            target_id: Some(target_id),
+        }
+    }
 }

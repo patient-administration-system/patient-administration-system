@@ -7651,6 +7651,31 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_Health: {
+      /** @description What `GET /api/health` reports: `status` is `ok` or `degraded`, and the parts it was judged from. */
+      data?: {
+        /** @description `ok` or `unreachable`. */
+        database: string;
+        /** Format: int64 */
+        hl7_last_received_seconds_ago: number | null;
+        /** @description The HL7 v2 MLLP listener: `accepting`, `stopped` or another state it reports. */
+        mllp_listener: string;
+        outbox: components["schemas"]["OutboxState"];
+        /** Format: int64 */
+        outbox_last_delivered_seconds_ago: number | null;
+        person_service: string;
+        /** @description Jobs this process runs that have not succeeded for twice their interval. */
+        stale_jobs: string[];
+        status: string;
+        worker_service: string;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_IdentifierChecked: {
       /** @description A value checked against its scheme. */
       data?: {
@@ -7728,6 +7753,24 @@ export interface components {
          * @description Last update timestamp.
          */
         updated_at: string;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_IvrReply: {
+      data?: {
+        /** @description The keys that mean something now. Empty when the call is over. */
+        accepts: string[];
+        /** @description True when the call has done what it was for and should end. */
+        done: boolean;
+        /** @description What the call says next, in the patient's language. */
+        say: string;
+        /** @description Send this back with the next key press. */
+        state: string;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -7835,6 +7878,32 @@ export interface components {
         starts_at?: string;
         status: components["schemas"]["LinkStatus"];
         time_zone: string;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_MergeAck: {
+      /** @description What a merge webhook sends back: whether this event was applied, or was a repeat of one already applied. */
+      data?: {
+        applied: boolean;
+        /** Format: uuid */
+        event_id: string;
+        /** @description `duplicate` when the event had been applied before; absent otherwise. */
+        reason?: string | null;
+        /**
+         * Format: uuid
+         * @description The merged-away record; absent on a duplicate.
+         */
+        source_id?: string | null;
+        /**
+         * Format: uuid
+         * @description The surviving record; absent on a duplicate.
+         */
+        target_id?: string | null;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -11867,6 +11936,23 @@ export interface components {
       /** @description Always `handled`. */
       status: string;
     };
+    /** @description What `GET /api/health` reports: `status` is `ok` or `degraded`, and the parts it was judged from. */
+    Health: {
+      /** @description `ok` or `unreachable`. */
+      database: string;
+      /** Format: int64 */
+      hl7_last_received_seconds_ago: number | null;
+      /** @description The HL7 v2 MLLP listener: `accepting`, `stopped` or another state it reports. */
+      mllp_listener: string;
+      outbox: components["schemas"]["OutboxState"];
+      /** Format: int64 */
+      outbox_last_delivered_seconds_ago: number | null;
+      person_service: string;
+      /** @description Jobs this process runs that have not succeeded for twice their interval. */
+      stale_jobs: string[];
+      status: string;
+      worker_service: string;
+    };
     /**
      * @description One line of an appointment's history or a patient's contact log: when, what kind of thing it was, what
      *     happened, who did it, why, and a little context. Never the text of a message.
@@ -12003,6 +12089,16 @@ export interface components {
      * @enum {string}
      */
     ItemState: "selected" | "asked" | "answered" | "letter_sent" | "kept" | "removed" | "reinstated";
+    IvrReply: {
+      /** @description The keys that mean something now. Empty when the call is over. */
+      accepts: string[];
+      /** @description True when the call has done what it was for and should end. */
+      done: boolean;
+      /** @description What the call says next, in the patient's language. */
+      say: string;
+      /** @description Send this back with the next key press. */
+      state: string;
+    };
     /** @description A job's run record, as an administrator reads it (OEMR-5). It holds no error text. */
     JobStatus: {
       /**
@@ -12174,6 +12270,24 @@ export interface components {
     MenuBody: {
       /** @description The single-use token the call was placed with. */
       token: string;
+    };
+    /** @description What a merge webhook sends back: whether this event was applied, or was a repeat of one already applied. */
+    MergeAck: {
+      applied: boolean;
+      /** Format: uuid */
+      event_id: string;
+      /** @description `duplicate` when the event had been applied before; absent otherwise. */
+      reason?: string | null;
+      /**
+       * Format: uuid
+       * @description The merged-away record; absent on a duplicate.
+       */
+      source_id?: string | null;
+      /**
+       * Format: uuid
+       * @description The surviving record; absent on a duplicate.
+       */
+      target_id?: string | null;
     };
     /** @description Why messages are being paused. */
     MessagingPauseRequest: {
@@ -12424,6 +12538,19 @@ export interface components {
      * @enum {string}
      */
     OptionalKind: "survey" | "experiment";
+    /** @description The outbox part of the health report. */
+    OutboxState: {
+      /** Format: int64 */
+      dead_letters: number | null;
+      dispatcher: string;
+      /** Format: int64 */
+      held_behind_dead_letters: number | null;
+      /**
+       * Format: int64
+       * @description `null` when nothing waits, or the database could not say.
+       */
+      oldest_undelivered_seconds: number | null;
+    };
     OverdueReview: {
       clinical_priority: string;
       /** Format: uuid */
@@ -14763,7 +14890,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "text/plain": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -16545,7 +16674,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/fhir+json": unknown;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -16627,7 +16758,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/x-ndjson": string;
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -18121,7 +18254,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Health"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -25979,7 +26114,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_MergeAck"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -26011,7 +26148,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_MergeAck"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -27624,7 +27763,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_IvrReply"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {
@@ -27660,7 +27801,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["ApiResponse_IvrReply"];
+        };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
       "4XX": {

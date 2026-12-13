@@ -255,7 +255,7 @@ pub struct BalpQuery {
     tag = "Audit",
     params(BalpQuery),
     responses(
-        (status = 200, description = "A FHIR R4 Bundle of AuditEvent (`application/fhir+json; fhirVersion=4.0`)"),
+        (status = 200, description = "A FHIR R4 Bundle of AuditEvent (`application/fhir+json; fhirVersion=4.0`)", body = serde_json::Value, content_type = "application/fhir+json"),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
@@ -426,7 +426,7 @@ fn sha256_hex(digest: &[u8]) -> String {
     tag = "Audit",
     params(ExportQuery),
     responses(
-        (status = 200, description = "Newline-delimited JSON (`application/x-ndjson`): one audit row a line, oldest first, then `{\"export\":\"audit_log\",\"from\",\"to\",\"rows\",\"sha256\"}`"),
+        (status = 200, description = "Newline-delimited JSON (`application/x-ndjson`): one audit row a line, oldest first, then `{\"export\":\"audit_log\",\"from\",\"to\",\"rows\",\"sha256\"}`", body = String, content_type = "application/x-ndjson"),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )

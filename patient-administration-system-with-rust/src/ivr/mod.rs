@@ -26,11 +26,12 @@ use crate::inbound::messages::{self, Kind, Lang};
 use crate::reply_links::{LinkAction, ReplyLinks};
 use crate::{Error, Result};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct IvrReply {
     /// What the call says next, in the patient's language.
     pub say: String,
     /// The keys that mean something now. Empty when the call is over.
+    #[schema(value_type = Vec<String>)]
     pub accepts: Vec<char>,
     /// Send this back with the next key press.
     pub state: &'static str,

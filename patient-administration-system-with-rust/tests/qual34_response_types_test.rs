@@ -1993,6 +1993,9 @@ async fn the_tolerance_report_and_review_routes_send_the_fields_they_declare() {
 
     let delay = data(send(&app, "GET", "/api/reports/follow-up-delay", None).await);
     assert_fields_match_schema("DelayReport", &delay);
+    let health = data(send(&app, "GET", "/api/health", None).await);
+    assert_fields_match_schema("Health", &health);
+    assert_fields_match_schema("OutboxState", &health["outbox"]);
     let due = data(send(&app, "GET", "/api/communication-needs/due-review", None).await);
     for row in due.as_array().unwrap() {
         assert_fields_match_schema("DueReview", row);

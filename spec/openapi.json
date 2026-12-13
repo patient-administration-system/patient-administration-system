@@ -3258,6 +3258,87 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Health": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "What `GET /api/health` reports: `status` is `ok` or `degraded`, and the parts it was judged from.",
+            "properties": {
+              "database": {
+                "description": "`ok` or `unreachable`.",
+                "type": "string"
+              },
+              "hl7_last_received_seconds_ago": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "mllp_listener": {
+                "description": "The HL7 v2 MLLP listener: `accepting`, `stopped` or another state it reports.",
+                "type": "string"
+              },
+              "outbox": {
+                "$ref": "#/components/schemas/OutboxState"
+              },
+              "outbox_last_delivered_seconds_ago": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "person_service": {
+                "type": "string"
+              },
+              "stale_jobs": {
+                "description": "Jobs this process runs that have not succeeded for twice their interval.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "status": {
+                "type": "string"
+              },
+              "worker_service": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "database",
+              "person_service",
+              "worker_service",
+              "outbox",
+              "mllp_listener",
+              "stale_jobs",
+              "hl7_last_received_seconds_ago",
+              "outbox_last_delivered_seconds_ago"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_IdentifierChecked": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -3444,6 +3525,59 @@
               "finalized_at",
               "created_at",
               "updated_at"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_IvrReply": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "properties": {
+              "accepts": {
+                "description": "The keys that mean something now. Empty when the call is over.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "done": {
+                "description": "True when the call has done what it was for and should end.",
+                "type": "boolean"
+              },
+              "say": {
+                "description": "What the call says next, in the patient's language.",
+                "type": "string"
+              },
+              "state": {
+                "description": "Send this back with the next key press.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "say",
+              "accepts",
+              "state",
+              "done"
             ],
             "type": "object"
           },
@@ -3739,6 +3873,69 @@
               "language",
               "message",
               "time_zone"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_MergeAck": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "What a merge webhook sends back: whether this event was applied, or was a repeat of one already applied.",
+            "properties": {
+              "applied": {
+                "type": "boolean"
+              },
+              "event_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "reason": {
+                "description": "`duplicate` when the event had been applied before; absent otherwise.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_id": {
+                "description": "The merged-away record; absent on a duplicate.",
+                "format": "uuid",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "target_id": {
+                "description": "The surviving record; absent on a duplicate.",
+                "format": "uuid",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "event_id",
+              "applied"
             ],
             "type": "object"
           },
@@ -15502,6 +15699,64 @@
         ],
         "type": "object"
       },
+      "Health": {
+        "description": "What `GET /api/health` reports: `status` is `ok` or `degraded`, and the parts it was judged from.",
+        "properties": {
+          "database": {
+            "description": "`ok` or `unreachable`.",
+            "type": "string"
+          },
+          "hl7_last_received_seconds_ago": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "mllp_listener": {
+            "description": "The HL7 v2 MLLP listener: `accepting`, `stopped` or another state it reports.",
+            "type": "string"
+          },
+          "outbox": {
+            "$ref": "#/components/schemas/OutboxState"
+          },
+          "outbox_last_delivered_seconds_ago": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "person_service": {
+            "type": "string"
+          },
+          "stale_jobs": {
+            "description": "Jobs this process runs that have not succeeded for twice their interval.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "type": "string"
+          },
+          "worker_service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "database",
+          "person_service",
+          "worker_service",
+          "outbox",
+          "mllp_listener",
+          "stale_jobs",
+          "hl7_last_received_seconds_ago",
+          "outbox_last_delivered_seconds_ago"
+        ],
+        "type": "object"
+      },
       "HistoryRow": {
         "description": "One line of an appointment's history or a patient's contact log: when, what kind of thing it was, what\nhappened, who did it, why, and a little context. Never the text of a message.",
         "properties": {
@@ -15851,6 +16106,36 @@
           "reinstated"
         ],
         "type": "string"
+      },
+      "IvrReply": {
+        "properties": {
+          "accepts": {
+            "description": "The keys that mean something now. Empty when the call is over.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "done": {
+            "description": "True when the call has done what it was for and should end.",
+            "type": "boolean"
+          },
+          "say": {
+            "description": "What the call says next, in the patient's language.",
+            "type": "string"
+          },
+          "state": {
+            "description": "Send this back with the next key press.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "say",
+          "accepts",
+          "state",
+          "done"
+        ],
+        "type": "object"
       },
       "JobStatus": {
         "description": "A job's run record, as an administrator reads it (OEMR-5). It holds no error text.",
@@ -16292,6 +16577,46 @@
         },
         "required": [
           "token"
+        ],
+        "type": "object"
+      },
+      "MergeAck": {
+        "description": "What a merge webhook sends back: whether this event was applied, or was a repeat of one already applied.",
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "description": "`duplicate` when the event had been applied before; absent otherwise.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_id": {
+            "description": "The merged-away record; absent on a duplicate.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_id": {
+            "description": "The surviving record; absent on a duplicate.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "event_id",
+          "applied"
         ],
         "type": "object"
       },
@@ -17017,6 +17342,45 @@
           "experiment"
         ],
         "type": "string"
+      },
+      "OutboxState": {
+        "description": "The outbox part of the health report.",
+        "properties": {
+          "dead_letters": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "dispatcher": {
+            "type": "string"
+          },
+          "held_behind_dead_letters": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "oldest_undelivered_seconds": {
+            "description": "`null` when nothing waits, or the database could not say.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "dispatcher",
+          "oldest_undelivered_seconds",
+          "held_behind_dead_letters",
+          "dead_letters"
+        ],
+        "type": "object"
       },
       "OverdueReview": {
         "properties": {
@@ -23091,6 +23455,13 @@
         "operationId": "get_api_admin_metrics",
         "responses": {
           "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "description": "Prometheus text format (`text/plain`)"
           },
           "4XX": {
@@ -25413,6 +25784,11 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/fhir+json": {
+                "schema": {}
+              }
+            },
             "description": "A FHIR R4 Bundle of AuditEvent (`application/fhir+json; fhirVersion=4.0`)"
           },
           "4XX": {
@@ -25536,6 +25912,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "description": "Newline-delimited JSON (`application/x-ndjson`): one audit row a line, oldest first, then `{\"export\":\"audit_log\",\"from\",\"to\",\"rows\",\"sha256\"}`"
           },
           "4XX": {
@@ -27382,6 +27765,13 @@
         "operationId": "get_api_health",
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Health"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -36679,6 +37069,13 @@
         "operationId": "post_api_upstream_person_merged",
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MergeAck"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -36704,6 +37101,13 @@
         "operationId": "post_api_upstream_worker_merged",
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_MergeAck"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -38761,6 +39165,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_IvrReply"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {
@@ -38799,6 +39210,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_IvrReply"
+                }
+              }
+            },
             "description": "Success; the `ApiResponse` envelope"
           },
           "4XX": {

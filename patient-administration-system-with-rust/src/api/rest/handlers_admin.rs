@@ -216,7 +216,7 @@ pub async fn jobs(State(state): State<AppState>) -> HandlerResult {
     path = "/api/admin/metrics",
     tag = "Admin",
     responses(
-        (status = 200, description = "Prometheus text format (`text/plain`)"),
+        (status = 200, description = "Prometheus text format (`text/plain`)", body = String, content_type = "text/plain"),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
