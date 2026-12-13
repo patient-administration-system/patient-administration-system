@@ -232,6 +232,7 @@ docs-scripts:
     python3 scripts/check-realm.py
     python3 scripts/check-dtac-review.py
     python3 scripts/generate-conformance.py --check
+    python3 scripts/check-ci-entry-points.py
 
 # Tests of the local gate and the hook; no database or build needed.
 script-tests:
@@ -241,6 +242,7 @@ script-tests:
     scripts/restore-drill-test.sh
     python3 scripts/check-hazard-log.py --self-test
     python3 scripts/check-nfr-tests.py --self-test
+    python3 scripts/check-ci-entry-points.py --self-test
     python3 scripts/criterion-summary.py --self-test
     python3 scripts/coverage-summary.py --self-test
     python3 scripts/check-crypto-inventory.py --self-test

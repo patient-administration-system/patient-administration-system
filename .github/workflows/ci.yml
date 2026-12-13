@@ -172,7 +172,7 @@ jobs:
         with:
           tool: just
       - run: just ui-install
-      - run: pnpm run build
+      - run: just e2e-ui-build
       # The browser suite runs the real token issuer (a Rust binary) next to the UI.
       - run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal && rustup default "$RUST_TOOLCHAIN"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -241,9 +241,7 @@ jobs:
       - run: just docs-scripts script-tests
       # OPS-1: the example alert rules parse, and each alert fires and stays quiet as its tests say.
       - name: Alert rules (promtool)
-        run: >-
-          docker run --rm -v "$PWD/operations/alerts:/r:ro" --entrypoint promtool
-          docker.io/prom/prometheus:v3.16.0 test rules /r/pas.rules.test.yml
+        run: just alert-rules
       # SAFE-2 and SAFE-6, against the commit before this one (a pull request's base, or
       # main's previous commit): fails if a hazard row was deleted or a closure line edited,
       # and lists the hazards the change touches in the step summary for the CSO.
