@@ -236,6 +236,25 @@ async fn no_identifier_appears_in_the_json_or_the_csv() {
             .outcomes(&[Dim::Specialty, Dim::Outcome], Some(from), Some(to), None)
             .await
             .unwrap();
+    // One to four dimensions: four distinct ones are accepted, five distinct ones are refused by that limit
+    // (QUAL-18 found the edge untested).
+    let dims = [
+        Dim::Specialty,
+        Dim::Language,
+        Dim::AgeBand,
+        Dim::TimeOfDay,
+        Dim::Outcome,
+    ];
+    w.s.analytics
+        .outcomes(&dims[..4], Some(from), Some(to), None)
+        .await
+        .unwrap();
+    let e =
+        w.s.analytics
+            .outcomes(&dims, Some(from), Some(to), None)
+            .await
+            .unwrap_err();
+    assert!(e.to_string().contains("one to four"), "{e}");
     let json = serde_json::to_string(&r).unwrap();
     let csv = r.to_csv();
     for (appt, person) in booked {

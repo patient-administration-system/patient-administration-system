@@ -48,17 +48,25 @@ async fn the_lookup_loads_good_lines_counts_bad_ones_and_needs_a_named_dataset()
     let csv = format!(
         "postcode,quintile\nzz{tag} 1ab,2\nZZ{tag}2AB, 5\nbad,1\nZZ{tag}3AB,9\nZZ{tag}4AB,1,extra\n"
     );
+    // Refused by the check itself, naming what is missing, not by something later failing.
+    let e = s
+        .analytics
+        .load_deprivation_lookup(&csv, " ", "A", &sys())
+        .await
+        .unwrap_err();
     assert!(
-        s.analytics
-            .load_deprivation_lookup(&csv, " ", "A", &sys())
-            .await
-            .is_err()
+        e.to_string().contains("name the dataset"),
+        "blank dataset: {e}"
     );
+    // Refused by the check itself, naming what is missing, not by something later failing.
+    let e = s
+        .analytics
+        .load_deprivation_lookup(&csv, "WIMD test", " ", &sys())
+        .await
+        .unwrap_err();
     assert!(
-        s.analytics
-            .load_deprivation_lookup(&csv, "WIMD test", " ", &sys())
-            .await
-            .is_err()
+        e.to_string().contains("name the dataset"),
+        "blank loader: {e}"
     );
     let (loaded, rejected) = s
         .analytics

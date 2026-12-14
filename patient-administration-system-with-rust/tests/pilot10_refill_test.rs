@@ -297,6 +297,25 @@ async fn a_small_cell_is_withheld_whole_and_no_identifier_appears() {
         .await
         .unwrap();
     assert_eq!(low.k, 10, "k cannot be lowered");
+    // One to four dimensions: four distinct ones are accepted, and five distinct ones are refused by that
+    // limit, not by the check for a repeated dimension (QUAL-18 found the edge untested).
+    let dims = [
+        RefillDim::NoticeBand,
+        RefillDim::ReleaseClass,
+        RefillDim::Specialty,
+        RefillDim::Language,
+        RefillDim::AgeBand,
+    ];
+    s.analytics
+        .refill_rates(&dims[..4], None, None, None)
+        .await
+        .unwrap();
+    let e = s
+        .analytics
+        .refill_rates(&dims, None, None, None)
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("one to four"), "{e}");
 }
 
 #[tokio::test]
