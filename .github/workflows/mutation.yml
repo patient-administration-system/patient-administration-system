@@ -87,6 +87,11 @@ jobs:
             file: "**/analytics/*.rs"
             tests: "cap11_analytics_test cap11_feed_test pilot10_refill_test cas5_noshow_test cas7_experiments_test coverage_gaps_test coverage_wave4_db_test"
             must_be_clean: true
+          # Booking a slot: free, owner not double-booked, group capacity, holds, waiting-list links. Clean on 2026-12-14.
+          - module: booking
+            file: "**/scheduling/booking.rs"
+            tests: "core3_resources_test cap5_rebook_test cap5_sms_rebook_test new10_ihe_scheduling_test coverage_wave4_db_test new18_group_sessions_test core4_attendance_test perf2_calendar_paging_test core2_waitlist_test"
+            must_be_clean: true
           # Identity proofing (DTAC-9): who may be treated as the proofed patient. Clean on 2026-12-14.
           - module: identity
             file: "**/identity/mod.rs"
