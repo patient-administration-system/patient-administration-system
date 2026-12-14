@@ -1259,11 +1259,17 @@ async fn ihe_proposals_contention_overlap_booked_and_subscriptions_delivery_edge
         .find_proposals(&q(p1, &s1), now, &ctx)
         .await
         .unwrap();
+    // Only this test's slot: the search has no practitioner or location, so another test's slot at the same
+    // time can come first, and its resource may already be booked.
+    let pr1: Vec<_> = pr1.into_iter().filter(|p| p.slot_id == s1.id).collect();
     let pr2 = state
         .scheduling
         .find_proposals(&q(p2, &s1), now, &ctx)
         .await
         .unwrap();
+    // Only this test's slot: the search has no practitioner or location, so another test's slot at the same
+    // time can come first, and its resource may already be booked.
+    let pr2: Vec<_> = pr2.into_iter().filter(|p| p.slot_id == s1.id).collect();
     state
         .scheduling
         .hold_proposal(pr1[0].id, now, SignedDuration::from_mins(10), &ctx)
@@ -1298,6 +1304,9 @@ async fn ihe_proposals_contention_overlap_booked_and_subscriptions_delivery_edge
         .find_proposals(&q(p1, &s2), now, &ctx)
         .await
         .unwrap();
+    // Only this test's slot: the search has no practitioner or location, so another test's slot at the same
+    // time can come first, and its resource may already be booked.
+    let pr3: Vec<_> = pr3.into_iter().filter(|p| p.slot_id == s2.id).collect();
     SlotRepository::update_status(&state.db, s2.id, SlotStatus::Busy)
         .await
         .unwrap();
@@ -1317,6 +1326,9 @@ async fn ihe_proposals_contention_overlap_booked_and_subscriptions_delivery_edge
         .find_proposals(&q(p3, &s3), now, &ctx)
         .await
         .unwrap();
+    // Only this test's slot: the search has no practitioner or location, so another test's slot at the same
+    // time can come first, and its resource may already be booked.
+    let pr4: Vec<_> = pr4.into_iter().filter(|p| p.slot_id == s3.id).collect();
     let mut clash = Appointment::new(p3, s3.start_datetime, s3.end_datetime);
     clash.status = AppointmentStatus::Booked;
     AppointmentRepository::create(&state.db, &clash)

@@ -208,3 +208,37 @@ impl IdentityService {
             .transpose()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The subject is 1 to 200 characters with no control characters; each part refuses on its own
+    /// (QUAL-18 found the edges and the control-character check on a short value untested).
+    #[test]
+    fn test_the_subject_is_checked_at_each_limit() {
+        assert!(IdentityService::subject(&"a".repeat(200)).is_ok());
+        assert!(IdentityService::subject(&"a".repeat(201)).is_err());
+        assert!(IdentityService::subject("   ").is_err());
+        assert!(IdentityService::subject("user\u{7}1").is_err());
+        assert_eq!(IdentityService::subject("  user-1  ").unwrap(), "user-1");
+    }
+
+    /// A digital identity's provider is at most [`MAX_PROVIDER`] characters with no control characters.
+    #[test]
+    fn test_the_provider_is_checked_at_each_limit() {
+        let p = |s: &str| IdentityService::provider(DIGITAL_IDENTITY, Some(s));
+        assert_eq!(
+            p(&"a".repeat(MAX_PROVIDER)).unwrap().map(|s| s.len()),
+            Some(MAX_PROVIDER)
+        );
+        assert!(p(&"a".repeat(MAX_PROVIDER + 1)).is_err());
+        assert!(p("bank\u{1b}id").is_err());
+        assert!(
+            IdentityService::provider(DIGITAL_IDENTITY, Some("  ")).is_err(),
+            "blank is none"
+        );
+        assert!(IdentityService::provider("in_person", Some("bank")).is_err());
+        assert_eq!(IdentityService::provider("in_person", None).unwrap(), None);
+    }
+}

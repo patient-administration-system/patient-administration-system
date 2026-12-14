@@ -87,6 +87,18 @@ jobs:
             file: "**/analytics/*.rs"
             tests: "cap11_analytics_test cap11_feed_test pilot10_refill_test cas5_noshow_test cas7_experiments_test coverage_gaps_test coverage_wave4_db_test"
             must_be_clean: true
+          # Identity proofing (DTAC-9): who may be treated as the proofed patient. Clean on 2026-12-14.
+          - module: identity
+            file: "**/identity/mod.rs"
+            tests: "dtac9_identity_test coverage_wave4_db_test endpoint_smoke_test closed_pool_error_paths_test"
+            must_be_clean: true
+          # The input checks every write goes through (names, lengths, control characters). Domain crate, unit
+          # tests only. Clean on 2026-12-14.
+          - module: validation
+            package: patient-administration-system-domain
+            file: "**/validation/*.rs"
+            tests: ""
+            must_be_clean: true
           # The national identifier checks (the NHS number's modulus 11): a wrong answer here is a wrong patient.
           # Domain crate and unit tests only, so it takes about a minute. Clean on 2026-12-14.
           - module: identifiers
