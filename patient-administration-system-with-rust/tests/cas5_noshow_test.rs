@@ -1125,3 +1125,86 @@ async fn the_review_checks_each_hold_at_their_boundary() {
     assert!(e.to_string().contains("1 to 1000"), "{e}");
     reset(&s).await;
 }
+
+/// The audit's figures, not only its shape (QUAL-18 found them unchecked): three groups booked 0, 60 and 120
+/// days ahead, scored on lead time alone, must be predicted in that order (the lead is read in days, and
+/// saturates at 90), the top tenth is exactly the 120-day group, and the overall figures are proportions.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored --test-threads=1`"]
+async fn the_fairness_audit_figures_follow_the_lead_time_and_the_top_tenth() {
+    let s = state().await;
+    reset(&s).await;
+    set(
+        "PAS_NOSHOW_WEIGHTS",
+        r#"{"base":0.10,"history":0,"lead":1.0,"age":{}}"#,
+    );
+    let tag = Uuid::new_v4().simple().to_string();
+    let lang = |lead: i64| format!("l{lead}{}", &tag[..6]);
+    for (lead, status) in [(0i64, "no_show"), (60, "fulfilled"), (120, "fulfilled")] {
+        for _ in 0..10 {
+            let person = Uuid::new_v4();
+            s.analytics
+                .set_demographics(person, Some("45-54"), Some(4), "ETL", &sys())
+                .await
+                .unwrap();
+            s.db.run(Stmt::new(
+                "INSERT INTO patient_communication_profiles (person_id, preferred_language) VALUES ($1,$2)",
+                [person.into(), lang(lead).into()],
+            ))
+            .await
+            .unwrap();
+            let start =
+                Timestamp::now() - patient_administration_system::time::try_days(15).unwrap();
+            let mut a = Appointment::new(person, start, start + SignedDuration::from_mins(15));
+            a.status = AppointmentStatus::Booked;
+            let a = AppointmentRepository::create(&s.db, &a).await.unwrap();
+            s.db.run(Stmt::new(
+                "UPDATE appointments SET status = $2, created_at = start_datetime - make_interval(days => $3::int) WHERE id = $1",
+                [a.id.into(), status.into(), i32::try_from(lead).unwrap().into()],
+            ))
+            .await
+            .unwrap();
+        }
+    }
+    let audit = serde_json::to_value(s.noshow.fairness_audit(30, None).await.unwrap()).unwrap();
+    let cell = |lead: i64| {
+        audit["cells"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["language"] == lang(lead).as_str())
+            .unwrap_or_else(|| panic!("no cell for lead {lead}: {audit}"))
+            .clone()
+    };
+    let (c0, c60, c120) = (cell(0), cell(60), cell(120));
+    let p = |c: &serde_json::Value| c["mean_predicted"].as_f64().unwrap();
+    assert!(
+        0.0 < p(&c0) && p(&c0) < p(&c60) && p(&c60) < p(&c120) && p(&c120) < 1.0,
+        "{c0} {c60} {c120}"
+    );
+    assert_eq!(c0["observed_no_show_rate"], 1.0);
+    assert_eq!(c60["observed_no_show_rate"], 0.0);
+    // The most likely tenth of the period includes all of the 120-day group; the shares fall with the lead
+    // time. (Other appointments in the database, mostly booked with no lead, can tie at the cut-off, and a tie
+    // is all in, so the lower groups' shares depend on what else is there.)
+    let share = |c: &serde_json::Value| c["share_in_top_tenth"].as_f64().unwrap();
+    assert_eq!(share(&c120), 1.0, "{c120}");
+    assert!(share(&c60) >= share(&c0) && share(&c0) >= 0.0, "{c0} {c60}");
+    let all = &audit["overall"];
+    assert!(all["appointments"].as_i64().unwrap() >= 30, "{all}");
+    for f in [
+        "mean_predicted",
+        "observed_no_show_rate",
+        "share_in_top_tenth",
+    ] {
+        let x = all[f].as_f64().unwrap();
+        // A share can be all of it when everything ties at the cut-off; the rates here cannot.
+        let top = if f == "share_in_top_tenth" {
+            x <= 1.0
+        } else {
+            x < 1.0
+        };
+        assert!(0.0 < x && top, "overall {f} is a proportion: {all}");
+    }
+    reset(&s).await;
+}
