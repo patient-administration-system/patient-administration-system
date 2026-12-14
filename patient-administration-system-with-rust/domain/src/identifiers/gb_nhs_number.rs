@@ -59,6 +59,21 @@ pub fn format(valid: &str) -> String {
 mod tests {
     use super::*;
 
+    /// When the weighted sum leaves a check value of 10, no tenth digit can make the number valid, and the
+    /// refusal says the number is not valid rather than that its check digit is wrong (QUAL-18: a mutant that
+    /// let 10 through survived, because the digit comparison then refused it with the other message).
+    #[test]
+    fn test_a_check_value_of_ten_is_never_valid() {
+        // 6 x 2 = 12, which leaves 1 over 11, so the check value is 11 - 1 = 10.
+        for last in 0..=9 {
+            let e = check(&format!("000000006{last}")).unwrap_err().to_string();
+            assert!(
+                e.contains("not a valid") && !e.contains("check digit"),
+                "{last}: {e}"
+            );
+        }
+    }
+
     #[test]
     fn test_known_valid_numbers_pass_with_or_without_spaces() {
         // 943 476 5919 is the example in the NHS number specification.

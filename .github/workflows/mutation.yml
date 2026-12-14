@@ -65,10 +65,18 @@ jobs:
             file: "**/noshow/*.rs"
             tests: "cas5_noshow_test"
             must_be_clean: true
+          # The analytics feed and its per-caller daily query budget, which bounds differencing (clean 2026-12-14).
           - module: analytics
-            file: "**/analytics/mod.rs"
-            tests: "cap11_analytics_test pilot10_refill_test"
-            must_be_clean: false
+            file: "**/analytics/{mod,budget}.rs"
+            tests: "cap11_analytics_test pilot10_refill_test cap11_feed_test"
+            must_be_clean: true
+          # The national identifier checks (the NHS number's modulus 11): a wrong answer here is a wrong patient.
+          # Domain crate and unit tests only, so it takes about a minute. Clean on 2026-12-14.
+          - module: identifiers
+            package: patient-administration-system-domain
+            file: "**/identifiers/*.rs"
+            tests: ""
+            must_be_clean: true
           # Clean on 2026-11-18; kept clean. The RTT clock is in the domain crate, so it rebuilds in seconds.
           - module: rtt-clock
             package: patient-administration-system-domain
