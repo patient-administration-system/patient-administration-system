@@ -142,10 +142,13 @@ mod tests {
         Arc::new(HttpWorkerClient::new(url, Duration::from_secs(30), None).expect("client"))
     }
 
-    /// A server that answers every request with `status_line` and counts them. `None` never answers.
+    /// A server that answers every request with `status_line` and counts them. `None` never answers. Its URL has a
+    /// path of its own and only requests for that path count: a connection that sends nothing, or one from another
+    /// test that was given this port a moment ago, is not a request from this one.
     async fn server(status_line: Option<&'static str>) -> (String, Arc<AtomicUsize>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-        let url = format!("http://{}", listener.local_addr().expect("address"));
+        let path = format!("/{}", uuid::Uuid::new_v4().simple());
+        let url = format!("http://{}{path}", listener.local_addr().expect("address"));
         let hits = Arc::new(AtomicUsize::new(0));
         let counter = hits.clone();
         tokio::spawn(async move {
@@ -153,11 +156,13 @@ mod tests {
                 let Ok((mut socket, _)) = listener.accept().await else {
                     return;
                 };
-                let counter = counter.clone();
+                let (counter, path) = (counter.clone(), path.clone());
                 tokio::spawn(async move {
                     let mut request = [0u8; 2048];
-                    let _ = socket.read(&mut request).await;
-                    counter.fetch_add(1, Ordering::SeqCst);
+                    let read = socket.read(&mut request).await.unwrap_or(0);
+                    if String::from_utf8_lossy(&request[..read]).contains(&path) {
+                        counter.fetch_add(1, Ordering::SeqCst);
+                    }
                     match status_line {
                         Some(line) => {
                             let response =
@@ -172,13 +177,8 @@ mod tests {
         (url, hits)
     }
 
-    /// A port nothing listens on.
-    async fn closed_port() -> String {
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-        let url = format!("http://{}", listener.local_addr().expect("address"));
-        drop(listener);
-        url
-    }
+    /// Nothing listens on port 1, and it is never given out as a free port, so no other test's server can be there.
+    const CLOSED_PORT: &str = "http://127.0.0.1:1";
 
     #[test]
     fn required_upstreams_name_what_is_missing() {
@@ -210,7 +210,7 @@ mod tests {
     #[tokio::test]
     async fn a_closed_port_is_unreachable_and_degrades() {
         let status = UpstreamProbe::default()
-            .check(Some(&person(closed_port().await)), None)
+            .check(Some(&person(CLOSED_PORT.into())), None)
             .await;
         assert_eq!(status.person_service, UpstreamState::Unreachable);
         assert!(status.is_degraded());
