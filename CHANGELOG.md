@@ -10,6 +10,7 @@ the member crates at a point in time. For per-crate detail, see:
 ## Unreleased
 
 - **Privacy fix, totals in the anonymous figures (FR-90, SEC-12):** a hidden small group could be worked out from a report's total, or by asking the same question with one split fewer. More cells are now withheld where that was possible, and a total that is itself a small group is withheld (`null` in the API, `–` on the page).
+- **Operator pages say when a list stops short (FR-256, TST-11).** The RTT page could show 500 as the number of pathways and "all within threshold" while a breach sat past row 500.
 - **The wait target is a setting (FR-255, QUAL-40):** a new referral-to-treatment pathway takes its target from `PAS_RTT_BREACH_WEEKS`, so a country with another target no longer gets 18 weeks from the code. Unset, it is 18 as before.
 - **Fuzzing at full speed again (QUAL-51, QUAL-52):** the HL7 v2 codec is a crate of its own, so the weekly fuzz targets build optimised without the server.
 - **Privacy fix, who read what over FHIR (FR-196, OFH-2):** reading an encounter, appointment, observation or coverage over FHIR (R5 or R4), or searching for those that changed, left no record of the read. Each now writes one: a read of that patient, or a search with its count. The bulk export already recorded itself.

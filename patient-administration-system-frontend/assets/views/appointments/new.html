@@ -44,6 +44,9 @@
             <option value="{{ p.id }}">{{ p.family }}, {{ p.given }}{% if p.birth_date %} · {{ p.birth_date }}{% endif %}</option>
           {% endfor %}
         </select>
+        {% if patients | length >= patients_limit %}
+          <p class="s-hint" id="patients-cut-short">This list stops at {{ patients_limit }} patients. There may be more.</p>
+        {% endif %}
       </div>
 
       <div>

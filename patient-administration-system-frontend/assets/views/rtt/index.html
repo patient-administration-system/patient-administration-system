@@ -8,7 +8,9 @@
     <span class="s-aside-small">
       {{ total_pathways }} active pathway{% if total_pathways != 1 %}s{% endif %}
       {% if breach_count > 0 %}
-        · <span class="badge" data-status="error" aria-label="Breaching pathways">{{ breach_count }} breaching</span>
+        · <span class="badge" data-status="error" aria-label="Breaching pathways">{{ breach_count }} breaching{% if cut_short %} of those shown{% endif %}</span>
+      {% elif cut_short %}
+        · <span class="badge" data-status="warn" aria-label="No pathway shown is breaching">none of those shown is breaching</span>
       {% else %}
         · <span class="badge" data-status="ok" aria-label="All pathways within threshold">all within threshold</span>
       {% endif %}
@@ -18,6 +20,9 @@
   {% if pathways | length == 0 %}
     <div class="alert" role="status">No active RTT pathways — start one via <code class="code">POST /api/rtt/start</code> on the PAS Axum server.</div>
   {% else %}
+    {% if cut_short %}
+      <div class="alert" role="status" data-status="warn" data-testid="cut-short">This page shows the {{ pathways | length }} pathways that started first, of {{ total_pathways }}. Others may be breaching.</div>
+    {% endif %}
     <table class="data-table" aria-label="RTT pathways">
       <thead class="data-table-head">
         <tr class="data-table-row">

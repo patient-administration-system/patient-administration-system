@@ -33,7 +33,7 @@ The two binaries are workspace siblings (see workspace `Cargo.toml`) and share t
 - **HTMX fragment endpoints** at `/dashboard/{wards,outbox,audit}` — each fragment refreshes the matching dashboard panel every 10 s via `hx-get`; first paint works without JavaScript.
 - **Patient list + detail** at `GET /patients` and `GET /patients/{id}`.
 - **Ward detail** at `GET /wards/{id}` — beds with current occupants, links to patient pages.
-- **RTT cockpit** at `GET /rtt` — active 18-week pathways sorted worst-breach-first with weeks-waiting + breach badges.
+- **RTT cockpit** at `GET /rtt` — the 500 active pathways that started first, sorted worst-breach-first with weeks-waiting + breach badges; it says when there are more (FR-256).
 - **Admission form** at `GET/POST /admissions/new` — patient + bed pickers; submit proxies `POST /api/admissions` on the PAS Axum API.
 - **Appointment booking** at `GET/POST /appointments/new` — flat 14-day slot picker + patient picker; submit proxies `POST /api/slots/{id}/book`.
 - **Letter composer** at `GET/POST /letters/new` — template + patient + channel pickers; submit proxies `POST /api/letters/generate`.

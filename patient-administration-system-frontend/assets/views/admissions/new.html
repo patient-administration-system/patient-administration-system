@@ -34,6 +34,9 @@
             <option value="{{ p.id }}">{{ p.family }}, {{ p.given }}{% if p.birth_date %} · {{ p.birth_date }}{% endif %}</option>
           {% endfor %}
         </select>
+        {% if patients | length >= patients_limit %}
+          <p class="s-hint" id="patients-cut-short">This list stops at {{ patients_limit }} patients. There may be more.</p>
+        {% endif %}
       </div>
 
       <div class="field">
@@ -43,6 +46,9 @@
             <option value="{{ b.id }}">{{ b.ward_code }} · {{ b.room_code }} · {{ b.name }} ({{ b.code }})</option>
           {% endfor %}
         </select>
+        {% if total_beds > beds | length %}
+          <p class="s-hint" id="beds-cut-short">This list holds the first {{ beds | length }} of {{ total_beds }} available beds, by bed code.</p>
+        {% endif %}
       </div>
 
       <div>

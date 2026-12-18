@@ -7,7 +7,7 @@ use axa::prelude::*;
 use axum::Extension;
 use uuid::Uuid;
 
-use crate::models::patient::{find_patient_by_id, list_active_patients};
+use crate::models::patient::{LISTED_PATIENTS, find_patient_by_id, list_active_patients};
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -22,12 +22,13 @@ pub async fn index(
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
     let _ = &ctx;
-    let patients = list_active_patients(100).await;
+    let patients = list_active_patients(LISTED_PATIENTS).await;
     v.render(
         "patients/index.html",
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "patients": patients,
+            "patients_limit": LISTED_PATIENTS,
         }),
     )
 }

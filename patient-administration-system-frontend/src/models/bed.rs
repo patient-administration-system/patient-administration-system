@@ -64,8 +64,14 @@ pub struct AvailableBed {
     pub ward_code: String,
 }
 
-/// The first 500 beds by code in `status = 'available'` (the picker does not say when there are more,
-/// TST-11), joined to their room + ward for human-readable display. Sorted by ward + room + bed
+/// Every bed in `status = 'available'`, so that a picker cut short by [`list_available`] can say so (TST-11).
+pub async fn count_available(db: &PgPool) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar("SELECT count(*) FROM beds WHERE status = 'available'")
+        .fetch_one(db)
+        .await
+}
+
+/// The first 500 beds by code in `status = 'available'` ([`count_available`] says how many there are), joined to their room + ward for human-readable display. Sorted by ward + room + bed
 /// code so adjacent beds group together visually.
 pub async fn list_available(db: &PgPool) -> Result<Vec<AvailableBed>, sqlx::Error> {
     let beds: Vec<BedRecord> = sqlx::query_as(

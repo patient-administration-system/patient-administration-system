@@ -75,6 +75,22 @@ fn answer(request: &str) -> (u16, String) {
         format!(
             r#"{{"id":"{SUCCEEDS}","active":true,"name":[{{"family":"Lovelace","given":["Ada"]}}],"gender":"female","birth_date":"1990-01-15","identifiers":[{{"value":"MRN-1"}}],"telecom":[{{"system":"phone","value":"0100"}}],"addresses":[{{"line":["1 High Street"]}}]}}"#
         )
+    } else if path.starts_with("GET /api/persons?") {
+        // As many people as were asked for, so a list is always as long as it can be.
+        let asked: usize = path
+            .split("limit=")
+            .nth(1)
+            .map(|rest| {
+                rest.chars()
+                    .take_while(char::is_ascii_digit)
+                    .collect::<String>()
+            })
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        let one = format!(
+            r#"{{"id":"{SUCCEEDS}","active":true,"name":[{{"family":"Lovelace","given":["Ada"]}}]}}"#
+        );
+        format!("[{}]", vec![one; asked].join(","))
     } else {
         "[]".to_string()
     };
@@ -435,6 +451,65 @@ async fn the_pages_render_the_rows_the_database_holds() {
             sqlx::query(sql).bind(format!("svc-{tag}")).execute(&ctx.db).await.unwrap();
         }
         assert!(rtt.contains(&format!("svc-{tag}")), "{rtt}");
+    })
+    .await;
+}
+
+/// TST-11: a list that stops short says so, with how many there are where the database knows.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+#[serial]
+async fn a_list_that_stops_short_says_so() {
+    let url = peer().await;
+    // SAFETY: serialized with the other tests that set it, and set before the service reads it.
+    unsafe {
+        std::env::set_var("PERSON_SERVICE_URL", &url);
+        std::env::set_var("PAS_API_URL", &url);
+    }
+    request::<App, _, _>(|request, ctx| async move {
+        let db = &ctx.db;
+        let (ward, tag) = some_of_everything(db).await;
+        // 501 more of each, whatever the database held.
+        sqlx::query(
+            "INSERT INTO beds (id, room_id, name, code, status, created_at, updated_at) \
+             SELECT gen_random_uuid(), r.id, 'many', 'Z' || $2 || n, 'available', now(), now() \
+             FROM rooms r, generate_series(1, 501) n WHERE r.ward_id = $1",
+        )
+        .bind(ward).bind(&tag).execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO rtt_pathways (id, person_id, target_service, breach_weeks, status, started_at, created_at, updated_at) \
+             SELECT gen_random_uuid(), $1, $2, 18, 'active', '1999-12-30', now(), now() FROM generate_series(1, 501)",
+        )
+        .bind(Uuid::parse_str(SUCCEEDS).unwrap()).bind(format!("many-{tag}")).execute(db).await.unwrap();
+        let count = async |sql: &'static str| sqlx::query_scalar::<_, i64>(sql).fetch_one(db).await.unwrap();
+        let beds = count("SELECT count(*) FROM beds WHERE status = 'available'").await;
+        let pathways = count("SELECT count(*) FROM rtt_pathways WHERE status <> 'stopped'").await;
+
+        let admission = request.get("/admissions/new").await.text();
+        let rtt = request.get("/rtt").await.text();
+        let booking = request.get("/appointments/new").await.text();
+        let letter = request.get("/letters/new").await.text();
+        let patients = request.get("/patients").await.text();
+
+        for sql in [
+            "DELETE FROM rtt_clock_events WHERE pathway_id IN (SELECT id FROM rtt_pathways WHERE target_service IN ('svc-' || $1, 'many-' || $1))",
+            "DELETE FROM rtt_pathways WHERE target_service IN ('svc-' || $1, 'many-' || $1)",
+            "DELETE FROM beds WHERE name = 'many' AND code LIKE 'Z' || $1 || '%'",
+        ] {
+            sqlx::query(sql).bind(&tag).execute(db).await.unwrap();
+        }
+
+        let says = |page: &str, words: &str| assert!(page.contains(words), "not said: {words}");
+        says(&admission, &format!("the first 500 of {beds} available beds"));
+        says(&rtt, &format!("{pathways} active pathways"));
+        says(&rtt, &format!("the 500 pathways that started first, of {pathways}"));
+        // These 500 have no clock events, so none breaches: the page must not say that of all of them.
+        says(&rtt, "none of those shown is breaching");
+        assert!(!rtt.contains("all within threshold"));
+        for page in [&admission, &booking, &letter] {
+            says(page, "This list stops at 200 patients.");
+        }
+        says(&patients, "This list stops at 100 patients.");
     })
     .await;
 }

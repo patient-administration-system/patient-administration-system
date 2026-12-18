@@ -9,6 +9,9 @@
   {% if patients | length == 0 %}
     <div class="alert" role="status">No patients yet — create one via <code class="code">POST /api/patients</code> on the PAS Axum server.</div>
   {% else %}
+    {% if patients | length >= patients_limit %}
+      <div class="alert" role="status" data-status="warn">This list stops at {{ patients_limit }} patients. There may be more.</div>
+    {% endif %}
     <table class="data-table" aria-label="Patients">
       <thead class="data-table-head">
         <tr class="data-table-row">

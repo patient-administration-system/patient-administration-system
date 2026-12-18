@@ -8,6 +8,7 @@ crate follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A list that stops short says so (FR-256, TST-11): the bed picker, the RTT cockpit, the patient pickers and the patient list. The cockpit shows the true number of pathways, not 500, and no longer says "all within threshold" when it has not shown them all.
 - The RTT cockpit flags a breach as soon as the clock passes the target, not a week later, and keeps the earlier start when one is repeated, as the PAS does (FR-253).
 
 ### Security

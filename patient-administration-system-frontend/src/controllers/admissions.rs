@@ -12,7 +12,10 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::csrf;
-use crate::models::{bed::list_available, patient::list_active_patients};
+use crate::models::{
+    bed::{count_available, list_available},
+    patient::{PICKER_PATIENTS, list_active_patients},
+};
 use crate::services::pas_api::{AdmitRequest, PasApiError, admit};
 
 pub fn routes() -> Routes {
@@ -30,13 +33,16 @@ pub async fn new_form(
     jar: CookieJar,
 ) -> Result<(CookieJar, Response)> {
     let (csrf_token, jar) = csrf::ensure_token(jar, &ctx.environment);
-    let patients = list_active_patients(200).await;
+    let patients = list_active_patients(PICKER_PATIENTS).await;
     let beds = list_available(&ctx.db).await.map_err(Error::wrap)?;
+    let total_beds = count_available(&ctx.db).await.map_err(Error::wrap)?;
     let resp = v.render(
         "admissions/new.html",
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "patients": patients,
+            "patients_limit": PICKER_PATIENTS,
+            "total_beds": total_beds,
             "beds": beds,
             "csrf_token": csrf_token,
             "error": serde_json::Value::Null,
@@ -82,13 +88,16 @@ pub async fn submit(
             serde_json::Value::Null,
         ),
     };
-    let patients = list_active_patients(200).await;
+    let patients = list_active_patients(PICKER_PATIENTS).await;
     let beds = list_available(&ctx.db).await.map_err(Error::wrap)?;
+    let total_beds = count_available(&ctx.db).await.map_err(Error::wrap)?;
     let resp = v.render(
         "admissions/new.html",
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "patients": patients,
+            "patients_limit": PICKER_PATIENTS,
+            "total_beds": total_beds,
             "beds": beds,
             "csrf_token": csrf_token,
             "error": error,

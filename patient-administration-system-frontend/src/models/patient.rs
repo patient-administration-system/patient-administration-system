@@ -42,6 +42,11 @@ pub struct PatientDetail {
     pub primary_address: Option<String>,
 }
 
+/// The most patients a form's picker offers, and the most the patient list shows. `person-service` gives no total,
+/// so a list of exactly this many is said to have stopped there (TST-11).
+pub const PICKER_PATIENTS: u32 = 200;
+pub const LISTED_PATIENTS: u32 = 100;
+
 /// List active patients (capped at `limit`) from `person-service`.
 /// Returns an empty list on transport / status / parse failure so the
 /// dashboard / picker pages can still render a useful skeleton when

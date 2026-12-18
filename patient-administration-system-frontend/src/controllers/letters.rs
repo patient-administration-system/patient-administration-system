@@ -16,7 +16,10 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::csrf;
-use crate::models::{letter_template::list_active_templates, patient::list_active_patients};
+use crate::models::{
+    letter_template::list_active_templates,
+    patient::{PICKER_PATIENTS, list_active_patients},
+};
 use crate::services::pas_api::{GenerateLetterRequest, PasApiError, generate_letter};
 
 pub fn routes() -> Routes {
@@ -33,13 +36,14 @@ pub async fn new_form(
 ) -> Result<(CookieJar, Response)> {
     let (csrf_token, jar) = csrf::ensure_token(jar, &ctx.environment);
     let templates = list_active_templates(&ctx.db).await.map_err(Error::wrap)?;
-    let patients = list_active_patients(200).await;
+    let patients = list_active_patients(PICKER_PATIENTS).await;
     let resp = v.render(
         "letters/new.html",
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "templates": templates,
             "patients": patients,
+            "patients_limit": PICKER_PATIENTS,
             "csrf_token": csrf_token,
             "error": serde_json::Value::Null,
             "result": serde_json::Value::Null,
@@ -113,13 +117,14 @@ pub async fn submit(
     };
 
     let templates = list_active_templates(&ctx.db).await.map_err(Error::wrap)?;
-    let patients = list_active_patients(200).await;
+    let patients = list_active_patients(PICKER_PATIENTS).await;
     let resp = v.render(
         "letters/new.html",
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "templates": templates,
             "patients": patients,
+            "patients_limit": PICKER_PATIENTS,
             "csrf_token": csrf_token,
             "error": error,
             "result": result,

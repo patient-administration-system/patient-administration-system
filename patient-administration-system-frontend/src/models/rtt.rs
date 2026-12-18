@@ -1,7 +1,7 @@
 //! RTT (Referral-To-Treatment) pathways — read-side projection for the
 //! `/rtt` cockpit.
 //!
-//! Loads every non-stopped pathway, walks its `rtt_clock_events` to compute
+//! Loads the 500 non-stopped pathways that started first, walks its `rtt_clock_events` to compute
 //! weeks-waiting, and joins to the patient's name. The weeks-waiting
 //! formula mirrors `crate::models::rtt::compute_active_weeks` on the PAS
 //! Axum side — sum of unpaused intervals from `started`/`resumed` events
@@ -43,7 +43,14 @@ pub struct PathwayRow {
     pub is_breaching: bool,
 }
 
-/// Load every non-stopped pathway, compute weeks-waiting per pathway, and
+/// Every pathway that is not stopped, so that a page cut short by [`list_active_pathways`] can say so (TST-11).
+pub async fn count_active_pathways(db: &PgPool) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar("SELECT count(*) FROM rtt_pathways WHERE status <> 'stopped'")
+        .fetch_one(db)
+        .await
+}
+
+/// Load the 500 non-stopped pathways that started first, compute weeks-waiting per pathway, and
 /// return rows sorted worst-breach-first. The page renders the result
 /// straight to a Lily `data-table`.
 #[expect(

@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use crate::csrf;
 use crate::models::{
-    patient::list_active_patients,
+    patient::{PICKER_PATIENTS, list_active_patients},
     schedule::{list_active_schedules, list_free_slots},
 };
 use crate::services::pas_api::{BookSlotRequest, PasApiError, book_slot};
@@ -106,13 +106,14 @@ async fn render_form(
             });
         }
     }
-    let patients = list_active_patients(200).await;
+    let patients = list_active_patients(PICKER_PATIENTS).await;
     v.render(
         "appointments/new.html",
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "slots": labeled,
             "patients": patients,
+            "patients_limit": PICKER_PATIENTS,
             "horizon_days": SLOT_HORIZON_DAYS,
             "csrf_token": csrf_token,
             "error": error,
