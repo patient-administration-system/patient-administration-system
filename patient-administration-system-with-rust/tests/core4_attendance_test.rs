@@ -54,6 +54,36 @@ async fn check_in_and_complete_stamp_the_times() {
     assert!(missed.arrived_at.is_none() && missed.completed_at.is_none());
 }
 
+/// Each step is announced under its own name, which is what a subscriber chooses events by (QUAL-18: nothing
+/// noticed when a check-in or a completion went out as a plain status change).
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn check_in_and_complete_are_published_under_their_own_names() {
+    use patient_administration_system::db::row::RowExt;
+    let s = state().await;
+    let a = booked(&s).await;
+    s.scheduling.check_in(a.id, &staff()).await.unwrap();
+    s.scheduling.complete(a.id, &staff()).await.unwrap();
+    let events: Vec<String> = s
+        .db
+        .all(Stmt::new(
+            "SELECT event_type FROM outbox_events WHERE payload->>'appointment_id' = $1 ORDER BY at, id",
+            [a.id.to_string().into()],
+        ))
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.col("event_type").unwrap())
+        .collect();
+    for name in ["AppointmentCheckedIn", "AppointmentCompleted"] {
+        assert_eq!(
+            events.iter().filter(|e| *e == name).count(),
+            1,
+            "{name} once: {events:?}"
+        );
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn moving_a_patient_updates_the_room_and_is_audited_with_where_they_came_from() {
@@ -98,12 +128,23 @@ async fn moving_a_patient_updates_the_room_and_is_audited_with_where_they_came_f
             .current_room,
         None
     );
-    assert!(
+    // Sixty characters are allowed and sixty-one are not. The message is checked because the database has the
+    // same limit, so a missing check here would still fail, but as a database error.
+    let longest = "x".repeat(60);
+    assert_eq!(
         s.scheduling
-            .move_to_room(a.id, Some(&"x".repeat(61)), &staff())
+            .move_to_room(a.id, Some(&longest), &staff())
             .await
-            .is_err()
+            .unwrap()
+            .current_room,
+        Some(longest)
     );
+    let err = s
+        .scheduling
+        .move_to_room(a.id, Some(&"x".repeat(61)), &staff())
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("1 to 60 characters"), "{err}");
     assert!(
         s.scheduling
             .move_to_room(a.id, Some("bad\nroom"), &staff())

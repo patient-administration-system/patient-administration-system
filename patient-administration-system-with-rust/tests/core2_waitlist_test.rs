@@ -155,6 +155,11 @@ async fn completing_the_appointment_marks_the_entry_treated() {
         .check_in(a.id, &UserContext::system())
         .await
         .unwrap();
+    assert_eq!(
+        status(&w).await,
+        WaitlistStatus::Booked,
+        "arriving is not being treated"
+    );
     w.state
         .scheduling
         .complete(a.id, &UserContext::system())

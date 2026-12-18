@@ -97,6 +97,11 @@ jobs:
             file: "**/scheduling/cancelling.rs"
             tests: "core2_waitlist_test cap1_outcomes_test cap2_writeback_test cap3_standby_test cap5_rebook_test cap6_history_test cap15_transport_test pilot8_backfill_test ofh10_versions_test"
             must_be_clean: true
+          # Check-in, rooms, barriers, no-shows and completion. Clean on 2026-12-18.
+          - module: attendance
+            file: "**/scheduling/attendance.rs"
+            tests: "core4_attendance_test core2_waitlist_test cap1_outcomes_test cap3_standby_test cap6_history_test cap7_follow_up_test ofh10_versions_test ofh1_concurrency_test"
+            must_be_clean: true
           # Identity proofing (DTAC-9): who may be treated as the proofed patient. Clean on 2026-12-14.
           - module: identity
             file: "**/identity/mod.rs"
