@@ -128,6 +128,15 @@ jobs:
             file: "**/scheduling/series.rs"
             tests: "core3_resources_test ofh10_versions_test nfr23_bounded_patient_reads_test coverage_99_db_test coverage_wave4_db_test"
             must_be_clean: true
+          # Whose message it is, and what an update may change on the record (FR-257, FR-260). Clean on 2026-12-18.
+          - module: hl7-person-match
+            file: "**/hl7v2/person_match.rs"
+            tests: "hub_hl7_changes_test"
+            must_be_clean: true
+          - module: hl7-person-update
+            file: "**/hl7v2/person_update.rs"
+            tests: "hub_hl7_changes_test"
+            must_be_clean: true
           # Identity proofing (DTAC-9): who may be treated as the proofed patient. Clean on 2026-12-14.
           - module: identity
             file: "**/identity/mod.rs"

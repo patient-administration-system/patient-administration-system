@@ -175,6 +175,28 @@ mod tests {
         assert_eq!(lay(held.clone(), "PID|1||123^^^HOSP|||||U"), held);
     }
 
+    #[test]
+    fn a_known_sex_corrects_the_record_and_an_unknown_one_only_fills_a_gap() {
+        for (held, sent, after) in [
+            (json!({ "gender": "male" }), "F", "female"),
+            (json!({ "gender": "male" }), "U", "male"),
+            (json!({}), "U", "unknown"),
+        ] {
+            let pid = format!("PID|1||7^^^NORTH|||||{sent}");
+            assert_eq!(lay(held.clone(), &pid)["gender"], after, "{held} {sent}");
+        }
+    }
+
+    #[test]
+    fn a_number_already_held_as_a_mobile_is_not_added_again() {
+        let held = json!([{ "system": "phone", "use": "mobile", "value": "5" }]);
+        let after = lay(
+            json!({ "telecom": held.clone() }),
+            "PID|1||7^^^NORTH||||||||||5",
+        );
+        assert_eq!(after["telecom"], held);
+    }
+
     /// person-service writes the use of a number as `use_type`; the PAS writes `use`.
     #[test]
     fn a_labelled_number_is_kept_however_the_label_is_written() {
