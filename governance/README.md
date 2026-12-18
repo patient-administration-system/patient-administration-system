@@ -19,5 +19,6 @@ Working drafts that feed the [DTAC self-assessment](../docs/united-kingdom/natio
 | [`translation-review.md`](translation-review.md) | NFR-5 | Open: no human review yet |
 | [`european-union.md`](european-union.md) | GDPR, MDR, AI Act, NIS2, EHDS, accessibility, eIDAS | Draft map for a deployer in the European Union; not legal advice, read by no lawyer |
 | [`cyber-resilience-act.md`](cyber-resilience-act.md) | CRA, Regulation (EU) 2024/2847 (EU-9) | Research note, first draft: who may be a manufacturer or steward, which duties follow, from when; read by no lawyer |
+| [`european-health-data-space.md`](european-health-data-space.md) | EHDS, Regulation (EU) 2025/327 (EU-6) | Research note, first draft: whether the PAS is an EHR system, what the exchange format may ask, from when; read by no lawyer |
 | [`nis2-security-measures.md`](nis2-security-measures.md) | NIS2 Art. 21 (EU-5) | Draft: each measure, what the project provides, what the deployer must do, what is missing; read by no lawyer or auditor |
 | [`path-to-production.md`](path-to-production.md) | all | What production means, and an estimate for each item still needed |
