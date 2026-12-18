@@ -252,7 +252,6 @@ pub(super) fn translated(name: &str, lang: &str) -> Option<(&'static str, &'stat
 }
 
 /// The languages this module writes.
-#[cfg(test)]
-pub(super) fn languages() -> impl Iterator<Item = &'static str> {
+pub fn languages() -> impl Iterator<Item = &'static str> {
     TABLE.iter().map(|(l, _)| *l)
 }

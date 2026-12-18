@@ -42,9 +42,9 @@ A change under one of these paths (relative to `patient-administration-system-wi
 
 | ID | Code |
 |---|---|
-| H-01 | `src/communication/templates.rs`, `src/communication/reminders.rs`, `src/scheduling/` |
-| H-02 | `src/communication/reminders.rs`, `src/communication/ladder.rs` |
-| H-03 | `src/communication/reminders.rs`, `src/communication/sender.rs`, `src/receipts/` |
+| H-01 | `src/communication/templates.rs`, `src/communication/reminders.rs`, `domain/src/communication/templates.rs`, `domain/src/communication/reminders.rs`, `domain/src/communication/reminders/wording.rs`, `src/scheduling/` |
+| H-02 | `src/communication/reminders.rs`, `src/communication/ladder.rs`, `domain/src/communication/reminders.rs`, `domain/src/communication/ladder.rs`, `domain/src/communication/consent.rs` |
+| H-03 | `src/communication/reminders.rs`, `src/communication/sender.rs`, `domain/src/communication/contact_points.rs`, `src/receipts/` |
 | H-04 | `src/contact/`, `src/communication/sender.rs` |
 | H-05 | `src/follow_up/` |
 | H-06 | `src/follow_up/`, `src/waitlist/`, `src/waits/` |

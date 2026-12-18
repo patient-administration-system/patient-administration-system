@@ -19,14 +19,13 @@
 //!    status accordingly.
 
 pub mod consent;
-pub mod contact_points;
 pub mod ladder;
 pub mod names;
 pub mod pause;
 pub mod reminders;
 pub mod sender;
 pub mod sms;
-pub use patient_administration_system_domain::communication::sms_length;
+pub use patient_administration_system_domain::communication::{contact_points, sms_length};
 pub mod templates;
 pub mod whatsapp;
 

@@ -51,7 +51,7 @@ fn day(s: &str, start: bool) -> Option<Date> {
 
 /// Whether the record lets this contact point be used on `today`. A period that cannot be read counts as
 /// not usable: a message that is not sent can be followed up, one sent to a stranger cannot be taken back.
-pub(crate) fn usable(cp: &Value, today: Date) -> bool {
+pub fn usable(cp: &Value, today: Date) -> bool {
     if text(cp, "use").is_some_and(|u| u.eq_ignore_ascii_case("old")) {
         return false;
     }
@@ -109,7 +109,7 @@ pub fn choose(person: &Value, kind: Kind, today: Date) -> Option<String> {
 
 /// Today, as the day contact-point periods are compared with (UTC).
 pub fn today() -> Date {
-    patient_administration_system_domain::time::utc_date(jiff::Timestamp::now())
+    crate::time::utc_date(jiff::Timestamp::now())
 }
 
 #[cfg(test)]

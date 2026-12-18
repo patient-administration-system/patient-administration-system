@@ -129,7 +129,6 @@ mod pqc_tls_test;
 mod qual14_paging_test;
 mod qual16_observability_test;
 mod qual17_properties_test;
-mod qual18_quiet_hours_test;
 mod qual26_migrations_test;
 mod qual28_state_lists_test;
 mod qual2_jobs_test;

@@ -495,6 +495,7 @@ pub async fn create_group(
     let mut seen: Vec<String> = Vec::new();
     for v in &body.variants {
         if let Err(e) = templates::validate_locale(&v.locale)
+            .map_err(crate::Error::from)
             .and_then(|_| crate::communication::validate_template_syntax(&v.subject, &v.body_tera))
         {
             return error_to_response(e);
