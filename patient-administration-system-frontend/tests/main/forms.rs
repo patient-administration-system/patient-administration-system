@@ -382,7 +382,9 @@ async fn some_of_everything(db: &sqlx::PgPool) -> (Uuid, String) {
             .bind(Uuid::new_v4()).bind(room).bind(format!("B{status}{tag}")).bind(status).execute(db).await.unwrap();
     }
     let pathway = Uuid::new_v4();
-    sqlx::query("INSERT INTO rtt_pathways (id, person_id, target_service, breach_weeks, status, started_at, created_at, updated_at) VALUES ($1, $2, $3, 18, 'active', now() - interval '30 weeks', now(), now())")
+    // The page reads the 500 oldest pathways, and a used database holds more, so this row starts before any other
+    // test's. The weeks waited come from the clock events below (TST-11).
+    sqlx::query("INSERT INTO rtt_pathways (id, person_id, target_service, breach_weeks, status, started_at, created_at, updated_at) VALUES ($1, $2, $3, 18, 'active', '1999-12-31', now(), now())")
         .bind(pathway).bind(Uuid::parse_str(SUCCEEDS).unwrap()).bind(format!("svc-{tag}")).execute(db).await.unwrap();
     for (kind, weeks_ago) in [("started", 30), ("paused", 20), ("resumed", 19)] {
         sqlx::query("INSERT INTO rtt_clock_events (id, pathway_id, kind, event_at, created_at) VALUES ($1, $2, $3, now() - make_interval(weeks => $4), now())")
@@ -425,6 +427,13 @@ async fn the_pages_render_the_rows_the_database_holds() {
         let wards = request.get("/dashboard/wards").await.text();
         assert!(wards.contains(&format!("W{tag}")), "{wards}");
         let rtt = request.get("/rtt").await.text();
+        // Remove the early pathway before asserting, so that it never takes a place among another run's 500.
+        for sql in [
+            "DELETE FROM rtt_clock_events WHERE pathway_id IN (SELECT id FROM rtt_pathways WHERE target_service = $1)",
+            "DELETE FROM rtt_pathways WHERE target_service = $1",
+        ] {
+            sqlx::query(sql).bind(format!("svc-{tag}")).execute(&ctx.db).await.unwrap();
+        }
         assert!(rtt.contains(&format!("svc-{tag}")), "{rtt}");
     })
     .await;

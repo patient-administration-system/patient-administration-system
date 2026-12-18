@@ -64,8 +64,8 @@ pub struct AvailableBed {
     pub ward_code: String,
 }
 
-/// Every bed currently in `status = 'available'`, joined to its room +
-/// ward for human-readable picker display. Sorted by ward + room + bed
+/// The first 500 beds by code in `status = 'available'` (the picker does not say when there are more,
+/// TST-11), joined to their room + ward for human-readable display. Sorted by ward + room + bed
 /// code so adjacent beds group together visually.
 pub async fn list_available(db: &PgPool) -> Result<Vec<AvailableBed>, sqlx::Error> {
     let beds: Vec<BedRecord> = sqlx::query_as(
