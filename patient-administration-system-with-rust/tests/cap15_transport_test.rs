@@ -716,7 +716,10 @@ async fn cancelling_while_provider_booking_is_in_flight_cancels_the_ride() {
             received_at: None,
         };
         let confirm_task = tokio::spawn(async move { wb.apply(req, &sys()).await });
-        started.notified().await;
+        // A limit, so that a confirmation that never asks the provider fails here instead of hanging the run.
+        tokio::time::timeout(std::time::Duration::from_secs(30), started.notified())
+            .await
+            .expect("the confirmation asked the provider for a ride");
         let in_flight = s.transport.booking_for(appt.id).await.unwrap().unwrap();
         assert_eq!(in_flight.status, "requested");
 

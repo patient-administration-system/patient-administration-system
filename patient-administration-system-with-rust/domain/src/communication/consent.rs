@@ -166,6 +166,12 @@ mod tests {
     fn test_subjects_are_stable() {
         assert_eq!(address_subject(" A@B.Com "), "address:a@b.com");
         assert_eq!(address_subject("+447700900123"), "address:+447700900123");
+        // Stored with every opt-out: the same text for two people would make one person's STOP the other's.
+        let id = Uuid::from_u128(7);
+        assert_eq!(
+            person_subject(id),
+            "person:00000000-0000-0000-0000-000000000007"
+        );
     }
 
     // QUAL-18: the two gaps mutation testing found, the ends of the window and how the setting is read.

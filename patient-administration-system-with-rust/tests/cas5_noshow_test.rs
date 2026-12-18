@@ -237,7 +237,19 @@ async fn a_new_booking_gets_a_probability_with_its_factors_and_a_rerun_the_same_
     let person = Uuid::new_v4();
     history(&s, person, "no_show", 3).await;
     history(&s, person, "fulfilled", 1).await;
-    let a = booked(&s, person, 40).await; // the hook scores it on creation
+    let a = booked(&s, person, 40).await;
+    // Booking scored it. Read the table itself: `for_appointment` would score it now if booking had not.
+    let scored: i64 =
+        s.db.one(Stmt::new(
+            "SELECT count(*)::bigint AS n FROM noshow_assessments WHERE appointment_id = $1",
+            [a.id.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .col("n")
+        .unwrap();
+    assert_eq!(scored, 1, "a new booking is scored when it is made");
     let shown = s.noshow.for_appointment(a.id).await.unwrap();
     assert_eq!(shown.sample_size, 4, "completed past visits only");
     let past = shown
