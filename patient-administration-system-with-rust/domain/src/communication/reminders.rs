@@ -159,4 +159,47 @@ mod tests {
             "the server's default wording and the UI's locales differ"
         );
     }
+
+    /// NFR-13: a text can be read by anyone holding the phone, so no built-in message, in any language, uses a
+    /// variable that could carry why the patient is seen (`appointment.reason`, a clinic or a clinician).
+    #[test]
+    fn test_no_built_in_message_uses_a_variable_that_could_carry_clinical_detail() {
+        const PLAIN: [&str; 6] = [
+            "patient.name.given",
+            "appointment.when",
+            "offer.when",
+            "offer.minutes",
+            "offer_url",
+            "reply_url",
+        ];
+        let variables = |text: &str| -> Vec<String> {
+            text.split("{{")
+                .skip(1)
+                .filter_map(|rest| rest.split("}}").next())
+                .chain(
+                    text.split("{%")
+                        .skip(1)
+                        .filter_map(|rest| rest.split("%}").next())
+                        .filter(|tag| tag.trim() != "endif"),
+                )
+                .filter_map(|inner| inner.split('|').next())
+                .map(|name| name.trim().trim_start_matches("if ").trim().to_string())
+                .collect()
+        };
+        assert_eq!(
+            variables("{{ a.b | default(value=\"\") }}{% if c %}{{ c }}{% endif %}"),
+            ["a.b", "c", "c"]
+        );
+        let mut read = 0;
+        for lang in wording::languages().chain(["en", "cy"]) {
+            for name in BUILT_IN_TEMPLATE_NAMES {
+                let (subject, body) = default_wording(name, lang).unwrap();
+                for v in variables(subject).into_iter().chain(variables(body)) {
+                    assert!(PLAIN.contains(&v.as_str()), "{name}/{lang} uses {v}");
+                    read += 1;
+                }
+            }
+        }
+        assert!(read > 100, "read too few variables: {read}");
+    }
 }
