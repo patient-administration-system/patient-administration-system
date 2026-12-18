@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **The wait target is a setting (FR-255, QUAL-40):** a new referral-to-treatment pathway takes its target from `PAS_RTT_BREACH_WEEKS`, so a country with another target no longer gets 18 weeks from the code. Unset, it is 18 as before.
 - **Fuzzing at full speed again (QUAL-51, QUAL-52):** the HL7 v2 codec is a crate of its own, so the weekly fuzz targets build optimised without the server.
 - **Privacy fix, who read what over FHIR (FR-196, OFH-2):** reading an encounter, appointment, observation or coverage over FHIR (R5 or R4), or searching for those that changed, left no record of the read. Each now writes one: a read of that patient, or a search with its count. The bulk export already recorded itself.
 - **Record holds and disposal decisions (FR-254, OFH-3):** an administrator can hold a patient's records, with a reason, and record a decision to keep or dispose of a class of them. A held patient is never cleared for disposal, and the database refuses to edit a decision (migration 89). Nothing is deleted: there is no disposal job until a records manager confirms the rules.

@@ -187,7 +187,9 @@ impl RttService {
         ctx: &UserContext,
     ) -> Result<RTTPathway> {
         let ctx_clone = ctx.clone();
-        let pathway = RTTPathway::new(person_id, target_service);
+        // The target in force when the clock starts stays with the pathway (FR-255).
+        let breach_weeks = crate::config::env::count("PAS_RTT_BREACH_WEEKS")?;
+        let pathway = RTTPathway::new(person_id, target_service, breach_weeks);
         let pathway_clone = pathway.clone();
         let res = self
             .db

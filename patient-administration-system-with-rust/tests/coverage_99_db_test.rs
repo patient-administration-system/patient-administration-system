@@ -560,7 +560,7 @@ async fn list_validation_steps_edge_cases() {
     let waits = Arc::new(WaitsService::new(state.db.clone()));
     let lv = ListValidationService::new(state.db.clone(), waits);
     let old_start = Timestamp::now() - SignedDuration::from_hours(24 * 120);
-    let mut pathway = RTTPathway::new(person, svc.clone());
+    let mut pathway = RTTPathway::new(person, svc.clone(), 18);
     pathway.started_at = old_start;
     RttRepository::create_pathway(&state.db, &pathway)
         .await

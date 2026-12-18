@@ -6,7 +6,6 @@ domain/src/inbound/messages.rs,5
 domain/src/inbound/parser.rs,1
 domain/src/models/consent.rs,1
 domain/src/models/coverage.rs,3
-domain/src/models/rtt.rs,1
 domain/src/triage/interchange.rs,16
 src/adjustments/mod.rs,2
 src/analytics/demographics.rs,1

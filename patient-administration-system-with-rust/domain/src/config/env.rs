@@ -108,6 +108,8 @@ pub const VARS: &[Var] = &[
     int_var("PAS_OUTBOX_STALE_SECONDS", 1_800, 60, 604_800),
     int_var("PAS_HL7_IDLE_SECONDS", 30, 1, 86_400),
     int_var("PAS_HL7_MAX_CONNECTIONS", 64, 1, 10_000),
+    // The wait target a new pathway is given (FR-255). 18 weeks is the United Kingdom's; QUAL-40 finding 5.
+    int_var("PAS_RTT_BREACH_WEEKS", 18, 1, 520),
     int_var("PAS_CHECK_WEEKS", 26, 1, 520),
     int_var("PAS_CHECK_REPEAT_DAYS", 90, 1, 3_650),
     // The no-show score.

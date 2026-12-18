@@ -68,16 +68,15 @@ pub struct RTTPathway {
 }
 
 impl RTTPathway {
-    /// Default breach threshold in weeks (NHS RTT convention).
-    pub const DEFAULT_BREACH_WEEKS: u32 = 18;
-
-    pub fn new(person_id: Uuid, target_service: impl Into<String>) -> Self {
+    /// A pathway whose clock starts now. `breach_weeks` is the caller's: the target differs by country and is a
+    /// setting (`PAS_RTT_BREACH_WEEKS`), kept on the pathway so that a later change does not move it (FR-255).
+    pub fn new(person_id: Uuid, target_service: impl Into<String>, breach_weeks: u32) -> Self {
         let now = Timestamp::now();
         Self {
             id: Uuid::new_v4(),
             person_id,
             target_service: target_service.into(),
-            breach_weeks: Self::DEFAULT_BREACH_WEEKS,
+            breach_weeks,
             status: RTTStatus::Active,
             started_at: now,
             stopped_at: None,
@@ -432,8 +431,7 @@ mod tests {
     #[test]
     fn test_is_breaching_true_at_20_weeks_with_threshold_18() {
         let now = Timestamp::now();
-        let mut pathway = RTTPathway::new(Uuid::new_v4(), "cardiology");
-        pathway.breach_weeks = 18;
+        let pathway = RTTPathway::new(Uuid::new_v4(), "cardiology", 18);
         let events = vec![event(pathway.id, RTTEventKind::Started, at(now, 20))];
         assert!(pathway.is_breaching(&events, now));
     }
@@ -441,7 +439,7 @@ mod tests {
     #[test]
     fn test_is_breaching_false_at_5_weeks_with_threshold_18() {
         let now = Timestamp::now();
-        let pathway = RTTPathway::new(Uuid::new_v4(), "cardiology");
+        let pathway = RTTPathway::new(Uuid::new_v4(), "cardiology", 18);
         let events = vec![event(pathway.id, RTTEventKind::Started, at(now, 5))];
         assert!(!pathway.is_breaching(&events, now));
     }
@@ -450,18 +448,18 @@ mod tests {
     fn test_is_breaching_strictly_greater_than_threshold() {
         // At exactly 18 weeks, is_breaching must be false (uses `>`).
         let now = Timestamp::now();
-        let pathway = RTTPathway::new(Uuid::new_v4(), "cardiology");
+        let pathway = RTTPathway::new(Uuid::new_v4(), "cardiology", 18);
         let events = vec![event(pathway.id, RTTEventKind::Started, at(now, 18))];
         assert!(!pathway.is_breaching(&events, now));
     }
 
     #[test]
-    fn test_rtt_pathway_new_defaults() {
+    fn test_rtt_pathway_new_keeps_the_target_it_is_given() {
         let person_id = Uuid::new_v4();
-        let p = RTTPathway::new(person_id, "orthopedics");
+        let p = RTTPathway::new(person_id, "orthopedics", 26);
         assert_eq!(p.person_id, person_id);
         assert_eq!(p.target_service, "orthopedics");
-        assert_eq!(p.breach_weeks, 18);
+        assert_eq!(p.breach_weeks, 26);
         assert_eq!(p.status, RTTStatus::Active);
         assert!(p.stopped_at.is_none());
         assert_eq!(p.started_at, p.created_at);
@@ -530,7 +528,7 @@ mod tests {
 
     #[test]
     fn test_rtt_pathway_serde_roundtrip() {
-        let p = RTTPathway::new(Uuid::new_v4(), "ent");
+        let p = RTTPathway::new(Uuid::new_v4(), "ent", 18);
         let json = serde_json::to_string(&p).expect("serialize");
         let back: RTTPathway = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(back.id, p.id);

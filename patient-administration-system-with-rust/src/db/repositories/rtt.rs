@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn test_rtt_pathway_roundtrip_via_row() {
-        let p = RTTPathway::new(Uuid::new_v4(), "cardiology");
+        let p = RTTPathway::new(Uuid::new_v4(), "cardiology", 18);
         let am = pathway_to_row(&p).expect("to active model");
         let m = rtt_pathway::Model {
             id: am.id,
@@ -260,7 +260,7 @@ mod tests {
         assert!(rtt_event_kind_from_str("rewound").is_err());
 
         // Overflow u32 -> i32 in pathway_to_row and negative i32 -> u32 in pathway_from_model.
-        let mut p = RTTPathway::new(Uuid::new_v4(), "cardiology");
+        let mut p = RTTPathway::new(Uuid::new_v4(), "cardiology", 18);
         p.breach_weeks = u32::MAX;
         assert!(pathway_to_row(&p).is_err());
 

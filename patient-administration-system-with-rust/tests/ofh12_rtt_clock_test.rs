@@ -199,3 +199,45 @@ async fn an_unknown_pathway_is_not_found() {
     .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
 }
+
+/// FR-255: a new pathway is given the target that is set, keeps it when the setting changes, and a value that is
+/// not a usable number of weeks is an error, not 18.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored --test-threads=1`"]
+async fn a_pathway_is_given_the_target_that_is_set_and_keeps_it() {
+    async fn weeks(app: &Router, id: &str) -> Value {
+        let (_, _, v) = call(app, "GET", &format!("/api/rtt/{id}"), None, Value::Null).await;
+        v["data"]["breach_weeks"].clone()
+    }
+    let (s, app) = world().await;
+    let previous = std::env::var("PAS_RTT_BREACH_WEEKS").ok();
+    // SAFETY (here and below): database tests run one at a time, and the value is restored before the asserts.
+    unsafe { std::env::remove_var("PAS_RTT_BREACH_WEEKS") };
+    let unset = started(&app).await;
+    unsafe { std::env::set_var("PAS_RTT_BREACH_WEEKS", "12") };
+    let twelve = started(&app).await;
+    unsafe { std::env::set_var("PAS_RTT_BREACH_WEEKS", "0") };
+    let service = format!("fr255-{}", Uuid::new_v4());
+    let body = json!({"person_id": Uuid::new_v4(), "target_service": service});
+    let (refused, _, _) = call(&app, "POST", "/api/rtt/start", None, body).await;
+    unsafe {
+        match previous {
+            Some(v) => std::env::set_var("PAS_RTT_BREACH_WEEKS", v),
+            None => std::env::remove_var("PAS_RTT_BREACH_WEEKS"),
+        }
+    }
+    assert_eq!(weeks(&app, &unset).await, 18);
+    assert_eq!(weeks(&app, &twelve).await, 12);
+    assert!(refused.is_server_error(), "{refused}");
+    let written: i64 =
+        s.db.one(Stmt::new(
+            "SELECT count(*)::bigint AS n FROM rtt_pathways WHERE target_service = $1",
+            [service.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .col("n")
+        .unwrap();
+    assert_eq!(written, 0);
+}
