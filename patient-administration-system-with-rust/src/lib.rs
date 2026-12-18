@@ -89,6 +89,7 @@ pub mod referrals;
 pub mod reply_links;
 pub mod reports;
 pub mod resources;
+pub mod retention;
 pub mod scheduling;
 pub mod seed;
 pub mod standby;

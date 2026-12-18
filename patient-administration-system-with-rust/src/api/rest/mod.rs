@@ -40,6 +40,7 @@ pub mod handlers_receipts;
 pub mod handlers_referrals;
 pub mod handlers_reports;
 pub mod handlers_resources;
+pub mod handlers_retention;
 pub mod handlers_scheduling;
 pub mod handlers_series;
 pub mod handlers_standby;

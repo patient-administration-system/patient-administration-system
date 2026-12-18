@@ -51,6 +51,7 @@ use super::handlers_receipts;
 use super::handlers_referrals;
 use super::handlers_reports;
 use super::handlers_resources;
+use super::handlers_retention;
 use super::handlers_scheduling;
 use super::handlers_series;
 use super::handlers_standby;

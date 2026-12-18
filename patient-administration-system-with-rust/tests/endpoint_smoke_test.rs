@@ -20,6 +20,13 @@ fn acceptable(status: StatusCode) -> bool {
 }
 
 const ENDPOINTS: &[(&str, &str)] = &[
+    ("GET", "/api/patients/{id}/record-holds"),
+    ("GET", "/api/patients/{id}/retention-dispositions"),
+    ("GET", "/api/record-holds"),
+    ("GET", "/api/retention-dispositions/cleared"),
+    ("POST", "/api/patients/{id}/record-holds"),
+    ("POST", "/api/patients/{id}/retention-dispositions"),
+    ("POST", "/api/record-holds/{id}/release"),
     ("DELETE", "/api/admin/messaging/pause"),
     ("DELETE", "/api/admin/subscriptions/{id}"),
     ("DELETE", "/api/coverages/{id}"),

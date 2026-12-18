@@ -65,6 +65,7 @@ mod fr249_template_names_test;
 mod fr250_contact_points_test;
 mod fr251_built_in_templates_test;
 mod fr252_audit_export_test;
+mod fr254_record_holds_test;
 mod health_test;
 mod hub2_hl7_dedupe_test;
 mod hub3_mllp_listener_test;

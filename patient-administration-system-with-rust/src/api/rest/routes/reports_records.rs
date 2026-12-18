@@ -136,6 +136,24 @@ pub(super) fn reporting() -> Router<AppState> {
                 .put(handlers_admin::pause_messaging)
                 .delete(handlers_admin::resume_messaging),
         )
+        // Record holds and retention dispositions (FR-254).
+        .route(
+            "/api/patients/{id}/record-holds",
+            get(handlers_retention::list_holds).post(handlers_retention::place_hold),
+        )
+        .route("/api/record-holds", get(handlers_retention::live_holds))
+        .route(
+            "/api/record-holds/{id}/release",
+            post(handlers_retention::release_hold),
+        )
+        .route(
+            "/api/patients/{id}/retention-dispositions",
+            get(handlers_retention::list_dispositions).post(handlers_retention::decide),
+        )
+        .route(
+            "/api/retention-dispositions/cleared",
+            get(handlers_retention::cleared),
+        )
         // Admin: event subscriptions (NEW-4).
         .route(
             "/api/admin/subscriptions",

@@ -137,6 +137,8 @@ pub const SOURCES: &[Source] = &[
         withheld: &["token_hash"],
     },
     by_person("work_items"),
+    by_person("record_holds"),
+    by_person("retention_dispositions"),
     through(
         "audit_log",
         "t.entity_type = 'patient' AND t.entity_id = $1",

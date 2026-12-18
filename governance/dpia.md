@@ -35,7 +35,7 @@ The maintainers have no access to any deployment. The deploying organisation's s
 The deploying organisation is the controller. Processors and sub-processors (hosting, message carriers, identity provider) **[controller to decide]**; none is chosen in this repository.
 
 ## 9. Retention and disposal
-[`retention-schedule.md`](retention-schedule.md). No retention job exists yet.
+[`retention-schedule.md`](retention-schedule.md). Holds and disposal decisions are recorded (FR-254); no retention job exists yet.
 
 ## 10. Risks and mitigations
 | Risk | Mitigation today | Residual |

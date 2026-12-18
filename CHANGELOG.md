@@ -9,6 +9,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Record holds and disposal decisions (FR-254, OFH-3):** an administrator can hold a patient's records, with a reason, and record a decision to keep or dispose of a class of them. A held patient is never cleared for disposal, and the database refuses to edit a decision (migration 89). Nothing is deleted: there is no disposal job until a records manager confirms the rules.
 - **Fix: a patient merge now shows in "what changed since" polls (TSC-6).** Merging two patient records moved their appointments, encounters, referrals, waiting-list entries, pathways and other rows to the surviving record without marking them changed, so a system polling `updated_since` or `_lastUpdated` never saw the move. Each moved row is now marked changed at the time of the merge. The same is true of a merge of two staff records, which moves their appointments, encounters, referrals and schedules.
 - **A failed weekly run is no longer silent:** `just scheduled` lists the last scheduled run of each workflow (fuzz, mutation, load, CodeQL) and fails when one failed; the local gate prints it as a warning at the end of every run.
 - **NIS2 statement of security measures (EU-5, draft):** `governance/nis2-security-measures.md` takes each measure of NIS2 Article 21(2) and says what the project provides, with evidence, what the deploying organisation must do, and what is missing.

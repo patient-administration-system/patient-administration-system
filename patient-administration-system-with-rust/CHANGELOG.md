@@ -11,6 +11,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - HL7 v2 PID-13 uses `contact_points::usable`: no `old`, out-of-period or email entry; lower `rank`, then list order (FR-250).
 - **Breaking (metrics):** background-job metrics label the job `task` instead of `job`, which Prometheus reserves for the scrape (it renamed ours to `exported_job`).
 - `GET /api/audit/export` (FR-252): a closed window of at most 24 hours of `audit_log` as `application/x-ndjson`, with a trailer giving the row count and SHA-256.
+- Migration 89 and `retention`: record holds and append-only retention dispositions (FR-254), with `/api/patients/{id}/record-holds`, `/api/record-holds`, `/api/record-holds/{id}/release`, `/api/patients/{id}/retention-dispositions` and `/api/retention-dispositions/cleared`, administrators only.
 - Fix: `user_context_from_headers` takes the actor from `X-On-Behalf-Of` when `X-User-Id` is absent (shared-token and trusted-caller modes), so UI changes are no longer audited without an actor.
 - Fix (FR-253): `RTTPathway::is_breaching` and the dashboard compare the clock's seconds with `breach_weeks` × 7 days (new `breaches`, `active_seconds`), not completed weeks; repeated starts keep the earlier one.
 - `GET /fhir/Encounter` (TSC-6): `_lastUpdated`, `_count` and `_offset`, as `GET /fhir/Appointment`; `EncounterRepository::list_changed`. The CapabilityStatement's date moves to 2026-12-12.

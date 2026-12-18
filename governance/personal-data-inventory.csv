@@ -852,3 +852,20 @@ messaging_pause,only_one,none,"Not personal data (structure, status, timestamps,
 messaging_pause,paused_at,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
 messaging_pause,paused_by,staff-identifier,"Who paused every outgoing message, shown to other administrators until it is resumed; the audit log keeps it after",short-lived
 messaging_pause,reason,free-text,"Why messages were paused, written by an administrator: what went wrong, which should not name a patient",short-lived
+record_holds,id,none,"Not personal data (structure, status, timestamps, places, templates)",record
+record_holds,person_id,identifier,Link a record to a person held by person-service,record
+record_holds,reason,free-text,"Why a patient's records are held, written by an administrator; may name a complaint or claim",record
+record_holds,placed_by,staff-identifier,Attribute work to a staff member held by worker-service,record
+record_holds,placed_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+record_holds,released_by,staff-identifier,Attribute work to a staff member held by worker-service,record
+record_holds,released_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+record_holds,release_reason,free-text,"Why a hold was released, written by an administrator",record
+record_holds,updated_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+retention_dispositions,id,none,"Not personal data (structure, status, timestamps, places, templates)",record
+retention_dispositions,person_id,identifier,Link a record to a person held by person-service,record
+retention_dispositions,record_class,none,"Not personal data (structure, status, timestamps, places, templates)",record
+retention_dispositions,decision,none,"Not personal data (structure, status, timestamps, places, templates)",record
+retention_dispositions,cutoff,none,"Not personal data (structure, status, timestamps, places, templates)",record
+retention_dispositions,reason,free-text,"Why records were kept or disposed of, written by an administrator",record
+retention_dispositions,decided_by,staff-identifier,Attribute work to a staff member held by worker-service,record
+retention_dispositions,decided_at,none,"Not personal data (structure, status, timestamps, places, templates)",record

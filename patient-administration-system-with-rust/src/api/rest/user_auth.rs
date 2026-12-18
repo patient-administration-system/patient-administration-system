@@ -538,6 +538,12 @@ pub fn administrator_only(method: &Method, path: &str) -> bool {
         rest == "/api/admin/subscriptions" || rest.starts_with("/api/admin/subscriptions/");
     // Stopping every message to patients, seeing whether they are stopped, and starting them again (FR-248).
     let messaging_pause = rest == "/api/admin/messaging/pause";
+    // Holding a patient's records, and deciding to keep or dispose of them, reads included (FR-254).
+    let retention = rest == "/api/record-holds"
+        || rest.starts_with("/api/record-holds/")
+        || rest.starts_with("/api/retention-dispositions")
+        || (rest.starts_with("/api/patients/")
+            && (rest.ends_with("/record-holds") || rest.ends_with("/retention-dispositions")));
     // Safety/governance gates and sensitive bulk/audit exports require administrator authority.
     let governance_write = matches!(*method, Method::POST | Method::PUT | Method::DELETE)
         && (rest == "/api/noshow/reviews"
@@ -560,6 +566,7 @@ pub fn administrator_only(method: &Method, path: &str) -> bool {
         || metrics
         || subscriptions
         || messaging_pause
+        || retention
         || governance_write
         || audit_or_export
         || bulk

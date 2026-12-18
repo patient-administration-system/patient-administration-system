@@ -6,14 +6,17 @@ use crate::common;
 
 use sqlx::PgPool;
 
-/// The plan the database would use for `query` if a sequential scan were not an option. A test table is small,
-/// so with sequential scans allowed the planner prefers them whatever indexes exist.
+/// The plan the database would use for `query` if reading the index in order were the only choice worth having. A
+/// test table is small, so left alone the planner prefers a sequential scan, or a bitmap scan and a sort, whatever
+/// indexes exist, and which one it picks changes with the table's statistics.
 async fn plan(pool: &PgPool, query: &str) -> String {
     let mut tx = pool.begin().await.unwrap();
-    sqlx::query("SET LOCAL enable_seqscan = off")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
+    for off in [
+        "SET LOCAL enable_seqscan = off",
+        "SET LOCAL enable_bitmapscan = off",
+    ] {
+        sqlx::query(off).execute(&mut *tx).await.unwrap();
+    }
     let rows: Vec<(String,)> = // The queries are this file's own literals.
     sqlx::query_as(sqlx::AssertSqlSafe(format!("EXPLAIN {query}")))
         .fetch_all(&mut *tx)

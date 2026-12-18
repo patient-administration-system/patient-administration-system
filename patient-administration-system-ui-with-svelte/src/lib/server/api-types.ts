@@ -3440,6 +3440,49 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/patients/{id}/record-holds": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** `GET /api/patients/{id}/record-holds`: the patient's holds, live ones first, released ones included. Paged. */
+    get: operations["get_api_patients__id__record_holds"];
+    put?: never;
+    /**
+     * `POST /api/patients/{id}/record-holds`: place a hold, so the patient's records are not disposed of. The signed-in
+     *     person is recorded as placing it. A patient may have several. Audited.
+     */
+    post: operations["post_api_patients__id__record_holds"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/patients/{id}/retention-dispositions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** `GET /api/patients/{id}/retention-dispositions`: the patient's decisions, newest first. Paged. */
+    get: operations["get_api_patients__id__retention_dispositions"];
+    put?: never;
+    /**
+     * `POST /api/patients/{id}/retention-dispositions`: record a decision to keep or dispose of one class of the patient's
+     *     records. It deletes nothing. `dispose` is a `409` while the patient has a live hold. A decision is never edited: record
+     *     another. Audited.
+     */
+    post: operations["post_api_patients__id__retention_dispositions"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/patients/{id}/subject-access": {
     parameters: {
       query?: never;
@@ -3933,6 +3976,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/record-holds": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** `GET /api/record-holds`: every live hold, oldest first, for review. Paged. */
+    get: operations["get_api_record_holds"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/record-holds/{id}/release": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * `POST /api/record-holds/{id}/release`: release one hold, with a reason. The patient's other holds stay. A hold that is
+     *     already released is a `404`. Audited.
+     */
+    post: operations["post_api_record_holds__id__release"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/referrals": {
     parameters: {
       query?: never;
@@ -4193,6 +4273,26 @@ export interface paths {
      *     apart from treatment. No identifiers. Defaults to the last 90 days.
      */
     get: operations["get_api_reports_validation_removals"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/retention-dispositions/cleared": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * `GET /api/retention-dispositions/cleared`: what may be disposed of now: each patient and class whose latest decision is
+     *     `dispose`, leaving out every patient with a live hold. Paged.
+     */
+    get: operations["get_api_retention_dispositions_cleared"];
     put?: never;
     post?: never;
     delete?: never;
@@ -7428,6 +7528,32 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_Disposition: {
+      /** @description A decision about one class of a patient's records, as it was made. */
+      data?: {
+        /**
+         * Format: date
+         * @description The decision covers records up to and including this date.
+         */
+        cutoff: string;
+        /** Format: date-time */
+        decided_at: string;
+        decided_by: string;
+        decision: components["schemas"]["Decision"];
+        /** Format: uuid */
+        id: string;
+        /** Format: uuid */
+        person_id: string;
+        reason: string;
+        record_class: components["schemas"]["RecordClass"];
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_Encounter: {
       /** @description A patient's administrative interaction with the healthcare system. */
       data?: {
@@ -8322,6 +8448,29 @@ export interface components {
         event: components["schemas"]["ReceiptEvent"];
         /** Format: uuid */
         letter_id: string;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_RecordHold: {
+      /** @description A hold on one patient's records. Live until `released_at` is set. */
+      data?: {
+        /** Format: uuid */
+        id: string;
+        /** Format: uuid */
+        person_id: string;
+        /** Format: date-time */
+        placed_at: string;
+        placed_by: string;
+        reason: string;
+        release_reason: string | null;
+        /** Format: date-time */
+        released_at: string | null;
+        released_by: string | null;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -9404,6 +9553,31 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_Vec_Disposition: {
+      data?: {
+        /**
+         * Format: date
+         * @description The decision covers records up to and including this date.
+         */
+        cutoff: string;
+        /** Format: date-time */
+        decided_at: string;
+        decided_by: string;
+        decision: components["schemas"]["Decision"];
+        /** Format: uuid */
+        id: string;
+        /** Format: uuid */
+        person_id: string;
+        reason: string;
+        record_class: components["schemas"]["RecordClass"];
+      }[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_Vec_DueCheck: {
       data?: {
         /** Format: date-time */
@@ -9830,6 +10004,28 @@ export interface components {
         target_service: string;
         /** Format: date-time */
         updated_at: string;
+      }[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
+    ApiResponse_Vec_RecordHold: {
+      data?: {
+        /** Format: uuid */
+        id: string;
+        /** Format: uuid */
+        person_id: string;
+        /** Format: date-time */
+        placed_at: string;
+        placed_by: string;
+        reason: string;
+        release_reason: string | null;
+        /** Format: date-time */
+        released_at: string | null;
+        released_by: string | null;
       }[];
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -11565,6 +11761,11 @@ export interface components {
       duplicate: boolean;
       referral: components["schemas"]["Referral"];
     };
+    /**
+     * @description What was decided.
+     * @enum {string}
+     */
+    Decision: "keep" | "dispose";
     DecisionBody: {
       decided_by: string;
       /** @description `keep` or `remove`. */
@@ -11638,6 +11839,36 @@ export interface components {
       /** Format: uuid */
       id: string;
       notes: string | null;
+    };
+    /** @description A decision about one class of a patient's records, as it was made. */
+    Disposition: {
+      /**
+       * Format: date
+       * @description The decision covers records up to and including this date.
+       */
+      cutoff: string;
+      /** Format: date-time */
+      decided_at: string;
+      decided_by: string;
+      decision: components["schemas"]["Decision"];
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      person_id: string;
+      reason: string;
+      record_class: components["schemas"]["RecordClass"];
+    };
+    /** @description A decision to keep or dispose of one class of a patient's records. */
+    DispositionBody: {
+      /**
+       * Format: date
+       * @description The decision covers records up to and including this date; not in the future.
+       */
+      cutoff: string;
+      decision: components["schemas"]["Decision"];
+      /** @description 1 to 500 characters. */
+      reason: string;
+      record_class: components["schemas"]["RecordClass"];
     };
     /** @description One long waiter nobody has asked recently whether they still need the appointment. */
     DueCheck: {
@@ -12019,6 +12250,11 @@ export interface components {
       /** @description `audit`, `message`, `reply`, `text` or `reminder_step`. */
       kind: string | null;
       reason_code: string | null;
+    };
+    /** @description Why a hold is placed or released. */
+    HoldReason: {
+      /** @description 1 to 500 characters. */
+      reason: string;
     };
     IdentifierBody: {
       /** @description The identifier system URI, as in FHIR `Identifier.system`. */
@@ -13074,6 +13310,27 @@ export interface components {
        * @description When a person should look at the adjustment again.
        */
       review_by?: string | null;
+    };
+    /**
+     * @description A class of records in the retention schedule that a person can decide about. The audit log is not one: it is
+     *     append-only (NFR-46).
+     * @enum {string}
+     */
+    RecordClass: "record" | "billing" | "message";
+    /** @description A hold on one patient's records. Live until `released_at` is set. */
+    RecordHold: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      person_id: string;
+      /** Format: date-time */
+      placed_at: string;
+      placed_by: string;
+      reason: string;
+      release_reason: string | null;
+      /** Format: date-time */
+      released_at: string | null;
+      released_by: string | null;
     };
     /**
      * @description Termination condition for a recurrence rule. Exactly one of `Count`
@@ -22346,6 +22603,178 @@ export interface operations {
       };
     };
   };
+  get_api_patients__id__record_holds: {
+    parameters: {
+      query?: {
+        /** @description Rows to return, 1 to 500. Each list has its own default. */
+        limit?: number;
+        /**
+         * @description The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this
+         *     list and its filters.
+         */
+        cursor?: string;
+      };
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_RecordHold"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  post_api_patients__id__record_holds: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["HoldReason"];
+      };
+    };
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_RecordHold"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_patients__id__retention_dispositions: {
+    parameters: {
+      query?: {
+        /** @description Rows to return, 1 to 500. Each list has its own default. */
+        limit?: number;
+        /**
+         * @description The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this
+         *     list and its filters.
+         */
+        cursor?: string;
+      };
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_Disposition"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  post_api_patients__id__retention_dispositions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DispositionBody"];
+      };
+    };
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Disposition"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   get_api_patients__id__subject_access: {
     parameters: {
       query?: never;
@@ -23597,6 +24026,89 @@ export interface operations {
       };
     };
   };
+  get_api_record_holds: {
+    parameters: {
+      query?: {
+        /** @description Rows to return, 1 to 500. Each list has its own default. */
+        limit?: number;
+        /**
+         * @description The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this
+         *     list and its filters.
+         */
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_RecordHold"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  post_api_record_holds__id__release: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["HoldReason"];
+      };
+    };
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_RecordHold"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   get_api_referrals: {
     parameters: {
       query?: {
@@ -24214,6 +24726,48 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ApiResponse_RemovalsReport"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_retention_dispositions_cleared: {
+    parameters: {
+      query?: {
+        /** @description Rows to return, 1 to 500. Each list has its own default. */
+        limit?: number;
+        /**
+         * @description The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this
+         *     list and its filters.
+         */
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_Disposition"];
         };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */

@@ -1096,6 +1096,14 @@ async fn administrator_only_routes_refuse_a_user_without_the_admin_attribute() {
         ("GET", "/api/admin/subscriptions"),
         ("POST", "/api/admin/subscriptions/1"),
         ("PUT", "/api/admin/messaging/pause"),
+        // Record holds and retention dispositions.
+        ("GET", "/api/record-holds"),
+        ("POST", "/api/record-holds/1/release"),
+        ("GET", "/api/patients/1/record-holds"),
+        ("POST", "/api/patients/1/record-holds"),
+        ("GET", "/api/patients/1/retention-dispositions"),
+        ("POST", "/api/patients/1/retention-dispositions"),
+        ("GET", "/api/retention-dispositions/cleared"),
         // Audit reads and bulk exports.
         ("GET", "/api/audit/recent"),
         ("GET", "/api/audit/export"),

@@ -19,8 +19,9 @@ use patient_administration_system::models::communication::{
 };
 use patient_administration_system::{
     backfill, clinic_templates, clinical_priority, communication, contact, follow_up, identity,
-    inbound, interpreter, list_validation, noshow, pifu, proxy, receipts, referrals, scheduling,
-    standby, subscriptions, support, suspicions, tolerance, transport, triage, waits, writeback,
+    inbound, interpreter, list_validation, noshow, pifu, proxy, receipts, referrals, retention,
+    scheduling, standby, subscriptions, support, suspicions, tolerance, transport, triage, waits,
+    writeback,
 };
 
 /// The quoted values in a CHECK constraint, e.g. `status = ANY (ARRAY['a'::text, 'b'::text])` gives {a, b}.
@@ -46,6 +47,14 @@ async fn allowed(
 }
 
 const STATE_CONSTRAINTS: &[(&str, &[&str])] = &[
+    (
+        "retention_dispositions_class_check",
+        retention::RecordClass::NAMES,
+    ),
+    (
+        "retention_dispositions_decision_check",
+        retention::Decision::NAMES,
+    ),
     ("referrals_status_chk", referrals::ReferralStatus::NAMES),
     ("referrals_source_chk", referrals::ReferralSource::NAMES),
     ("support_flags_kind_check", support::SupportKind::NAMES),

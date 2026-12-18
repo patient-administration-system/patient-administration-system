@@ -2603,6 +2603,74 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Disposition": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "A decision about one class of a patient's records, as it was made.",
+            "properties": {
+              "cutoff": {
+                "description": "The decision covers records up to and including this date.",
+                "format": "date",
+                "type": "string"
+              },
+              "decided_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "decided_by": {
+                "type": "string"
+              },
+              "decision": {
+                "$ref": "#/components/schemas/Decision"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "person_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "record_class": {
+                "$ref": "#/components/schemas/RecordClass"
+              }
+            },
+            "required": [
+              "id",
+              "person_id",
+              "record_class",
+              "decision",
+              "cutoff",
+              "reason",
+              "decided_by",
+              "decided_at"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Encounter": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -5189,6 +5257,82 @@
               "letter_id",
               "event",
               "duplicate"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_RecordHold": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "A hold on one patient's records. Live until `released_at` is set.",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "person_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "placed_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "placed_by": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "release_reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "released_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "released_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "person_id",
+              "reason",
+              "placed_by",
+              "placed_at",
+              "released_by",
+              "released_at",
+              "release_reason"
             ],
             "type": "object"
           },
@@ -8379,6 +8523,77 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Vec_Disposition": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "A decision about one class of a patient's records, as it was made.",
+              "properties": {
+                "cutoff": {
+                  "description": "The decision covers records up to and including this date.",
+                  "format": "date",
+                  "type": "string"
+                },
+                "decided_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "decided_by": {
+                  "type": "string"
+                },
+                "decision": {
+                  "$ref": "#/components/schemas/Decision"
+                },
+                "id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "person_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "record_class": {
+                  "$ref": "#/components/schemas/RecordClass"
+                }
+              },
+              "required": [
+                "id",
+                "person_id",
+                "record_class",
+                "decision",
+                "cutoff",
+                "reason",
+                "decided_by",
+                "decided_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Vec_DueCheck": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -9756,6 +9971,85 @@
                 "started_at",
                 "created_at",
                 "updated_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Vec_RecordHold": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "A hold on one patient's records. Live until `released_at` is set.",
+              "properties": {
+                "id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "person_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "placed_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "placed_by": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "release_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "released_at": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "released_by": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "person_id",
+                "reason",
+                "placed_by",
+                "placed_at",
+                "released_by",
+                "released_at",
+                "release_reason"
               ],
               "type": "object"
             },
@@ -14707,6 +15001,14 @@
         ],
         "type": "object"
       },
+      "Decision": {
+        "description": "What was decided.",
+        "enum": [
+          "keep",
+          "dispose"
+        ],
+        "type": "string"
+      },
       "DecisionBody": {
         "properties": {
           "decided_by": {
@@ -14884,6 +15186,78 @@
           "disposition",
           "notes",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "Disposition": {
+        "description": "A decision about one class of a patient's records, as it was made.",
+        "properties": {
+          "cutoff": {
+            "description": "The decision covers records up to and including this date.",
+            "format": "date",
+            "type": "string"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decided_by": {
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "record_class": {
+            "$ref": "#/components/schemas/RecordClass"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "record_class",
+          "decision",
+          "cutoff",
+          "reason",
+          "decided_by",
+          "decided_at"
+        ],
+        "type": "object"
+      },
+      "DispositionBody": {
+        "description": "A decision to keep or dispose of one class of a patient's records.",
+        "properties": {
+          "cutoff": {
+            "description": "The decision covers records up to and including this date; not in the future.",
+            "format": "date",
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          },
+          "reason": {
+            "description": "1 to 500 characters.",
+            "type": "string"
+          },
+          "record_class": {
+            "$ref": "#/components/schemas/RecordClass"
+          }
+        },
+        "required": [
+          "record_class",
+          "decision",
+          "cutoff",
+          "reason"
         ],
         "type": "object"
       },
@@ -15976,6 +16350,19 @@
           "by",
           "reason_code",
           "context"
+        ],
+        "type": "object"
+      },
+      "HoldReason": {
+        "description": "Why a hold is placed or released.",
+        "properties": {
+          "reason": {
+            "description": "1 to 500 characters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -18914,6 +19301,68 @@
         "required": [
           "code",
           "recorded_by"
+        ],
+        "type": "object"
+      },
+      "RecordClass": {
+        "description": "A class of records in the retention schedule that a person can decide about. The audit log is not one: it is\nappend-only (NFR-46).",
+        "enum": [
+          "record",
+          "billing",
+          "message"
+        ],
+        "type": "string"
+      },
+      "RecordHold": {
+        "description": "A hold on one patient's records. Live until `released_at` is set.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "placed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "placed_by": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "release_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "released_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "released_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "reason",
+          "placed_by",
+          "placed_at",
+          "released_by",
+          "released_at",
+          "release_reason"
         ],
         "type": "object"
       },
@@ -32602,6 +33051,232 @@
         ]
       }
     },
+    "/api/patients/{id}/record-holds": {
+      "get": {
+        "operationId": "get_api_patients__id__record_holds",
+        "parameters": [
+          {
+            "description": "Rows to return, 1 to 500. Each list has its own default.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this\nlist and its filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_RecordHold"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/patients/{id}/record-holds`: the patient's holds, live ones first, released ones included. Paged.",
+        "tags": [
+          "Retention"
+        ]
+      },
+      "post": {
+        "operationId": "post_api_patients__id__record_holds",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldReason"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_RecordHold"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`POST /api/patients/{id}/record-holds`: place a hold, so the patient's records are not disposed of. The signed-in\nperson is recorded as placing it. A patient may have several. Audited.",
+        "tags": [
+          "Retention"
+        ]
+      }
+    },
+    "/api/patients/{id}/retention-dispositions": {
+      "get": {
+        "operationId": "get_api_patients__id__retention_dispositions",
+        "parameters": [
+          {
+            "description": "Rows to return, 1 to 500. Each list has its own default.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this\nlist and its filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_Disposition"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/patients/{id}/retention-dispositions`: the patient's decisions, newest first. Paged.",
+        "tags": [
+          "Retention"
+        ]
+      },
+      "post": {
+        "operationId": "post_api_patients__id__retention_dispositions",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispositionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Disposition"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`POST /api/patients/{id}/retention-dispositions`: record a decision to keep or dispose of one class of the patient's\nrecords. It deletes nothing. `dispose` is a `409` while the patient has a live hold. A decision is never edited: record\nanother. Audited.",
+        "tags": [
+          "Retention"
+        ]
+      }
+    },
     "/api/patients/{id}/subject-access": {
       "get": {
         "operationId": "get_api_patients__id__subject_access",
@@ -34069,6 +34744,112 @@
         ]
       }
     },
+    "/api/record-holds": {
+      "get": {
+        "operationId": "get_api_record_holds",
+        "parameters": [
+          {
+            "description": "Rows to return, 1 to 500. Each list has its own default.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this\nlist and its filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_RecordHold"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/record-holds`: every live hold, oldest first, for review. Paged.",
+        "tags": [
+          "Retention"
+        ]
+      }
+    },
+    "/api/record-holds/{id}/release": {
+      "post": {
+        "operationId": "post_api_record_holds__id__release",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldReason"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_RecordHold"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`POST /api/record-holds/{id}/release`: release one hold, with a reason. The patient's other holds stay. A hold that is\nalready released is a `404`. Audited.",
+        "tags": [
+          "Retention"
+        ]
+      }
+    },
     "/api/referrals": {
       "get": {
         "operationId": "get_api_referrals",
@@ -34938,6 +35719,59 @@
         "summary": "`GET /api/reports/validation-removals?from=&to=`: validation removals, reinstatements and keeps by service,\napart from treatment. No identifiers. Defaults to the last 90 days.",
         "tags": [
           "Reports"
+        ]
+      }
+    },
+    "/api/retention-dispositions/cleared": {
+      "get": {
+        "operationId": "get_api_retention_dispositions_cleared",
+        "parameters": [
+          {
+            "description": "Rows to return, 1 to 500. Each list has its own default.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this\nlist and its filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_Disposition"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/retention-dispositions/cleared`: what may be disposed of now: each patient and class whose latest decision is\n`dispose`, leaving out every patient with a live hold. Paged.",
+        "tags": [
+          "Retention"
         ]
       }
     },
