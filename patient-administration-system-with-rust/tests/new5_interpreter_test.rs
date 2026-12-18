@@ -378,7 +378,7 @@ async fn series_and_hl7_s12_bookings_raise_and_cancel_interpreter_requests() {
     let post_s12 = |msg_id: &str, when: &str| {
         let body = format!(
             "MSH|^~\\&|EMR-{tag}|WARDS|PAS|HOSP|20261207120000||SIU^S12|{msg_id}|P|2.5\r\
-             SCH|P1||||||visit||30|min|^^^{when}\r\
+             SCH|P-{when}||||||visit||30|min|^^^{when}\r\
              PID|1||{mrn}^^^HOSP^MR||Lovelace^Ada||19900115|F\r"
         );
         router.clone().oneshot(

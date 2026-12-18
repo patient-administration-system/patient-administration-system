@@ -1,7 +1,63 @@
 //! Part of [`super`]: scheduling.
 
 use super::*;
+use crate::db::repositories::appointment::AppointmentRepository;
+use crate::db::repositories::placer_id::{MAX_ISSUER, MAX_VALUE, PlacerId, PlacerIdRepository};
 use crate::db::sql::Transact;
+
+/// The sender's own id for the appointment (SCH-1), with its issuer: the OID or the name in the field, or the
+/// sending application and facility when it names neither (FR-259).
+fn placer_of(r: &ResolvedHeader) -> Result<Option<PlacerId>, crate::Error> {
+    let Some(sch) = r.message.segment("SCH") else {
+        return Ok(None);
+    };
+    let part = |n| sch.component_text(1, n).trim().to_string();
+    let value = part(1);
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let (name, oid) = (part(2), part(3));
+    let issuer = if !oid.is_empty() {
+        format!("urn:oid:{oid}")
+    } else if !name.is_empty() {
+        name
+    } else {
+        format!("{}|{}", r.inbound.sending_app, r.inbound.sending_facility)
+    };
+    if value.chars().count() > MAX_VALUE || issuer.chars().count() > MAX_ISSUER {
+        return Err(crate::Error::validation("SCH-1 is too long"));
+    }
+    Ok(Some(PlacerId { issuer, value }))
+}
+
+/// The appointment a message is about: by the sender's id (SCH-1) when it booked it here, else by ours (SCH-2).
+async fn appointment_of(
+    db: &crate::db::sql::Pool,
+    r: &ResolvedHeader,
+    filler: Option<uuid::Uuid>,
+) -> Result<uuid::Uuid, crate::Error> {
+    let placer = placer_of(r)?;
+    let named = match &placer {
+        Some(p) => PlacerIdRepository::find(db, p).await?,
+        None => None,
+    };
+    match (named, filler) {
+        (Some(theirs), Some(ours)) if theirs != ours => {
+            // SCH-2 may be a third system's id. Only an appointment of ours contradicts SCH-1.
+            if AppointmentRepository::find_by_id(db, ours).await?.is_some() {
+                return Err(crate::Error::conflict(
+                    "SCH-1 and SCH-2 name different appointments",
+                ));
+            }
+            Ok(theirs)
+        }
+        (Some(id), _) | (None, Some(id)) => Ok(id),
+        (None, None) if placer.is_some() => {
+            Err(crate::Error::validation("appointment in SCH-1 not found"))
+        }
+        (None, None) => Err(crate::Error::validation("SCH-1 or SCH-2 is required")),
+    }
+}
 
 #[utoipa::path(
     post,
@@ -36,13 +92,16 @@ pub async fn schedule_book(
         return ae(&r.inbound, "SCH-11 and SCH-9 end after the last date held");
     };
 
+    let placer = match placer_of(&r) {
+        Ok(p) => p,
+        Err(e) => return ae(&r.inbound, &client_text(&e)),
+    };
     let person_id = r.person_id;
     let audit_clone = r.audit.clone();
     let result = state
         .db
         .in_txn::<_, Appointment>(|txn| {
             Box::pin(async move {
-                use crate::db::repositories::appointment::AppointmentRepository;
                 AppointmentRepository::lock_patient(txn, person_id).await?;
                 let overlapping =
                     AppointmentRepository::find_overlapping_for_patient(txn, person_id, start, end)
@@ -56,6 +115,9 @@ pub async fn schedule_book(
                 appt.status = AppointmentStatus::Booked;
                 appt.reason = sch.reason.clone();
                 let saved = AppointmentRepository::create(txn, &appt).await?;
+                if let Some(p) = &placer {
+                    PlacerIdRepository::keep(txn, p, saved.id).await?;
+                }
                 crate::interpreter::on_booked(txn, &saved).await?;
                 AuditLogRepository::log(
                     txn,
@@ -116,8 +178,9 @@ pub async fn schedule_reschedule(
         Some(s) => parse_sch(s),
         None => return ae(&r.inbound, "SCH segment missing"),
     };
-    let Some(filler) = sch.filler_id else {
-        return ae(&r.inbound, "SCH-2 (filler appointment id) is required");
+    let filler = match appointment_of(&state.db, &r, sch.filler_id).await {
+        Ok(id) => id,
+        Err(e) => return ae(&r.inbound, &client_text(&e)),
     };
     let Some(start) = sch.start else {
         return ae(&r.inbound, "SCH-11 (start datetime) is required");
@@ -127,7 +190,6 @@ pub async fn schedule_reschedule(
     else {
         return ae(&r.inbound, "SCH-11 and SCH-9 end after the last date held");
     };
-    use crate::db::repositories::appointment::AppointmentRepository;
     // Lock the appointment, verify ownership/status/overlaps, update, audit, and outbox in one transaction (NFR-25).
     enum S13Fail {
         Reject(String),
@@ -246,10 +308,10 @@ pub async fn schedule_modify(
         Some(s) => parse_sch(s),
         None => return ae(&r.inbound, "SCH segment missing"),
     };
-    let Some(filler) = sch.filler_id else {
-        return ae(&r.inbound, "SCH-2 (filler appointment id) is required");
+    let filler = match appointment_of(&state.db, &r, sch.filler_id).await {
+        Ok(id) => id,
+        Err(e) => return ae(&r.inbound, &client_text(&e)),
     };
-    use crate::db::repositories::appointment::AppointmentRepository;
     let existing = match AppointmentRepository::find_by_id(&state.db, filler).await {
         Ok(Some(a)) => a,
         Ok(None) => {
@@ -322,7 +384,65 @@ pub async fn schedule_cancel(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    end_booking(&state, &headers, &body, Ending::Cancelled).await
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/hl7/v2/schedule-delete",
+    tag = "Hl7",
+    summary = "Schedule delete",
+    responses(
+        (status = 200, description = "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment)", body = String, content_type = "text/plain"),
+        (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
+        (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
+    )
+)]
+pub async fn schedule_delete(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: String,
+) -> impl IntoResponse {
+    end_booking(&state, &headers, &body, Ending::Deleted).await
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/hl7/v2/schedule-no-show",
+    tag = "Hl7",
+    summary = "Schedule no show",
+    responses(
+        (status = 200, description = "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment)", body = String, content_type = "text/plain"),
+        (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
+        (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
+    )
+)]
+pub async fn schedule_no_show(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: String,
+) -> impl IntoResponse {
+    end_booking(&state, &headers, &body, Ending::Missed).await
+}
+
+/// How a message says an appointment ended.
+#[derive(Clone, Copy)]
+enum Ending {
+    /// S15.
+    Cancelled,
+    /// S17: its owner deleted it. The record and its history stay here, as a cancelled appointment.
+    Deleted,
+    /// S26.
+    Missed,
+}
+
+async fn end_booking(
+    state: &AppState,
+    headers: &HeaderMap,
+    body: &str,
+    ending: Ending,
+) -> Hl7Response {
+    let r = match resolve_person_or_ack(state, headers, body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
@@ -330,10 +450,10 @@ pub async fn schedule_cancel(
         Some(s) => parse_sch(s),
         None => return ae(&r.inbound, "SCH segment missing"),
     };
-    let Some(filler) = sch.filler_id else {
-        return ae(&r.inbound, "SCH-2 (filler appointment id) is required");
+    let filler = match appointment_of(&state.db, &r, sch.filler_id).await {
+        Ok(id) => id,
+        Err(e) => return ae(&r.inbound, &client_text(&e)),
     };
-    use crate::db::repositories::appointment::AppointmentRepository;
     let existing = match AppointmentRepository::find_by_id(&state.db, filler).await {
         Ok(Some(a)) => a,
         Ok(None) => return ae(&r.inbound, "appointment in SCH-2 not found"),
@@ -342,13 +462,26 @@ pub async fn schedule_cancel(
     if existing.person_id != r.person_id {
         return ae(&r.inbound, "SCH-2 appointment does not match PID patient");
     }
-    // The message does not say who cancelled, so it is not put down to the patient (FR-258).
-    match state
-        .scheduling
-        .cancel(filler, CancellationReason::Other, &r.audit)
-        .await
-    {
-        Ok(_) => aa(&r.inbound, Some(&format!("cancelled filler={filler}"))),
+    let (done, word) = match ending {
+        // The message does not say who cancelled, so it is not put down to the patient (FR-258).
+        Ending::Cancelled | Ending::Deleted => (
+            state
+                .scheduling
+                .cancel(filler, CancellationReason::Other, &r.audit)
+                .await,
+            if matches!(ending, Ending::Deleted) {
+                "deleted"
+            } else {
+                "cancelled"
+            },
+        ),
+        Ending::Missed => (
+            state.scheduling.mark_no_show(filler, &r.audit).await,
+            "missed",
+        ),
+    };
+    match done {
+        Ok(_) => aa(&r.inbound, Some(&format!("{word} filler={filler}"))),
         Err(e) => ae(&r.inbound, &client_text(&e)),
     }
 }

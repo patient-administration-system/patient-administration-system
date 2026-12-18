@@ -153,7 +153,9 @@ For interop with legacy clinical systems, v0.3 added a pipe-delimited HL7 v2 sur
 | POST   | `/api/hl7/v2/schedule-book`        | SIU^S12: book appointment from SCH + PID (start in SCH-11, duration in SCH-9). AA carries the assigned filler uuid in MSA-3. (*v0.16*) |
 | POST   | `/api/hl7/v2/schedule-reschedule`  | SIU^S13: change the time of an appointment identified by SCH-2. Runs an overlap-excluding check so the row's own current window doesn't flag itself. 409 + AE on terminal status or sibling conflict. (*v0.17*) |
 | POST   | `/api/hl7/v2/schedule-modify`      | SIU^S14: update `Appointment.reason` from SCH-7. SCH-11 ignored — use S13 for time changes. (*v0.17*) |
-| POST   | `/api/hl7/v2/schedule-cancel`      | SIU^S15: cancel appointment by filler uuid in SCH-2. 404 + AE if unknown, 409 + AE if already terminal. (*v0.16*) |
+| POST   | `/api/hl7/v2/schedule-cancel`      | SIU^S15: cancel appointment by the sender's id in SCH-1 or filler uuid in SCH-2. 404 + AE if unknown, 409 + AE if already terminal. (*v0.16*) |
+| POST   | `/api/hl7/v2/schedule-delete`      | SIU^S17: cancel an appointment its owner deleted; found as S15. |
+| POST   | `/api/hl7/v2/schedule-no-show`     | SIU^S26: record an appointment as missed; found as S15. |
 
 ### PID segment → Patient mapping
 

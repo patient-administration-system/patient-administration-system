@@ -497,6 +497,8 @@ impl utoipa::Modify for Credentials {
         crate::api::rest::handlers_hl7v2::schedule_reschedule,
         crate::api::rest::handlers_hl7v2::schedule_modify,
         crate::api::rest::handlers_hl7v2::schedule_cancel,
+        crate::api::rest::handlers_hl7v2::schedule_delete,
+        crate::api::rest::handlers_hl7v2::schedule_no_show,
         crate::api::rest::handlers_hl7v2::mfn_staff,
         crate::api::rest::handlers_hl7v2::mfn_location,
         crate::api::rest::handlers_hl7v2::batch,

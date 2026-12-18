@@ -69,6 +69,14 @@ pub(super) fn hl7v2() -> Router<AppState> {
             "/api/hl7/v2/schedule-cancel",
             post(handlers_hl7v2::schedule_cancel),
         )
+        .route(
+            "/api/hl7/v2/schedule-delete",
+            post(handlers_hl7v2::schedule_delete),
+        )
+        .route(
+            "/api/hl7/v2/schedule-no-show",
+            post(handlers_hl7v2::schedule_no_show),
+        )
         .route("/api/hl7/v2/mfn-staff", post(handlers_hl7v2::mfn_staff))
         .route(
             "/api/hl7/v2/mfn-location",

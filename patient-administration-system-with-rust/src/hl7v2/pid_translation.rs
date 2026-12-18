@@ -351,7 +351,8 @@ pub fn parse_hl7_datetime(raw: &str) -> Option<jiff::Timestamp> {
 }
 
 /// Parsed SCH (Schedule Activity Information) segment fields the PAS
-/// SIU handlers care about. SCH-1 placer id (opaque, kept for echo);
+/// SIU handlers care about. SCH-1 placer id (the whole field; the SIU
+/// handlers read its parts, FR-259);
 /// SCH-2 filler id (PAS UUID); SCH-7 reason; SCH-9/10 duration; SCH-11
 /// start datetime.
 #[derive(Debug, Clone)]

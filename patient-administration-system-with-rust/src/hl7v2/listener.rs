@@ -573,7 +573,7 @@ mod tests {
     fn test_route_for_payload_unsupported_types_are_refused_not_added_as_people() {
         // Until 2026-11-17 these fell back to /patient, which has no type check, so a message of any
         // type with a PID made a person. Now the listener answers AR itself.
-        for t in ["SIU^S17", "ORU^R01", "ADT^A99"] {
+        for t in ["SIU^S18", "ORU^R01", "ADT^A99"] {
             let body = format!("MSH|^~\\&|S|F|R|F|20260523120000||{t}|X|P|2.5\rPID|1||MRN-1\r");
             assert_eq!(route_for_payload(&body), None, "{t}");
         }

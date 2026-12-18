@@ -78,6 +78,10 @@ pub const SOURCES: &[Source] = &[
         "noshow_assessments",
         "t.appointment_id IN (SELECT a.id FROM appointments a WHERE a.person_id = $1)",
     ),
+    through(
+        "appointment_placer_ids",
+        "t.appointment_id IN (SELECT a.id FROM appointments a WHERE a.person_id = $1)",
+    ),
     by_person("rebook_offers"),
     by_person("follow_up_tasks"),
     by_person("staff_call_tasks"),

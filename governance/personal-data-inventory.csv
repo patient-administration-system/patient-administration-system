@@ -869,3 +869,7 @@ retention_dispositions,cutoff,none,"Not personal data (structure, status, timest
 retention_dispositions,reason,free-text,"Why records were kept or disposed of, written by an administrator",record
 retention_dispositions,decided_by,staff-identifier,Attribute work to a staff member held by worker-service,record
 retention_dispositions,decided_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+appointment_placer_ids,issuer,none,"Not personal data (structure, status, timestamps, places, templates)",record
+appointment_placer_ids,value,identifier,Another system's id for an appointment it booked; it identifies an appointment about a person,record
+appointment_placer_ids,appointment_id,none,"Not personal data (structure, status, timestamps, places, templates)",record
+appointment_placer_ids,created_at,none,"Not personal data (structure, status, timestamps, places, templates)",record

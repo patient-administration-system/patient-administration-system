@@ -21,6 +21,7 @@ pub mod encounter;
 pub mod facility;
 pub mod letter;
 pub mod outbox;
+pub mod placer_id;
 pub mod rtt;
 pub mod schedule;
 pub mod slot;
@@ -28,3 +29,4 @@ pub mod waitlist;
 
 pub use audit::{AuditLogRepository, UserContext};
 pub use outbox::{DeadLetterRepository, OutboxRepository};
+pub use placer_id::{PlacerId, PlacerIdRepository};

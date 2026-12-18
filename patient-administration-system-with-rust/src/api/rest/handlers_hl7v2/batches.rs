@@ -58,6 +58,8 @@ pub(super) async fn dispatch_inner_to_ack_body(
         ("SIU", "S13") => call!(schedule_reschedule),
         ("SIU", "S14") => call!(schedule_modify),
         ("SIU", "S15") => call!(schedule_cancel),
+        ("SIU", "S17") => call!(schedule_delete),
+        ("SIU", "S26") => call!(schedule_no_show),
         ("MFN", "M02") => call!(mfn_staff),
         ("MFN", "M05") => call!(mfn_location),
         // A type the PAS does not handle is refused, never treated as an add-person (until 2026-11-17 it was).

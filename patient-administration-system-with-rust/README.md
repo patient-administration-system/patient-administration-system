@@ -251,7 +251,9 @@ The table lists the main routes. [`spec/openapi.json`](../spec/openapi.json) has
 | HL7 v2 SIU (v0.16 + v0.17) | POST | `/api/hl7/v2/schedule-book` (ingest SIU^S12 — book appointment from SCH + PID; AA ACK reports the assigned filler id) |
 | | POST | `/api/hl7/v2/schedule-reschedule` (ingest SIU^S13 — change start/end of appointment identified by SCH-2 filler uuid; overlap-excluding check) |
 | | POST | `/api/hl7/v2/schedule-modify` (ingest SIU^S14 — update reason of appointment identified by SCH-2 filler uuid) |
-| | POST | `/api/hl7/v2/schedule-cancel` (ingest SIU^S15 — cancel appointment identified by SCH-2 filler uuid) |
+| | POST | `/api/hl7/v2/schedule-cancel` (ingest SIU^S15 — cancel appointment identified by SCH-1, the sender's id, or SCH-2 filler uuid) |
+| | POST | `/api/hl7/v2/schedule-delete` (ingest SIU^S17 — cancel an appointment its owner deleted) |
+| | POST | `/api/hl7/v2/schedule-no-show` (ingest SIU^S26 — record an appointment as missed) |
 | FHIR R5 | POST | `/fhir` (Bundle; no entry type can be written through it yet, see [below](#fhir-r5)) |
 | | POST | `/fhir/Patient` · `/fhir/Practitioner` · `/fhir/Schedule` · `/fhir/Slot` |
 | | GET · PUT · DELETE | `/fhir/Patient/:id` · `/fhir/Practitioner/:id` · `/fhir/Schedule/:id` · `/fhir/Slot/:id` (last three v0.21) |

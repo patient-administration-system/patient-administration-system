@@ -8,7 +8,7 @@
 use crate::hl7v2::{Message, SegmentRead};
 
 /// (MSH-9.1 message code, MSH-9.2 trigger event, the HTTP path that handles it). The only accepted pairs.
-pub const ROUTES: [(&str, &str, &str); 24] = [
+pub const ROUTES: [(&str, &str, &str); 26] = [
     ("ADT", "A28", "/api/hl7/v2/patient"),
     ("ADT", "A01", "/api/hl7/v2/admit"),
     ("ADT", "A02", "/api/hl7/v2/transfer"),
@@ -33,6 +33,8 @@ pub const ROUTES: [(&str, &str, &str); 24] = [
     ("SIU", "S13", "/api/hl7/v2/schedule-reschedule"),
     ("SIU", "S14", "/api/hl7/v2/schedule-modify"),
     ("SIU", "S15", "/api/hl7/v2/schedule-cancel"),
+    ("SIU", "S17", "/api/hl7/v2/schedule-delete"),
+    ("SIU", "S26", "/api/hl7/v2/schedule-no-show"),
 ];
 
 /// MSH-9.1 and MSH-9.2 (`ADT^A01^ADT_A01` is `("ADT", "A01")`); empty strings when there is no MSH.

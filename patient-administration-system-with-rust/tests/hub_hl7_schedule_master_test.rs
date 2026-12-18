@@ -210,6 +210,8 @@ async fn a_scheduling_message_without_what_it_needs_is_refused_with_an_ae() {
         ("schedule-reschedule", "S13"),
         ("schedule-modify", "S14"),
         ("schedule-cancel", "S15"),
+        ("schedule-delete", "S17"),
+        ("schedule-no-show", "S26"),
     ] {
         let no_sch = format!(
             "MSH|^~\\&|{}|WARDS|PAS|HOSP|20261116120000||SIU^{trigger}|{}|P|2.5\rPID|1||{}^^^HOSP^MR||Lovelace^Ada||19900115|F\r",
@@ -229,6 +231,8 @@ async fn a_scheduling_message_without_what_it_needs_is_refused_with_an_ae() {
         ("schedule-reschedule", "S13"),
         ("schedule-modify", "S14"),
         ("schedule-cancel", "S15"),
+        ("schedule-delete", "S17"),
+        ("schedule-no-show", "S26"),
     ] {
         let url = format!("/api/hl7/v2/{path}");
         let none = post(&w, &url, &siu(&w, trigger, None, Some("20271203093000"))).await;
@@ -388,11 +392,13 @@ async fn a_booking_that_ends_after_the_last_date_held_is_refused_not_a_panic() {
 #[ignore = "needs PostgreSQL"]
 async fn messages_arriving_together_cannot_double_book_a_patient() {
     let w = world().await;
+    // Each booking has an id of its own (SCH-1), so it is the patient's lock that stops the second, not the id.
     let book = async |start: &str| {
+        let own = format!("SCH|{}|", Uuid::new_v4().simple());
         post(
             &w,
             "/api/hl7/v2/schedule-book",
-            &siu(&w, "S12", None, Some(start)),
+            &siu(&w, "S12", None, Some(start)).replace("SCH|P1|", &own),
         )
         .await
     };
@@ -418,4 +424,91 @@ async fn messages_arriving_together_cannot_double_book_a_patient() {
         let wins = [&a, &b].iter().filter(|t| code(t) == "AA").count();
         assert_eq!(wins, 1, "move, day {day}: {a:?} {b:?}");
     }
+}
+
+/// FR-259: a booking another system sent is moved, changed and ended by that system's own id for it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_booking_made_elsewhere_is_followed_by_the_senders_own_id() {
+    let w = world().await;
+    // SCH-1 is the sender's id, SCH-2 what it knows of ours (nothing, unless a test says so).
+    let send = async |event: &str, path: &str, placer: &str, filler: &str, start: &str| {
+        // The database is kept between runs, so each run's "77" is a number of its own.
+        let own = format!("SCH|{}|", placer.replace("77", &w.mrn));
+        let m = siu(&w, event, Some(filler), Some(start)).replace("SCH|P1|", &own);
+        post(&w, &format!("/api/hl7/v2/{path}"), &m).await
+    };
+    let book =
+        async |placer: &str, start: &str| send("S12", "schedule-book", placer, "", start).await;
+    let state = async |id: &str| {
+        let row =
+            w.s.db
+                .one(Stmt::new(
+                    "SELECT status, cancelled_by, start_datetime::text AS start \
+                     FROM appointments WHERE id = $1",
+                    [id.parse::<Uuid>().unwrap().into()],
+                ))
+                .await
+                .unwrap()
+                .unwrap();
+        (
+            row.col::<String>("status").unwrap(),
+            row.col::<Option<String>>("cancelled_by").unwrap(),
+            row.col::<String>("start").unwrap(),
+        )
+    };
+    let north = uuid_in(&book("77^NORTH", "20271201093000").await).unwrap();
+    let south = uuid_in(&book("77^SOUTH", "20271202093000").await).unwrap();
+    let bare = uuid_in(&book("77", "20271203093000").await).unwrap();
+    assert!(north != south && south != bare, "one id, three issuers");
+
+    let moved = send(
+        "S13",
+        "schedule-reschedule",
+        "77^NORTH",
+        "",
+        "20271204110000",
+    )
+    .await;
+    assert_eq!(code(&moved), "AA", "{moved:?}");
+    assert!(state(&north).await.2.starts_with("2027-12-04 11:00"));
+    assert!(
+        state(&south).await.2.starts_with("2027-12-02"),
+        "not SOUTH's"
+    );
+    let changed = send("S14", "schedule-modify", "77^NORTH", "", "").await;
+    assert_eq!(code(&changed), "AA", "{changed:?}");
+
+    // Another issuer's 77 is nobody's here; two ids that disagree are refused; a stranger's SCH-2 is not ours.
+    let east = send("S15", "schedule-cancel", "77^EAST", "", "").await;
+    assert!(east.contains("appointment in SCH-1 not found"), "{east:?}");
+    let torn = send("S15", "schedule-cancel", "77^NORTH", &south, "").await;
+    assert!(torn.contains("name different appointments"), "{torn:?}");
+    let none = send("S15", "schedule-cancel", "", "", "").await;
+    assert!(none.contains("SCH-1 or SCH-2 is required"), "{none:?}");
+    assert_eq!(state(&north).await.0, "booked");
+
+    // A live id is not booked twice, and is free again once its appointment is cancelled.
+    let twice = book("77^NORTH", "20271210093000").await;
+    assert!(twice.contains("SCH-1 already names"), "{twice:?}");
+    let theirs = Uuid::new_v4().to_string();
+    let ended = send("S15", "schedule-cancel", "77^NORTH", &theirs, "").await;
+    assert_eq!(code(&ended), "AA", "{ended:?}");
+    assert_eq!(state(&north).await.0, "cancelled");
+    let anew = uuid_in(&book("77^NORTH", "20271210093000").await).unwrap();
+    assert_ne!(anew, north);
+
+    let missed = send("S26", "schedule-no-show", "77^SOUTH", "", "").await;
+    assert_eq!(code(&missed), "AA", "{missed:?}");
+    assert_eq!(state(&south).await.0, "no_show");
+    let deleted = send("S17", "schedule-delete", "77", "", "").await;
+    assert_eq!(code(&deleted), "AA", "{deleted:?}");
+    let (status, by, _) = state(&bare).await;
+    assert_eq!(
+        (status.as_str(), by.as_deref()),
+        ("cancelled", Some("system"))
+    );
+
+    let long = book(&"9".repeat(201), "20271211093000").await;
+    assert!(long.contains("SCH-1 is too long"), "{long:?}");
 }

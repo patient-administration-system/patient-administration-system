@@ -450,6 +450,8 @@ async fn a_batch_routes_every_supported_type_and_refuses_the_rest() {
         ("SIU", "S13"),
         ("SIU", "S14"),
         ("SIU", "S15"),
+        ("SIU", "S17"),
+        ("SIU", "S26"),
         ("MFN", "M02"),
         ("MFN", "M05"),
         ("ORU", "R01"),
