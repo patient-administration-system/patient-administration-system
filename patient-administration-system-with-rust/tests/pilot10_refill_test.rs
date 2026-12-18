@@ -257,11 +257,11 @@ async fn a_small_cell_is_withheld_whole_and_no_identifier_appears() {
     for r in &rb {
         refill(&s, r).await;
     }
-    let rs = releases(&s, &small, 3, 5).await;
+    let rs = releases(&s, &small, 6, 5).await;
     for r in &rs {
         refill(&s, r).await;
     }
-    let ro = releases(&s, &other, 2, 5).await;
+    let ro = releases(&s, &other, 5, 5).await;
     for r in &ro {
         refill(&s, r).await;
     }
@@ -276,7 +276,7 @@ async fn a_small_cell_is_withheld_whole_and_no_identifier_appears() {
     }
     assert_eq!(cell(&rep, "specialty", &big).resolved, Some(12));
     assert!(
-        rep.total_resolved >= 17,
+        rep.total_resolved.is_some_and(|n| n >= 23),
         "the total counts the withheld cells too"
     );
 

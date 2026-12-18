@@ -141,8 +141,8 @@ async fn a_cell_under_k_is_withheld_not_zero_and_the_totals_reconcile() {
         format!("d{}", short()),
     );
     w.book(&a, 12, 9).await;
-    w.book(&b, 3, 9).await;
-    w.book(&c, 2, 9).await;
+    w.book(&b, 6, 9).await;
+    w.book(&c, 5, 9).await;
     w.book(&d, 15, 9).await;
     let (from, to) = w.window();
     let r =
@@ -160,8 +160,8 @@ async fn a_cell_under_k_is_withheld_not_zero_and_the_totals_reconcile() {
     }
     assert_eq!(r.suppressed_cells, 2);
     // The grand total is the true count of every appointment in the range, shown or not.
-    assert_eq!(r.total, w.count_in_window().await);
-    assert_eq!(r.total, 12 + 3 + 2 + 15);
+    assert_eq!(r.total, Some(w.count_in_window().await));
+    assert_eq!(r.total, Some(12 + 6 + 5 + 15));
     let shown: i64 = r
         .cells
         .iter()
@@ -199,7 +199,45 @@ async fn one_hidden_cell_cannot_be_read_off_the_total() {
     );
     assert_eq!(cell(&r, "specialty", &c).count, Some(15));
     // total - visible = 15 hidden between two cells: it does not say which is 3.
-    assert_eq!(r.total - 15, 15);
+    assert_eq!(r.total, Some(30));
+}
+
+/// SEC-12: a total, or the same question asked by one dimension, must not give a small cell away.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn neither_a_total_nor_a_margin_gives_a_small_cell_away() {
+    let w = world().await;
+    let (a, b) = (format!("a{}", short()), format!("b{}", short()));
+    let (from, to) = w.window();
+    let by = async |dims: &[Dim]| {
+        w.s.analytics
+            .outcomes(dims, Some(from), Some(to), None)
+            .await
+            .unwrap()
+    };
+    // Three appointments in the whole window: the total would be the hidden cell.
+    w.book(&a, 3, 9).await;
+    let alone = by(&[Dim::Specialty]).await;
+    assert!(cell(&alone, "specialty", &a).suppressed);
+    assert_eq!(alone.total, None, "a total of 3 is the cell of 3");
+
+    // Now 3 in the morning and 12 in the afternoon at one clinic, 15 and 20 at the other.
+    w.book(&a, 12, 14).await;
+    w.book(&b, 15, 9).await;
+    w.book(&b, 20, 14).await;
+    let margin = by(&[Dim::Specialty]).await;
+    assert_eq!(cell(&margin, "specialty", &a).count, Some(15));
+    let both = by(&[Dim::Specialty, Dim::TimeOfDay]).await;
+    let afternoon = both
+        .cells
+        .iter()
+        .find(|c| c.dims[0].1 == a && c.dims[1].1 == "afternoon")
+        .unwrap();
+    assert!(
+        afternoon.suppressed,
+        "15 at the clinic less 12 in the afternoon would be the 3 in the morning"
+    );
+    assert_eq!(both.total, Some(50));
 }
 
 #[tokio::test]
@@ -321,14 +359,14 @@ async fn age_band_deprivation_time_of_day_and_unknown_are_dimensions() {
         "people with no bands are counted as unknown, so totals reconcile: {:?}",
         r.cells
     );
-    assert_eq!(r.total, 23);
+    assert_eq!(r.total, Some(23));
 
     let t =
         w.s.analytics
             .outcomes(&[Dim::TimeOfDay], Some(from), Some(to), None)
             .await
             .unwrap();
-    assert_eq!(t.total, 23);
+    assert_eq!(t.total, Some(23));
     assert!(t.cells.iter().any(|c| c.dims[0].1 == "morning"
         || c.dims[0].1 == "afternoon"
         || c.dims[0].1 == "evening"));

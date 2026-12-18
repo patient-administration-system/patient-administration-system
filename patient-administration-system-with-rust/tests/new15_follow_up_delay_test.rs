@@ -57,7 +57,18 @@ async fn overdue_and_on_time_follow_ups_are_counted_apart_booked_and_not() {
     let svc = FollowUpDelayService::new(state.db.clone());
     let tz = patient_administration_system::inbound::messages::timezone().unwrap();
     let today = Timestamp::now().to_zoned_datetime(tz.clone()).date();
-    let before = svc.report(today, 10).await.unwrap();
+    // Counted here and not read from the report, which withholds a total under 10.
+    let before: i64 = state
+        .db
+        .one(Stmt::text(
+            "SELECT count(*)::bigint AS n FROM waitlist_entries \
+             WHERE follow_up_target IS NOT NULL AND status IN ('waiting','booked')",
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .col("n")
+        .unwrap();
 
     // Ten waited eight weeks against a four-week target: 100% delayed, not booked.
     for _ in 0..10 {
@@ -86,8 +97,8 @@ async fn overdue_and_on_time_follow_ups_are_counted_apart_booked_and_not() {
 
     let after = svc.report(today, 10).await.unwrap();
     assert_eq!(
-        after.total - before.total,
-        20,
+        after.total,
+        Some(before + 20),
         "every entry with a target is counted once"
     );
     assert!(

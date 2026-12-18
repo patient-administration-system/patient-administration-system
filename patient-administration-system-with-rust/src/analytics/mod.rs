@@ -5,9 +5,9 @@
 //!
 //! - **Suppression.** A cell under `k` (default `PAS_ANALYTICS_K`, 10) is not shown: its count is withheld,
 //!   not shown as zero. A caller can ask for a larger `k`, never a smaller one.
-//! - **No differencing.** The grand total is published so the feed reconciles; so that a single hidden cell
-//!   cannot be read off as `total - sum(visible)`, if exactly one cell is suppressed the smallest other cell
-//!   is suppressed with it (secondary suppression).
+//! - **No subtraction.** The grand total is published so the feed reconciles, unless it is itself under `k`.
+//!   So that a hidden cell cannot be read off as a total minus the visible cells, others are suppressed with it
+//!   ([`suppress_with_margins`]: the grand total, and the row and column totals another query would give).
 //! - **Unknown is a value.** An appointment missing a dimension counts under `unknown`, so totals reconcile.
 //!
 //! Age band and deprivation quintile come from `person_demographics`, which an upstream job fills with the
@@ -25,7 +25,9 @@ mod budget;
 mod demographics;
 mod dims;
 mod reports;
+mod suppression;
 pub use dims::*;
+pub use suppression::{shown_total, suppress, suppress_with_margins};
 
 pub struct AnalyticsService {
     db: Pool,
@@ -98,7 +100,7 @@ mod tests {
             k: 10,
             from: Timestamp::now(),
             to: Timestamp::now(),
-            total: 0,
+            total: Some(0),
             suppressed_cells: 1,
             cells: vec![
                 Cell {

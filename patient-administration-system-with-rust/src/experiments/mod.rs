@@ -146,7 +146,9 @@ pub struct ReadoutCell {
 pub struct Readout {
     pub experiment_id: Uuid,
     pub k: i64,
-    pub total_assigned: i64,
+    /// `None` when it is itself a group under `k` (FR-90).
+    #[schema(required = true)]
+    pub total_assigned: Option<i64>,
     pub suppressed_cells: usize,
     pub cells: Vec<ReadoutCell>,
 }
@@ -403,7 +405,7 @@ impl ExperimentService {
         Ok(Readout {
             experiment_id: id,
             k,
-            total_assigned: total,
+            total_assigned: crate::analytics::shown_total(total, k),
             suppressed_cells: cells.iter().filter(|c| c.suppressed).count(),
             cells,
         })

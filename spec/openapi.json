@@ -2437,7 +2437,7 @@
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
           "data": {
-            "description": "The report: one cell per (booked, band), small ones withheld, and the true total.",
+            "description": "The report: one cell per (booked, band), small ones withheld, and the total.",
             "properties": {
               "as_of": {
                 "format": "date",
@@ -2454,9 +2454,12 @@
                 "type": "integer"
               },
               "total": {
-                "description": "Every follow-up entry with a target that is waiting or booked.",
+                "description": "Every follow-up entry with a target that is waiting or booked. `None` when it is itself a group under `k`\n(FR-90).",
                 "format": "int64",
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -5128,8 +5131,12 @@
                 "type": "integer"
               },
               "total_assigned": {
+                "description": "`None` when it is itself a group under `k` (FR-90).",
                 "format": "int64",
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -12395,8 +12402,12 @@
                 "type": "string"
               },
               "total_resolved": {
+                "description": "`None`, with the overall rate, when it is itself a group under `k` (FR-90).",
                 "format": "int64",
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -12465,9 +12476,12 @@
                 "type": "string"
               },
               "total": {
-                "description": "Every appointment in the range, counted or not: what the cells reconcile to.",
+                "description": "Every appointment in the range, counted or not: what the cells reconcile to. `None` when it is itself a\ngroup under `k` (FR-90).",
                 "format": "int64",
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -15032,7 +15046,7 @@
         "type": "object"
       },
       "DelayReport": {
-        "description": "The report: one cell per (booked, band), small ones withheld, and the true total.",
+        "description": "The report: one cell per (booked, band), small ones withheld, and the total.",
         "properties": {
           "as_of": {
             "format": "date",
@@ -15049,9 +15063,12 @@
             "type": "integer"
           },
           "total": {
-            "description": "Every follow-up entry with a target that is waiting or booked.",
+            "description": "Every follow-up entry with a target that is waiting or booked. `None` when it is itself a group under `k`\n(FR-90).",
             "format": "int64",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -19079,8 +19096,12 @@
             "type": "integer"
           },
           "total_assigned": {
+            "description": "`None` when it is itself a group under `k` (FR-90).",
             "format": "int64",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -22544,8 +22565,12 @@
             "type": "string"
           },
           "total_resolved": {
+            "description": "`None`, with the overall rate, when it is itself a group under `k` (FR-90).",
             "format": "int64",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -22591,9 +22616,12 @@
             "type": "string"
           },
           "total": {
-            "description": "Every appointment in the range, counted or not: what the cells reconcile to.",
+            "description": "Every appointment in the range, counted or not: what the cells reconcile to. `None` when it is itself a\ngroup under `k` (FR-90).",
             "format": "int64",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [

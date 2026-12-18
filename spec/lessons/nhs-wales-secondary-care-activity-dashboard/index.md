@@ -147,7 +147,7 @@ CAS-6 records that a dashboard page was never built, and I found no call to `/ap
 | G2 | `attended` counts `arrived` as well as `fulfilled` | same | Someone who arrived and was not seen counts as seen. (DHCW counts "arrived late and could not be seen" as *did not attend*; from July 2026 its code `01` requires "was seen".) |
 | G3 | `suppress` hides one extra cell when exactly one is hidden, but the **true total is always published**. With a single cell under k there is nothing else to hide, so the total **is** the hidden count. With several dimensions, cells are treated as one flat list, so a row's or column's own total is not protected | `analytics/dims.rs` `suppress`, `analytics/reports.rs` `outcomes` | A narrow window gives away a small number. FR-90 requires the total, so the requirement needs changing with the code. The refill report has the same shape, and judges a cell by its base alone: 1 refilled of 12 is shown |
 
-G3 is a privacy fault in what exists today, whatever is decided about dashboards.
+G3 is a privacy fault in what exists today, whatever is decided about dashboards. **Fixed 2026-12-18 (SEC-12, FR-90)** for totals and margins; the refill rate with a small numerator is still shown. G1 and G2 stand.
 
 ## Advice: how to build it
 

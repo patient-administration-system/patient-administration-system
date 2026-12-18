@@ -7470,7 +7470,7 @@ export interface components {
      *     an RFC 9457 problem: see [`problem`].
      */
     ApiResponse_DelayReport: {
-      /** @description The report: one cell per (booked, band), small ones withheld, and the true total. */
+      /** @description The report: one cell per (booked, band), small ones withheld, and the total. */
       data?: {
         /** Format: date */
         as_of: string;
@@ -7479,9 +7479,10 @@ export interface components {
         k: number;
         /**
          * Format: int64
-         * @description Every follow-up entry with a target that is waiting or booked.
+         * @description Every follow-up entry with a target that is waiting or booked. `None` when it is itself a group under `k`
+         *     (FR-90).
          */
-        total: number;
+        total: number | null;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -8406,8 +8407,11 @@ export interface components {
         /** Format: int64 */
         k: number;
         suppressed_cells: number;
-        /** Format: int64 */
-        total_assigned: number;
+        /**
+         * Format: int64
+         * @description `None` when it is itself a group under `k` (FR-90).
+         */
+        total_assigned: number | null;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -10774,8 +10778,11 @@ export interface components {
         suppressed_cells: number;
         /** Format: date-time */
         to: string;
-        /** Format: int64 */
-        total_resolved: number;
+        /**
+         * Format: int64
+         * @description `None`, with the overall rate, when it is itself a group under `k` (FR-90).
+         */
+        total_resolved: number | null;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -10797,9 +10804,10 @@ export interface components {
         to: string;
         /**
          * Format: int64
-         * @description Every appointment in the range, counted or not: what the cells reconcile to.
+         * @description Every appointment in the range, counted or not: what the cells reconcile to. `None` when it is itself a
+         *     group under `k` (FR-90).
          */
-        total: number;
+        total: number | null;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -11772,7 +11780,7 @@ export interface components {
       decision: string;
       note?: string | null;
     };
-    /** @description The report: one cell per (booked, band), small ones withheld, and the true total. */
+    /** @description The report: one cell per (booked, band), small ones withheld, and the total. */
     DelayReport: {
       /** Format: date */
       as_of: string;
@@ -11781,9 +11789,10 @@ export interface components {
       k: number;
       /**
        * Format: int64
-       * @description Every follow-up entry with a target that is waiting or booked.
+       * @description Every follow-up entry with a target that is waiting or booked. `None` when it is itself a group under `k`
+       *     (FR-90).
        */
-      total: number;
+      total: number | null;
     };
     /** @description The answer to a delete. */
     Deleted: {
@@ -13234,8 +13243,11 @@ export interface components {
       /** Format: int64 */
       k: number;
       suppressed_cells: number;
-      /** Format: int64 */
-      total_assigned: number;
+      /**
+       * Format: int64
+       * @description `None` when it is itself a group under `k` (FR-90).
+       */
+      total_assigned: number | null;
     };
     ReadoutCell: {
       /** Format: int64 */
@@ -14425,8 +14437,11 @@ export interface components {
       suppressed_cells: number;
       /** Format: date-time */
       to: string;
-      /** Format: int64 */
-      total_resolved: number;
+      /**
+       * Format: int64
+       * @description `None`, with the overall rate, when it is itself a group under `k` (FR-90).
+       */
+      total_resolved: number | null;
     };
     "analytics.Report": {
       cells: components["schemas"]["Cell"][];
@@ -14440,9 +14455,10 @@ export interface components {
       to: string;
       /**
        * Format: int64
-       * @description Every appointment in the range, counted or not: what the cells reconcile to.
+       * @description Every appointment in the range, counted or not: what the cells reconcile to. `None` when it is itself a
+       *     group under `k` (FR-90).
        */
-      total: number;
+      total: number | null;
     };
     "audit.Entry": {
       action: string;

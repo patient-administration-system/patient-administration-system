@@ -35,6 +35,17 @@ test("the inspector lands on the anonymous figures, and a small group shows as w
   expect(await serious(page)).toEqual([]);
 });
 
+test("a total that is itself a small group is withheld, not shown as a number or as null", async ({ page }) => {
+  await keycloakLogin(page, "inspector");
+  await page.goto("/en-001/inspector?report=outcomes&days=7");
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("tbody tr")).toContainText("Withheld");
+  const summary = page.getByTestId("summary");
+  await expect(summary).toContainText("–");
+  await expect(summary).not.toContainText(/null|NaN/);
+  expect(await serious(page)).toEqual([]);
+});
+
 test("the refill report, split two ways, as percentages", async ({ page }) => {
   await keycloakLogin(page, "inspector");
   await page.goto("/en-001/inspector");

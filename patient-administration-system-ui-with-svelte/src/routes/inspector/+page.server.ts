@@ -36,7 +36,8 @@ export const load: PageServerLoad = async ({ locals, fetch, url }) => {
 
   let columns: Column[];
   let rows: Row[];
-  let summary: { total: number; suppressed: number; k: number; overall: number | null };
+  // A total that is itself a small group is withheld too (FR-90).
+  let summary: { total: number | null; suppressed: number; k: number; overall: number | null };
   if (report === "outcomes") {
     const r = await fromPas(appointmentOutcomes(f, by, from, to));
     columns = [{ key: "count", share: false }];

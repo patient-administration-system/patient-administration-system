@@ -1,8 +1,10 @@
 # Differencing across analytics queries (CAP-11): what is and is not prevented
 
-Each answer from the analytics feed hides cells under k (10, never below 5) and, if exactly one cell is hidden, hides the smallest other cell too, so a single answer cannot be subtracted from its own total.
+Each answer from the analytics feed hides cells under k (10, never below 5), and hides more cells until no small one, and no group of hidden ones that together are under k, can be read off a total by subtraction (FR-90, SEC-12). A total that is itself under k is withheld. The totals protected are the answer's own grand total and the row, column and higher totals the same caller would get by asking the same question with fewer dimensions.
 
-**Not prevented:** someone who may ask many differently shaped questions can subtract one answer from another. A window that differs by a week, or a split that adds a dimension, can recover a cell that was hidden. No rule on one answer fixes that for a free-form feed.
+Before 2026-12-18 only a single hidden cell was paired with another, and the total was always published. So a report with one cell of 3 gave the 3 as its total, and asking by two dimensions and then by one gave a hidden cell by subtraction.
+
+**Not prevented:** someone who may ask many differently shaped questions can subtract one answer from another. A window that differs by a week, a larger k, or a split by a different dimension can recover a cell that was hidden, and so can solving several totals together. No rule on one answer fixes that for a free-form feed.
 
 ## What the PAS does about it
 

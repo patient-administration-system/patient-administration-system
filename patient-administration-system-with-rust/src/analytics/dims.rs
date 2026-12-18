@@ -76,8 +76,10 @@ pub struct Report {
     pub k: i64,
     pub from: Timestamp,
     pub to: Timestamp,
-    /// Every appointment in the range, counted or not: what the cells reconcile to.
-    pub total: i64,
+    /// Every appointment in the range, counted or not: what the cells reconcile to. `None` when it is itself a
+    /// group under `k` (FR-90).
+    #[schema(required = true)]
+    pub total: Option<i64>,
     pub suppressed_cells: usize,
     pub cells: Vec<Cell>,
 }
@@ -101,35 +103,6 @@ impl Report {
         }
         out
     }
-}
-
-/// Apply primary and secondary suppression to `(dims, true count)` rows. Pure, so it is easy to test.
-pub fn suppress(rows: Vec<(Vec<(String, String)>, i64)>, k: i64) -> Vec<Cell> {
-    let mut cells: Vec<Cell> = rows
-        .into_iter()
-        .map(|(dims, n)| {
-            let hide = n < k;
-            Cell {
-                dims,
-                count: (!hide).then_some(n),
-                suppressed: hide,
-            }
-        })
-        .collect();
-    // One hidden cell would be total minus the rest: hide the smallest visible one with it.
-    if cells.iter().filter(|c| c.suppressed).count() == 1
-        && let Some(i) = cells
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| !c.suppressed)
-            .min_by_key(|(_, c)| c.count)
-            .map(|(i, _)| i)
-        && let Some(cell) = cells.get_mut(i)
-    {
-        cell.count = None;
-        cell.suppressed = true;
-    }
-    cells
 }
 
 /// Dimensions for the refill-rate report (PILOT-10).
@@ -208,7 +181,9 @@ pub struct RefillReport {
     pub k: i64,
     pub from: Timestamp,
     pub to: Timestamp,
-    pub total_resolved: i64,
+    /// `None`, with the overall rate, when it is itself a group under `k` (FR-90).
+    #[schema(required = true)]
+    pub total_resolved: Option<i64>,
     #[schema(required = true)]
     pub overall_refill_rate: Option<f64>,
     pub suppressed_cells: usize,

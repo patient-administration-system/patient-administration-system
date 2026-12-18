@@ -357,12 +357,12 @@ async fn the_readout_splits_by_quintile_and_language_and_withholds_small_cells_w
     let start = Timestamp::now() + patient_administration_system::time::days(30);
     let mut ids = Vec::new();
     // Variant A, quintile 1, English: 12 patients, 10 attended and 2 missed. Variant B: 12, 6 attended, 6 missed.
-    // Plus 3 and 2 in quintile 5 (too few to show; two hidden cells, so no secondary suppression).
+    // Plus 6 and 5 in quintile 5: too few to show, and together enough that nothing more need be hidden.
     for (variant, quintile, n, attended) in [
         ("A", 1i16, 12, 10),
         ("B", 1, 12, 6),
-        ("A", 5, 3, 3),
-        ("B", 5, 2, 1),
+        ("A", 5, 6, 6),
+        ("B", 5, 5, 1),
     ] {
         for i in 0..n {
             let person = Uuid::new_v4();
@@ -395,7 +395,7 @@ async fn the_readout_splits_by_quintile_and_language_and_withholds_small_cells_w
     }
     let r = s.experiments.readout(exp, Some(1)).await.unwrap();
     assert_eq!(r.k, 10, "k cannot be lowered");
-    assert_eq!(r.total_assigned, 29);
+    assert_eq!(r.total_assigned, Some(35));
     let cell = |v: &str, q: &str| {
         r.cells
             .iter()
@@ -417,7 +417,7 @@ async fn the_readout_splits_by_quintile_and_language_and_withholds_small_cells_w
     let a5 = cell("A", "5");
     assert!(
         a5.suppressed && a5.assigned.is_none() && a5.attendance_rate.is_none(),
-        "three is too few to show"
+        "six is too few to show"
     );
     // No identifier anywhere.
     let json = serde_json::to_string(&r).unwrap();

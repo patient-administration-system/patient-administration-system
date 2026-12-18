@@ -658,8 +658,8 @@ async fn the_fairness_audit_backtests_by_quintile_and_language_withholds_small_c
     for (q, missed, n) in [
         (1i16, false, 14),
         (5, true, 12),
-        (3, true, 3),
-        (2, false, 2),
+        (3, true, 6),
+        (2, false, 5),
     ] {
         for _ in 0..n {
             let person = Uuid::new_v4();
@@ -695,11 +695,11 @@ async fn the_fairness_audit_backtests_by_quintile_and_language_withholds_small_c
             && q5["calibration_gap"].as_f64().unwrap() < 0.0,
         "a plain model under-predicts a group that always misses"
     );
-    assert_eq!(cell("3")["suppressed"], true, "three is too few to show");
+    assert_eq!(cell("3")["suppressed"], true, "six is too few to show");
     assert_eq!(
         cell("2")["suppressed"],
         true,
-        "so is two (and two hidden cells means no secondary suppression)"
+        "so is five (and together they are enough that nothing more need be hidden)"
     );
     assert!(
         cell("3").get("mean_predicted").is_none(),

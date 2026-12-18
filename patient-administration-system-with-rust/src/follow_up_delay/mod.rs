@@ -19,7 +19,7 @@ use patient_administration_system_domain::arith::checked_sum;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::analytics::{Cell, suppress};
+use crate::analytics::{Cell, shown_total, suppress};
 use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::validation::named_person;
 use crate::{Error, Result};
@@ -52,13 +52,15 @@ pub fn band(percent: i64) -> &'static str {
     }
 }
 
-/// The report: one cell per (booked, band), small ones withheld, and the true total.
+/// The report: one cell per (booked, band), small ones withheld, and the total.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct DelayReport {
     pub as_of: Date,
     pub k: i64,
-    /// Every follow-up entry with a target that is waiting or booked.
-    pub total: i64,
+    /// Every follow-up entry with a target that is waiting or booked. `None` when it is itself a group under `k`
+    /// (FR-90).
+    #[schema(required = true)]
+    pub total: Option<i64>,
     pub cells: Vec<Cell>,
 }
 
@@ -170,7 +172,7 @@ impl FollowUpDelayService {
         Ok(DelayReport {
             as_of: today,
             k,
-            total,
+            total: shown_total(total, k),
             cells,
         })
     }

@@ -571,8 +571,8 @@ http
         ),
       );
     }
-    // The privacy-safe analytics feed (CAP-11), as the aggregates-only page reads it (FR-244): two groups shown and
-    // one withheld, for whatever splits were asked.
+    // The privacy-safe analytics feed (CAP-11), as the aggregates-only page reads it (FR-244): one group shown and
+    // the others withheld, for whatever splits were asked.
     if (url.pathname === "/api/analytics/appointment-outcomes" || url.pathname === "/api/analytics/refill-rates") {
       const by = (url.searchParams.get("group_by") ?? "").split(",").filter(Boolean);
       const SAMPLE: Record<string, string[]> = {
@@ -584,6 +584,8 @@ http
       const from = url.searchParams.get("from") ?? "2026-11-10T00:00:00Z";
       const to = url.searchParams.get("to") ?? "2026-12-10T00:00:00Z";
       if (url.pathname.endsWith("appointment-outcomes")) {
+        // A short window holds one small group and nothing else: its total is withheld with it (FR-90).
+        const small = Date.parse(to) - Date.parse(from) <= 7 * 86_400_000;
         const report: S["ApiResponse_analytics.Report"] = {
           success: true,
           data: {
@@ -591,13 +593,15 @@ http
             from,
             to,
             k: 10,
-            total: 1234,
-            suppressed_cells: 1,
-            cells: [
-              { dims: dims(0), count: 1100, suppressed: false },
-              { dims: dims(1), count: 128, suppressed: false },
-              { dims: dims(2), count: null, suppressed: true },
-            ],
+            total: small ? null : 1234,
+            suppressed_cells: small ? 1 : 2,
+            cells: small
+              ? [{ dims: dims(0), count: null, suppressed: true }]
+              : [
+                  { dims: dims(0), count: 1100, suppressed: false },
+                  { dims: dims(1), count: null, suppressed: true },
+                  { dims: dims(2), count: null, suppressed: true },
+                ],
           },
         };
         return res.end(JSON.stringify(report));
@@ -611,7 +615,7 @@ http
           k: 10,
           total_resolved: 300,
           overall_refill_rate: 0.6,
-          suppressed_cells: 1,
+          suppressed_cells: 2,
           cells: [
             {
               dims: dims(0),
@@ -623,11 +627,11 @@ http
             },
             {
               dims: dims(1),
-              resolved: 95,
-              refilled: 30,
-              refill_rate: 0.316,
-              early_release_share: 0.5,
-              suppressed: false,
+              resolved: null,
+              refilled: null,
+              refill_rate: null,
+              early_release_share: null,
+              suppressed: true,
             },
             {
               dims: dims(2),

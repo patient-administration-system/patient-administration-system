@@ -78,7 +78,7 @@ impl AnalyticsService {
             data.push((dims, n));
             extra.push((refilled, early));
         }
-        let flags = suppress(data, k);
+        let flags = suppress_with_margins(data, k);
         let cells: Vec<RefillCell> = flags
             .into_iter()
             .zip(extra)
@@ -106,8 +106,8 @@ impl AnalyticsService {
             k,
             from,
             to,
-            total_resolved: total,
-            overall_refill_rate: rate(total_refilled, total),
+            total_resolved: shown_total(total, k),
+            overall_refill_rate: shown_total(total, k).and_then(|n| rate(total_refilled, n)),
             suppressed_cells: cells.iter().filter(|c| c.suppressed).count(),
             cells,
         })
@@ -177,13 +177,13 @@ impl AnalyticsService {
             total = crate::arith::add("report total", total, n)?;
             data.push((dims, n));
         }
-        let cells = suppress(data, k);
+        let cells = suppress_with_margins(data, k);
         Ok(Report {
             group_by: group_by.iter().map(|d| d.name().to_string()).collect(),
             k,
             from,
             to,
-            total,
+            total: shown_total(total, k),
             suppressed_cells: cells.iter().filter(|c| c.suppressed).count(),
             cells,
         })
