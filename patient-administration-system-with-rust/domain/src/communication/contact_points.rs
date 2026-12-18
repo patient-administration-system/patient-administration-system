@@ -25,6 +25,14 @@ fn text<'a>(cp: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
+/// Whether the contact point is marked with this use. FHIR calls the field `use`; person-service's own record calls
+/// it `use_type`. Either may say it.
+fn marked(cp: &Value, wanted: &str) -> bool {
+    ["use", "use_type"]
+        .iter()
+        .any(|key| text(cp, key).is_some_and(|u| u.eq_ignore_ascii_case(wanted)))
+}
+
 /// A FHIR date or date-time as a day. A year alone, or a year and month, is the first day it covers when
 /// `start` and the last when not. `None` when it cannot be read.
 fn day(s: &str, start: bool) -> Option<Date> {
@@ -52,7 +60,7 @@ fn day(s: &str, start: bool) -> Option<Date> {
 /// Whether the record lets this contact point be used on `today`. A period that cannot be read counts as
 /// not usable: a message that is not sent can be followed up, one sent to a stranger cannot be taken back.
 pub fn usable(cp: &Value, today: Date) -> bool {
-    if text(cp, "use").is_some_and(|u| u.eq_ignore_ascii_case("old")) {
+    if marked(cp, "old") {
         return false;
     }
     let Some(period) = cp.get("period").filter(|p| !p.is_null()) else {
@@ -93,10 +101,7 @@ pub fn choose(person: &Value, kind: Kind, today: Date) -> Option<String> {
             continue;
         }
         // A text goes to a mobile before a number of another use; an email has no such preference.
-        let not_mobile = u8::from(
-            kind == Kind::Phone
-                && !text(cp, "use").is_some_and(|u| u.eq_ignore_ascii_case("mobile")),
-        );
+        let not_mobile = u8::from(kind == Kind::Phone && !marked(cp, "mobile"));
         // RCA-DECL-1: a contact point with no rank comes after every ranked one.
         let rank = cp.get("rank").and_then(Value::as_u64).unwrap_or(u64::MAX);
         let key = (not_mobile, rank, index);
@@ -139,6 +144,15 @@ mod tests {
                 { "system": "phone", "value": "222" }
             ])),
             Some("222".into())
+        );
+        // Person-service's own name for the mark counts as well.
+        assert_eq!(
+            phone(json!([
+                { "system": "phone", "value": "111", "use_type": "old" },
+                { "system": "phone", "value": "222", "use_type": "home" },
+                { "system": "phone", "value": "333", "use_type": "mobile" }
+            ])),
+            Some("333".into())
         );
         // Its period ended yesterday: skipped. Ends today: still good. Starts tomorrow: not yet.
         for (period, expect) in [

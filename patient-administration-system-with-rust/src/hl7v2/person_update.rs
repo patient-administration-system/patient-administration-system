@@ -74,7 +74,9 @@ fn lay_phone(items: &mut Vec<Value>, phone: Value) {
     }
     let home = items.iter_mut().find(|i| {
         text(i, "system").as_deref() == Some("phone")
-            && matches!(text(i, "use").as_deref(), None | Some("home"))
+            && text(i, "use")
+                .or_else(|| text(i, "use_type"))
+                .is_none_or(|u| u.eq_ignore_ascii_case("home"))
     });
     match home.and_then(Value::as_object_mut) {
         Some(held) => {
@@ -171,6 +173,18 @@ mod tests {
         let quotes = r#"PID|1||123^^^HOSP||""||""|""|||""||"""#;
         assert_eq!(lay(held.clone(), quotes), held);
         assert_eq!(lay(held.clone(), "PID|1||123^^^HOSP|||||U"), held);
+    }
+
+    /// person-service writes the use of a number as `use_type`; the PAS writes `use`.
+    #[test]
+    fn a_labelled_number_is_kept_however_the_label_is_written() {
+        for (label, stays) in [("use", true), ("use_type", true), ("note", false)] {
+            let held = json!({ "telecom": [{ "system": "phone", label: "Mobile", "value": "1" }] });
+            let after = lay(held.clone(), "PID|1||7^^^NORTH||||||||||2");
+            let numbers = after["telecom"].as_array().unwrap();
+            assert_eq!(numbers[0] == held["telecom"][0], stays, "{label}");
+            assert_eq!(numbers.len(), if stays { 2 } else { 1 }, "{label}");
+        }
     }
 
     #[test]
