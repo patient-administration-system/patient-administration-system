@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { calendarLabels } from "#lib/calendar-labels";
 import { isReason, REASONS } from "#lib/reasons";

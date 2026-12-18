@@ -1,3 +1,4 @@
+// @vitest-environment node
 // NFR-7: the security-header set, applied without clobbering a route's own headers.
 import { describe, expect, it } from "vitest";
 import {

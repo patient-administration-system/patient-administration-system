@@ -1,3 +1,4 @@
+// @vitest-environment node
 // NFR-4: locale codes are `<language>-<region>`, lowercase and hyphenated. `-001` means "world".
 // A bare two-letter code must not appear anywhere: not as a locale, a catalogue file or a label.
 import { describe, expect, it } from "vitest";

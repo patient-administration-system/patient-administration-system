@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { appointmentEvents, appointmentGantt, dayOf, knownZone, startOfDayIn, timeOf, todayIn } from "#lib/views.js";
 

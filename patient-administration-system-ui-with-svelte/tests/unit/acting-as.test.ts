@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { ON_BEHALF_OF, ON_BEHALF_OF_ROLE, actingAs, actingInRole, sanitizeActor } from "#lib/acting-as.js";
 

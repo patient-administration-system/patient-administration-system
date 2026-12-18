@@ -1,3 +1,4 @@
+// @vitest-environment node
 // NFR-5, second half: no visible English outside the translation function. Every Svelte template
 // is parsed; a text node, a string literal in `{…}` or a text-bearing attribute that contains
 // English words fails, unless it is on the short, justified allow-lists below.
