@@ -45,9 +45,10 @@ use crate::hl7v2::ack::{AckCode, Inbound, ack_to};
 use crate::hl7v2::batch::{encode_batch_ack, parse_batch};
 use crate::hl7v2::encoder::encode_message;
 use crate::hl7v2::parser::parse_message;
+use crate::hl7v2::person_match::{self, MessageId};
 use crate::hl7v2::pid_translation::{
-    extract_bed_code_from_pv1, extract_mrn_from_mrg, extract_mrn_from_pid, parse_ft1,
-    parse_mfe_loc, parse_mfe_stf, parse_sch, pid_to_person_create, pv1_class_or_outpatient,
+    birth_date_of, extract_bed_code_from_pv1, parse_ft1, parse_mfe_loc, parse_mfe_stf, parse_sch,
+    pid_to_person_create, pv1_class_or_outpatient,
 };
 use crate::models::appointment::{Appointment, AppointmentStatus, CancellationReason};
 use crate::models::billing::{Account, Charge};
@@ -130,43 +131,34 @@ fn need_person_client(state: &AppState) -> Option<&dyn PersonClient> {
     state.person_client.as_deref()
 }
 
-/// Look up an existing upstream person by MRN, or create one from the PID.
+/// The upstream person a message's identifier means, found by number, issuer and date of birth (FR-257). The
+/// upstream's search is full-text over name and identifier values, so it only supplies candidates.
+async fn find_person(
+    client: &dyn PersonClient,
+    id: &MessageId,
+    birth_date: Option<&str>,
+    upstream_ctx: &UpstreamUserContext,
+) -> Result<Option<uuid::Uuid>, crate::Error> {
+    let candidates = client.search(&id.value, 20, upstream_ctx).await?;
+    person_match::find(id, birth_date, &candidates)
+}
+
+/// The existing upstream person the PID means, or one created from it.
 async fn dedup_or_create_person(
     client: &dyn PersonClient,
     pid: &crate::hl7v2::Segment,
     upstream_ctx: &UpstreamUserContext,
 ) -> Result<(uuid::Uuid, bool), crate::Error> {
-    let mrn = extract_mrn_from_pid(pid)
+    let id = MessageId::read(&pid.raw(3))
         .ok_or_else(|| crate::Error::validation("PID-3.1 (MRN) is required"))?;
-
-    // Best-effort dedup: search by MRN and look for an identifier-value
-    // match in the result set. The upstream's search is full-text over
-    // name + identifier values, so an MRN search usually returns
-    // matches when the person already exists.
-    let hits = client.search(&mrn, 20, upstream_ctx).await?;
-    for candidate in &hits {
-        if person_has_identifier_value(candidate, &mrn) {
-            return Ok((candidate.id, false));
-        }
+    let born = birth_date_of(pid);
+    if let Some(found) = find_person(client, &id, born.as_deref(), upstream_ctx).await? {
+        return Ok((found, false));
     }
-
-    // No match — create.
     let person = client
         .create(pid_to_person_create(pid), upstream_ctx)
         .await?;
     Ok((person.id, true))
-}
-
-fn person_has_identifier_value(p: &crate::upstream::Person, target: &str) -> bool {
-    let Some(arr) = p.data.get("identifiers").and_then(|v| v.as_array()) else {
-        return false;
-    };
-    arr.iter().any(|id| {
-        id.get("value")
-            .and_then(|v| v.as_str())
-            .map(|s| s == target)
-            .unwrap_or(false)
-    })
 }
 
 // ─── /api/hl7/v2/parse ──────────────────────────────────────────────────

@@ -6,9 +6,9 @@
 //! ## PID fields honored
 //!
 //! - **PID-3** (Patient Identifier List, repeating): split on `~`. The
-//!   first identifier becomes the upstream's MRN; additional identifiers
-//!   are not mapped (only the first repetition is read; a national number and
-//!   other system URIs are not distinguished).
+//!   first identifier becomes the upstream's MRN, with its issuer (component 4) as
+//!   `assigner` and, for an OID, `system`; additional identifiers
+//!   are not mapped (only the first repetition is read).
 //! - **PID-5** (Patient Name): `family^given^middle^suffix^prefix`.
 //! - **PID-7** (Date of Birth): `YYYYMMDD` → `birth_date` (ISO 8601).
 //! - **PID-8** (Sex): `M`/`F`/`O`/`U` → `male` / `female` / `other` /
@@ -26,6 +26,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::hl7v2::escape::unescape_value;
+use crate::hl7v2::person_match::MessageId;
 use crate::hl7v2::{Segment, SegmentRead};
 use crate::upstream::PersonCreate;
 
@@ -46,19 +47,42 @@ pub fn extract_mrn_from_pid(pid: &Segment) -> Option<String> {
     }
 }
 
+/// PID-7 as `YYYY-MM-DD`, when it holds a whole date.
+pub fn birth_date_of(pid: &Segment) -> Option<String> {
+    let text = pid.raw(7);
+    let text = text.trim();
+    let digits = text.get(..8)?;
+    let (Some(y), Some(m), Some(d)) = (digits.get(..4), digits.get(4..6), digits.get(6..)) else {
+        return None;
+    };
+    digits
+        .bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| format!("{y}-{m}-{d}"))
+}
+
 /// Convert a PID segment into the upstream's `PersonCreate` shape.
 /// Missing fields are simply omitted from the resulting JSON map.
 pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
     let mut fields: Map<String, Value> = Map::new();
 
     // PID-3: identifiers (first repetition only at this surface).
-    if let Some(mrn) = extract_mrn_from_pid(pid) {
-        let id_obj = json!({
-            "use": "official",
-            "type": "MRN",
-            "value": mrn,
-        });
-        fields.insert("identifiers".to_string(), Value::Array(vec![id_obj]));
+    // Its issuer is kept, because the number means nothing without it (FR-257).
+    if let Some(id) = MessageId::read(&pid.raw(3)) {
+        let mut id_obj = Map::new();
+        id_obj.insert("use".to_string(), json!("official"));
+        id_obj.insert("type".to_string(), json!("MRN"));
+        id_obj.insert("value".to_string(), json!(id.value));
+        if let Some(issuer) = id.issuer {
+            id_obj.insert("assigner".to_string(), json!(issuer));
+        }
+        if let Some(oid) = id.issuer_oid {
+            id_obj.insert("system".to_string(), json!(format!("urn:oid:{oid}")));
+        }
+        fields.insert(
+            "identifiers".to_string(),
+            Value::Array(vec![Value::Object(id_obj)]),
+        );
     }
 
     // PID-5: name.
@@ -102,18 +126,8 @@ pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
     }
 
     // PID-7: birth_date (YYYYMMDD → YYYY-MM-DD).
-    let bd_text = pid.raw(7);
-    let bd = bd_text.trim();
-    if let (true, Some(y), Some(m), Some(d)) =
-        (bd.is_ascii(), bd.get(0..4), bd.get(4..6), bd.get(6..8))
-        && y.chars().all(|c| c.is_ascii_digit())
-        && m.chars().all(|c| c.is_ascii_digit())
-        && d.chars().all(|c| c.is_ascii_digit())
-    {
-        fields.insert(
-            "birth_date".to_string(),
-            Value::String(format!("{y}-{m}-{d}")),
-        );
+    if let Some(born) = birth_date_of(pid) {
+        fields.insert("birth_date".to_string(), Value::String(born));
     }
 
     // PID-8: sex.

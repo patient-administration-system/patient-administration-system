@@ -342,9 +342,10 @@ pub async fn schedule_cancel(
     if existing.person_id != r.person_id {
         return ae(&r.inbound, "SCH-2 appointment does not match PID patient");
     }
+    // The message does not say who cancelled, so it is not put down to the patient (FR-258).
     match state
         .scheduling
-        .cancel(filler, CancellationReason::PatientRequest, &r.audit)
+        .cancel(filler, CancellationReason::Other, &r.audit)
         .await
     {
         Ok(_) => aa(&r.inbound, Some(&format!("cancelled filler={filler}"))),

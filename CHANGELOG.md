@@ -9,6 +9,8 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Safety fix, whose message is it (FR-257, WPAS-23, H-23):** an inbound HL7 v2 message, and an A40 merge, found a person by number alone, so two hospitals' patients with the same number could be confused or merged. The issuer and date of birth must now agree; what cannot be told is refused for a person to check. **On upgrade,** records made earlier from messages name no issuer and match only on an equal date of birth.
+- **An inbound cancellation is no longer recorded as the patient's (FR-258).**
 - **Privacy fix, totals in the anonymous figures (FR-90, SEC-12):** a hidden small group could be worked out from a report's total, or by asking the same question with one split fewer. More cells are now withheld where that was possible, and a total that is itself a small group is withheld (`null` in the API, `–` on the page).
 - **Operator pages say when a list stops short (FR-256, TST-11).** The RTT page could show 500 as the number of pathways and "all within threshold" while a breach sat past row 500.
 - **The wait target is a setting (FR-255, QUAL-40):** a new referral-to-treatment pathway takes its target from `PAS_RTT_BREACH_WEEKS`, so a country with another target no longer gets 18 weeks from the code. Unset, it is 18 as before.

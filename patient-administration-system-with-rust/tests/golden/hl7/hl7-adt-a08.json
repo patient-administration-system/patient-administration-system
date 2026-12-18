@@ -20,6 +20,7 @@
       "gender": "female",
       "identifiers": [
         {
+          "assigner": "FAC",
           "type": "MRN",
           "use": "official",
           "value": "MRN-A01-001"

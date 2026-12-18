@@ -517,3 +517,73 @@ async fn every_change_endpoint_refuses_a_patient_it_has_nothing_to_change_for() 
     .await;
     assert_eq!(code(&no_mrg), "AE", "{no_mrg:?}");
 }
+
+/// FR-257: a number belongs to whoever issued it. Two hospitals' patients with the same number stay two people, and a
+/// merge never takes the other hospital's.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn the_same_number_from_two_hospitals_is_two_people_and_merges_only_its_own() {
+    let w = world().await;
+    let send = async |event: &str, path: &str, pid3: &str, born: &str, mrg: Option<&str>| {
+        let mut m = format!(
+            "MSH|^~\\&|{}|WARDS|PAS|HOSP|20261116120000||ADT^{event}|{}|P|2.5\rEVN|{event}|20261116120000\r\
+             PID|1||{pid3}||Lovelace^Ada||{born}|F\r",
+            w.sender,
+            Uuid::new_v4().simple()
+        );
+        if let Some(old) = mrg {
+            m += &format!("MRG|{old}\r");
+        }
+        post(&w, path, &m).await
+    };
+    let add =
+        async |pid3: &str, born: &str| send("A28", "/api/hl7/v2/patient", pid3, born, None).await;
+    let person = |ack: &str| {
+        ack.split("person ")
+            .nth(1)
+            .and_then(|t| t.get(..36))
+            .map(|t| t.parse::<Uuid>().unwrap())
+            .unwrap_or_else(|| panic!("no person in {ack}"))
+    };
+    let (north, south) = (
+        format!("{}^^^NORTH^MR", w.mrn),
+        format!("{}^^^SOUTH^MR", w.mrn),
+    );
+
+    let a = add(&north, "19900115").await;
+    let b = add(&south, "19900115").await;
+    assert!(
+        a.contains("created person") && b.contains("created person"),
+        "{a} {b}"
+    );
+    assert_ne!(
+        person(&a),
+        person(&b),
+        "one number, two hospitals, two people"
+    );
+    let again = add(&north, "19900115").await;
+    assert!(again.contains("matched existing person"), "{again}");
+    assert_eq!(person(&again), person(&a));
+
+    // The right number and hospital with another date of birth waits for a person.
+    let other_day = add(&north, "19900116").await;
+    assert!(
+        other_day.contains("MSA|AE|") && other_day.contains("another date of birth"),
+        "{other_day}"
+    );
+
+    // A merge of EAST's number takes neither of them; of SOUTH's, only SOUTH's.
+    let kept = format!("KEEP-{}^^^NORTH^MR", w.mrn);
+    assert!(add(&kept, "19900115").await.contains("created person"));
+    let east = format!("{}^^^EAST^MR", w.mrn);
+    let none = send("A40", "/api/hl7/v2/merge", &kept, "19900115", Some(&east)).await;
+    assert!(none.contains("patient in MRG-1 not found"), "{none}");
+    let merged = send("A40", "/api/hl7/v2/merge", &kept, "19900115", Some(&south)).await;
+    assert!(
+        merged.contains("MSA|AA|")
+            && merged.contains(&format!("merged source={} into", person(&b))),
+        "{merged}"
+    );
+    let still = add(&north, "19900115").await;
+    assert_eq!(person(&still), person(&a), "NORTH's patient is untouched");
+}

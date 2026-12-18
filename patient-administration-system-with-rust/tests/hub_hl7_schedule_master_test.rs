@@ -7,6 +7,7 @@ use axum::{
     http::Request,
 };
 use patient_administration_system::api::rest::AppState;
+use patient_administration_system::db::row::RowExt;
 use patient_administration_system::db::sql::{Conn, Stmt};
 use patient_administration_system::hl7v2::{SegmentRead, parse_message};
 use patient_administration_system::upstream::{StubPersonClient, StubWorkerClient};
@@ -173,6 +174,22 @@ async fn a_booking_is_taken_moved_changed_and_cancelled_by_message() {
     )
     .await;
     assert_eq!(code(&cancelled), "AA", "{cancelled:?}");
+    // The message does not say who cancelled, so the patient is not said to have (FR-258).
+    let row =
+        w.s.db
+            .one(Stmt::new(
+                "SELECT cancelled_by, cancellation_reason, \
+                   (SELECT reason_code FROM audit_log WHERE entity_id = a.id AND action = 'cancel') AS audited \
+                 FROM appointments a WHERE id = $1",
+                [id.parse::<Uuid>().unwrap().into()],
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+    assert_eq!(
+        ["cancelled_by", "cancellation_reason", "audited"].map(|c| row.col::<String>(c).unwrap()),
+        ["system", "other", "system_cancelled"]
+    );
     let again = post(
         &w,
         "/api/hl7/v2/schedule-cancel",

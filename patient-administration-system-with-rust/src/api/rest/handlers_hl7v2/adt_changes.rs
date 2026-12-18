@@ -500,40 +500,17 @@ pub async fn merge(
         Some(s) => s,
         None => return ae(&r.inbound, "MRG segment missing"),
     };
-    let source_mrn = match extract_mrn_from_mrg(mrg) {
-        Some(s) => s,
-        None => return ae(&r.inbound, "MRG-1.1 (source MRN) is required"),
+    let Some(source) = MessageId::read(&mrg.raw(1)) else {
+        return ae(&r.inbound, "MRG-1.1 (source MRN) is required");
     };
     let client = r.client.as_ref();
-    // Look up the source by MRN. We do NOT dedup-or-create the source —
-    // it must already exist or the merge is rejected (no person to merge
-    // from).
-    let hits = match client.search(&source_mrn, 20, &r.upstream).await {
-        Ok(h) => h,
+    // The source must already exist: there is nobody to merge from otherwise. It is found as the survivor is, by
+    // number, issuer and the date of birth in the PID: a merge cannot be undone (FR-257).
+    let born = birth_date_of(&r.pid);
+    let source_id = match find_person(client, &source, born.as_deref(), &r.upstream).await {
+        Ok(Some(id)) => id,
+        Ok(None) => return ae(&r.inbound, "patient in MRG-1 not found"),
         Err(e) => return ae(&r.inbound, &client_text(&e)),
-    };
-    let source_id = match hits
-        .iter()
-        .find(|p| {
-            p.data
-                .get("identifiers")
-                .and_then(|v| v.as_array())
-                .map(|arr| {
-                    arr.iter().any(|id| {
-                        id.get("value")
-                            .and_then(|v| v.as_str())
-                            .map(|s| s == source_mrn)
-                            .unwrap_or(false)
-                    })
-                })
-                .unwrap_or(false)
-        })
-        .map(|p| p.id)
-    {
-        Some(id) => id,
-        None => {
-            return ae(&r.inbound, "patient in MRG-1 not found");
-        }
     };
     if source_id == r.person_id {
         return ae(
