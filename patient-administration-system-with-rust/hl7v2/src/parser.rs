@@ -41,7 +41,7 @@ pub(crate) fn parse_reason(e: &er7::Error) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hl7v2::SegmentRead;
+    use crate::SegmentRead;
 
     const A01: &str = "MSH|^~\\&|SENDAPP|FAC|RECVAPP|FAC|20260523120000||ADT^A01|MSG001|P|2.5\r\
 EVN|A01|20260523120000\r\

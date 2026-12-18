@@ -18,6 +18,7 @@ from pathlib import Path
 # Longest prefix first: the domain crate sits inside the server crate's directory.
 CRATES = [
     ("patient-administration-system-with-rust/domain/", "domain"),
+    ("patient-administration-system-with-rust/hl7v2/", "hl7v2"),
     ("patient-administration-system-with-rust/migrations/", "migrations"),
     ("patient-administration-system-with-rust/load/", "load"),
     ("patient-administration-system-with-rust/", "server"),

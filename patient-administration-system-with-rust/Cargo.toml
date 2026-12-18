@@ -17,6 +17,8 @@ categories = ["science", "database"]
 [dependencies]
 # Domain logic and business rules (models, validation, identifiers, the clock, the settings registry).
 patient-administration-system-domain = { path = "domain", version = "0.52.0" }
+# The HL7 v2 codec: messages, batches, acknowledgements, escaping and redaction.
+patient-administration-system-hl7v2 = { path = "hl7v2", version = "0.52.0" }
 er7 = "0.5.1"
 fhir = "4.2.9"
 # Async Runtime

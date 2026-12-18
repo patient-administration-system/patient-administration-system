@@ -23,7 +23,7 @@ pub const MSA3_MAX: usize = 80;
 /// Who we are when the inbound message names no receiving application.
 pub const PAS_APP: &str = "PAS";
 
-crate::string_enum! {
+patient_administration_system_domain::string_enum! {
     /// MSA-1 acknowledgement code, as `hl7_inbound_messages.ack_code` stores it (QUAL-28).
     pub enum AckCode {
         /// `AA`: Application Accept.
@@ -175,7 +175,7 @@ pub fn ack_code_and_text(ack: &str) -> Option<(AckCode, Option<String>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hl7v2::parse_message;
+    use crate::parse_message;
 
     fn inbound(msh: &str) -> Inbound {
         Inbound::of(&parse_message(&format!("{msh}\rPID|1||MRN-1\r")).unwrap())

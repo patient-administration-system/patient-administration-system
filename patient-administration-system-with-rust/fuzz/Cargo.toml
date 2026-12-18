@@ -13,8 +13,9 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-# Without Swagger UI, whose build script downloads from GitHub.
-patient-administration-system = { path = "..", default-features = false }
+# The pure crates only, never the server: optimising that under the sanitizer needs 32 GB (QUAL-51).
+patient-administration-system-domain = { path = "../domain" }
+patient-administration-system-hl7v2 = { path = "../hl7v2" }
 
 # Its own workspace, so the main one (and its single lockfile) is untouched.
 [workspace]

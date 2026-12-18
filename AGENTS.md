@@ -19,7 +19,7 @@ Current state is generated, not written: [`spec/14-implementation-status.md`](sp
 
 | Path | What |
 |---|---|
-| `patient-administration-system-with-rust/` | The API (Axum, sqlx through `src/db/sql.rs`, `src/`, `tests/`, `benches/`, the `domain/` crate of business rules with no web or database (QUAL-52), the `migrations/` crate). Has its own `AGENTS.md` and `AGENTS/` |
+| `patient-administration-system-with-rust/` | The API (Axum, sqlx through `src/db/sql.rs`, `src/`, `tests/`, `benches/`, the `domain/` crate of business rules and the `hl7v2/` codec crate, both with no web or database (QUAL-52), the `migrations/` crate). Has its own `AGENTS.md` and `AGENTS/` |
 | `patient-administration-system-ui-with-svelte/` | The UI: SvelteKit 3, Svelte 5, Lily Design System, Keycloak sign-in, 52 locales, Playwright + Vitest |
 | `patient-administration-system-mobile-app-with-swift/` | The iOS and iPadOS patient app: Swift 6, SwiftUI, Lily for Swift. A Swift package (`swift test`) and a thin Xcode app (`App/`). Demo data only until NFR-35 holds ([`spec/mobile-apps/index.md`](spec/mobile-apps/index.md)) |
 | `patient-administration-system-mobile-app-with-kotlin/` | The Android patient app: Kotlin, Jetpack Compose, Lily for Kotlin. A JVM `core` module and an Android `app` (`./gradlew test`). Demo data only until NFR-35 holds |

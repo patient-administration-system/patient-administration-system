@@ -15,7 +15,7 @@ UI=patient-administration-system-ui-with-svelte
 count() { grep -rE "$1" "${@:2}" 2>/dev/null | wc -l | tr -d ' '; }
 files() { find "$@" 2>/dev/null | wc -l | tr -d ' '; }
 
-rust_tests=$(count '^\s*#\[(tokio::)?test' $RUST/src $RUST/tests $RUST/migrations/src $FRONT/src $FRONT/tests)
+rust_tests=$(count '^\s*#\[(tokio::)?test' $RUST/src $RUST/tests $RUST/domain/src $RUST/hl7v2/src $RUST/migrations/src $FRONT/src $FRONT/tests)
 rust_ignored=$(count '^\s*#\[ignore' $RUST/src $RUST/tests $FRONT/tests)
 routes=$(count '^\s*\.route\(' $RUST/src/api)
 migrations=$(files $RUST/migrations/sql -name '*.sql' -not -name '*.down.sql')
@@ -53,7 +53,7 @@ PY
 block=$(cat <<BLOCK
 | Measure | Count |
 |---|---|
-| Rust test functions (server, front-end, migrations) | $rust_tests |
+| Rust test functions (server, domain, HL7 v2 codec, migrations, front-end) | $rust_tests |
 | of which \`#[ignore]\`d (need PostgreSQL) | $rust_ignored |
 | Server route registrations | $routes |
 | Migrations | $migrations |

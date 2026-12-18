@@ -14,5 +14,5 @@ exclude_re = [
     # `recalculate_all` compares the number of appointments read with its limit only to decide whether to log a
     # warning; the work done and the count returned are the same either way.
     "assess.rs:209:53: replace == with != in NoShowService::recalculate_all",
-    "ack.rs:98:9: replace Inbound::unknown -> Self with Default::default\\(\\)",
+    "ack.rs:86:9: replace Inbound::unknown -> Self with Default::default\\(\\)",
 ]

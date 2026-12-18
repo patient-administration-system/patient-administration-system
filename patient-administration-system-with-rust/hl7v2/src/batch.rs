@@ -201,7 +201,7 @@ pub fn encode_batch_ack(inbound: &BatchInbound, per_message_acks: &[String]) -> 
         .take(20)
         .collect();
     let us = if inbound.receiving_app.is_empty() {
-        crate::hl7v2::ack::PAS_APP
+        crate::ack::PAS_APP
     } else {
         &inbound.receiving_app
     };
@@ -238,9 +238,9 @@ pub fn looks_like_batch(payload: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hl7v2::AckCode;
-    use crate::hl7v2::SegmentRead;
-    use crate::hl7v2::ack;
+    use crate::AckCode;
+    use crate::SegmentRead;
+    use crate::ack;
 
     const A28: &str = "MSH|^~\\&|EMR|FAC|PAS|FAC|20260523120000||ADT^A28|MSG-1|P|2.5\r\
 EVN|A28|20260523120000\r\
@@ -411,6 +411,6 @@ BTS|0\r";
         let empty = BatchInbound::of(None);
         assert_eq!(empty, BatchInbound::default());
         let ack = encode_batch_ack(&empty, &[]);
-        assert!(ack.contains(crate::hl7v2::ack::PAS_APP), "{ack}");
+        assert!(ack.contains(crate::ack::PAS_APP), "{ack}");
     }
 }

@@ -1,0 +1,36 @@
+[package]
+name = "patient-administration-system-hl7v2"
+version = "0.52.0"
+edition = "2024"
+# MSRV: two releases behind the pinned toolchain (rust-toolchain.toml); `cargo +1.98 check` proves it.
+rust-version = "1.98"
+authors = ["joel@joelparkerhenderson.com"]
+description = "HL7 v2 codec for the Patient Administration System: messages, batches, acknowledgements, escaping and redaction, with no web or database"
+license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0 OR CECILL-B"
+repository = "https://github.com/patient-administration-system/patient-administration-system"
+keywords = ["healthcare", "pas", "hl7", "hl7v2", "er7"]
+categories = ["science"]
+
+[lib]
+name = "patient_administration_system_hl7v2"
+path = "src/lib.rs"
+
+# As the domain crate: no web framework, HTTP client, database driver or async runtime
+# (`tests/qual52_domain_boundary_test.rs` in the server crate).
+[dependencies]
+patient-administration-system-domain = { path = "../domain", version = "0.52.0" }
+er7 = "0.5.1"
+# `string_enum!` derives these on the acknowledgement code.
+serde = { version = "1.0", features = ["derive"] }
+utoipa = { version = "6.0", features = ["jiff_0_2", "uuid"] }
+uuid = { version = "1.29", features = ["v4", "v5", "serde"] }
+jiff = { version = "1", features = ["serde", "tzdb-bundle-always"] }
+
+# The derives are in the expansion of the domain crate's `string_enum!`, which a text search cannot see.
+[package.metadata.cargo-machete]
+ignored = ["serde", "utoipa"]
+
+[dev-dependencies]
+
+[lints]
+workspace = true

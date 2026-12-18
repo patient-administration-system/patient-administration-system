@@ -25,7 +25,11 @@ fn sources() -> Vec<(PathBuf, String)> {
     // The server's sources and the domain crate's (whose `config/env.rs` is the registry itself).
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
-    for src in [dir.join("src"), dir.join("domain/src")] {
+    for src in [
+        dir.join("src"),
+        dir.join("domain/src"),
+        dir.join("hl7v2/src"),
+    ] {
         let mut here = Vec::new();
         rust_files(&src, &mut here);
         files.extend(here.into_iter().filter(|p| {

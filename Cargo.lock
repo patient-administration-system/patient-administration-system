@@ -2826,6 +2826,7 @@ dependencies = [
  "opentelemetry-otlp",
  "opentelemetry_sdk",
  "patient-administration-system-domain",
+ "patient-administration-system-hl7v2",
  "patient-administration-system-migrations",
  "proptest",
  "reqwest",
@@ -2892,6 +2893,18 @@ dependencies = [
  "tokio",
  "tower-http 0.7.1",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "patient-administration-system-hl7v2"
+version = "0.52.0"
+dependencies = [
+ "er7",
+ "jiff 1.1.0",
+ "patient-administration-system-domain",
+ "serde",
+ "utoipa",
  "uuid",
 ]
 

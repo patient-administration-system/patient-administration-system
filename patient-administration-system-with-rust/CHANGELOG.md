@@ -11,6 +11,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - HL7 v2 PID-13 uses `contact_points::usable`: no `old`, out-of-period or email entry; lower `rank`, then list order (FR-250).
 - **Breaking (metrics):** background-job metrics label the job `task` instead of `job`, which Prometheus reserves for the scrape (it renamed ours to `exported_job`).
 - `GET /api/audit/export` (FR-252): a closed window of at most 24 hours of `audit_log` as `application/x-ndjson`, with a trailer giving the row count and SHA-256.
+- The HL7 v2 codec (messages, batches, acknowledgements, escaping, redaction) is its own crate, `patient-administration-system-hl7v2` (`hl7v2/`), re-exported at its old paths under `hl7v2::`; its refusals are the domain crate's `Error` (QUAL-52). The crate must be published before the next server release.
 - Fix (FR-196): FHIR reads and searches of encounters, appointments, observations, coverages and the `/fhir/r4` resources write a `read` audit row, found from the `Patient/<uuid>` references in the body; they wrote none before.
 - Migration 89 and `retention`: record holds and append-only retention dispositions (FR-254), with `/api/patients/{id}/record-holds`, `/api/record-holds`, `/api/record-holds/{id}/release`, `/api/patients/{id}/retention-dispositions` and `/api/retention-dispositions/cleared`, administrators only.
 - Fix: `user_context_from_headers` takes the actor from `X-On-Behalf-Of` when `X-User-Id` is absent (shared-token and trusted-caller modes), so UI changes are no longer audited without an actor.

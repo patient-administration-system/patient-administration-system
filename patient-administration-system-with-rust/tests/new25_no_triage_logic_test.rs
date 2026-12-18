@@ -20,7 +20,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 #[test]
 fn the_server_code_names_no_triage_discriminator() {
     let mut files = Vec::new();
-    for src in ["src", "domain/src"] {
+    for src in ["src", "domain/src", "hl7v2/src"] {
         rust_files(
             &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(src),
             &mut files,

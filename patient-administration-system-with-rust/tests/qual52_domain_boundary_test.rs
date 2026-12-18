@@ -1,5 +1,6 @@
 //! QUAL-52: the domain crate (`domain/`, `patient-administration-system-domain`) holds the business rules and
-//! nothing that serves the web, stores data or calls another system.
+//! nothing that serves the web, stores data or calls another system. The HL7 v2 codec crate (`hl7v2/`) is held
+//! to the same rule, so that the fuzz targets build without the server (QUAL-51).
 //!
 //! Two checks, both on text, so they need no database: its manifest names no web framework, HTTP client,
 //! database driver, async runtime or template engine, and its sources name none of their paths. The server
@@ -30,13 +31,16 @@ const FORBIDDEN: &[&str] = &[
     "patient-administration-system-migrations",
 ];
 
-fn domain_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("domain")
+/// The crates held to the boundary, and the fewest source files each should have (so an empty scan fails).
+const PURE_CRATES: [(&str, usize); 2] = [("domain", 10), ("hl7v2", 5)];
+
+fn crate_dir(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(name)
 }
 
-/// The dependency names in the `[dependencies]` table of the domain manifest.
-fn dependencies() -> Vec<String> {
-    let manifest = std::fs::read_to_string(domain_dir().join("Cargo.toml")).unwrap();
+/// The dependency names in the `[dependencies]` table of a crate's manifest.
+fn dependencies(name: &str) -> Vec<String> {
+    let manifest = std::fs::read_to_string(crate_dir(name).join("Cargo.toml")).unwrap();
     let mut names = Vec::new();
     let mut inside = false;
     for line in manifest.lines() {
@@ -67,27 +71,33 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 #[test]
-fn the_domain_manifest_names_no_server_crate() {
-    let deps = dependencies();
-    assert!(
-        deps.iter().any(|d| d == "serde"),
-        "the manifest was not read: {deps:?}"
-    );
-    let found: Vec<&String> = deps
-        .iter()
-        .filter(|d| FORBIDDEN.contains(&d.as_str()) || d.starts_with("axa-"))
-        .collect();
-    assert!(
-        found.is_empty(),
-        "the domain crate is for business rules; move the code that needs {found:?} to the server crate"
-    );
+fn the_pure_manifests_name_no_server_crate() {
+    for (name, _) in PURE_CRATES {
+        let deps = dependencies(name);
+        assert!(
+            deps.iter().any(|d| d == "serde"),
+            "the {name} manifest was not read: {deps:?}"
+        );
+        let found: Vec<&String> = deps
+            .iter()
+            .filter(|d| FORBIDDEN.contains(&d.as_str()) || d.starts_with("axa-"))
+            .collect();
+        assert!(
+            found.is_empty(),
+            "the {name} crate has no web, database or runtime; move the code that needs {found:?} to the server crate"
+        );
+    }
 }
 
 #[test]
-fn the_domain_sources_name_no_server_crate() {
+fn the_pure_sources_name_no_server_crate() {
     let mut files = Vec::new();
-    rust_files(&domain_dir().join("src"), &mut files);
-    assert!(files.len() > 10, "found only {} files", files.len());
+    for (name, fewest) in PURE_CRATES {
+        let before = files.len();
+        rust_files(&crate_dir(name).join("src"), &mut files);
+        let here = files.len() - before;
+        assert!(here > fewest, "found only {here} files in {name}");
+    }
     let mut found = Vec::new();
     for f in &files {
         for (n, line) in std::fs::read_to_string(f).unwrap().lines().enumerate() {
@@ -114,6 +124,11 @@ fn the_server_still_reaches_the_moved_modules() {
     assert!(pas::identifiers::by_system("urn:not-a-scheme").is_none());
     let _ = pas::privacy::mask_value("07700900123", 3);
     let _ = pas::communication::sms_length::analyze("hello");
+    // The codec at its old paths: the modules, the names beside them, and `ack` as both.
+    assert!(pas::hl7v2::parse_message("not HL7").is_err());
+    assert!(pas::hl7v2::redact::redact("x").starts_with("<not HL7 v2"));
+    let _ = pas::hl7v2::ack::Inbound::unknown();
+    let _ = pas::hl7v2::ack("A", "B", "1", pas::hl7v2::AckCode::Accept, None);
     let _ = pas::inbound::messages::Lang::En;
     let _: &str = pas::suspicions::profile::SETTING;
     // A rule's refusal keeps its server variant, so its HTTP status does not change.

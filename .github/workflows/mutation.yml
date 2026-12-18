@@ -92,6 +92,11 @@ jobs:
             file: "**/scheduling/booking.rs"
             tests: "core3_resources_test cap5_rebook_test cap5_sms_rebook_test new10_ihe_scheduling_test coverage_wave4_db_test new18_group_sessions_test core4_attendance_test perf2_calendar_paging_test core2_waitlist_test"
             must_be_clean: true
+          # Cancelling and moving an appointment, and putting the patient back on the waiting list. Clean on 2026-12-18.
+          - module: cancelling
+            file: "**/scheduling/cancelling.rs"
+            tests: "core2_waitlist_test cap1_outcomes_test cap2_writeback_test cap3_standby_test cap5_rebook_test cap6_history_test cap15_transport_test pilot8_backfill_test ofh10_versions_test"
+            must_be_clean: true
           # Identity proofing (DTAC-9): who may be treated as the proofed patient. Clean on 2026-12-14.
           - module: identity
             file: "**/identity/mod.rs"
@@ -118,11 +123,13 @@ jobs:
             tests: ""
             must_be_clean: true
           - module: hl7-ack
-            file: "**/hl7v2/ack.rs"
+            package: patient-administration-system-hl7v2
+            file: "**/hl7v2/src/ack.rs"
             tests: ""
             must_be_clean: true
           - module: hl7-redact
-            file: "**/hl7v2/redact.rs"
+            package: patient-administration-system-hl7v2
+            file: "**/hl7v2/src/redact.rs"
             tests: ""
             must_be_clean: true
     services:

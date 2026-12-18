@@ -16,7 +16,7 @@ Identity (`Patient`) and workforce (`Practitioner`) are **delegated over HTTP** 
 - **Waiting lists and RTT clocks,** long-wait "still needed?" checks, virtual visits (video or phone, with a phone fallback), transport requests behind a provider interface.
 - **Fairness you can measure.** A privacy-safe analytics feed (small cells hidden, query budget), wording experiments, and a postcode-based deprivation lookup the health board supplies.
 - **An optional no-show score, support only,** off until named people approve it: a transparent weighted sum, shown to staff as a band with reasons, used only to add a phone call, rolled out one clinic at a time after a shadow period. See [`governance/noshow-model.md`](governance/noshow-model.md).
-- **Accessible and multilingual UI.** Ten locales, WCAG 2.2 AA checks in CI, keyboard and 320-pixel reflow tests, sign-in with Keycloak and one-time codes for staff.
+- **Accessible and multilingual UI.** 52 locales, WCAG 2.2 AA checks in CI, keyboard and 320-pixel reflow tests, sign-in with Keycloak and one-time codes for staff.
 - **Tested against misuse.** Seeded chaos tests send hostile input to every route, fail the carrier, race the booking, and make the API misbehave under the UI ([`governance/chaos-testing.md`](governance/chaos-testing.md)).
 
 ## Layout
@@ -24,7 +24,8 @@ Identity (`Patient`) and workforce (`Practitioner`) are **delegated over HTTP** 
 ```
 .
 ├── patient-administration-system-with-rust/   the API: Axum, sqlx; src/, tests/, benches/, migrations/ (own crate)
-│   └── domain/      the business rules: models, validation, identifiers, settings; no web, no database (own crate)
+│   ├── domain/      the business rules: models, validation, identifiers, settings; no web, no database (own crate)
+│   └── hl7v2/       the HL7 v2 codec: messages, batches, acknowledgements, redaction; no web, no database (own crate)
 ├── patient-administration-system-ui-with-svelte/  the UI: SvelteKit 3, Svelte 5, Lily Design System; 52 locales
 ├── patient-administration-system-frontend/    an Axum and axa server-rendered dashboard, parallel to the UI
 ├── spec/            the specification: functional (FR) and non-functional (NFR) requirements, architecture, status
