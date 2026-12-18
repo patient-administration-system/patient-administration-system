@@ -178,7 +178,7 @@ fn person_has_identifier_value(p: &crate::upstream::Person, target: &str) -> boo
     path = "/api/hl7/v2/parse",
     tag = "Hl7",
     responses(
-        (status = 200, description = "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments", body = String, content_type = "text/plain"),
+        (status = 200, description = "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment)", body = String, content_type = "text/plain"),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )

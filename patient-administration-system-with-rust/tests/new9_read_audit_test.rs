@@ -300,3 +300,96 @@ async fn a_list_of_people_is_audited_with_its_count_and_a_list_of_nobody_is_not(
         "an empty list and a list of no one name nobody"
     );
 }
+
+/// OFH-2 for FHIR: reading one resource about a patient is a read of that patient, in R5 and R4; a search that
+/// returns people is one `patient_search` row with its count; an empty search and a missing resource write none.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn fhir_reads_and_searches_are_audited_by_the_patients_they_name() {
+    use patient_administration_system::api::fhir::fhir_router;
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let app = fhir_router(state.clone());
+    let (encounter, patient) = (Uuid::new_v4(), Uuid::new_v4());
+    // A day of its own in the past, so no other test's rows are in the window.
+    let day = i64::try_from(Uuid::new_v4().as_u128() % 10_000).unwrap();
+    let since = jiff::Timestamp::from_second(946_684_800).unwrap()
+        + jiff::SignedDuration::from_hours(day * 24);
+    let until = since + jiff::SignedDuration::from_hours(24);
+    state
+        .db
+        .run(Stmt::new(
+            "INSERT INTO encounters (id, person_id, class, status, period_start, created_at, updated_at) \
+             VALUES ($1, $2, 'emergency', 'arrived', $3, $3, $3)",
+            [encounter.into(), patient.into(), since.into()],
+        ))
+        .await
+        .unwrap();
+    let get = |uri: String, user: &str| {
+        Request::get(uri)
+            .header("x-user-id", user)
+            .body(Body::empty())
+            .unwrap()
+    };
+
+    let reader = format!("auditor-{}", Uuid::new_v4());
+    for prefix in ["/fhir", "/fhir/r4"] {
+        let (status, _, body) = call(
+            &app,
+            get(format!("{prefix}/Encounter/{encounter}"), &reader),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            String::from_utf8_lossy(&body).contains(&patient.to_string()),
+            "the body is still whole"
+        );
+    }
+    let mut routes: Vec<String> = read_rows(&state.db, patient)
+        .await
+        .iter()
+        .map(|r| {
+            assert_eq!(r["user"], reader);
+            r["context"]["route"].as_str().unwrap().to_string()
+        })
+        .collect();
+    routes.sort();
+    assert_eq!(
+        routes,
+        ["/fhir/Encounter/{id}", "/fhir/r4/Encounter/{id}"],
+        "one read each, with no id in the route"
+    );
+    assert!(search_rows(&state.db, &reader).await.is_empty());
+
+    let searcher = format!("auditor-{}", Uuid::new_v4());
+    let window = format!("_lastUpdated=ge{since}&_lastUpdated=lt{until}");
+    let (status, _, _) = call(&app, get(format!("/fhir/Encounter?{window}"), &searcher)).await;
+    assert_eq!(status, StatusCode::OK);
+    let rows = search_rows(&state.db, &searcher).await;
+    assert_eq!(rows.len(), 1, "one search, one event: {rows:?}");
+    assert_eq!(rows[0]["route"], "/fhir/Encounter");
+    assert_eq!(rows[0]["query_params"], serde_json::json!(["_lastUpdated"]));
+    assert!(rows[0]["returned"].as_i64().unwrap() >= 1);
+    assert!(
+        !rows[0].to_string().contains(&patient.to_string()),
+        "never the patients"
+    );
+
+    let nobody = format!("auditor-{}", Uuid::new_v4());
+    let (status, _, _) = call(
+        &app,
+        get(
+            "/fhir/Encounter?_lastUpdated=ge1990-01-01T00:00:00Z&_lastUpdated=lt1990-01-02T00:00:00Z"
+                .into(),
+            &nobody,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = call(
+        &app,
+        get(format!("/fhir/Encounter/{}", Uuid::new_v4()), &nobody),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(search_rows(&state.db, &nobody).await.is_empty());
+}

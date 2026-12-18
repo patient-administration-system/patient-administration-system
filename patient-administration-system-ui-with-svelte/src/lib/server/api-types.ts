@@ -18641,7 +18641,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -18675,7 +18675,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -18709,7 +18709,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -18743,7 +18743,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -18777,7 +18777,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -18811,7 +18811,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -18845,7 +18845,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -18879,7 +18879,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -18913,7 +18913,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -18947,7 +18947,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -18981,7 +18981,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19015,7 +19015,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19049,7 +19049,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19083,7 +19083,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19117,7 +19117,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19151,7 +19151,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19185,7 +19185,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19219,7 +19219,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19253,7 +19253,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19287,7 +19287,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19321,7 +19321,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19355,7 +19355,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19389,7 +19389,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19423,7 +19423,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19457,7 +19457,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -19491,7 +19491,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments */
+      /** @description The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment) */
       200: {
         headers: {
           [name: string]: unknown;

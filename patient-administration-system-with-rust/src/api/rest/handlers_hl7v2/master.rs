@@ -13,7 +13,7 @@ pub(super) fn need_worker_client(state: &AppState) -> Option<&dyn WorkerClient> 
     tag = "Hl7",
     summary = "Mfn staff",
     responses(
-        (status = 200, description = "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments", body = String, content_type = "text/plain"),
+        (status = 200, description = "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment)", body = String, content_type = "text/plain"),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
@@ -213,7 +213,7 @@ pub(super) fn staff_item_to_worker_create(
     tag = "Hl7",
     summary = "Mfn location",
     responses(
-        (status = 200, description = "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement carries a refusal in its `MSA` and `ERR` segments", body = String, content_type = "text/plain"),
+        (status = 200, description = "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment)", body = String, content_type = "text/plain"),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
