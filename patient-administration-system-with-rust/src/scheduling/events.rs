@@ -55,6 +55,27 @@ impl SchedulingService {
 mod tests {
     use super::*;
 
+    /// No database is reached: nothing that needs one is switched on.
+    #[tokio::test]
+    async fn an_event_reaches_the_publisher_once_with_its_name_and_appointment() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        let seen = Arc::new(crate::streaming::InMemoryEventPublisher::new());
+        let svc = SchedulingService::new(pool, seen.clone());
+        let id = Uuid::new_v4();
+        svc.publish_event(DomainEvent::new(
+            "AppointmentConfirmed",
+            serde_json::json!({ "appointment_id": id }),
+        ))
+        .await
+        .expect("published");
+        let events = seen.events().await;
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].event_type, "AppointmentConfirmed");
+        assert_eq!(events[0].payload["appointment_id"], id.to_string());
+    }
+
     #[tokio::test]
     async fn publish_booked_and_cancelled_swallow_downstream_errors() {
         let pool = sqlx::postgres::PgPoolOptions::new()

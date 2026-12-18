@@ -868,6 +868,24 @@ async fn cancelling_a_series_never_cancels_a_patient_who_has_arrived() {
         if check_in.0 == StatusCode::OK {
             assert_eq!(status, "arrived");
         }
+        // The audit row and the event both say how many were cancelled, which is two or three.
+        let r = s
+            .db
+            .one(Stmt::new(
+                "SELECT (SELECT count(*) FROM appointments WHERE series_id = $1 AND status = 'cancelled') AS cancelled, \
+                   (SELECT (new_value->>'cancelled_occurrences')::bigint FROM audit_log \
+                     WHERE entity_id = $1 AND action = 'cancel') AS audited, \
+                   (SELECT (payload->>'cancelled_occurrences')::bigint FROM outbox_events \
+                     WHERE event_type = 'AppointmentSeriesCancelled' AND payload->>'series_id' = $1::text) AS announced",
+                [series.parse::<Uuid>().unwrap().into()],
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let [cancelled, audited, announced] =
+            ["cancelled", "audited", "announced"].map(|c| r.col::<i64>(c).unwrap());
+        assert!(cancelled >= 2, "{cancelled}");
+        assert_eq!((audited, announced), (cancelled, cancelled));
     }
 }
 

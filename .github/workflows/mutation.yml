@@ -108,6 +108,26 @@ jobs:
             file: "**/scheduling/attendance.rs"
             tests: "core4_attendance_test core2_waitlist_test cap1_outcomes_test cap3_standby_test cap6_history_test cap7_follow_up_test ofh10_versions_test ofh1_concurrency_test"
             must_be_clean: true
+          # The booking and cancelling events, and what is wired into the service (no-show score, transport). Clean on
+          # 2026-12-18.
+          - module: scheduling-events
+            file: "**/scheduling/events.rs"
+            tests: "cas5_noshow_test pilot8_backfill_test cap15_transport_test core4_attendance_test cap2_writeback_test cap5_rebook_test cap6_history_test"
+            must_be_clean: true
+          - module: scheduling-wiring
+            file: "**/scheduling/mod.rs"
+            tests: "cas5_noshow_test pilot8_backfill_test cap15_transport_test core4_attendance_test cap2_writeback_test cap5_rebook_test cap6_history_test"
+            must_be_clean: true
+          # IHE $find, $hold and $book: when a proposal and a hold end. Clean on 2026-12-18.
+          - module: ihe-scheduling
+            file: "**/scheduling/ihe.rs"
+            tests: "new10_ihe_scheduling_test"
+            must_be_clean: true
+          # Recurring appointments. Clean on 2026-12-18.
+          - module: series
+            file: "**/scheduling/series.rs"
+            tests: "core3_resources_test ofh10_versions_test nfr23_bounded_patient_reads_test coverage_99_db_test coverage_wave4_db_test"
+            must_be_clean: true
           # Identity proofing (DTAC-9): who may be treated as the proofed patient. Clean on 2026-12-14.
           - module: identity
             file: "**/identity/mod.rs"

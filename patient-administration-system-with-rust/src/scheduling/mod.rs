@@ -165,6 +165,13 @@ mod tests {
         assert_eq!(s, AppointmentStatus::Booked);
     }
 
+    /// The audit row's reason is built from this name, and reports group by it (CAP-6).
+    #[test]
+    fn test_enum_name_is_the_wire_name() {
+        assert_eq!(enum_name(&SlotStatus::Free), "free");
+        assert_eq!(enum_name(&AppointmentStatus::NoShow), "no_show");
+    }
+
     #[test]
     fn test_slot_free_to_busy() {
         let s = SlotStatus::Free

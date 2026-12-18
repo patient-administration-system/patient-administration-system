@@ -350,5 +350,14 @@ mod tests {
                 .await,
             Err(Error::Validation(_))
         ));
+        // Exactly 90 days is allowed: it gets as far as the (closed) database.
+        let q_90 = FindQuery {
+            end: crate::time::plus(now, crate::time::days(90)).expect("end"),
+            ..q_long
+        };
+        assert!(matches!(
+            svc.find_proposals(&q_90, now, &UserContext::system()).await,
+            Err(Error::Database(_))
+        ));
     }
 }

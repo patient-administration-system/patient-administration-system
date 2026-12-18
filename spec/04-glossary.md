@@ -36,7 +36,7 @@
 | RTT | Referral-to-treatment: the clock measuring a wait for care |
 | SCP | Suspected Cancer Pathway (formerly the Single Cancer Pathway) in Wales: 62 days from the point of suspicion to first definitive treatment |
 | Shadow | A clinic's first stage with the no-show score: it is computed and recorded but shown to nobody and acted on by nothing |
-| Small-cell suppression | Hiding any count below k (never below 5) in the analytics feed, and a second cell where the first could be worked out by subtraction |
+| Small-cell suppression | Hiding any count below k (never below 5) in the analytics feed, any further cells from which a hidden one could be worked out by subtraction, and a total that is itself below k (FR-90) |
 | Standby | A patient who has said they could come at short notice; released slots are offered to them |
 | Support only | The rule that a score may add help and may never reduce what a patient is offered (NFR-11) |
 | Suspected condition | A condition a referral is made on suspicion of, before a diagnosis: cancer, sleep apnoea, diabetes, dementia and others a profile configures (spec 20) |

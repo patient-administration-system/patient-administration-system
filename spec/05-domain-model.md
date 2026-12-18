@@ -66,7 +66,6 @@ Rules behind the table:
 - Triage happens once and only on a referral just received (NEW-11); a redirect creates the replacement referral in the same transaction, so the patient is never left without one.
 - A booked referral can still be closed. That is the one move out of `booked`, and it is not the same thing as a cancelled appointment: cancelling the appointment does not change the referral's status today.
 - **The guide's edge rules we do not have** (a decline after acceptance, a cancel request that loses to an outcome that arrived first, a no-show that rebooks or ends the referral, a deferred referral that resumes). They need states we do not hold, and a no-show or a cancelled appointment does not touch the referral today. Whether a service wants them is PCC-3, and it is asked of a referral-handling service, not decided from a draft guide.
-- A booked referral can still be closed. That is the one move out of `booked`.
 
 The guide (PatientCareCoordination, a draft proof of concept) has twelve states: `requested`, `accepted`, `declined`, `information_requested`, `redirected`, `deferred`, `appointment_booked`, `no_show`, `interim_report`, `cancel_requested`, `cancelled`, `completed`. Mapping, as I read it and not checked against IHE 360X:
 
@@ -83,7 +82,7 @@ We receive and triage referrals; we do not tell the sender (PCC-4).
 
 ## Suspected conditions (WPAS-1, WPAS-8, spec 20)
 
-A referral may carry suspected conditions. Each has a condition code from the active profile (WPAS-8: `cancer`, `obstructive_sleep_apnoea`, `diabetes`, `cardiovascular_disease`, `parkinsons_disease`, `dementia` in the built-in ones), an optional subtype with the scheme of its list, a point of suspicion (a date), the named clinician who suspected it, the member of staff who recorded it, an optional Unique Pathway Identifier, and the rules it was recorded under: the profile, the target in days, whether a patient's cancel is held, and the booking priority. It is `open` until its clock stops, once, for one reason: `treatment_started`, `downgraded`, `died` or `entered_in_error`, with the stop date and who recorded it. A stopped suspicion is final. Its wait is whole days from the point of suspicion to the stop date (or today), with no pauses.
+A referral may carry suspected conditions. Each has a condition code from the active profile (WPAS-8: `cancer`, `obstructive_sleep_apnoea`, `diabetes`, `cardiovascular_disease`, `parkinsons_disease`, `dementia` in the built-in ones), an optional subtype with the scheme of its list, a point of suspicion (a date), the named clinician who suspected it, the member of staff who recorded it, an optional Unique Pathway Identifier, and the rules it was recorded under: the profile, the target in days, whether a patient's cancel is held, and the booking priority. It is `open` until its clock stops, once, for one reason: `treatment_started`, `downgraded`, `died`, `withdrawn` or `entered_in_error`, with the stop date and who recorded it. A stopped suspicion is final. Its wait is whole days from the point of suspicion to the stop date (or today), with no pauses.
 
 ## Delivery channels
 

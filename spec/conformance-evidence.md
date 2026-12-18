@@ -28,5 +28,5 @@ with, with 11 golden files in `tests/golden/hl7`: `hl7-adt-a01.json`, `hl7-adt-a
 
 ## IHE Scheduling
 
-4 samples through the FHIR validator (above), and 1
+4 samples through the FHIR validator (above), and 2
 database test of `$find`, `$hold` and `$book` (`tests/new10_ihe_scheduling_test.rs`).

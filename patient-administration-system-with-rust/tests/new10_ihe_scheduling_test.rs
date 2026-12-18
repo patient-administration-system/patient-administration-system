@@ -8,12 +8,16 @@ use axum::{
     http::{Request, StatusCode},
 };
 use jiff::{SignedDuration, Timestamp};
+use patient_administration_system::Error;
 use patient_administration_system::api::fhir::fhir_router;
 use patient_administration_system::db::repositories::audit::UserContext;
 use patient_administration_system::db::repositories::slot::SlotRepository;
 use patient_administration_system::db::row::RowExt;
 use patient_administration_system::db::sql::{Conn, Stmt};
+use patient_administration_system::models::appointment::CancellationReason;
 use patient_administration_system::models::schedule::{ScheduleOwner, Slot};
+use patient_administration_system::scheduling::ProposalStatus;
+use patient_administration_system::scheduling::ihe::FindQuery;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -135,6 +139,24 @@ async fn find_hold_and_book_follow_the_booking_rules_and_a_hold_expires() {
     let expected: Vec<_> = slots.iter().map(|s| s.id.to_string()).collect();
     assert_eq!(order, expected, "time order and nothing else");
     assert_eq!(found["entry"][0]["resource"]["status"], "proposed");
+    assert_eq!(
+        found["entry"][0]["resource"]["requestedPeriod"],
+        json!([{ "start": at(29, 0), "end": at(32, 0) }]),
+        "the window asked for, not the slot's own times"
+    );
+    assert_eq!(
+        common::audit_count(&state.db, a, "find").await,
+        1,
+        "the proposals made for a patient are audited"
+    );
+    let nobody = Uuid::new_v4();
+    let (_, none) = post(&app, "$find", find_body(nobody, Uuid::new_v4(), (29, 32))).await;
+    assert_eq!(none["total"], 0);
+    assert_eq!(
+        common::audit_count(&state.db, nobody, "find").await,
+        0,
+        "nothing was proposed, so there is nothing to audit"
+    );
     let first = ids(&found)[0].clone();
 
     // $hold: pending, and nobody else can book or be offered that slot.
@@ -211,4 +233,90 @@ async fn find_hold_and_book_follow_the_booking_rules_and_a_hold_expires() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "a patient is required");
     let (status, _) = post(&app, "$hold", reference(&Uuid::new_v4().to_string())).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// The edges of a proposal's hour and of a hold: each moment is given, so nothing waits on a clock.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_proposal_and_a_hold_end_at_their_moment_and_a_booked_one_is_never_held_again() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let sys = UserContext::system();
+    let svc = &state.scheduling;
+    let sched = common::new_schedule(&state.db).await;
+    let ScheduleOwner::Practitioner(doctor) = sched.owner else {
+        panic!("a practitioner schedule");
+    };
+    for hour in [9, 10] {
+        let s = Slot::new(
+            sched.id,
+            at(30, hour),
+            at(30, hour) + SignedDuration::from_mins(15),
+        );
+        SlotRepository::create(&state.db, &s).await.unwrap();
+    }
+    let min = SignedDuration::from_mins;
+    let t0 = at(1, 0);
+    let find = async |patient: Uuid| {
+        let q = FindQuery {
+            patient,
+            start: at(29, 0),
+            end: at(32, 0),
+            practitioner: Some(doctor),
+            location: None,
+            count: 10,
+        };
+        svc.find_proposals(&q, t0, &sys).await.unwrap()
+    };
+    let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+    let (for_a, for_b) = (find(a).await, find(b).await);
+    assert_eq!((for_a.len(), for_b.len()), (2, 2));
+    assert_eq!(for_a[0].expires_at, t0 + min(60));
+
+    // A proposal lapses at its hour, for a hold and for a booking.
+    let late = t0 + min(60);
+    let held = svc.hold_proposal(for_a[0].id, late, min(10), &sys).await;
+    assert!(matches!(held, Err(Error::NotFound(_))), "{held:?}");
+    let booked = svc.book_proposal(for_a[0].id, late, &sys).await;
+    assert!(matches!(booked, Err(Error::NotFound(_))), "{booked:?}");
+
+    // A hold that is running is returned as it is, and not made longer; one that has run out starts again.
+    let hold = async |id: Uuid, now: Timestamp| svc.hold_proposal(id, now, min(10), &sys).await;
+    let first = hold(for_a[0].id, t0).await.unwrap();
+    assert_eq!(first.status, ProposalStatus::Held);
+    assert_eq!(first.expires_at, t0 + min(10));
+    let same = hold(for_a[0].id, t0 + min(5)).await.unwrap();
+    assert_eq!(same.expires_at, t0 + min(10), "not extended");
+    let again = hold(for_a[0].id, t0 + min(10)).await.unwrap();
+    assert_eq!(again.expires_at, t0 + min(20), "it had run out");
+    assert_eq!(
+        common::audit_count(&state.db, for_a[0].id, "hold").await,
+        2,
+        "asking about a running hold is not another hold"
+    );
+
+    // While it runs nobody else can hold the slot; at its end they can.
+    let other = hold(for_b[0].id, t0 + min(19)).await;
+    assert!(matches!(other, Err(Error::NotFound(_))), "{other:?}");
+    let other = hold(for_b[0].id, t0 + min(20)).await.unwrap();
+    assert_eq!(other.status, ProposalStatus::Held);
+
+    // Booked, then cancelled: the slot is free again, and the old proposal still cannot be used.
+    let (p, appt) = svc.book_proposal(for_a[1].id, t0, &sys).await.unwrap();
+    assert_eq!(p.status, ProposalStatus::Booked);
+    assert_eq!(p.appointment_id, Some(appt.id));
+    svc.cancel(appt.id, CancellationReason::PatientRequest, &sys)
+        .await
+        .unwrap();
+    let held = hold(for_a[1].id, t0).await;
+    assert!(matches!(held, Err(Error::NotFound(_))), "{held:?}");
+    let booked = svc.book_proposal(for_a[1].id, t0, &sys).await;
+    assert!(matches!(booked, Err(Error::Conflict(_))), "{booked:?}");
+
+    // A patient who has another appointment at that time cannot hold the slot.
+    let elsewhere = common::new_schedule(&state.db).await;
+    let clash = Slot::new(elsewhere.id, at(30, 10), at(30, 10) + min(15));
+    let clash = SlotRepository::create(&state.db, &clash).await.unwrap();
+    svc.book_slot(clash.id, b, &sys).await.unwrap();
+    let held = hold(for_b[1].id, t0).await;
+    assert!(matches!(held, Err(Error::Conflict(_))), "{held:?}");
 }
