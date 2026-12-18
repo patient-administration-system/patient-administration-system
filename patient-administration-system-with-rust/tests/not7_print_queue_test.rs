@@ -304,3 +304,58 @@ async fn the_http_endpoints_queue_export_and_mark_sent() {
     assert_eq!(st, StatusCode::NOT_FOUND);
     assert_eq!(w.status(l1).await, "sent");
 }
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn letters_with_no_address_do_not_hold_up_the_ones_behind_them() {
+    let w = world(&[false, false, true, false, true, true, true]).await;
+    let mut ids = Vec::new();
+    for (p, _) in &w.people {
+        ids.push(w.letter(*p).await);
+    }
+    // Somebody person-service no longer knows has no address either.
+    w.s.db
+        .run(Stmt::new(
+            "UPDATE generated_letters SET person_id = $1 WHERE id = $2",
+            [Uuid::new_v4().into(), ids[6].into()],
+        ))
+        .await
+        .unwrap();
+    let export = async || {
+        let b = w.s.printing.export_batch(2, "Clerk A", &sys()).await?;
+        let letters: Vec<Uuid> = b.rows.iter().map(|r| r.reference).collect();
+        Ok::<_, patient_administration_system::Error>((letters, b.skipped_no_address))
+    };
+    // Two with no address are first in the queue and the batch takes two: it still gets two, the oldest first.
+    assert_eq!(export().await.unwrap(), (vec![ids[2], ids[4]], 3));
+    assert_eq!(export().await.unwrap(), (vec![ids[5]], 4));
+    assert!(
+        export().await.is_err(),
+        "only letters with no address are left"
+    );
+    assert_eq!(w.s.printing.queue(100).await.unwrap().0, 4);
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_person_service_that_cannot_answer_is_not_a_patient_with_no_address() {
+    let w = world(&[true]).await;
+    w.letter(w.people[0].0).await;
+    let dead = patient_administration_system::upstream::HttpPersonClient::new(
+        "http://127.0.0.1:1".into(),
+        std::time::Duration::from_secs(2),
+        None,
+    )
+    .unwrap();
+    let e =
+        w.s.printing
+            .with_person_client(Arc::new(dead))
+            .export_batch(2, "Clerk A", &sys())
+            .await
+            .unwrap_err();
+    assert!(
+        matches!(e, patient_administration_system::Error::Upstream(_)),
+        "{e:?}"
+    );
+    assert_eq!(w.s.printing.queue(100).await.unwrap().0, 1);
+}

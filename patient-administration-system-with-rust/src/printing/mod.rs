@@ -6,7 +6,8 @@
 //!
 //! - **The address is not stored.** It is read from person-service when the batch is exported and goes only
 //!   into the export. A letter whose patient has no address on record stays in the queue and is reported
-//!   as skipped, so it is never silently lost or marked sent.
+//!   as skipped, so it is never silently lost or marked sent. It does not hold up the letters behind it. If
+//!   person-service cannot answer, the export fails and nothing changes.
 //! - **A letter is in at most one batch**, so two people exporting at once get different letters.
 //! - **Marking sent is once, by a named person**, and flips exactly the batch's letters.
 //! - **A patient who has opted out of nothing here:** postal letters are not a text-style channel, so
@@ -159,6 +160,8 @@ impl PrintService {
             user_ip: ctx.user_ip.clone(),
             user_agent: ctx.user_agent.clone(),
         };
+        let wanted = usize::try_from(limit)
+            .map_err(|_| Error::internal("the batch limit is out of range"))?;
         let batch_id = Uuid::new_v4();
         let created_by = created_by.to_string();
         let ctx2 = ctx.clone();
@@ -178,20 +181,32 @@ impl PrintService {
                         [batch_id.into(), created_by.clone().into()],
                     ))
 .await?;
-                    // Lock the oldest queued letters, skipping any another export has locked.
-                    let letters = txn
-                        .all(Stmt::new("SELECT g.id, g.person_id, g.rendered_subject, g.rendered_body FROM generated_letters g \
-                             WHERE g.channel = 'print' AND g.status = 'pending' \
-                               AND NOT EXISTS (SELECT 1 FROM print_batch_letters b WHERE b.letter_id = g.id) \
-                             ORDER BY g.created_at LIMIT $1 FOR UPDATE SKIP LOCKED",
-                            [limit.into()],
-                        ))
-.await?;
                     let (mut rows, mut skipped) = (Vec::new(), 0usize);
-                    for l in letters {
+                    // The last letter looked at. A letter with no address stays queued, so the search goes on past
+                    // it: otherwise enough of them at the front would stop every letter behind them (FR-111).
+                    let mut after: Option<(Timestamp, Uuid)> = None;
+                    while rows.len() < wanted {
+                        // Lock the oldest queued letter not looked at yet, skipping any another export has locked.
+                        let Some(l) = txn
+                            .one(Stmt::new("SELECT g.id, g.created_at, g.person_id, g.rendered_subject, g.rendered_body FROM generated_letters g \
+                                 WHERE g.channel = 'print' AND g.status = 'pending' \
+                                   AND NOT EXISTS (SELECT 1 FROM print_batch_letters b WHERE b.letter_id = g.id) \
+                                   AND ($1::timestamptz IS NULL OR (g.created_at, g.id) > ($1, $2)) \
+                                 ORDER BY g.created_at, g.id LIMIT 1 FOR UPDATE SKIP LOCKED",
+                                [after.map(|(at, _)| at).into(), after.map(|(_, id)| id).into()],
+                            ))
+                            .await?
+                        else {
+                            break;
+                        };
                         let id: Uuid = l.col("id")?;
-                        let person: Uuid = l.col("person_id")?;
-                        let person = people.get(person, &upstream).await;
+                        after = Some((l.col("created_at")?, id));
+                        // A person who is not on record has no address. Any other failure is not an answer about the
+                        // address, so it ends the export with nothing changed.
+                        let person = match people.get(l.col("person_id")?, &upstream).await {
+                            Err(e) if !matches!(e, Error::NotFound(_)) => return Err(e),
+                            found => found,
+                        };
                         let address = person.as_ref().ok().and_then(crate::transport::pickup_address);
                         let Some(address) = address else {
                             skipped += 1;
