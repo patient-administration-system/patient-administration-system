@@ -20,7 +20,7 @@ Current state is generated, not written: [`spec/14-implementation-status.md`](sp
 | Path | What |
 |---|---|
 | `patient-administration-system-with-rust/` | The API (Axum, sqlx through `src/db/sql.rs`, `src/`, `tests/`, `benches/`, the `domain/` crate of business rules with no web or database (QUAL-52), the `migrations/` crate). Has its own `AGENTS.md` and `AGENTS/` |
-| `patient-administration-system-ui-with-svelte/` | The UI: SvelteKit 3, Svelte 5, Lily Design System, Keycloak sign-in, 10 locales, Playwright + Vitest |
+| `patient-administration-system-ui-with-svelte/` | The UI: SvelteKit 3, Svelte 5, Lily Design System, Keycloak sign-in, 52 locales, Playwright + Vitest |
 | `patient-administration-system-mobile-app-with-swift/` | The iOS and iPadOS patient app: Swift 6, SwiftUI, Lily for Swift. A Swift package (`swift test`) and a thin Xcode app (`App/`). Demo data only until NFR-35 holds ([`spec/mobile-apps/index.md`](spec/mobile-apps/index.md)) |
 | `patient-administration-system-mobile-app-with-kotlin/` | The Android patient app: Kotlin, Jetpack Compose, Lily for Kotlin. A JVM `core` module and an Android `app` (`./gradlew test`). Demo data only until NFR-35 holds |
 | `patient-administration-system-frontend/` | An Axum and axa server-rendered ops dashboard that runs in parallel to the SvelteKit UI. Has its own `AGENTS.md` |
@@ -91,7 +91,7 @@ Edition 2024 with let-chains. The server crate's integration tests are one binar
 
 ## UI conventions
 
-All text is a catalogue key in `src/lib/messages/*.json` (10 files; `de-de` equals `de-001`, `zh-cn` equals `zh-001`). Every locale must have exactly the English keys and placeholders (`tests/unit/i18n.test.ts`); a word that really is identical to English goes in that test's allow-list. Translations are written by hand, one locale at a time; Welsh and the rest are first drafts awaiting fluent review (`governance/translation-review.md`). Every new route is added to `tests/e2e/a11y.spec.ts` or its coverage test fails. SvelteKit rejects non-page exports from `+page.server.ts`: put shared constants in `src/lib`. The CSP forbids inline `<style>` and scripts. Pages send `Referrer-Policy: same-origin` (not `no-referrer`, which makes SvelteKit refuse form posts).
+All text is a catalogue key in `src/lib/messages/*.json` (52 files; many regional ones equal their base language, as listed in `spec/locales.md`). Every locale must have exactly the English keys and placeholders (`tests/unit/i18n.test.ts`); a word that really is identical to English goes in that test's allow-list. Translations are written by hand, one locale at a time; Welsh and the rest are first drafts awaiting fluent review (`governance/translation-review.md`). Every new route is added to `tests/e2e/a11y.spec.ts` or its coverage test fails. SvelteKit rejects non-page exports from `+page.server.ts`: put shared constants in `src/lib`. The CSP forbids inline `<style>` and scripts. Pages send `Referrer-Policy: same-origin` (not `no-referrer`, which makes SvelteKit refuse form posts).
 
 ## Tests that depend on the clock
 

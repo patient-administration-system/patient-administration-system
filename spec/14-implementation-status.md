@@ -11,11 +11,11 @@ The block below is generated from the repository by [`scripts/generate-status.sh
 | Migrations | 88 |
 | UI page routes | 20 |
 | UI unit test files | 28 |
-| UI browser spec files | 26 |
+| UI browser spec files | 27 |
 | UI locale catalogues | 52 |
 | Functional requirements | 248 |
 | Non-functional requirements | 47 |
-| Requirements marked not yet tested or not yet built | 9 |
-| Tasks done | 310 |
+| Requirements marked not yet tested or not yet built | 8 |
+| Tasks done | 312 |
 | Tasks open | 69 |
 <!-- status:end -->

@@ -120,6 +120,87 @@ fieldset {
   border: 1px solid var(--pas-border);
   margin: 1rem 0;
 }
+/* A message template on the reminders page, and Lily's record editor, which ships no CSS, in a side panel. */
+.template {
+  border-top: 1px solid var(--pas-border);
+  margin-top: 1.5rem;
+}
+.template dt {
+  font-weight: 600;
+}
+.template dd {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+.template-body {
+  white-space: pre-wrap;
+}
+.record-editor-dialog {
+  box-sizing: border-box;
+  width: min(40rem, 100vw);
+  max-width: none;
+  padding: 1rem;
+  overflow-y: auto;
+  background: var(--pas-bg);
+  color: var(--pas-fg);
+  border: 1px solid var(--pas-border);
+}
+.record-editor-dialog[data-placement="side"] {
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  margin-inline-start: auto;
+}
+.record-editor-dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+.record-editor-dialog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 1rem;
+}
+.record-editor-dialog-heading {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.record-editor-dialog-close {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  background: none;
+  color: inherit;
+  border: 1px solid var(--pas-border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.record-editor :is(input[type="text"], textarea) {
+  box-sizing: border-box;
+}
+.record-editor-error {
+  color: var(--pas-danger);
+  margin: 0.25rem 0;
+}
+.record-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.record-editor-actions button {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--pas-primary);
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+.record-editor-confirm {
+  background: var(--pas-primary);
+  color: var(--pas-primary-fg);
+}
+.record-editor-cancel {
+  background: var(--pas-bg);
+  color: var(--pas-fg);
+}
 ul.messages {
   list-style: none;
   padding: 0;

@@ -142,7 +142,7 @@ is named in `spec/07-non-functional-requirements.md` or in the workflow that run
   this project builds on stable (owner's decision, 2026-12-05). Separately, an unmaintained-crate advisory for `chrono`
   pulled in transitively by `tera 1` is documented and temporarily ignored in `deny.toml`. `pnpm audit` fails the UI build on a high or critical advisory. Dependabot
   proposes updates weekly for Cargo, npm, GitHub Actions and the development images. The UI's package
-  manager takes no version less than a day old (`minimumReleaseAge`), and Rust updates wait the
+  manager takes no version less than a day old (`minimumReleaseAge`), except the project's own design system, `@lilydesignsystem/*` (owner's decision, 2026-12-18), and Rust updates wait the
   same by practice, unless the maintainer approves an exception.
 - **Static analysis.** CodeQL on every push and pull request and weekly. Clippy with warnings as
   errors. `actionlint` and `zizmor` check the workflows; every third-party action is pinned to a

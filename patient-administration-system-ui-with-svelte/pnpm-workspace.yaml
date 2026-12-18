@@ -4,3 +4,7 @@ allowBuilds:
 # mistaken release cannot reach us before it is noticed. To take a version sooner, list it under
 # minimumReleaseAgeExclude with the reason, and remove it once it is a day old.
 minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  # Our own design system, released by the same maintainer: taken as soon as it is published, for every package in
+  # the scope. A standing exception approved by the owner on 2026-12-18, so it is not removed after a day.
+  - "@lilydesignsystem/*"

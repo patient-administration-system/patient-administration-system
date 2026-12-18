@@ -63,7 +63,7 @@ for (const [locale, forward] of [
   });
 }
 
-test("the waitlist board's arrow keys move between cards, columns and headings", async ({ page }) => {
+test("the waitlist board's arrow keys move between cards and columns, and stop at the edge", async ({ page }) => {
   await keycloakLogin(page, "admin");
   await page.goto("/en-001/waitlist");
   await page.waitForLoadState("networkidle");
@@ -78,10 +78,9 @@ test("the waitlist board's arrow keys move between cards, columns and headings",
   await page.keyboard.press("ArrowLeft");
   await expect(urgent).toBeFocused();
 
-  // Up from the first card reaches the column's heading, still inside the grid.
+  // Up from the first card stays on it. The headings do nothing, so the keys do not reach them: until the Lily board
+  // 0.8.5 they did, because the table inside the board handled each key a second time.
   await page.keyboard.press("ArrowUp");
-  await expect(page.locator("[role=grid] th").first()).toBeFocused();
-  await page.keyboard.press("ArrowDown");
   await expect(urgent).toBeFocused();
   expect(await oneTabStop(page)).toBe(1);
 });

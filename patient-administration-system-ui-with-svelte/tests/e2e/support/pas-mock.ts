@@ -187,7 +187,9 @@ http
     if (url.pathname === "/__request-ids") return res.end(JSON.stringify(requestIds.slice(-50)));
     if (url.pathname === "/__actors") return res.end(JSON.stringify(actors));
     if (url.pathname === "/__templates/reset") {
-      template = { ...DEFAULT_TEMPLATE };
+      // `?channels=print,sms` stores the template with those channels, in that order.
+      const channels = url.searchParams.get("channels")?.split(",") as S["LetterTemplate"]["channels"] | undefined;
+      template = { ...DEFAULT_TEMPLATE, ...(channels ? { channels } : {}) };
       return res.end("{}");
     }
     if (url.pathname === "/__proofing") {

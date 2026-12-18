@@ -15,10 +15,11 @@ Every route, form action and endpoint checks its role on the server (`src/lib/se
 
 ## Components
 
-Lily design system, exact-pinned: `svelte-calendar` (staff calendar, patient agenda), `svelte-kanban-board` (waitlist), `svelte-gantt-chart` (four-week schedule), `svelte-data-grid` (patient search). Their labels come from the catalogue where the widget allows.
+Lily design system, exact-pinned: `svelte-calendar` (staff calendar, patient agenda), `svelte-kanban-board` (waitlist), `svelte-gantt-chart` (four-week schedule), `svelte-data-grid` (patient search), `svelte-record-editor` (a message template on `/admin/reminders`, in a side panel). Their labels come from the catalogue where the widget allows.
 
 - Kanban 0.8.1 names each card cell by its full visible text (title, subtitle, badges), so cards keep their structure. (0.8.0 named it by the title alone, which fails WCAG 2.5.3; the earlier workaround of folding everything into the title is gone.) `tests/e2e/waitlist.spec.ts` pins this.
 - The calendar's view buttons are given a minimum size (WCAG 2.5.8).
+- The record editor holds a local draft and sends nothing itself. `TemplateEditor.svelte` posts the page's `save` action with the version the template had when the editor opened, so a change made meanwhile is refused (FR-6). Editing a template needs JavaScript; the Edit button is disabled until the script runs. The template as it stands is in the page without it.
 
 ## Security
 

@@ -65,6 +65,7 @@ All non-English catalogues in `patient-administration-system-ui-with-svelte/src/
 - **Transport, call kinds and saved views in the other languages (REC-1, 2026-12-05).** `home.transport*`, `work.kind.absence_rebook`, `work.kind.unreached`, `work.saved*`, `work.done.*`, `work.error.name`, and the appointment, message and time-zone strings above: added by the AI, as first drafts, to the languages that GitHub's `main` did not yet have. Regional variants copy their base language; `pt-pt` differs slightly from `pt-br`.
 - **The no-outcome work item in every language (OEMR-4, 2026-12-09).** `work.kind.no_outcome`: added by the AI, as first drafts, to every language. Regional variants copy their base language; `pt-pt` and `zh-tw` differ from `pt-br` and `zh-cn`.
 - **The overdue follow-up work item in every language (OEMR-13, 2026-12-09).** `work.kind.follow_up_overdue`: added by the AI, as first drafts, to every language. Regional variants copy their base language; `pt-pt` and `zh-tw` differ from `pt-br` and `zh-cn`.
+- **The template editor in every language (UI-8, 2026-12-18).** `admin.edit`, `admin.cancel`, `admin.close`, `admin.inactive`: added by the AI, as first drafts, to every language. "Cancel" here means drop the edit, not cancel an appointment. Regional variants copy their base language; `zh-tw` differs from `zh-cn`.
 
 ## How to record a review
 Fill in the table above, commit, and keep the reviewer's name out of the repository if they prefer (initials and a date are enough).
