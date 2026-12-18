@@ -34,6 +34,7 @@ pub mod encode;
 pub mod listener;
 pub mod mllp;
 pub mod person_match;
+pub mod person_update;
 pub mod pid_translation;
 pub mod routing;
 

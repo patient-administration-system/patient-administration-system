@@ -10,6 +10,7 @@ the member crates at a point in time. For per-crate detail, see:
 ## Unreleased
 
 - **Safety fix, whose message is it (FR-257, WPAS-23, H-23):** an inbound HL7 v2 message, and an A40 merge, found a person by number alone, so two hospitals' patients with the same number could be confused or merged. The issuer and date of birth must now agree; what cannot be told is refused for a person to check. **On upgrade,** records made earlier from messages name no issuer and match only on an equal date of birth.
+- **Data-loss fix, updates by message (FR-260, WPAS-28):** an HL7 v2 `A08` replaced the person's whole record with the little a message holds, so a change of address could remove other identifiers, a mobile number or an email address. It now changes only what the message says, and `A31` is accepted too. **If you took A08 messages before this, check records for lost identifiers and contact details.**
 - **Fix, printed letters (FR-111, NOT-12):** letters to patients with no postal address could fill the front of the print queue and stop every letter behind them; an export now looks past them. If person-service cannot answer, the export fails instead of counting the patients as having no address.
 - **Bookings made by another system (FR-259, WPAS-24):** the other system's own appointment id is now kept, so it can move, change, cancel, delete (`S17`) or mark missed (`S26`) what it booked. Before, the patient could be reminded of an appointment that had moved. Adds a migration.
 - **An inbound cancellation is no longer recorded as the patient's (FR-258).**

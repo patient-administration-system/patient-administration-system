@@ -1,0 +1,209 @@
+//! What an HL7 v2 update (A08, A31) changes on a person's record (FR-260).
+//!
+//! person-service replaces the whole record with what it is sent, and a PID says only part of it: one identifier,
+//! one address, one telephone number. So the record is read first and only what the message gives is laid over it.
+//! A field the message leaves empty, or sends as `""`, changes nothing.
+
+use serde_json::{Map, Value};
+
+use crate::hl7v2::person_match::{MessageId, could_be_issued_by};
+use crate::hl7v2::pid_translation::pid_to_person_create;
+use crate::hl7v2::{Segment, SegmentRead};
+use crate::upstream::PersonCreate;
+
+/// `current` with what the PID gives laid over it.
+pub fn over(mut current: Map<String, Value>, pid: &Segment) -> PersonCreate {
+    let mut given = pid_to_person_create(pid).fields;
+    for key in ["name", "birth_date"] {
+        if let Some(value) = given.remove(key) {
+            current.insert(key.to_string(), value);
+        }
+    }
+    // "Unknown" is not a correction of a sex that is known.
+    if let Some(sex) = given.remove("gender")
+        && (sex != "unknown" || !current.contains_key("gender"))
+    {
+        current.insert("gender".to_string(), sex);
+    }
+    if let Some(address) = first_of(given.remove("addresses")) {
+        // Letters go to the first address, which is the one PID-11 gives. Any others are kept.
+        change_list(&mut current, "addresses", |held| match held.first_mut() {
+            Some(first) => *first = address,
+            None => held.push(address),
+        });
+    }
+    if let Some(phone) = first_of(given.remove("telecom")) {
+        change_list(&mut current, "telecom", |held| lay_phone(held, phone));
+    }
+    if let (Some(id), Some(entry)) = (
+        MessageId::read(&pid.raw(3)),
+        first_of(given.remove("identifiers")),
+    ) {
+        change_list(&mut current, "identifiers", |held| {
+            lay_identifier(held, &id, entry);
+        });
+    }
+    PersonCreate { fields: current }
+}
+
+fn first_of(list: Option<Value>) -> Option<Value> {
+    match list {
+        Some(Value::Array(items)) => items.into_iter().next(),
+        _ => None,
+    }
+}
+
+/// Change the record's list under `key`, which starts empty when there is none.
+fn change_list(record: &mut Map<String, Value>, key: &str, change: impl FnOnce(&mut Vec<Value>)) {
+    let mut items = match record.remove(key) {
+        Some(Value::Array(items)) => items,
+        _ => Vec::new(),
+    };
+    change(&mut items);
+    record.insert(key.to_string(), Value::Array(items));
+}
+
+/// PID-13 is the home telephone. It takes the place of the home number, or of one that does not say what it is, and
+/// never of a mobile or work number or an email address, which reminders may depend on.
+fn lay_phone(items: &mut Vec<Value>, phone: Value) {
+    let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+    if items.iter().any(|i| {
+        text(i, "system") == text(&phone, "system") && text(i, "value") == text(&phone, "value")
+    }) {
+        return;
+    }
+    let home = items.iter_mut().find(|i| {
+        text(i, "system").as_deref() == Some("phone")
+            && matches!(text(i, "use").as_deref(), None | Some("home"))
+    });
+    match home.and_then(Value::as_object_mut) {
+        Some(held) => {
+            if let Some(value) = phone.get("value") {
+                held.insert("value".to_string(), value.clone());
+            }
+        }
+        None => items.push(phone),
+    }
+}
+
+/// Every identifier already held is kept. The message's is added when it is new, and gives its issuer to one held
+/// without (the two are the same: the person was found by it).
+fn lay_identifier(items: &mut Vec<Value>, id: &MessageId, entry: Value) {
+    let Some(held) = items
+        .iter_mut()
+        .find(|i| could_be_issued_by(i, id))
+        .and_then(Value::as_object_mut)
+    else {
+        items.push(entry);
+        return;
+    };
+    for key in ["assigner", "system"] {
+        if let Some(value) = entry.get(key)
+            && !held.contains_key(key)
+        {
+            held.insert(key.to_string(), value.clone());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hl7v2::parse_message;
+    use serde_json::json;
+
+    fn lay(current: Value, pid: &str) -> Value {
+        let m = parse_message(&format!(
+            "MSH|^~\\&|A|B|C|D|20261218||ADT^A08|1|P|2.5\r{pid}\r"
+        ))
+        .unwrap();
+        let Value::Object(current) = current else {
+            panic!("a record is an object")
+        };
+        Value::Object(over(current, m.segment("PID").unwrap()).fields)
+    }
+
+    #[test]
+    fn what_the_message_does_not_say_is_kept() {
+        let held = json!({
+            "name": { "text": "Ada Byron", "family": "Byron" },
+            "birth_date": "1815-12-10",
+            "gender": "female",
+            "marital_status": "M",
+            "identifiers": [
+                { "system": "https://fhir.nhs.uk/Id/nhs-number", "value": "9434765919" },
+                { "value": "123", "assigner": "HOSP" }
+            ],
+            "addresses": [{ "line1": "1 Old Road" }, { "use": "temp", "line1": "2 Spa Street" }],
+            "telecom": [
+                { "system": "phone", "use": "mobile", "value": "07700900001" },
+                { "system": "email", "value": "ada@example.org" },
+                { "system": "phone", "use": "home", "value": "02920000001" }
+            ]
+        });
+        let after = lay(
+            held.clone(),
+            "PID|1||123^^^HOSP||Lovelace^Ada||||||3 New Lane^^Cardiff||02920000002",
+        );
+        assert_eq!(
+            after["name"],
+            json!({ "family": "Lovelace", "given": ["Ada"] })
+        );
+        assert_eq!(
+            after["addresses"][0],
+            json!({ "line1": "3 New Lane", "city": "Cardiff" })
+        );
+        assert_eq!(after["addresses"][1], held["addresses"][1]);
+        assert_eq!(
+            after["telecom"][0], held["telecom"][0],
+            "the mobile number stays"
+        );
+        assert_eq!(after["telecom"][1], held["telecom"][1]);
+        assert_eq!(
+            after["telecom"][2],
+            json!({ "system": "phone", "use": "home", "value": "02920000002" })
+        );
+        for key in ["identifiers", "birth_date", "gender", "marital_status"] {
+            assert_eq!(after[key], held[key], "{key}");
+        }
+        // A message that says nothing but who it is about changes nothing; nor does HL7's empty quotes.
+        assert_eq!(lay(held.clone(), "PID|1||123^^^HOSP"), held);
+        let quotes = r#"PID|1||123^^^HOSP||""||""|""|||""||"""#;
+        assert_eq!(lay(held.clone(), quotes), held);
+        assert_eq!(lay(held.clone(), "PID|1||123^^^HOSP|||||U"), held);
+    }
+
+    #[test]
+    fn a_new_identifier_or_number_is_added_and_a_held_one_learns_its_issuer() {
+        let after = lay(
+            json!({ "identifiers": [{ "value": "123" }, { "value": "123", "assigner": "SOUTH" }],
+                    "telecom": [{ "system": "phone", "use": "work", "value": "1" }] }),
+            "PID|1||123^^^NORTH&2.16.1&ISO||||19900115|F|||||2",
+        );
+        assert_eq!(
+            after["identifiers"],
+            json!([
+                { "value": "123", "assigner": "NORTH", "system": "urn:oid:2.16.1" },
+                { "value": "123", "assigner": "SOUTH" }
+            ])
+        );
+        assert_eq!(after["telecom"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            (&after["birth_date"], &after["gender"]),
+            (&json!("1990-01-15"), &json!("female"))
+        );
+        // Nothing held, or something that is not a list: the message's is what there is.
+        let fresh = lay(
+            json!({ "telecom": "none" }),
+            "PID|1||7^^^NORTH||||||||1 Road||5",
+        );
+        assert_eq!(fresh["identifiers"].as_array().unwrap().len(), 1);
+        assert_eq!(fresh["addresses"], json!([{ "line1": "1 Road" }]));
+        assert_eq!(
+            fresh["telecom"],
+            json!([{ "system": "phone", "value": "5" }])
+        );
+        // The number already held is not added again.
+        assert_eq!(lay(fresh.clone(), "PID|1||7^^^NORTH||||||||||5"), fresh);
+    }
+}

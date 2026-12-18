@@ -141,6 +141,7 @@ For interop with legacy clinical systems, v0.3 added a pipe-delimited HL7 v2 sur
 | POST   | `/api/hl7/v2/batch`            | Accept an `FHS`/`BHS`/`BTS`/`FTS` envelope of up to 1000 ADT messages; dispatch each independently; respond with one batch ACK envelope. (*v0.6*) |
 | POST   | `/api/hl7/v2/patient`          | Create a Patient from the PID; respond with `ACK^...`.                  |
 | POST   | `/api/hl7/v2/update`           | ADT^A08: merge demographics from PID into the existing patient row. (*v0.4*) |
+| POST   | `/api/hl7/v2/update-person`    | ADT^A31: the same change as A08. |
 | POST   | `/api/hl7/v2/admit`            | ADT^A01: create Patient from PID, admit to bed identified by PV1-3.3.   |
 | POST   | `/api/hl7/v2/transfer`         | ADT^A02: find open admission by MRN (PID-3.1), transfer to PV1-3.3 bed. |
 | POST   | `/api/hl7/v2/discharge`        | ADT^A03: find open admission by MRN and discharge.                      |

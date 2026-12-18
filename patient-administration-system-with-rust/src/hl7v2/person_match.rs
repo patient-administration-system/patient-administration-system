@@ -28,7 +28,7 @@ impl MessageId {
     pub fn read(raw: &str) -> Option<Self> {
         let text = |s: Option<&str>| {
             s.map(|s| unescape_value(s.trim()))
-                .filter(|s| !s.is_empty())
+                .filter(|s| !s.is_empty() && s != "\"\"")
         };
         // RCA-DECL-1: `split` always gives a first part, so the fallback is never used.
         let mut parts = raw.split('~').next().unwrap_or("").split('^');
@@ -88,6 +88,12 @@ fn issuer_of(stored: &Value, id: &MessageId) -> Compared {
     } else {
         Compared::Unsaid
     }
+}
+
+/// Whether a stored identifier has the message's number and no other issuer than the message's.
+pub fn could_be_issued_by(stored: &Value, id: &MessageId) -> bool {
+    stored.get("value").and_then(Value::as_str) == Some(id.value.as_str())
+        && issuer_of(stored, id) != Compared::Different
 }
 
 /// The person among `candidates` whom the message's identifier means, or `None` when it is none of them.
@@ -198,6 +204,7 @@ mod tests {
         assert_eq!(id("A\\T\\B^^^X").value, "A&B");
         assert_eq!(MessageId::read("^^^HOSP"), None);
         assert_eq!(MessageId::read(""), None);
+        assert_eq!(MessageId::read("\"\"^^^HOSP"), None, "HL7's explicit null");
     }
 
     #[test]

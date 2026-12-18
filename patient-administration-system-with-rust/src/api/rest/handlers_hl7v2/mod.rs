@@ -46,6 +46,7 @@ use crate::hl7v2::batch::{encode_batch_ack, parse_batch};
 use crate::hl7v2::encoder::encode_message;
 use crate::hl7v2::parser::parse_message;
 use crate::hl7v2::person_match::{self, MessageId};
+use crate::hl7v2::person_update;
 use crate::hl7v2::pid_translation::{
     birth_date_of, extract_bed_code_from_pv1, parse_ft1, parse_mfe_loc, parse_mfe_stf, parse_sch,
     pid_to_person_create, pv1_class_or_outpatient,

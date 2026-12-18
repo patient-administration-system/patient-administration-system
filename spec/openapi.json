@@ -29458,6 +29458,38 @@
         ]
       }
     },
+    "/api/hl7/v2/update-person": {
+      "post": {
+        "operationId": "post_api_hl7_v2_update_person",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment)"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update person",
+        "tags": [
+          "Hl7"
+        ]
+      }
+    },
     "/api/identifier-schemes": {
       "get": {
         "operationId": "get_api_identifier_schemes",

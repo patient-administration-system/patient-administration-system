@@ -485,6 +485,7 @@ impl utoipa::Modify for Credentials {
         crate::api::rest::handlers_hl7v2::change_to_inpatient,
         crate::api::rest::handlers_hl7v2::change_to_outpatient,
         crate::api::rest::handlers_hl7v2::update,
+        crate::api::rest::handlers_hl7v2::update_person,
         crate::api::rest::handlers_hl7v2::cancel_admit,
         crate::api::rest::handlers_hl7v2::cancel_transfer,
         crate::api::rest::handlers_hl7v2::cancel_discharge,

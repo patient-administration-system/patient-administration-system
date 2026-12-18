@@ -271,6 +271,7 @@ const ENDPOINTS: &[(&str, &str)] = &[
     ("POST", "/api/hl7/v2/schedule-reschedule"),
     ("POST", "/api/hl7/v2/transfer"),
     ("POST", "/api/hl7/v2/update"),
+    ("POST", "/api/hl7/v2/update-person"),
     ("POST", "/api/inbound-texts/{id}/handled"),
     ("POST", "/api/interpreter-requests/{id}/confirm"),
     ("POST", "/api/invoices"),

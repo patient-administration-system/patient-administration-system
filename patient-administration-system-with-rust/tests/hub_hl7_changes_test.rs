@@ -14,12 +14,13 @@ use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-const CHANGES: [(&str, &str); 12] = [
+const CHANGES: [(&str, &str); 13] = [
     ("pre-admit", "A05"),
     ("cancel-pre-admit", "A38"),
     ("change-to-inpatient", "A06"),
     ("change-to-outpatient", "A07"),
     ("update", "A08"),
+    ("update-person", "A31"),
     ("cancel-admit", "A11"),
     ("cancel-transfer", "A12"),
     ("cancel-discharge", "A13"),
@@ -443,6 +444,7 @@ async fn a_batch_routes_every_supported_type_and_refuses_the_rest() {
         ("ADT", "A22"),
         ("ADT", "A23"),
         ("ADT", "A28"),
+        ("ADT", "A31"),
         ("ADT", "A38"),
         ("ADT", "A40"),
         ("DFT", "P03"),
@@ -588,4 +590,46 @@ async fn the_same_number_from_two_hospitals_is_two_people_and_merges_only_its_ow
     );
     let still = add(&north, "19900115").await;
     assert_eq!(person(&still), person(&a), "NORTH's patient is untouched");
+}
+
+/// FR-260: an update changes what the message says and keeps the rest of the record.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn an_update_keeps_what_the_message_does_not_say() {
+    let stub = StubPersonClient::new();
+    let w = world().await;
+    let id = Uuid::new_v4();
+    let held = serde_json::json!({
+        "name": { "family": "Byron", "given": ["Ada"] },
+        "birth_date": "1990-01-15",
+        "identifiers": [
+            { "system": "https://fhir.nhs.uk/Id/nhs-number", "value": "9434765919" },
+            { "value": w.mrn, "assigner": "HOSP" }
+        ],
+        "telecom": [{ "system": "phone", "use": "mobile", "value": "07700900001" }]
+    });
+    stub.insert(patient_administration_system::upstream::Person {
+        id,
+        data: held.as_object().unwrap().clone(),
+    });
+    let people: Arc<dyn patient_administration_system::upstream::PersonClient> = Arc::new(stub);
+    let w = World {
+        s: w.s.clone().with_person_client(people.clone()),
+        ..w
+    };
+    for (path, event) in [("update", "A08"), ("update-person", "A31")] {
+        let ack = post(
+            &w,
+            &format!("/api/hl7/v2/{path}"),
+            &message(&w, event, true, false),
+        )
+        .await;
+        assert!(ack.contains("MSA|AA|"), "{event}: {ack}");
+        let ctx = patient_administration_system::upstream::UserContext::default();
+        let now = people.get(id, &ctx).await.unwrap().data;
+        assert_eq!(now["name"]["family"], "Lovelace", "{event}");
+        assert_eq!(now["gender"], "female");
+        assert_eq!(now["identifiers"], held["identifiers"], "{event}");
+        assert_eq!(now["telecom"], held["telecom"], "{event}");
+    }
 }

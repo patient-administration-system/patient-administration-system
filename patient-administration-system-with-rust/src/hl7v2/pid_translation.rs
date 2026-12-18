@@ -47,6 +47,15 @@ pub fn extract_mrn_from_pid(pid: &Segment) -> Option<String> {
     }
 }
 
+/// What a field or component says, as text. HL7's explicit null (`""`) says nothing that can be stored, so it is
+/// read as empty: it must not become somebody's telephone number.
+fn said(raw: &str) -> String {
+    match raw.trim() {
+        "\"\"" => String::new(),
+        text => unescape_value(text),
+    }
+}
+
 /// PID-7 as `YYYY-MM-DD`, when it holds a whole date.
 pub fn birth_date_of(pid: &Segment) -> Option<String> {
     let text = pid.raw(7);
@@ -89,11 +98,11 @@ pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
     let name_raw = pid.raw(5);
     if !name_raw.is_empty() {
         let mut parts = name_raw.split('^');
-        let family = unescape_value(parts.next().unwrap_or("").trim());
-        let given_main = unescape_value(parts.next().unwrap_or("").trim());
-        let middle = unescape_value(parts.next().unwrap_or("").trim());
-        let suffix = unescape_value(parts.next().unwrap_or("").trim());
-        let prefix = unescape_value(parts.next().unwrap_or("").trim());
+        let family = said(parts.next().unwrap_or(""));
+        let given_main = said(parts.next().unwrap_or(""));
+        let middle = said(parts.next().unwrap_or(""));
+        let suffix = said(parts.next().unwrap_or(""));
+        let prefix = said(parts.next().unwrap_or(""));
         let mut given: Vec<Value> = Vec::new();
         if !given_main.is_empty() {
             given.push(Value::String(given_main));
@@ -132,7 +141,7 @@ pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
 
     // PID-8: sex.
     let sex_text = pid.raw(8);
-    let sex = sex_text.trim();
+    let sex = said(&sex_text);
     if !sex.is_empty() {
         let gender = match sex.to_ascii_uppercase().as_str() {
             "M" => "male",
@@ -148,12 +157,12 @@ pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
     let addr_raw = pid.raw(11);
     if !addr_raw.is_empty() {
         let mut parts = addr_raw.split('^');
-        let line1 = unescape_value(parts.next().unwrap_or("").trim());
-        let line2 = unescape_value(parts.next().unwrap_or("").trim());
-        let city = unescape_value(parts.next().unwrap_or("").trim());
-        let state = unescape_value(parts.next().unwrap_or("").trim());
-        let postal = unescape_value(parts.next().unwrap_or("").trim());
-        let country = unescape_value(parts.next().unwrap_or("").trim());
+        let line1 = said(parts.next().unwrap_or(""));
+        let line2 = said(parts.next().unwrap_or(""));
+        let city = said(parts.next().unwrap_or(""));
+        let state = said(parts.next().unwrap_or(""));
+        let postal = said(parts.next().unwrap_or(""));
+        let country = said(parts.next().unwrap_or(""));
         let mut addr = Map::new();
         if !line1.is_empty() {
             addr.insert("line1".to_string(), Value::String(line1));
@@ -183,9 +192,8 @@ pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
 
     // PID-13: telecom (single phone, first repetition).
     let phone_raw_text = pid.raw(13);
-    let phone_raw = phone_raw_text.split('~').next().unwrap_or("").trim();
-    if !phone_raw.is_empty() {
-        let value = unescape_value(phone_raw);
+    let value = said(phone_raw_text.split('~').next().unwrap_or(""));
+    if !value.is_empty() {
         let cp = json!({ "system": "phone", "value": value });
         fields.insert("telecom".to_string(), Value::Array(vec![cp]));
     }
@@ -466,9 +474,9 @@ pub fn parse_mfe_stf(mfe: &Segment, stf: &Segment) -> crate::Result<StaffItem> {
     };
     let name_raw = stf.raw(3);
     let mut parts = name_raw.split('^');
-    let family = unescape_value(parts.next().unwrap_or("").trim());
-    let given = unescape_value(parts.next().unwrap_or("").trim());
-    let middle_raw = unescape_value(parts.next().unwrap_or("").trim());
+    let family = said(parts.next().unwrap_or(""));
+    let given = said(parts.next().unwrap_or(""));
+    let middle_raw = said(parts.next().unwrap_or(""));
     let middle = if middle_raw.is_empty() {
         None
     } else {

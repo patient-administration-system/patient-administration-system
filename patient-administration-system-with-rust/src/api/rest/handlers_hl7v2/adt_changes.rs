@@ -205,15 +205,42 @@ pub async fn update(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    change_person(&state, &headers, &body).await
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/hl7/v2/update-person",
+    tag = "Hl7",
+    summary = "Update person",
+    responses(
+        (status = 200, description = "The HL7 v2 ACK frame (`text/plain`); an `AE` or `AR` acknowledgement gives the reason in `MSA-3` (there is no `ERR` segment)", body = String, content_type = "text/plain"),
+        (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
+        (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
+    )
+)]
+pub async fn update_person(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: String,
+) -> impl IntoResponse {
+    change_person(&state, &headers, &body).await
+}
+
+/// A08 and A31: lay what the PID gives over the person's current record (FR-260). person-service replaces the record
+/// with what it is sent, so it is read first; what the message does not say is kept.
+async fn change_person(state: &AppState, headers: &HeaderMap, body: &str) -> Hl7Response {
+    let r = match resolve_person_or_ack(state, headers, body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
-    // A08 overwrites the upstream person from the new PID. Use
-    // `PersonClient::update` against the resolved person id.
-    let client = r.client.as_ref();
-    let create = pid_to_person_create(&r.pid);
-    match client.update(r.person_id, create, &r.upstream).await {
+    let changed = async {
+        let held = r.client.get(r.person_id, &r.upstream).await?;
+        let changed = person_update::over(held.data, &r.pid);
+        r.client.update(r.person_id, changed, &r.upstream).await
+    }
+    .await;
+    match changed {
         Ok(_) => aa(&r.inbound, Some(&format!("updated person={}", r.person_id))),
         Err(e) => ae(&r.inbound, &client_text(&e)),
     }

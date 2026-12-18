@@ -51,6 +51,7 @@ pub(super) async fn dispatch_inner_to_ack_body(
         ("ADT", "A22") => call!(leave_end),
         ("ADT", "A23") => call!(delete_patient),
         ("ADT", "A28") => call!(add_person),
+        ("ADT", "A31") => call!(update_person),
         ("ADT", "A38") => call!(cancel_pre_admit),
         ("ADT", "A40") => call!(merge),
         ("DFT", "P03") => call!(dft),

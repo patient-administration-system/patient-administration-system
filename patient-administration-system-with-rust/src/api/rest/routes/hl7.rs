@@ -33,6 +33,10 @@ pub(super) fn hl7v2() -> Router<AppState> {
         )
         .route("/api/hl7/v2/update", post(handlers_hl7v2::update))
         .route(
+            "/api/hl7/v2/update-person",
+            post(handlers_hl7v2::update_person),
+        )
+        .route(
             "/api/hl7/v2/cancel-admit",
             post(handlers_hl7v2::cancel_admit),
         )
