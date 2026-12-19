@@ -195,9 +195,9 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "aws-lc-rs"
-version = "1.19.0"
+version = "1.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "048006790404103c488e6c5616b3e7e702a71292aadda08e8f7698a9e0d2eb53"
+checksum = "2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8"
 dependencies = [
  "aws-lc-sys",
  "zeroize",
@@ -205,22 +205,21 @@ dependencies = [
 
 [[package]]
 name = "aws-lc-sys"
-version = "0.47.0"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8bfbe32ac36b3c428696ce315464181bc4029d689fd58e3f2a4e58c252242f52"
+checksum = "82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563"
 dependencies = [
  "cc",
  "cmake",
  "dunce",
- "fs_extra",
  "pkg-config",
 ]
 
 [[package]]
 name = "axa"
-version = "0.25.0"
+version = "0.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e91d87a26b604037289774ec2360d4aaa36574e262a78eea524f1a94da4b553f"
+checksum = "12be0f657c730ad6918d1c4a60f156753efd5cb25e070b4112c2b974d3b9b4d8"
 dependencies = [
  "async-trait",
  "axa-environment",
@@ -250,9 +249,9 @@ dependencies = [
 
 [[package]]
 name = "axa-cursor-pagination"
-version = "0.1.5"
+version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "850f2f1a54d9c765a2bca525c6f23f970d5d3d9df0760f490069c03e81204538"
+checksum = "0f14614f34880a2b928aed28a718c299bebf4099cf9b868743450317b525c3cc"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -263,24 +262,24 @@ dependencies = [
 
 [[package]]
 name = "axa-environment"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9bdc35432012724d2a1a528ae83fc1117640f64ef910bbb46df8ad0261ebb15"
+checksum = "c9cd9698461a22ce55b7a007064af3e039230d247896c4c1448cc391ac83be2f"
 
 [[package]]
 name = "axa-postgres-sqlx"
-version = "0.2.2"
+version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce665f48067168fe95e241382eb418d8b31e8afe54ef40fc4a6b09bce9e8270c"
+checksum = "50cc3b220130d2c9dc2b458d986c48aaa2f58955dc07d3d433f52ae26a25d3aa"
 dependencies = [
  "sqlx",
 ]
 
 [[package]]
 name = "axa-problem"
-version = "0.2.0"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86d84bba954b07bd001fa9e91524ac6e594eabb062aa9a1f075d6614337f9e3a"
+checksum = "1459c1f4898856537b45fabf9b6d49a3e9ccf775c7cc2983d8ed68fd841aa76c"
 dependencies = [
  "axum",
  "serde",
@@ -289,9 +288,9 @@ dependencies = [
 
 [[package]]
 name = "axa-request-rate-limit"
-version = "0.3.5"
+version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "398e7edf5d166f27603d210a1db6813c69dc0d2a781ed06019ee46f835187683"
+checksum = "3dd5e8ffd3ac96a9b44084f244d704435b0527f0828715d2758acac363a00ccc"
 dependencies = [
  "axa-problem",
  "axum",
@@ -301,9 +300,9 @@ dependencies = [
 
 [[package]]
 name = "axa-test"
-version = "0.16.0"
+version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42c3adbf11f464ca2d4e87972488488df18ea48d033f56d29e220b190db417db"
+checksum = "471968bc6af35fbb3832997bd322927d5b2d383ac898f1fd75cee75d2f64c89d"
 dependencies = [
  "axa",
  "axum-test",
@@ -314,9 +313,9 @@ dependencies = [
 
 [[package]]
 name = "axa-tracing"
-version = "0.1.2"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7812b79a58321e3510ad6401c79a0050110c685690e3da925a2cfca780c5aea1"
+checksum = "efec36c1363e3ec42700742903f6d7b4c12b0d065764fb290a59e832322d136e"
 dependencies = [
  "axum",
  "tokio",
@@ -1267,9 +1266,9 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "er7"
-version = "0.5.1"
+version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2642de7c5c7293ed76c3671ca034f2135ba38e9f247e42112684453fe63bd9bf"
+checksum = "18b986fa55ba3e0a6243394e324a1bbfeb9098d786f2d0dc9a87f161c76f5e41"
 
 [[package]]
 name = "erased-serde"
@@ -1349,9 +1348,9 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "fhir"
-version = "4.2.9"
+version = "4.2.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f57d60bff07668a3ae7b53af55bc6eb80e48eaa2b230d3fe5ac15ebce589bea0"
+checksum = "ccdc25eb522343bb4ac0bd0f11f3749deaa4ea9b02b84d22fc3b8ef072ce08b3"
 dependencies = [
  "convert_case",
  "fhir-core",
@@ -1366,9 +1365,9 @@ dependencies = [
 
 [[package]]
 name = "fhir-core"
-version = "3.3.9"
+version = "3.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa6509f5bb486d7962e2a886b0dcaa5941ae04920adcab539d0d4ce3efb0d9d9"
+checksum = "7c71a2a14980a959582bc577e1ec3cc4e80a3d8225861758e4c450ba5e2da4bf"
 dependencies = [
  "convert_case",
  "num-bigint 0.5.1",
@@ -1390,9 +1389,9 @@ dependencies = [
 
 [[package]]
 name = "fhir-r5"
-version = "4.2.6"
+version = "4.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9cfd8299e3c272915282f67b019782d4fd90950d01a7ccd33a24142b5530f41a"
+checksum = "b09f32569d6904b245572a2ad2a468fcad2b166a19768b3ae610dc9d8b975ddb"
 dependencies = [
  "convert_case",
  "fhir-core",
@@ -1468,12 +1467,6 @@ checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
-
-[[package]]
-name = "fs_extra"
-version = "1.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42703706b716c37f96a77aea830392ad231f44c9e9a67872fa5548707e11b11c"
 
 [[package]]
 name = "futures-channel"
@@ -2201,12 +2194,12 @@ dependencies = [
 
 [[package]]
 name = "jiff"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "379ed44bd4e16d3926160e2b3a78b79ca0952ef5c037f124f554842ba272ef92"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
  "jiff-core 1.1.1",
- "jiff-static 1.1.0",
+ "jiff-static 1.1.1",
  "jiff-tzdb 1.0.0",
  "jiff-tzdb-platform 1.0.0",
  "log",
@@ -2240,7 +2233,7 @@ version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a4996ad290ff7f7081becdda47e28556fbebb81618c599eac5d09182b5a60e38"
 dependencies = [
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "serde",
  "sqlx",
 ]
@@ -2259,9 +2252,9 @@ dependencies = [
 
 [[package]]
 name = "jiff-static"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27b729c549d3efb5855b3c80b0ee8ee1850d56330a127382fe2760965741c1f3"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
 dependencies = [
  "jiff-core 1.1.1",
  "proc-macro2",
@@ -2820,7 +2813,7 @@ dependencies = [
  "er7",
  "fhir",
  "hmac",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "jiff-sqlx",
  "opentelemetry",
  "opentelemetry-otlp",
@@ -2860,7 +2853,7 @@ dependencies = [
  "icu_calendar",
  "icu_datetime",
  "icu_locale_core",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "rust_decimal",
  "serde",
  "serde_json",
@@ -2879,7 +2872,7 @@ dependencies = [
  "axum",
  "axum-extra",
  "clap",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "jiff-sqlx",
  "patient-administration-system-migrations",
  "reqwest",
@@ -2901,7 +2894,7 @@ name = "patient-administration-system-hl7v2"
 version = "0.52.0"
 dependencies = [
  "er7",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "patient-administration-system-domain",
  "serde",
  "utoipa",
@@ -2912,7 +2905,7 @@ dependencies = [
 name = "patient-administration-system-load"
 version = "0.1.0"
 dependencies = [
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "patient-administration-system",
  "reqwest",
  "rustls",
@@ -3406,9 +3399,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.48"
+version = "0.23.49"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
+checksum = "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
 dependencies = [
  "aws-lc-rs",
  "log",
@@ -3667,7 +3660,7 @@ dependencies = [
  "indexmap 1.9.3",
  "indexmap 2.14.2",
  "jiff 0.2.46",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "schemars 0.9.0",
  "schemars 1.2.3",
  "serde_core",
@@ -4112,7 +4105,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -4237,9 +4230,9 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokio"
-version = "1.54.1"
+version = "1.54.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
+checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
 dependencies = [
  "bytes",
  "libc",
@@ -4403,9 +4396,9 @@ checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
 
 [[package]]
 name = "tracing"
-version = "0.1.44"
+version = "0.1.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
 dependencies = [
  "log",
  "pin-project-lite",
@@ -4415,13 +4408,13 @@ dependencies = [
 
 [[package]]
 name = "tracing-attributes"
-version = "0.1.31"
+version = "0.1.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da"
+checksum = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -4473,9 +4466,9 @@ dependencies = [
 
 [[package]]
 name = "tracing-subscriber"
-version = "0.3.23"
+version = "0.3.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb7f578e5945fb242538965c2d0b04418d38ec25c79d160cd279bf0731c8d319"
+checksum = "9e98ad6ef3fc67ef03a0d0907ced80cb96de58862a9bcca4cb7b97405178c213"
 dependencies = [
  "matchers",
  "nu-ansi-term",
