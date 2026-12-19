@@ -50,6 +50,7 @@ SECTIONS = [
         ("API surface", "spec/09-api-surface.md", "The endpoints the recent work depends on"),
         ("Persistence", "spec/10-persistence.md", "PostgreSQL, migrations and their rules"),
         ("Testing strategy", "spec/11-testing-strategy.md", "Which tests run where, and the rules about skipping"),
+        ("Test and local CI optimizations", "spec/tests/optimizations/index.md", "Normative rules for smoke/changed tiers, cache preservation, Vitest node opt-in, and 4-mirror hook deduplication (TO-*)"),
         ("Compliance", "spec/12-compliance.md", "Honest status against GDPR, clinical safety, DTAC, WCAG"),
         ("Implementation status", "spec/14-implementation-status.md", "Generated counts of tests, routes, migrations, tasks"),
         ("Locales", "spec/locales.md", "Locale codes, locale-prefixed URLs, catalogues, and what is tested"),

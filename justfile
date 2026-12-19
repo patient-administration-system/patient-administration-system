@@ -27,7 +27,21 @@ ci: rust rust-db deny ui docs
 # Format, generated files, links, UI lint and type check. Under two minutes (QUAL-45).
 quick: fmt docs-scripts ui-quick
 
-# Install `quick` as the pre-push hook. Opt-in; `git push --no-verify` still skips it (QUAL-45).
+# Cheap-first in-tree smoke checks (no Postgres); defers integration, DB, browser and container suites.
+smoke *args:
+    scripts/ci-local.sh --smoke {{ args }}
+
+# Smoke checks for changed files only (`just changed` or `just changed origin/main`).
+changed base="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -n "{{ base }}" ]; then
+      exec scripts/ci-local.sh --changed "{{ base }}"
+    else
+      exec scripts/ci-local.sh --changed
+    fi
+
+# Install the smoke-first pre-push hook (PAS_PRE_PUSH_MODE=smoke|quick|full|off). Opt-in; `git push --no-verify` still skips it (QUAL-45).
 hooks:
     git config core.hooksPath .githooks
     @echo "pre-push hook on. To turn it off: git config --unset core.hooksPath"
@@ -237,6 +251,7 @@ docs-scripts:
 # Tests of the local gate and the hook; no database or build needed.
 script-tests:
     scripts/ci-local-test.sh
+    scripts/ci-changes-test.sh
     scripts/check-scheduled-runs-test.sh
     scripts/backup-test.sh
     scripts/restore-drill-test.sh

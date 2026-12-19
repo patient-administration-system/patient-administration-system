@@ -1,3 +1,4 @@
+// @vitest-environment node
 // FR-156: when the PAS API misbehaves, every UI page shows an error page, never the API's text. The browser
 // check is `tests/e2e/chaos.spec.ts`; this is the guard that no page escapes it. A new page fails here until
 // it is in one of the chaos lists.

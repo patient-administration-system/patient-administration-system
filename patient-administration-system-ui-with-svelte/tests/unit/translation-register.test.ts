@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Every non-English catalogue has a row in the translation-review register, so a locale added without a
 // review decision fails here. The register is `governance/translation-review.md`; the rule is in
 // `spec/locales.md`. A row is a statement of review status, not a claim that anyone has reviewed it.

@@ -1,3 +1,179 @@
 #!/bin/sh
-# The quick checks before a push (QUAL-45). Opt-in: `just hooks` turns it on; `git push --no-verify` skips it.
-exec just quick
+# Smoke-first checks before a push, deduplicated across mirrored remotes (QUAL-45).
+# Classifies pushed commits with scripts/ci-changes.sh --local-projects and runs
+# `scripts/ci-local.sh --smoke` by default (PAS_PRE_PUSH_MODE=smoke|quick|full|off).
+#
+# Skip once with `git push --no-verify` or `PAS_PRE_PUSH_MODE=off`.
+# Bypass stamp cache with `PAS_PRE_PUSH_NO_CACHE=1`.
+# Enable with `just hooks`.
+#
+# PAS_PRE_PUSH_DRY_RUN=1 prints the classified projects and exits (scripts/ci-local-test.sh uses it).
+set -eu
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+all_zero() { case "$1" in *[!0]*) return 1 ;; *) return 0 ;; esac; }
+
+changed=""
+everything=no
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  all_zero "$local_sha" && continue # branch deletion carries no files
+  if all_zero "$remote_sha"; then
+    base="$(git merge-base "$local_sha" origin/main 2>/dev/null || true)"
+  else
+    base="$remote_sha"
+  fi
+  if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+    changed="$changed
+$(git diff --name-only "$base" "$local_sha")"
+  else
+    everything=yes
+  fi
+done
+
+projects=""
+script_tests=false
+if [ "$everything" = yes ]; then
+  projects="rust ui swift kotlin docs"
+  script_tests=true
+elif [ -n "$(printf '%s' "$changed" | tr -d '[:space:]')" ]; then
+  classified="$(printf '%s\n' "$changed" | sh scripts/ci-changes.sh --local-projects)"
+  for p in rust ui swift kotlin; do
+    case " $classified " in *" $p "*) projects="$projects $p" ;; esac
+  done
+  projects="${projects# } docs"
+  projects="${projects# }"
+  script_tests="$(printf '%s\n' "$changed" | sh scripts/ci-changes.sh --needs-script-tests)"
+fi
+
+if [ "${PAS_PRE_PUSH_DRY_RUN:-}" = "1" ]; then
+  printf '%s\n' "$projects"
+  exit 0
+fi
+[ -n "$projects" ] || exit 0
+
+mode="${PAS_PRE_PUSH_MODE:-smoke}"
+case "$mode" in
+  off)
+    echo "pre-push: skipped (PAS_PRE_PUSH_MODE=off)" >&2
+    exit 0
+    ;;
+  smoke | quick | full) ;;
+  *)
+    echo "pre-push: unknown PAS_PRE_PUSH_MODE '$mode' (use smoke, quick, full, or off)" >&2
+    exit 64
+    ;;
+esac
+
+if [ -n "${PAS_SMOKE_SCRIPT_TESTS:-}" ]; then
+  run_script_tests="$PAS_SMOKE_SCRIPT_TESTS"
+elif [ "$script_tests" = true ]; then
+  run_script_tests=1
+else
+  run_script_tests=0
+fi
+
+hash_stdin() {
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 | awk '{print $1}'
+  elif command -v sha256sum >/dev/null 2>&1; then
+    sha256sum | awk '{print $1}'
+  else
+    python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
+  fi
+}
+
+fingerprint="$(
+  {
+    printf 'mode=%s\nscript_tests=%s\nallow_skip=%s\nkeep_cache=%s\nhead=%s\n' \
+      "$mode" "$run_script_tests" "${PAS_CI_ALLOW_SKIP:-}" "${PAS_CI_KEEP_CACHE:-}" \
+      "$(git rev-parse HEAD 2>/dev/null || true)"
+    printf -- '--status--\n'
+    git status --porcelain
+    printf -- '--diff--\n'
+    git diff --binary HEAD 2>/dev/null || true
+    printf -- '--untracked--\n'
+    git ls-files --others --exclude-standard -z 2>/dev/null | python3 -c '
+import hashlib, sys
+data = sys.stdin.buffer.read().split(b"\0")
+for raw in sorted(p for p in data if p):
+    p = raw.decode("utf-8", "surrogateescape")
+    h = hashlib.sha256()
+    try:
+        with open(raw, "rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                h.update(chunk)
+        print(f"{p}:{h.hexdigest()}")
+    except OSError:
+        print(f"{p}:err")
+'
+    if [ -f .private-identifiers.local ]; then
+      printf -- '--private-local--\n'
+      cat .private-identifiers.local
+    fi
+  } | hash_stdin
+)"
+
+stamp="${PAS_PRE_PUSH_STAMP:-$root/target/ci-local/pre-push.stamp}"
+run_projects="$projects"
+merged_projects="$projects"
+stamped_fp=""
+stamped_projects=""
+
+if [ "${PAS_PRE_PUSH_NO_CACHE:-}" != "1" ] && [ -f "$stamp" ]; then
+  stamped_fp="$(sed -n '1p' "$stamp" 2>/dev/null || true)"
+  stamped_projects="$(sed -n '2p' "$stamp" 2>/dev/null || true)"
+  if [ "$stamped_fp" = "$fingerprint" ]; then
+    missing=""
+    for p in $projects; do
+      case " $stamped_projects " in
+        *" $p "*) ;;
+        *) missing="$missing $p" ;;
+      esac
+    done
+    missing="${missing# }"
+    if [ -z "$missing" ]; then
+      echo "pre-push: already verified (--$mode) for: $projects; skipping duplicate run for ${2:-remote}." >&2
+      exit 0
+    fi
+    run_projects="$missing"
+    merged_projects="$stamped_projects $missing"
+  fi
+fi
+
+dirty=""
+for project in $run_projects; do
+  case "$project" in
+    rust) dir=patient-administration-system-with-rust ;;
+    ui) dir=patient-administration-system-ui-with-svelte ;;
+    swift) dir=patient-administration-system-mobile-app-with-swift ;;
+    kotlin) dir=patient-administration-system-mobile-app-with-kotlin ;;
+    *) dir=. ;;
+  esac
+  [ -n "$(git status --porcelain --untracked-files=no -- "$dir")" ] && dirty="$dirty $project"
+done
+[ -z "$dirty" ] || echo "pre-push: uncommitted changes in:$dirty. The gates check the working tree, not the push." >&2
+
+echo "pre-push: scripts/ci-local.sh (--$mode) for: $run_projects" >&2
+runner="${PAS_PRE_PUSH_RUNNER:-sh scripts/ci-local.sh}"
+if [ "$mode" = "full" ]; then
+  if ! PAS_CI_ONLY="$run_projects" sh -c "$runner"; then
+    if [ -f "$stamp" ] && [ "$stamped_fp" != "$fingerprint" ]; then
+      rm -f "$stamp"
+    fi
+    echo "pre-push: a gate failed (logs in target/ci-local/). Fix it, or skip once with git push --no-verify." >&2
+    exit 1
+  fi
+else
+  if ! PAS_CI_ONLY="$run_projects" PAS_SMOKE_SCRIPT_TESTS="$run_script_tests" sh -c "$runner \"--$mode\""; then
+    if [ -f "$stamp" ] && [ "$stamped_fp" != "$fingerprint" ]; then
+      rm -f "$stamp"
+    fi
+    echo "pre-push: a gate failed (logs in target/ci-local/). Fix it, or skip once with git push --no-verify." >&2
+    exit 1
+  fi
+fi
+
+mkdir -p "$(dirname "$stamp")"
+printf '%s\n%s\n' "$fingerprint" "$merged_projects" >"$stamp.tmp.$$"
+mv "$stamp.tmp.$$" "$stamp"

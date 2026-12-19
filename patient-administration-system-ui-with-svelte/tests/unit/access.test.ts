@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { isAdmin, isAggregatesOnly, isStaff, isUuid, navFor, patientScope } from "#lib/access.js";
 

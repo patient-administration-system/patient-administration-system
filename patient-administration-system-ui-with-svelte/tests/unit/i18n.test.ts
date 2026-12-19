@@ -1,3 +1,4 @@
+// @vitest-environment node
 // NFR-5: every locale has every key (no extras), the same placeholders, and is really translated.
 import { describe, expect, it } from "vitest";
 import { CATALOGUES } from "#lib/messages/index.js";
