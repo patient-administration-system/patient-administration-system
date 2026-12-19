@@ -94,6 +94,11 @@
           "description": "Which tests run where, and the rules about skipping"
         },
         {
+          "title": "Test and local CI optimizations",
+          "path": "spec/tests/optimizations/index.md",
+          "description": "Normative rules for smoke/changed tiers, cache preservation, Vitest node opt-in, and 4-mirror hook deduplication (TO-*)"
+        },
+        {
           "title": "Compliance",
           "path": "spec/12-compliance.md",
           "description": "Honest status against GDPR, clinical safety, DTAC, WCAG"
