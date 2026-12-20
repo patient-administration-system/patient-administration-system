@@ -24,7 +24,8 @@ import {
   splitPath,
 } from "#lib/locales.js";
 import { THEME_COOKIE, dataThemeFor, themeFrom } from "#lib/theme.js";
-import { ensureLocale } from "#lib/i18n.svelte.js";
+import { ensureLocale, translate } from "#lib/i18n.svelte.js";
+import { softwareApplicationJsonLd } from "#lib/server/schema-org.js";
 
 /** Remembers the reader's locale, to choose one for a bare, unprefixed URL. */
 export const LOCALE_COOKIE = "locale";
@@ -123,7 +124,8 @@ export const handle: Handle = async ({ event, resolve }) => {
       html
         .replace('lang="%lang%"', `lang="${locale}"`)
         .replace('dir="%dir%"', `dir="${isRtl(locale) ? "rtl" : "ltr"}"`)
-        .replace('data-theme="%theme%"', `data-theme="${dataThemeFor(event.locals.theme)}"`),
+        .replace('data-theme="%theme%"', `data-theme="${dataThemeFor(event.locals.theme)}"`)
+        .replace("%jsonld%", () => softwareApplicationJsonLd(locale, translate("app.name", locale))),
   });
   try {
     applySecurityHeaders(response.headers, isHttps(event.url, event.request.headers.get("x-forwarded-proto")));

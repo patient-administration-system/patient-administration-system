@@ -57,9 +57,11 @@ Success responses use `200 OK` (or `204 No Content` for `DELETE /fhir/Patient/:i
 
 ## Authentication
 
-When the `API_TOKEN` env var is set, every `/api/*` request — except `/api/health` — must carry `Authorization: Bearer <token>` matching the configured value. Mismatched or missing tokens return a `401` problem with `code` `unauthorized`. The bearer middleware is closer to the handlers than CORS/trace/compress, so a 401 still has the response middleware applied to it.
+Per-user authentication uses offline-verified PASETO v4.public tokens (`PAS_PASETO_KEYS_URL`; `PAS_REQUIRE_AUTH=true` refuses to start without it), with ABAC rules (`access=admin`, `svc=true`, `role=aggregates-only`, `integration=<name>`). See `spec/09-api-surface.md`.
 
-When `API_TOKEN` is unset, the API runs in **trusted-caller mode** with a startup `warn!` log. Full JWT/OAuth identity-provider integration is out of scope for v0.1; bearer-token is the implemented mechanism.
+When `PAS_PASETO_KEYS_URL` is unset and `API_TOKEN` is set, every `/api/*` request — except `/api/health` — must carry `Authorization: Bearer <token>` matching the configured value. Mismatched or missing tokens return a `401` problem with `code` `unauthorized`. The bearer middleware is closer to the handlers than CORS/trace/compress, so a 401 still has the response middleware applied to it.
+
+When both are unset, the API runs in **trusted-caller mode** with a startup `warn!` log (development laptops only).
 
 ## User Context
 
@@ -82,7 +84,7 @@ Configurable via `CORS_ORIGINS` env var (comma-separated allowlist). Empty/unset
 `POST /api/admissions`
 
 ```json
-{ "patient_id": "<uuid>", "bed_id": "<uuid>" }
+{ "person_id": "<uuid>", "bed_id": "<uuid>" }
 ```
 
 Response:
@@ -115,7 +117,7 @@ Response:
 `POST /api/slots/:id/book`
 
 ```json
-{ "patient_id": "<uuid>" }
+{ "person_id": "<uuid>" }
 ```
 
 Response: the created `Appointment` (status=`booked`, slot_id populated).
@@ -126,7 +128,7 @@ Response: the created `Appointment` (status=`booked`, slot_id populated).
 
 ```json
 {
-  "patient_id":     "<uuid>",
+  "person_id":      "<uuid>",
   "target_service": "cardiology",
   "priority":       "urgent",
   "referral_id":    null
@@ -138,10 +140,10 @@ Response: the created `Appointment` (status=`booked`, slot_id populated).
 `POST /api/rtt/start`
 
 ```json
-{ "patient_id": "<uuid>", "target_service": "cardiology" }
+{ "person_id": "<uuid>", "target_service": "cardiology" }
 ```
 
-Response: the created `RTTPathway`. `breach_weeks` defaults to 18.
+Response: the created `RTTPathway`. `breach_weeks` defaults to `PAS_RTT_BREACH_WEEKS` (18 when unset; FR-255).
 
 ### Generate a letter
 
@@ -150,7 +152,7 @@ Response: the created `RTTPathway`. `breach_weeks` defaults to 18.
 ```json
 {
   "template_id":    "<uuid>",
-  "patient_id":     "<uuid>",
+  "person_id":      "<uuid>",
   "appointment_id": "<uuid>",
   "channel":        "email",
   "extra":          { "appointment_date": "2026-06-15" }

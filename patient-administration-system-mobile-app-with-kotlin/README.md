@@ -25,4 +25,4 @@ Minimum Android 8 (API 26).
 
 ## Words
 
-`app/src/main/res/values/strings.xml` is the source; `values-cy` is a **first draft** awaiting fluent review. A resource name is the shared catalogue key with `.` as `_`; `CatalogueTest` checks the words match the iOS app's and, for shared keys, the web UI's. Map a new key in `Strings.kt`.
+`app/src/main/res/values/strings.xml` is the source; the other 20 language catalogues (including `values-cy`, `values-ar` and `values-ur`) are **first drafts** awaiting fluent review. A resource name is the shared catalogue key with `.` as `_`; `CatalogueTest` checks the words match the iOS app's and, for shared keys, the web UI's. Map a new key in `Strings.kt`.

@@ -48,11 +48,11 @@ cargo test --lib -- --nocapture                   # Show stdout
 Run with:
 
 ```bash
-cargo test                                        # gated; skips without DATABASE_URL
-DATABASE_URL=postgres://… cargo test              # actually exercise them
+cargo test -- --ignored --test-threads=1          # or `just rust-db` (nextest, one process per test)
+DATABASE_URL=postgres://… just rust-db            # actually exercise them
 ```
 
-**Integration tests are in `tests/*.rs`, most of them `#[ignore]`d and needing `DATABASE_URL`; run them with `--ignored --test-threads=1`.** The chaos tests (`chaos_api_test.rs`, `chaos_faults_test.rs`) are described in `governance/chaos-testing.md`. All tests share `tests/common/mod.rs`, which exposes `database_url()` and `build_state(url)`. Every test that needs a DB calls `database_url()` first and skips silently when `DATABASE_URL` is unset, so `cargo test` in CI without Postgres remains green (just shorter). The DB-free files are `auth_test.rs` (bearer middleware), `rate_limit_test.rs` (the limit per address and the `401` lockout), and `webhook_test.rs` (v0.14 — webhook publisher + composite fan-out, exercised against an in-process `TcpListener`).
+**Integration tests are in `tests/*.rs`, folded into one binary `tests/main.rs` (`autotests = false`), except `hub5_no_personal_data_leaks_test` and `hub6_health_test` which need process-wide state to themselves.** Database tests are `#[ignore]`d and **fail loudly** when run without `DATABASE_URL` (NFR-10); they never skip silently. Run them with `just rust-db` (or `cargo test --workspace -- --ignored --test-threads=1`). The chaos tests (`chaos_api_test.rs`, `chaos_faults_test.rs`) are described in `governance/chaos-testing.md`. All tests share `tests/common/mod.rs`, which exposes `database_url()` and `build_state(url)`. The DB-free files include `auth_test.rs` (bearer middleware), `rate_limit_test.rs` (the limit per address and the `401` lockout), and `webhook_test.rs` (webhook publisher + composite fan-out, exercised against an in-process `TcpListener`).
 
 | File                              | DB | What's tested                                                                                  |
 | --------------------------------- | -- | ---------------------------------------------------------------------------------------------- |
@@ -109,7 +109,7 @@ The `bench` profile inherits from `release` (LTO, single codegen unit, stripped)
 
 ## Quality Gates
 
-Run from the workspace root so all three member crates (PAS, migrations, patient-administration-system-frontend) are checked together:
+Run from the workspace root so all six member crates (server, domain, hl7v2, migrations, load, patient-administration-system-frontend) are checked together:
 
 ```bash
 cargo test --workspace --lib                           # unit tests for the API and the operator front-end
@@ -121,49 +121,6 @@ cargo fmt --check --all                                # formatting clean
 
 ## Test Utilities
 
-### Creating test patients
-
-```rust
-use patient_administration_system::models::patient::{HumanName, Patient};
-use patient_administration_system::models::{Gender, NameUse};
-
-let name = HumanName {
-    use_type: Some(NameUse::Official),
-    family:   "Doe".into(),
-    given:    vec!["Jane".into()],
-    prefix:   vec![],
-    suffix:   vec![],
-};
-let patient = Patient::new(name, Gender::Female);
-```
-
-### Temporary search index
-
-```rust
-let temp_dir = tempfile::tempdir().unwrap();
-let engine = patient_administration_system::search::SearchEngine::new(
-    temp_dir.path().to_str().unwrap()
-).unwrap();
-```
-
-### Money
-
-```rust
-use patient_administration_system::models::{Iso4217, Money};
-use rust_decimal::Decimal;
-
-let usd = Iso4217::new("USD").unwrap();
-let m   = Money::new(Decimal::new(12345, 2), usd); // $123.45
-```
-
-### Time helpers
-
-```rust
-use patient_administration_system::time::{days, utc};
-let t = utc(2026, 5, 20, 9, 0, 0);
-let a_week_later = t + days(7);
-```
-
 ### Integration-test boilerplate
 
 ```rust
@@ -171,8 +128,9 @@ let a_week_later = t + days(7);
 use crate::common;
 
 #[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL)"]
 async fn test_something() {
-    let Some(url) = common::database_url() else { return };
+    let url = common::database_url();
     let state = common::build_state(&url).await;
     // …
 }
@@ -192,7 +150,7 @@ async fn test_something() {
 
 1. Place tests in the `tests/` directory and add the file as a `mod` in `tests/main.rs`: the files are modules of one test binary (`autotests = false`), which links once instead of once per file. Give a file its own `[[test]]` only when it needs process-wide state to itself (a global log subscriber, the job registry).
 2. Share setup via `tests/common/mod.rs` (`database_url`, `build_state`).
-3. Always gate on `DATABASE_URL` — return early when unset so CI without Postgres stays green.
+3. Mark database tests `#[ignore]` and fail loudly when `DATABASE_URL` is unset (NFR-10); never skip silently.
 4. Test full HTTP request/response cycles end-to-end where possible (use `tower::ServiceExt::oneshot` against the router).
 5. Verify both status codes and JSON shape.
 6. Cover error paths (404, 409, 422).

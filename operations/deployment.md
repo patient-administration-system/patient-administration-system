@@ -5,7 +5,7 @@
 | Piece | Image / command | Port | Needs |
 |---|---|---|---|
 | PostgreSQL 19 | `docker.io/library/postgres:19` | 5432 | Persistent volume at `/var/lib/postgresql` |
-| Keycloak (or any OIDC provider) | `quay.io/keycloak/keycloak:26.8` | 8080 | Its own database |
+| Keycloak (or any OIDC provider) | `quay.io/keycloak/keycloak:26.8.3` | 8080 | Its own database |
 | PAS API | `patient-administration-system-with-rust/Containerfile` | 8080 | `DATABASE_URL`, migrations applied |
 | UI | `patient-administration-system-ui-with-svelte/Containerfile` | 3000 | `PAS_API_URL`, `PAS_API_TOKEN`, `OIDC_*` |
 | Operator pages (optional) | `cargo run -p patient-administration-system-frontend` | 1241 | `DB_URL` (or `DB_URL_FILE`) |

@@ -10,12 +10,12 @@ The block below is generated from the repository by [`scripts/generate-status.sh
 | Server route registrations | 355 |
 | Migrations | 90 |
 | UI page routes | 20 |
-| UI unit test files | 28 |
+| UI unit test files | 29 |
 | UI browser spec files | 27 |
 | UI locale catalogues | 52 |
-| Functional requirements | 255 |
+| Functional requirements | 256 |
 | Non-functional requirements | 47 |
 | Requirements marked not yet tested or not yet built | 7 |
-| Tasks done | 323 |
+| Tasks done | 325 |
 | Tasks open | 70 |
 <!-- status:end -->

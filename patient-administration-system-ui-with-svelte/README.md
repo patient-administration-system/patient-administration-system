@@ -52,6 +52,10 @@ podman build --format docker -f Containerfile -t patient-administration-system-u
 
 Behind a TLS-terminating proxy, have it send `X-Forwarded-Proto: https`; see `container-server.mjs`.
 
+## What it has
+
+20 page routes: public (`/signin`, `/signout`, `/privacy`, `/r/[token]`, `/o/[token]`), patient (`/my/appointments`, `/my/messages`), staff (`/home`, `/appointments`, `/waitlist`, `/schedule`, `/patients`, `/enquiry`, `/wards`, `/suspicions`, `/work`, `/tolerances`, `/waits`, `/history`), aggregates-only (`/inspector`), and administrator (`/admin/reminders`). 52 locales across 25 languages (4 RTL: `ar-001`, `ar-dz`, `ar-eg`, `ur-001`), light and dark themes (`NFR-30`), and Schema.org `SoftwareApplication` JSON-LD on every HTML page (`FR-261`).
+
 ## Not done yet
 
-Locales and right-to-left layout, an automated accessibility (axe) run, and CI. See [`../tasks.md`](../tasks.md) (REF-5, REF-6, DTAC-12, REF-1).
+Manual accessibility audit; fluent review of non-English translations (`governance/translation-review.md`); Lily widget internal label translation; `sitemap.xml` with `hreflang`.

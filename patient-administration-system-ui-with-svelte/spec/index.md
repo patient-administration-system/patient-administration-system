@@ -6,16 +6,17 @@ The SvelteKit UI for the Patient Administration System. The cross-subproject con
 
 | Route | Role | Data |
 |---|---|---|
-| `/signin` | anyone | none |
+| `/signin`, `/signout`, `/privacy`, `/r/[token]`, `/o/[token]` | anyone | Sign-in/out, browser storage notice, single-use reply/offer links |
 | `/my/appointments`, `/my/messages` | `patient` | Only the record named by the verified `person_id` claim |
-| `/appointments`, `/waitlist`, `/schedule`, `/patients` | `staff` or `admin` | PAS API |
-| `/admin/reminders` | `admin` | Letter templates |
+| `/home`, `/appointments`, `/waitlist`, `/schedule`, `/patients`, `/enquiry`, `/wards`, `/suspicions`, `/work`, `/tolerances`, `/waits`, `/history` | `staff` or `admin` | PAS API (staff home, calendar, waitlist, schedule, search, enquiry, wards, suspicions, work queue, tolerances, waits, history) |
+| `/inspector` | `aggregates-only` | Privacy-safe analytics feed only (FR-245) |
+| `/admin/reminders` | `admin` | Letter templates and messaging pause (FR-248) |
 
-Every route, form action and endpoint checks its role on the server (`src/lib/server/guard.ts`). The navigation only hides links (`src/lib/access.ts`).
+Every route, form action and endpoint checks its role on the server (`src/lib/server/guard.ts`). The navigation only hides links (`src/lib/access.ts`). Every HTML response also carries a `<script type="application/ld+json">` Schema.org `SoftwareApplication` record matching its locale (`FR-261`).
 
 ## Components
 
-Lily design system, exact-pinned: `svelte-calendar` (staff calendar, patient agenda), `svelte-kanban-board` (waitlist), `svelte-gantt-chart` (four-week schedule), `svelte-data-grid` (patient search), `svelte-record-editor` (a message template on `/admin/reminders`, in a side panel). Their labels come from the catalogue where the widget allows.
+Lily design system, exact-pinned: `svelte-calendar` (staff calendar, patient agenda), `svelte-data-grid` (patient search), `svelte-gantt-chart` (four-week schedule), `svelte-headless`, `svelte-kanban-board` (waitlist), `svelte-record-editor` (a message template on `/admin/reminders`, in a side panel), and `svelte-theme-picker` (Follow this device, Light, Dark; NFR-30). Their labels come from the catalogue where the widget allows.
 
 - Kanban 0.8.1 names each card cell by its full visible text (title, subtitle, badges), so cards keep their structure. (0.8.0 named it by the title alone, which fails WCAG 2.5.3; the earlier workaround of folding everything into the title is gone.) `tests/e2e/waitlist.spec.ts` pins this.
 - The calendar's view buttons are given a minimum size (WCAG 2.5.8).
@@ -27,8 +28,8 @@ Backend-for-frontend. OIDC code flow with PKCE; ID token verified (RS256, issuer
 
 ## Tests
 
-Vitest (`tests/unit`), Playwright with axe and a real Keycloak (`tests/e2e`, one worker), a 390x844 project (`mobile.spec.ts`). See [`../../spec/11-testing-strategy.md`](../../spec/11-testing-strategy.md) and [`../../spec/locales.md`](../../spec/locales.md).
+Vitest (`tests/unit`, pure unit tests opt into `// @vitest-environment node` per `TO-UI-1`), Playwright with axe and a real Keycloak (`tests/e2e`, one worker), a 390x844 project (`mobile.spec.ts`). See [`../../spec/11-testing-strategy.md`](../../spec/11-testing-strategy.md) and [`../../spec/locales.md`](../../spec/locales.md).
 
 ## Not done
 
-Manual accessibility audit; Lily widget label translation; sitemap with `hreflang`; CI (root `tasks.md` REF-1).
+Manual accessibility audit; fluent translation review (`governance/translation-review.md`); Lily widget label translation; `sitemap.xml` with `hreflang`.

@@ -10,6 +10,8 @@ Behaviour is defined by the specification in spec/, and a change is spec + code 
 - [Install](INSTALL.md): Run the stack locally with Podman, then the server and the UI
 - [First appointment](docs/tutorials/first-appointment.md): Tutorial: book one appointment and see it as the patient and as staff
 - [Message templates](docs/tutorials/message-templates.md): Guide: what a message to patients can say, what it costs as a text, and how to change one
+- [FAQ](docs/faq/index.md): Patient, carer, staff and organisation FAQ
+- [FAQ Schema.org JSON-LD](docs/faq/schema.jsonld): Generated Schema.org @graph (SoftwareApplication + FAQPage) for the FAQ
 - [Documentation map](docs/index.md): Where to read, by what you came to do
 - [Decision records](docs/decisions/index.md): Why it is built this way: seven short records
 - [Tasks](tasks.md): The live work queue: what is done, with its evidence, and what is not
@@ -29,6 +31,9 @@ Behaviour is defined by the specification in spec/, and a change is spec + code 
 - [Compliance](spec/12-compliance.md): Honest status against GDPR, clinical safety, DTAC, WCAG
 - [Implementation status](spec/14-implementation-status.md): Generated counts of tests, routes, migrations, tasks
 - [Locales](spec/locales.md): Locale codes, locale-prefixed URLs, catalogues, and what is tested
+- [Mobile apps](spec/mobile-apps/index.md): iOS and Android patient apps (SwiftUI, Compose, Lily), demo data until NFR-35 holds
+- [Post-quantum cryptography](spec/post-quantum-cryptography/index.md): Rules, standards, inventory and migration order (NFR-39)
+- [Rust checked arithmetic](spec/rust-checked-arithmetic/index.md): Checked arithmetic rules and enforcement (RCA-*)
 - [Spec-driven development](agents/spec-driven-development.md): Spec, code and test change together
 
 ## Subprojects
@@ -37,8 +42,10 @@ Behaviour is defined by the specification in spec/, and a change is spec + code 
 - [Server specification](patient-administration-system-with-rust/spec.md): Crate-level specification; wins over the root spec on crate internals
 - [Server agent notes](patient-administration-system-with-rust/AGENTS.md): Conventions and layout for working in the server crate
 - [Operator pages](patient-administration-system-frontend/README.md): Server-rendered operator pages over the shared database
-- [UI (SvelteKit)](patient-administration-system-ui-with-svelte/README.md): Patient and staff UI: Keycloak sign-in, ten locales, Lily components
+- [UI (SvelteKit)](patient-administration-system-ui-with-svelte/README.md): Patient and staff UI: Keycloak sign-in, 52 locales, Lily components
 - [UI specification](patient-administration-system-ui-with-svelte/spec/index.md): Routes, roles, components, security, tests
+- [iOS app (Swift)](patient-administration-system-mobile-app-with-swift/README.md): Swift 6 / SwiftUI patient app (demo data until NFR-35 holds)
+- [Android app (Kotlin)](patient-administration-system-mobile-app-with-kotlin/README.md): Kotlin / Compose patient app (demo data until NFR-35 holds)
 - [Development stack](podman/compose.yml): PostgreSQL 19 and Keycloak 26 under Podman
 - [Keycloak realm](podman/keycloak/pas-realm.json): Development realm: roles patient, staff, admin; development users only
 
@@ -73,4 +80,4 @@ Behaviour is defined by the specification in spec/, and a change is spec + code 
 - [Licence](LICENSE.md): Choice of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-only, OGL-UK-3.0, CC-BY-SA-4.0 or CECILL-B
 - [Citation](CITATION.cff): How to cite
 - [Dependency policy](deny.toml): cargo-deny: licences, advisories (each ignore justified), sources
-- [CI](.github/workflows/ci.yml): One required check, ci-ok, over nine jobs
+- [CI](.github/workflows/ci.yml): One required check, ci-ok, over eleven jobs

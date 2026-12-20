@@ -19,6 +19,13 @@ test("the sign-in page sends the security headers and a strict CSP", async ({ re
   expect(csp).toContain("frame-ancestors 'none'");
   expect(csp).toContain("object-src 'none'");
   expect(csp).not.toMatch(/script-src[^;]*'unsafe-(inline|eval)'/);
+  // FR-261: valid Schema.org SoftwareApplication JSON-LD in <head>.
+  const html = await res.text();
+  const match = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/);
+  expect(match, "missing application/ld+json block").toBeTruthy();
+  const ld = JSON.parse(match![1]!) as { "@type": string; inLanguage: string };
+  expect(ld["@type"]).toBe("SoftwareApplication");
+  expect(ld.inLanguage).toBe("en-001");
 });
 
 for (const locale of ["en-001", "cy-001", "ar-001"]) {

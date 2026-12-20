@@ -3,13 +3,11 @@
 This repository is available under **any one of** the licences below, at your choice.
 The copyright holder is Joel Parker Henderson.
 
-The SPDX expression used in the manifests of the server and the UI is:
+The SPDX expression used in the package manifests of this repository is:
 
 ```
 MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0 OR CECILL-B
 ```
-
-The front-end crate declares the narrower `MIT OR Apache-2.0`.
 
 | Licence | SPDX identifier | Text |
 |---|---|---|

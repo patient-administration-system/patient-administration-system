@@ -1,6 +1,6 @@
 # Patient Administration System FAQ
 
-**If you need help with a real appointment, contact the clinic using the details on your appointment letter.** This project develops hospital administration software. It has no public patient sign-in and is not in use with real patients. The answers below describe what the software does today. [Project status](../../README.md) · [Scope](../../spec/02-scope.md)
+**If you need help with a real appointment, contact the clinic using the details on your appointment letter.** This project develops hospital administration software. It has no public patient sign-in and is not in use with real patients. The answers below describe what the software does today. [Project status](../../README.md) · [Scope](../../spec/02-scope.md) · [Machine-readable FAQ (Schema.org JSON-LD)](schema.jsonld)
 
 - [Finding an appointment](#finding-an-appointment)
 - [Changing an appointment](#changing-an-appointment)
@@ -33,7 +33,7 @@ Ask the clinic how it checks and records permission for you to act on someone's 
 
 ### Can I see my real appointments in the iPhone or Android app?
 
-The iPhone, iPad and Android apps show example appointments only. You can try the appointment list in English or Welsh. For an actual booking, use the contact details or service your hospital gave you. [Mobile app features and limits](../../spec/mobile-apps/index.md)
+The iPhone, iPad and Android apps show example appointments only. You can try the appointment list in 21 languages, including English and Welsh. For an actual booking, use the contact details or service your hospital gave you. [Mobile app features and limits](../../spec/mobile-apps/index.md)
 
 ## Changing an appointment
 
@@ -91,7 +91,7 @@ Tell the booking team what you need when arranging the visit. Staff can record a
 
 ### Can I read the portal in Welsh or another language?
 
-Use the language menu. The web portal includes English, Welsh, Arabic, French, German, Hindi, Simplified Chinese and Spanish. Changing the menu language changes the interface. Letters and reminders use the wording prepared for that message. The project records the non-English translations as drafts awaiting fluent review. [Web languages and review status](../../spec/locales.md)
+Use the language menu. The web portal includes 52 locales across 25 languages, including English, Welsh, and right-to-left Arabic and Urdu. Changing the menu language changes the interface. Letters and reminders use the wording prepared for that message. The project records the non-English translations as drafts awaiting fluent review. [Web languages and review status](../../spec/locales.md)
 
 ### If I confirm my appointment, is transport booked too?
 

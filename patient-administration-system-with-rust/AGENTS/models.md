@@ -7,7 +7,7 @@ This document describes the domain model surface of the Patient Administration S
 >
 > In v0.44.0 the PAS holds no Patient / Practitioner / Identifier types. Every former `Patient` field is reached via the `PersonClient` HTTP trait against `person-service`; every former `Practitioner` field is reached via `WorkerClient` against `worker-service`. The PAS-exposed wire shapes (`Patient` JSON, FHIR `Patient`, HL7 v2 PID) are built inside the proxy handlers by translating the upstream `Person` / `Worker` shape — see `src/upstream/translate.rs` and `spec.md` §4.0 / §4.0.1.
 >
-> Sections below marked "v0.43.0 only" are kept for archaeological reference until Layer 11C lands; do not extend or modify them. Add new model docs under the PAS-owned sections only.
+> Sections below marked "v0.43.0 only" were removed when identity moved upstream and are kept for archaeological reference only; do not extend or modify them. Add new model docs under the PAS-owned sections only.
 
 ## Shared Value Types (`models/mod.rs`)
 
@@ -71,8 +71,8 @@ A newtype wrapping a `String`. Validates that the code is exactly three uppercas
 
 | Field | Type                  | Description |
 | ----- | --------------------- | ----------- |
-| start | `DateTime<Utc>`       | Inclusive   |
-| end   | `DateTime<Utc>`       | Exclusive   |
+| start | `jiff::Timestamp`     | Inclusive   |
+| end   | `jiff::Timestamp`     | Exclusive   |
 
 **Methods:**
 - `is_valid()` — `start < end`.

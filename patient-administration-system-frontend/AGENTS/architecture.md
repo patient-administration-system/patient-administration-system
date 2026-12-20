@@ -2,7 +2,7 @@
 
 ## System placement
 
-`patient-administration-system-frontend` is one of three workspace members. It is an Axum web app built with [axa](https://github.com/publicprojects-io/axa) deployed on its own port (`1241`) alongside the PAS Axum API server (`8080`). The two share one PostgreSQL database and one migration crate.
+`patient-administration-system-frontend` is one of six workspace members. It is an Axum web app built with [axa](https://github.com/publicprojects-io/axa) deployed on its own port (`1241`) alongside the PAS Axum API server (`8080`). The two share one PostgreSQL database and one migration crate.
 
 > **v0.2 target (Option C).** Patient + practitioner *reads* additionally go through two HTTP services: `person-service` (`:5180`) and `worker-service` (`:5181`). Those services own the identity + workforce data. The shared database loses its `patients` / `practitioners` / `practitioner_roles` / `departments` tables in PAS Axum v0.44.0.
 
@@ -26,11 +26,11 @@ Page handlers use `Extension<Views>` + `State<AppContext>` and return `Result<Re
 
 ```rust
 pub async fn index(
-    ViewEngine(v): ViewEngine<TeraView>,
+    Extension(v): Extension<Views>,
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
     let rows = projections::recent_audit(&ctx.db, 10).await?;
-    format::render().view(&v, "dashboard/index.html", json!({ "rows": rows }))
+    v.render("dashboard/index.html", json!({ "rows": rows }))
 }
 ```
 
@@ -107,7 +107,7 @@ axa's route table. Each controller exports `pub fn routes() -> Routes` so `App::
 
 ## Dependency-graph hygiene
 
-`axa` comes from crates.io and appears in both `[dependencies]` and `[dev-dependencies]`; keep the two equal, and keep `axum` on axa's minor. `axum-extra` provides one `CookieJar` type to every handler. `tests/dashboard_smoke.rs` implements `TestApp` itself, so axa's `testing` feature stays out of the production build.
+`axa` comes from crates.io and appears in both `[dependencies]` and `[dev-dependencies]`; keep the two equal, and keep `axum` on axa's minor. `axum-extra` provides one `CookieJar` type to every handler. `tests/main/dashboard_smoke.rs` uses `axa-test` (`TestApp` + `request::<App, _, _>`) as a dev-dependency, keeping test helpers out of the production build.
 
 ## Write-flow proxy contract
 
@@ -129,7 +129,7 @@ Three POST routes constitute the entire write surface. Each one:
 
 - [routes.md](routes.md) — every route + matching template
 - [csrf.md](csrf.md) — CSRF middleware deep-dive
-- [testing.md](testing.md) — `boot_test::<App>()` + `#[serial]` patterns
+- [testing.md](testing.md) — `axa_test` `TestApp` + `#[serial]` patterns
 - [../README.md](../README.md) — public stack notes + route table
 - [../spec.md](../spec.md) — full specification-driven-development document
 - [../../patient-administration-system-with-rust/AGENTS/restful.md](../../patient-administration-system-with-rust/AGENTS/restful.md) — REST envelope + error mapping that `pas_api` consumes

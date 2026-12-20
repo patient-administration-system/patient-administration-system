@@ -22,7 +22,7 @@ api → service ─────────────────────�
 
 **upstream** (v0.44.0) — `src/upstream/` exposes `PersonClient` and `WorkerClient` async traits. HTTP impls (`HttpPersonClient`, `HttpWorkerClient`) wrap `reqwest::Client` with `UPSTREAM_TIMEOUT_SECS`, attach `Authorization: Bearer <MAIN_*_TOKEN>` when set, and pass through `X-User-Id` / `X-User-Ip` / `X-User-Agent` headers so upstream audit credits the original caller. Stub impls (`StubPersonClient`, `StubWorkerClient`) bind ephemeral `TcpListener` ports in tests, mirroring the v0.14 `webhook_test.rs` pattern. Translation between the upstream `Person` / `Worker` shape and the PAS-exposed `Patient` / `Practitioner` shape lives in `src/upstream/translate.rs`.
 
-**db** — `src/db/mod.rs` exposes a `connect(url)` helper (pool size 2-10, 5s acquire timeout, 60s idle timeout). `src/db/sql.rs` holds `Conn`, `Stmt`, `Row`, `Table`, `Patch` and `Transact`: every query goes through them. `src/db/entities/` holds 28 row types (v0.44.0 target), one file per table — down from 32 at v0.43.0 because `patient`, `practitioner`, `practitioner_role`, `department` are gone. `src/db/repositories/audit.rs` and `src/db/repositories/outbox.rs` are the transactional sinks for the cross-cutting compliance trail.
+**db** — `src/db/mod.rs` exposes a `connect(url)` helper (pool size 2-10, 5s acquire timeout, 60s idle timeout). `src/db/sql.rs` holds `Conn`, `Stmt`, `Row`, `Table`, `Patch` and `Transact`: every query goes through raw SQL with them across 98 tables (see `spec/19-schema-map.md`, generated from `governance/personal-data-inventory.csv`). `src/db/repositories/audit.rs` and `src/db/repositories/outbox.rs` are the transactional sinks for the cross-cutting compliance trail.
 
 ## Aggregates
 
@@ -115,13 +115,12 @@ The RTT clock has a related lifecycle (`Active` → `Paused` → `Active` → `S
 
 ## Soft Delete
 
-Soft-delete (a `deleted_at TIMESTAMPTZ` column, never `DELETE FROM`) is required on the tables that hold administrative records subject to audit retention:
+Soft-delete (a `deleted_at TIMESTAMPTZ` column, never `DELETE FROM`) is used on:
 
-- `patients`
 - `encounters`
 - `appointments`
 
-Repositories filter out rows with non-null `deleted_at` by default; an explicit `include_deleted` flag is required to surface them. Other tables (e.g. `bed_assignments`, `rtt_clock_events`, `audit_log`, `outbox_events`) are append-only or operational and are never deleted.
+Patient and practitioner lifecycle/soft-delete belong to `person-service` and `worker-service`. Repositories filter out rows with non-null `deleted_at` by default; an explicit `include_deleted` flag is required to surface them. Other tables (e.g. `bed_assignments`, `rtt_clock_events`, `audit_log`, `outbox_events`) are append-only or operational and are never deleted.
 
 ## Module Structure
 
@@ -180,33 +179,19 @@ AGENTS/                     This documentation tree
 
 A single `Error` enum in `src/error.rs` covers eleven variants (`Database`, `NotFound`, `Validation`, `InvalidStateTransition`, `Conflict`, `Search`, `Streaming`, `Fhir`, `Render`, `Config`, `Internal`). Helper constructors keep call sites terse (`Error::not_found(...)`, `Error::validation(...)`, `Error::invalid_transition(...)`). Every public API returns `Result<T>` (the crate-local alias for `std::result::Result<T, Error>`).
 
-The api layer converts errors to HTTP status codes:
+The API layer converts errors to RFC 9457 `application/problem+json` responses (`FR-206`, `axa-problem`) with a short reference for logged internal details — never SQL, paths, stack traces, or raw upstream text (`NFR-18`, `FR-153`). Only 502, 503 or 504 may be returned as 5xx for upstream/dependency failures; routes must never panic or return 500.
 
 | Variant                  | Status |
 | ------------------------ | -----: |
-| `Validation`             |    422 |
+| `Validation`             |    400 / 422 |
 | `NotFound`               |    404 |
 | `Conflict`               |    409 |
 | `InvalidStateTransition` |    409 |
-| `Database`               |    500 |
-| `Internal`               |    500 |
+| `Upstream`               |    502 / 503 / 504 |
 
 ## Database Schema
 
-29 tables, grouped: identity (1: `patients`), workforce (3: `practitioners`, `practitioner_roles`, `departments`), resources (4: `facilities`, `wards`, `rooms`, `beds`), ADT (4: `encounters`, `admissions`, `transfers`, `discharges`) + `bed_assignments`, scheduling (3: `schedules`, `slots`, `appointments`), waitlist + RTT (4: `referrals`, `waitlist_entries`, `rtt_pathways`, `rtt_clock_events`), communication (2: `letter_templates`, `generated_letters`), billing (4: `accounts`, `charges`, `invoices`, `payments`), consent (1: `consents`), audit + events (2: `audit_log`, `outbox_events`).
-
-v0.1 trade-off: repeated child collections on `patients` and `practitioners` (`identifiers`, `additional_names`, `telecom`, `addresses`, `emergency_contacts`) are stored inline as `JSONB` columns instead of as separate tables. The migration comment in `migrations/sql/20260520000001_init.sql` flags this for future normalization.
-
-Strategic indexes target the hot paths:
-
-- `appointments (patient_id, start_datetime)` — per-patient overlap check
-- `slots (schedule_id, start_datetime) WHERE status = 'Free'` — slot search
-- `bed_assignments (bed_id) WHERE released_at IS NULL` — at most one active per bed (partial UNIQUE)
-- `waitlist_entries (target_service, priority, created_at)` — priority queue scan
-- `rtt_clock_events (pathway_id, event_at)` — clock arithmetic ordering
-- `outbox_events (published) WHERE published = false` — dispatcher hot path
-
-Authoritative source: `migrations/sql/20260520000001_init.sql`.
+98 tables, generated in [`../../spec/19-schema-map.md`](../../spec/19-schema-map.md) from `governance/personal-data-inventory.csv` (kept equal to the migrated schema by `tests/personal_data_inventory.rs`, NFR-12). Schema is owned by `migrations/sql/` (applied with `pas-migrate up`).
 
 ## See Also
 

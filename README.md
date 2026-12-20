@@ -25,8 +25,11 @@ Identity (`Patient`) and workforce (`Practitioner`) are **delegated over HTTP** 
 .
 ├── patient-administration-system-with-rust/   the API: Axum, sqlx; src/, tests/, benches/, migrations/ (own crate)
 │   ├── domain/      the business rules: models, validation, identifiers, settings; no web, no database (own crate)
-│   └── hl7v2/       the HL7 v2 codec: messages, batches, acknowledgements, redaction; no web, no database (own crate)
+│   ├── hl7v2/       the HL7 v2 codec: messages, batches, acknowledgements, redaction; no web, no database (own crate)
+│   └── load/        pas-load load generator and latency budget checks (own crate)
 ├── patient-administration-system-ui-with-svelte/  the UI: SvelteKit 3, Svelte 5, Lily Design System; 52 locales
+├── patient-administration-system-mobile-app-with-swift/   iOS/iPadOS patient app (Swift 6, SwiftUI, demo data; NFR-35)
+├── patient-administration-system-mobile-app-with-kotlin/  Android patient app (Kotlin, Compose, demo data; NFR-35)
 ├── patient-administration-system-frontend/    an Axum and axa server-rendered dashboard, parallel to the UI
 ├── spec/            the specification: functional (FR) and non-functional (NFR) requirements, architecture, status
 ├── tasks.md, plan.md   the work queue and the research behind it
@@ -34,6 +37,7 @@ Identity (`Patient`) and workforce (`Practitioner`) are **delegated over HTTP** 
 ├── operations/      deployment, runbook (every switch), backup and restore
 ├── podman/          PostgreSQL 19, Keycloak 26.8 and Redis 8 for development
 ├── scripts/         generators and checks used by CI
+├── skills/          agent skills (user and maintainer)
 ├── AGENTS.md, CLAUDE.md   orientation for AI agents and contributors
 └── llms.txt, llms.json    generated index for language models
 ```
@@ -57,10 +61,13 @@ Development users in the Keycloak realm `pas`: `patient` / `patient`, `admin` / 
 ## Test it
 
 ```sh
+just smoke                                                     # cheap-first in-tree checks (no database)
+just changed                                                   # smoke checks for changed files only
+just ci                                                        # full non-image CI suite (needs DATABASE_URL)
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace                                         # unit tests
 cargo test --workspace -- --ignored --test-threads=1           # database tests (DATABASE_URL set)
-cd patient-administration-system-ui-with-svelte && pnpm run check && pnpm test && pnpm exec playwright test
+cd patient-administration-system-ui-with-svelte && pnpm run check && pnpm run lint && pnpm test && pnpm exec playwright test
 ```
 
 [`CONTRIBUTING.md`](CONTRIBUTING.md) explains how a change is made (spec, code and test together) and what CI checks.

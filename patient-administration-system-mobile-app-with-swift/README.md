@@ -28,4 +28,4 @@ Needs Xcode 27 (Swift 6.4, the iOS 27 SDK); the app runs on iOS 18 and later.
 
 ## Words
 
-`Resources/en.lproj/Localizable.strings` is the source; `cy.lproj` is a **first draft** awaiting fluent review. Keys are the web UI's where the meaning is the same and keep its wording (a test compares them); app-only keys start `mobile.`. The Android app has the same words (its test compares them). Add a key to both apps and both catalogues in one change.
+`Resources/en.lproj/Localizable.strings` is the source; the other 20 language catalogues (including `cy.lproj`, `ar.lproj` and `ur.lproj`) are **first drafts** awaiting fluent review. Keys are the web UI's where the meaning is the same and keep its wording (a test compares them); app-only keys start `mobile.`. The Android app has the same words (its test compares them). Add a key to both apps and all catalogues in one change.

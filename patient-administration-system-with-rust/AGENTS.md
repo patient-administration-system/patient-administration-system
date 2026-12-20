@@ -82,6 +82,7 @@ This crate is one of six workspace members rooted at `..` (with `load/`, the loa
 | `patient-administration-system-domain`         | Business rules with no web or database (`domain/`): models and state lists, validation, identifiers, the clock, the settings registry, and pure rules. Re-exported here at the old paths (`crate::models::...`). `tests/qual52_domain_boundary_test.rs` keeps web, HTTP, database and async crates out. | n/a |
 | `patient-administration-system-hl7v2`          | The HL7 v2 codec with no web or database (`hl7v2/`): messages, batches, acknowledgements, escaping, redaction. Re-exported under `crate::hl7v2::`. Held to the same boundary test; the fuzz targets build from this and the domain crate only. | n/a |
 | `patient-administration-system-migrations`     | sqlx migration crate, shared by both PAS apps; CLI is `pas-migrate`. | n/a |
+| `patient-administration-system-load`           | Load generator (`pas-load`) and latency budget checks (`load/`). | n/a |
 | `patient-administration-system-frontend`       | Axum and axa read-mostly UI. Tera + HTMX + Lily Design System.    | 1241  |
 | `person-service` *(HTTP dep, external)*   | Person identity, demographics, search, match, merge, FHIR R5 Person. | 5180 |
 | `worker-service` *(HTTP dep, external)*   | Worker (= practitioner) identity, demographics, search, match, merge, FHIR R5 Worker. | 5181 |

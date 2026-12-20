@@ -5,7 +5,7 @@
 `patient-administration-system-frontend` uses two layers of tests:
 
 - **Unit tests** inline in source files (currently 9 in `src/csrf.rs`).
-- **Integration smoke tests** in `tests/dashboard_smoke.rs` (currently 16), gated on `DATABASE_URL` and serialized with `#[serial]` because they share one database.
+- **Integration smoke tests** in `tests/main.rs` (`tests/main/{dashboard_smoke,forms,request_id}.rs`), gated on `DB_URL` and serialized with `#[serial]` because they share one database.
 
 > **v0.2 target (Option C).** The csrf unit-test count stays at 9. The integration tests in `dashboard_smoke.rs` add stub HTTP services for `person-service` + `worker-service` on ephemeral `TcpListener` ports (same pattern the PAS Axum back end uses in its `webhook_test.rs`). The smoke tests still run end-to-end without those upstream services *running on real ports* — the in-process stubs satisfy the new HTTP read paths. Expected integration count stays at 13 (one or two may gain extra assertions for the upstream-resolution path; no new test files are introduced).
 
@@ -15,7 +15,7 @@ Run with:
 
 ```bash
 cargo test --lib                    # this crate only
-cargo test --workspace --lib        # all three workspace members
+cargo test --workspace --lib        # all six workspace members
 ```
 
 **Current count: 9 passing tests, 0 failed, 0 ignored.**
@@ -31,7 +31,7 @@ cargo test                                                # the database tests a
 DB_URL=postgres://… cargo test -- --ignored               # actually exercise them (`just rust-db` sets DB_URL)
 ```
 
-**Current count: 16 integration tests** in `tests/dashboard_smoke.rs`. Every test:
+**Integration tests** are folded into `tests/main.rs` (`tests/main/{dashboard_smoke,forms,request_id}.rs`). Every DB test:
 
 1. Needs `DB_URL`, the variable the service reads, when run with `--ignored`; it is `#[ignore]`d otherwise (via the shared gate helper) so `cargo test` works offline.
 2. Carries `#[serial]`, because the tests share one database.
@@ -57,7 +57,7 @@ Coverage:
 
 ## `request::<App, _, _>`
 
-axa's helper runs the full app in-process against `DB_URL`. `App` here is a local type in `tests/dashboard_smoke.rs` that implements `TestApp`; its boot connects and does not touch the schema, because this crate never resets the shared database. Use it like:
+`axa-test`'s helper runs the full app in-process against `DB_URL`. `App` here is a local type in `tests/main/dashboard_smoke.rs` that implements `TestApp`; its boot connects and does not touch the schema, because this crate never resets the shared database. Use it like:
 
 ```rust
 #[tokio::test]
@@ -93,7 +93,7 @@ cargo build --workspace --all-targets                   # zero errors
 
 ### Integration tests
 
-1. Add to `tests/dashboard_smoke.rs`.
+1. Add to `tests/main/dashboard_smoke.rs` (or a new module under `tests/main/` declared in `tests/main.rs`).
 2. Always `#[ignore]` a test that needs the database, and call `database_url()`, which requires `DB_URL`.
 3. Always `#[serial]` — the tests share one database.
 4. Assert both status and body shape. For CSRF tests, capture the cookie on GET, then assert that POST without it returns 400.
@@ -103,5 +103,5 @@ cargo build --workspace --all-targets                   # zero errors
 - [architecture.md](architecture.md) — layered design the tests exercise
 - [routes.md](routes.md) — every route covered by smoke tests
 - [csrf.md](csrf.md) — what the 9 unit tests cover
-- [../README.md](../README.md#status--v010) — public test-count summary
+- [../README.md](../README.md#status--v020) — public test-count summary
 - [../spec.md](../spec.md#11-testing--quality-specification) — testing spec

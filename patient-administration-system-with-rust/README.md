@@ -104,7 +104,7 @@ A summary. `Cargo.toml` is the source of truth.
 | **Async Runtime**    | Tokio (`full`)                              | Asynchronous I/O and concurrency         |
 | **Web Framework**    | Axum 0.8 (`macros`)                         | HTTP server and routing                  |
 | **HTTP middleware**  | tower (`util`), tower-http (`cors`, `trace`, `compression-full`, `request-id`) | CORS / trace / compression / request id |
-| **Templates**        | Tera 1.20                                   | Server-side rendering for letters + dashboard |
+| **Templates**        | Tera 2.4                                    | Server-side rendering for letters + dashboard |
 | **Database**         | PostgreSQL 19+                              | Persistence                              |
 | **Database**         | sqlx 0.9 (`postgres`, `runtime-tokio`), through `src/db/sql.rs` | Literal SQL, checked by a test that prepares every statement |
 | **Migrations**       | SQL files under `sqlx::migrate` + `pas-migrate` CLI | Schema management |
@@ -142,9 +142,13 @@ patient-administration-system-with-rust/
 │   ├── validation/            Validators
 │   ├── privacy/               Masking, GDPR export, consent helpers
 │   └── observability/         tracing + OpenTelemetry
+├── domain/                    Business rules crate (models, validation, identifiers, clock, settings; no web/DB)
+├── hl7v2/                     HL7 v2 codec crate (messages, batches, ACKs, escaping, redaction; no web/DB)
+├── load/                      pas-load load generator and latency budgets
+├── fuzz/                      cargo-fuzz targets (separate nightly workspace)
 ├── migrations/                SQL migrations + `pas-migrate` CLI
-├── tests/                     Integration tests (gated on DATABASE_URL)
-├── benches/                   Criterion benchmarks (bed status, time overlap, RTT)
+├── tests/                     Integration tests (folded into `tests/main.rs`, gated on DATABASE_URL)
+├── benches/                   Nine Criterion benchmarks (see Benchmarks below)
 └── AGENTS/                    Architecture, models, API, scheduling, testing docs
 ```
 
@@ -255,7 +259,7 @@ The table lists the main routes. [`spec/openapi.json`](../spec/openapi.json) has
 | | POST | `/api/hl7/v2/schedule-cancel` (ingest SIU^S15 — cancel appointment identified by SCH-1, the sender's id, or SCH-2 filler uuid) |
 | | POST | `/api/hl7/v2/schedule-delete` (ingest SIU^S17 — cancel an appointment its owner deleted) |
 | | POST | `/api/hl7/v2/schedule-no-show` (ingest SIU^S26 — record an appointment as missed) |
-| FHIR R5 | POST | `/fhir` (Bundle; no entry type can be written through it yet, see [below](#fhir-r5)) |
+| FHIR R5 | POST | `/fhir` (Bundle; `transaction` and `batch` writes for `Schedule`, `Slot`, `Coverage`, `Appointment` and `Encounter`; see [below](#fhir-r5)) |
 | | POST | `/fhir/Patient` · `/fhir/Practitioner` · `/fhir/Schedule` · `/fhir/Slot` |
 | | GET · PUT · DELETE | `/fhir/Patient/:id` · `/fhir/Practitioner/:id` · `/fhir/Schedule/:id` · `/fhir/Slot/:id` (last three v0.21) |
 | | GET | `/fhir/Encounter/:id` · `/fhir/Appointment/:id` · `/fhir/Location/:id` |
@@ -578,15 +582,9 @@ Live counts are in [`spec/14-implementation-status.md`](../spec/14-implementatio
 cargo test -- --ignored --test-threads=1
 ```
 
-**Benchmarks:** three Criterion suites under `benches/`.
+**Benchmarks:** nine Criterion suites under `benches/` (see [`AGENTS/testing.md`](AGENTS/testing.md#benchmarks) and [`../operations/load-testing.md`](../operations/load-testing.md)).
 
-| File                          | What's measured                                                |
-| ----------------------------- | -------------------------------------------------------------- |
-| `benches/adt_bench.rs`        | `BedStatus::try_transition_to` full cycle                      |
-| `benches/scheduling_bench.rs` | `TimeRange::overlaps` across linear scans (16…1024 ranges)     |
-| `benches/waitlist_bench.rs`   | `compute_active_weeks` at varying event counts (4…256)         |
-
-Run with `cargo bench` or e.g. `cargo bench -- adt`.
+Run with `just bench` (no database), `just bench-db` (`db_bench`, needs `DATABASE_URL`), or `make test-benchmarks`.
 
 **Quality gates:**
 

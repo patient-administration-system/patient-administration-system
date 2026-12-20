@@ -28,6 +28,16 @@
           "description": "Guide: what a message to patients can say, what it costs as a text, and how to change one"
         },
         {
+          "title": "FAQ",
+          "path": "docs/faq/index.md",
+          "description": "Patient, carer, staff and organisation FAQ"
+        },
+        {
+          "title": "FAQ Schema.org JSON-LD",
+          "path": "docs/faq/schema.jsonld",
+          "description": "Generated Schema.org @graph (SoftwareApplication + FAQPage) for the FAQ"
+        },
+        {
           "title": "Documentation map",
           "path": "docs/index.md",
           "description": "Where to read, by what you came to do"
@@ -114,6 +124,21 @@
           "description": "Locale codes, locale-prefixed URLs, catalogues, and what is tested"
         },
         {
+          "title": "Mobile apps",
+          "path": "spec/mobile-apps/index.md",
+          "description": "iOS and Android patient apps (SwiftUI, Compose, Lily), demo data until NFR-35 holds"
+        },
+        {
+          "title": "Post-quantum cryptography",
+          "path": "spec/post-quantum-cryptography/index.md",
+          "description": "Rules, standards, inventory and migration order (NFR-39)"
+        },
+        {
+          "title": "Rust checked arithmetic",
+          "path": "spec/rust-checked-arithmetic/index.md",
+          "description": "Checked arithmetic rules and enforcement (RCA-*)"
+        },
+        {
           "title": "Spec-driven development",
           "path": "agents/spec-driven-development.md",
           "description": "Spec, code and test change together"
@@ -147,12 +172,22 @@
         {
           "title": "UI (SvelteKit)",
           "path": "patient-administration-system-ui-with-svelte/README.md",
-          "description": "Patient and staff UI: Keycloak sign-in, ten locales, Lily components"
+          "description": "Patient and staff UI: Keycloak sign-in, 52 locales, Lily components"
         },
         {
           "title": "UI specification",
           "path": "patient-administration-system-ui-with-svelte/spec/index.md",
           "description": "Routes, roles, components, security, tests"
+        },
+        {
+          "title": "iOS app (Swift)",
+          "path": "patient-administration-system-mobile-app-with-swift/README.md",
+          "description": "Swift 6 / SwiftUI patient app (demo data until NFR-35 holds)"
+        },
+        {
+          "title": "Android app (Kotlin)",
+          "path": "patient-administration-system-mobile-app-with-kotlin/README.md",
+          "description": "Kotlin / Compose patient app (demo data until NFR-35 holds)"
         },
         {
           "title": "Development stack",
@@ -300,7 +335,7 @@
         {
           "title": "CI",
           "path": ".github/workflows/ci.yml",
-          "description": "One required check, ci-ok, over nine jobs"
+          "description": "One required check, ci-ok, over eleven jobs"
         }
       ]
     }

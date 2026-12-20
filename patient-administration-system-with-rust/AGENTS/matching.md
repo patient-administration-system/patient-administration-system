@@ -10,7 +10,7 @@ A `Slot` is a pre-generated `(schedule_id, start_datetime, end_datetime, status)
 
 ### Per-patient overlap
 
-The `appointment` repository exposes `find_overlapping_for_patient(conn, patient_id, start, end) -> Vec<Appointment>`. The check is per-patient: a clinician can have two patients at 10:00, but one patient cannot have two appointments at 10:00.
+The `appointment` repository exposes `find_overlapping_for_person(conn, person_id, start, end) -> Vec<Appointment>`. The check is per-patient: a clinician can have two patients at 10:00, but one patient cannot have two appointments at 10:00.
 
 Semantics: an existing appointment overlaps a candidate range iff their `[start_datetime, end_datetime)` intervals intersect, ignoring appointments in terminal `Cancelled` or `NoShow` status. Intervals are half-open: an appointment ending at 10:00 does not overlap one starting at 10:00.
 
@@ -18,7 +18,7 @@ The implemented SQL predicate is the standard interval-overlap form:
 
 ```sql
 SELECT … FROM appointments
-WHERE patient_id = $1
+WHERE person_id = $1
   AND deleted_at IS NULL
   AND status NOT IN ('cancelled', 'no_show')
   AND start_datetime < $end
@@ -90,7 +90,7 @@ Ordering invariants enforced by `domain/src/validation/`:
 ```rust
 pub fn compute_active_weeks(
     events: &[RTTClockEvent],
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> u32;
 ```
 
@@ -124,12 +124,12 @@ Edge cases handled:
 
 ```rust
 pathway.is_breaching(&events, now)
-    == compute_active_weeks(&events, now) > pathway.breach_weeks
+    == active_seconds(&events, now) > i64::from(pathway.breach_weeks) * 7 * 86_400
 ```
 
-The comparison is **strict** (`>`). At exactly `breach_weeks`, the pathway is not yet breaching; only one week beyond does it breach.
+The comparison is **strict** (`>`) in **seconds** (FR-253): at exactly `breach_weeks` × 7 days the pathway is not yet breaching; one second later it breaches, even though completed weeks (`compute_active_weeks`, floor) still read `breach_weeks`.
 
-The breach threshold is **per pathway**. The default is `RTTPathway::DEFAULT_BREACH_WEEKS = 18` (the NHS Referral-To-Treatment standard) but it is intentionally a column, not a hardcoded constant — other regulators and other services may use different limits, and a deployment can override the default per pathway at creation time.
+The breach threshold is **per pathway**, initialized from `PAS_RTT_BREACH_WEEKS` (1 to 520, default 18; FR-255) when the clock starts and retained even if the setting changes later.
 
 ### Booking off a waitlist
 

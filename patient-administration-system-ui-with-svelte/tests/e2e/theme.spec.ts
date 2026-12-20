@@ -119,8 +119,10 @@ test.describe("a person's choice", () => {
     await choose(page, "Dark");
     const theirs = await browser.newContext({ colorScheme: "light" });
     const other = await theirs.newPage();
-    await other.goto("/en-001/signin");
-    expect(await painted(other)).toMatchObject({ scheme: "light", dataTheme: "" });
+    const response = await other.goto("/en-001/signin");
+    expect(await response!.text()).toContain('data-theme=""');
+    expect((await painted(other)).scheme).toBe("light");
+    expect(await kept(other, theirs)).toEqual({ cookie: undefined, stored: null });
     await mine.close();
     await theirs.close();
   });

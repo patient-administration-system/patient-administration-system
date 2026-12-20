@@ -34,7 +34,11 @@ patient-administration-system-frontend/
 │   │   └── letters/new.html
 │   └── static/                   served at /static/...
 └── tests/
-    └── dashboard_smoke.rs        13 integration tests (gated on DATABASE_URL)
+    ├── main.rs                   folded integration test binary
+    └── main/
+        ├── dashboard_smoke.rs    integration tests (gated on DB_URL)
+        ├── forms.rs              form validation and list-limit tests
+        └── request_id.rs         X-Request-Id propagation tests
 ```
 
 ## Run
@@ -122,11 +126,11 @@ Lily is *headless* — zero CSS — so all the styling lives in `assets/static/c
 - The app can be deployed independently (different replicas, different scaling profile).
 - Front-end iteration doesn't risk the integration test gauntlet (`cargo test --lib` in the PAS crate stays at 308 passing).
 
-## Status — v0.1.0
+## Status — v0.2.0
 
-**Workspace gates all green**: `cargo build --workspace --all-targets`, `cargo test --workspace --lib`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check --all`. Written when this crate used Loco 0.14.1 with sea-orm 1.1; it now uses axa (FR-205) with sqlx (SQLX-1).
+**Workspace gates all green**: `cargo build --workspace --all-targets`, `cargo test --workspace --lib`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check --all`. Originally written with Loco 0.14.1 and sea-orm 1.1; now uses axa (FR-205) with sqlx (SQLX-1).
 
-- 20 unit tests + 16 integration smoke tests in `tests/dashboard_smoke.rs` (gated on `DATABASE_URL` so `cargo test` works offline).
+- Unit tests + integration smoke tests folded into `tests/main.rs` (`tests/main/{dashboard_smoke,forms,request_id}.rs`, DB tests gated on `DB_URL`).
 - Dep audit clean — no unused direct or dev dependencies.
 
 Patterns the crate uses:
@@ -134,9 +138,9 @@ Patterns the crate uses:
 - **`Extension(v): Extension<Views>`** on every page handler, and `v.render("template.html", data)` with `data` as `json!({...})`. Tera reads the templates from `assets/views/` at boot.
 - **`Routes::new().prefix("/x").add("/y", get(handler))`** for routing; routes are aggregated in `App::routes`.
 
-Not in v0.1.0:
+Not in v0.2.0:
 - No login / session middleware. In production the service will not listen beyond loopback unless `PAS_DASHBOARD_BEHIND_SIGN_IN=true` says something in front signs operators in (DASH-1). CSRF is in place so the foundation for authenticated write flows is ready.
-- Static asset folder (`assets/static/`) is empty — drop a favicon / custom CSS file in if you want one.
+- Static assets live in `assets/static/` (`css/app.css` and `js/htmx-2.0.3.min.js`).
 
 ## See also
 

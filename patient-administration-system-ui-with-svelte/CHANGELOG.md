@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- Schema.org `SoftwareApplication` JSON-LD in `<head>` of every HTML page matching the page locale and all eight SPDX licence URLs (`FR-261`, `src/lib/server/schema-org.ts`).
+
+### Changed
+- DevDependencies updated (Dependabot #56 / DEP-10): `@sveltejs/kit` 3.5.3, `eslint` 10.17.0, `jsdom` 31.3.0, `prettier` 3.10.3, `svelte` 5.61.1, `svelte-check` 4.8.1, `typescript-eslint` 8.76.0, `vite` 8.4.4.
+
+### Added
 - The reminders page shows each message template as text, with an Edit button that opens it in Lily's record editor (`@lilydesignsystem/svelte-record-editor` 0.3.0) in a side panel (FR-6, UI-8). Cancel, Close and Escape drop the edit; a save the server refuses keeps what was typed. Channels nobody changed keep their stored order, which is the order they are tried in: saving used to put them in the menu's order. Editing now needs JavaScript. The four new strings are first drafts in every locale but English.
 - The reminders page (`/admin/reminders`) shows whether outgoing messages to patients are paused (FR-248), since when, by whom and why, with buttons to pause (a reason is required) and to resume. The 11 strings are first drafts in every locale but English.
 - `/privacy`, linked from every page's footer: what the pages keep in the browser (the theme, the language, the sign-in session and its sign-in check), where, for how long and why. The 13 strings are first drafts in every locale but English.

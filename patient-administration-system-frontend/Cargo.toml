@@ -6,7 +6,7 @@ edition = "2024"
 rust-version = "1.98"
 authors = ["joel@joelparkerhenderson.com"]
 description = "Axum and axa front-end for the Patient Administration System (PAS). Tera templates + HTMX live-refresh + Lily Design System markup. Patient reads delegate to person-service (v0.2.0); PAS-owned reads share the PAS PostgreSQL database via sqlx; writes go through the PAS Axum API server."
-license = "MIT OR Apache-2.0"
+license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0 OR CECILL-B"
 publish = false
 
 [dependencies]

@@ -58,7 +58,7 @@ tokens: GET reads, POST acts; every action is idempotent and audited.
 - **Privacy-safe analytics.** Small cells are hidden (k never below 5, default 10), no identifiers, a per-caller daily
   query budget.
 - Error text from the API or a carrier never reaches the UI's error page; the UI shows its own translated text.
-- Ten locales; Welsh and the rest are first drafts awaiting fluent review (`governance/translation-review.md`). Never call
+- 52 locales (21 language catalogues in the mobile apps); Welsh and the rest are first drafts awaiting fluent review (`governance/translation-review.md`). Never call
   one reviewed.
 
 ## Troubleshooting

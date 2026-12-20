@@ -42,7 +42,7 @@ pnpm install && pnpm run check && pnpm run lint && pnpm test
 MOCK_PORT=4191 KEYCLOAK_URL=http://localhost:8180 pnpm exec playwright test     # needs podman compose -f podman/compose.yml up -d
 ```
 
-Documents: `python3 scripts/check-links.py`, `scripts/generate-status.sh --check`, and `python3 scripts/generate-llms.py --check` (edit the list in that script, never `llms.txt` or `llms.json`).
+Documents: `python3 scripts/check-links.py`, `scripts/generate-status.sh --check`, `python3 scripts/generate-llms.py --check`, `python3 scripts/generate-schema-map.py --check`, and `python3 scripts/generate-faq-schema.py --check` (edit the generator scripts, never the generated files). Fast local checks: `just smoke`, `just changed`, and `just ci`.
 
 ## Rules that are tests
 

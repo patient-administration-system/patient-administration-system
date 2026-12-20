@@ -90,7 +90,7 @@ The length-mismatch early-return leaks the length, but the token length is a con
 - `test_verify_token_rejects_empty_form` — cookie present, form value empty.
 - `the_secure_flag_follows_the_environment_unless_told` — each environment, with and without the setting.
 
-Integration tests in `tests/dashboard_smoke.rs` also assert end-to-end that GET sets the cookie and POST without a valid token returns 400. See [testing.md](testing.md).
+Integration tests in `tests/main/dashboard_smoke.rs` also assert end-to-end that GET sets the cookie and POST without a valid token returns 400. See [testing.md](testing.md).
 
 ## See Also
 

@@ -11,7 +11,10 @@ test.afterEach(async ({ request }) => {
 });
 
 // Seven, in the digits the locale writes: Arabic (Egypt) and others do not use Western ones.
-const seven = (locale: string) => new RegExp(`7|${new Intl.NumberFormat(locale).format(7)}`);
+const seven = (locale: string) =>
+  new RegExp(
+    ["7", new Intl.NumberFormat(locale).format(7), new Intl.NumberFormat(locale.split("-")[0]).format(7)].join("|"),
+  );
 
 test("a whole list says nothing", async ({ page }) => {
   await keycloakLogin(page, "admin");
