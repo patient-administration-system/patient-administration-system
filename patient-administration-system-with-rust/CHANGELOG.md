@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-21
+
 ### Security
 - `ReminderService::ensure_built_in_templates` runs at startup (FR-251); `BUILT_IN_TEMPLATE_NAMES` lists the four messages with wording of their own.
 - `communication::contact_points::choose` picks the upstream contact point for a channel (FR-250): never `use: old` or out of `period`; mobile first for a text, then `rank`, then list order.

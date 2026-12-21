@@ -14,6 +14,9 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+## 2026-12-21 - Release 0.53.0 (REL-6)
+
+- **Release 0.53.0 (REL-6):** server, domain, and HL7 v2 crates bumped to `0.53.0`; migrations crate bumped to `0.5.0` (front-end requirement updated to match); `spec/openapi.json` and `patient-administration-system-ui-with-svelte/src/lib/server/api-types.ts` regenerated. Includes the POSIX `dash` compatibility fix invoking `ci-local.sh` with `bash` (`.githooks/pre-push`, `scripts/ci-local-test.sh`).
 - **Dependencies and licence alignment (DEP-10):** applied Dependabot PRs #49 (CodeQL action 4.39.7, `GHSA-r4rr-x8p7-qv2x`), #50 (`action-gh-release` 3.0.6), #51 (`install-action` 2.91.2), and #56 (8 UI devDependency updates); updated 34 packages in `Cargo.lock` (`global-min-publish-age = "2 days"`); updated `deny.toml`'s reason for `RUSTSEC-2026-0543` (`chrono` now enters solely via `patient-administration-system-frontend` dev-dep `axa-test -> axum-test -> expect-json`); aligned `patient-administration-system-frontend/Cargo.toml` and `LICENSE.md` to the full eight-licence SPDX expression.
 - **Schema.org JSON-LD entity and FAQ markup (FR-261, DOC-8):** every SvelteKit HTML response includes a valid `<script type="application/ld+json">` Schema.org `SoftwareApplication` record in `<head>` matching the page locale and all eight SPDX licence URLs; added `scripts/generate-faq-schema.py` and generated `docs/faq/schema.jsonld` (`SoftwareApplication` + `FAQPage`), wired into `just docs-scripts`, `just script-tests`, and `just generate`.
 - **Documentation harmonization (DOC-8):** updated stale locale counts (52 web locales, 21 mobile language catalogues), `jiff::Timestamp`, 6-crate workspace layout, folded `tests/main.rs`, `FR-253`/`FR-255` RTT breach rule, `just smoke`/`changed`/`ci`, and `llms.{txt,json}` across `spec/`, `docs/`, `skills/`, `AGENTS.md`, `AGENTS/`, `CLAUDE.md`, `README.md`, and `CONTRIBUTING.md`.
