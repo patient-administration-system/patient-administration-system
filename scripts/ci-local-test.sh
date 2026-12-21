@@ -93,16 +93,16 @@ zero=0000000000000000000000000000000000000000
 
 check_eq "--changed --list on HEAD~1..HEAD (SECURITY.md -> rust + docs)" \
   "rust-fmt rust-rca rust-crypto docs-scripts rust-clippy rust-test-smoke" \
-  "$(sh scripts/ci-local.sh --changed --list | paste -sd' ' -)"
+  "$(bash scripts/ci-local.sh --changed --list | paste -sd' ' -)"
 check_eq "--changed <base> --list includes rust, ui, swift, kotlin and docs" \
   "rust-fmt rust-rca rust-crypto ui-lint docs-scripts rust-clippy ui-check rust-test-smoke ui-unit mobile-swift-test mobile-kotlin-test" \
-  "$(sh scripts/ci-local.sh --changed "$docs_sha" --list | paste -sd' ' -)"
-expect "--changed with unknown base exits 64" 64 sh scripts/ci-local.sh --changed nonexistent-ref
+  "$(bash scripts/ci-local.sh --changed "$docs_sha" --list | paste -sd' ' -)"
+expect "--changed with unknown base exits 64" 64 bash scripts/ci-local.sh --changed nonexistent-ref
 
 echo "// dirty" >> patient-administration-system-ui-with-svelte/src/app.ts
 check_eq "--changed --list prefers dirty working tree over HEAD~1" \
   "ui-lint ui-check ui-unit" \
-  "$(sh scripts/ci-local.sh --changed --list | paste -sd' ' -)"
+  "$(bash scripts/ci-local.sh --changed --list | paste -sd' ' -)"
 git checkout -- patient-administration-system-ui-with-svelte/src/app.ts
 
 projects() {

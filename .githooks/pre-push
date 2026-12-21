@@ -155,7 +155,7 @@ done
 [ -z "$dirty" ] || echo "pre-push: uncommitted changes in:$dirty. The gates check the working tree, not the push." >&2
 
 echo "pre-push: scripts/ci-local.sh (--$mode) for: $run_projects" >&2
-runner="${PAS_PRE_PUSH_RUNNER:-sh scripts/ci-local.sh}"
+runner="${PAS_PRE_PUSH_RUNNER:-bash scripts/ci-local.sh}"
 if [ "$mode" = "full" ]; then
   if ! PAS_CI_ONLY="$run_projects" sh -c "$runner"; then
     if [ -f "$stamp" ] && [ "$stamped_fp" != "$fingerprint" ]; then
