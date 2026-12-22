@@ -476,7 +476,7 @@ Asked for as one goal: better plan, tasks and spec; better documents for someone
 - *Accessibility.* Every route is already checked by axe at two viewports in four themes. What is missing is people: a manual audit and usability testing (DTAC-11). No code closes that.
 - *Stability.* The long-lived development database fails nine tests on volume, not on logic; clearing it is the owner's call and is recorded in the handoff.
 
-**Advice for a governmental or hospital adopter, in one paragraph.** The code is not the risk. `governance/path-to-production.md` is the honest list: a named Clinical Safety Officer, a signed DPIA, an outside penetration test, real carriers, reviewed translations, and an organisation that answers for the service. Start those first because they take longest, rehearse on synthetic data with the tutorial's scripts, set `PAS_REQUIRE_AUTH=true`, the two FHIR addresses and `PAS_CURSOR_KEY` from the first day, and keep the operator dashboard off until AXA-3 is decided.
+**Advice for a governmental or hospital adopter, in one paragraph.** The code is not the risk (corrected by the audit of 2026-12-22, §24: 14 faults come before a pilot). `governance/path-to-production.md` is the honest list: a named Clinical Safety Officer, a signed DPIA, an outside penetration test, real carriers, reviewed translations, and an organisation that answers for the service. Start those first because they take longest, rehearse on synthetic data with the tutorial's scripts, set `PAS_REQUIRE_AUTH=true`, the two FHIR addresses and `PAS_CURSOR_KEY` from the first day, and keep the operator dashboard off until AXA-3 is decided.
 
 ### A deployer in the European Union (added 2026-12-10)
 
@@ -485,3 +485,36 @@ The owner said one is expected. The assurance documents are British, so the firs
 - **Ask before building.** The Member State decides retention, secrecy, the identity scheme and the language, so EU-1 (name the deployment) comes first and nothing is rewritten on a guess.
 - **No new compliance claims.** The map says "not assessed" wherever a lawyer or a regulatory specialist has to answer (medical-device qualification, the AI Act, the European Health Data Space, the Cyber Resilience Act).
 - **The code work is already in the queue.** Message dates and default wording in the patient's language, a waiting-time clock that is not the British one, triage coding and name shape are QUAL-40 findings; a Union deployer raises their priority and adds none.
+
+## 24. What the audit of 2026-12-22 changes
+
+**Question.** Is the code as finished as §23 says ("the code is not the risk")? **Answer: no.** The audit ([`docs/audits/2026-12-22.md`](docs/audits/2026-12-22.md)) found 72 things, 14 of them high. People and contracts are still the longest wait, but the 14 come before any pilot. The work is FND-1 to FND-72 in `tasks.md`.
+
+**Why well-tested code still had these faults.** Line coverage was 97.6%, and tests already run 822 of the 837 Rust lines that the findings cite (98%). Three habits explain it, and each changes how the work is done:
+
+- *A test that makes its own input.* The HL7 publisher test wrote the event it expected, so nobody saw that the service writes a different one (FND-1). → A test of a consumer takes its input from the real producer.
+- *A test of the easy case.* A full group session (FND-10), a job that ends inside its lease (FND-20), dates away from new year (FND-9). → For each rule, test the edge and one step either side.
+- *A rule kept only in a comment.* "At most one open admission", "partial unique index" (FND-3). → A rule the data must obey goes in the schema, and the comment names the constraint.
+
+So 99% coverage is worth reaching (FND-69), but it would not have found most of these. The fixes come first and bring their tests with them.
+
+**Order, with the reason.**
+
+1. **Beds and admissions** (FND-3, FND-4, FND-5, FND-26). A patient recorded in two beds, or in the wrong one, is the most direct risk to safety. FND-3 needs a check for existing duplicates before the new indexes.
+2. **HL7 messages** (FND-1, FND-6, FND-2, FND-7, FND-16, FND-25, FND-27, FND-60, FND-58, FND-59). Do FND-1 and FND-6 together: both change what a bed event carries. Do not connect a live HL7 peer before FND-1, FND-2, FND-6 and FND-7 are fixed.
+3. **Messages to patients** (FND-8, FND-18, FND-19, FND-20, FND-45, FND-46, FND-47, FND-30). FND-8 first: it can text someone who asked us to stop. FND-45 before FND-20 shortens the runs that can outlast the lease.
+4. **Audit and privacy** (FND-14, FND-13, FND-28, FND-31, FND-29, FND-33, FND-34, FND-32, FND-35, FND-37, FND-48, FND-49, FND-50, FND-51). FND-14 is small and closes a gap in the read audit. FND-28 and FND-31 each need a test that lists the routes from the router, so that a missed route fails by itself.
+5. **Appointments and waiting lists** (FND-10, FND-12, FND-11, FND-9, FND-15, FND-17, FND-21, FND-22, FND-23, FND-24, FND-57, FND-62). FND-10 is a small fix for a fault that blocks daily work in group clinics. FND-22 waits for a decision.
+6. **Running it** (FND-43, FND-65, FND-64, FND-42, FND-44, FND-63, FND-66, FND-67, FND-68, FND-61). FND-43 before FND-65, so that the migration tool is safe before it ships in the image.
+7. **Staff and patient screens** (FND-36, FND-38, FND-39, FND-40, FND-41, FND-52, FND-53, FND-54, FND-55, FND-56). FND-36 and FND-38 can mislead staff about a patient, so they come first.
+8. **Tests and tooling** (FND-70, FND-69, FND-71, FND-72). FND-70 is quick and turns the weekly run green. Coverage work goes further when it follows the fixes, since each fix brings its own test.
+
+**Choices made here, so that work can start.**
+
+- *Existing data.* The unique indexes for beds (FND-3) fail to apply where duplicates exist. The migration stops and lists them; it does not choose which admission is real. That is a decision for the ward.
+- *Ambiguous messages are refused.* A bed that fits two wards (FND-4) or a character set we cannot read (FND-27) gets an AE. A sender sees a refusal; nobody sees a silent wrong guess.
+- *Local time by default.* An HL7 time with no offset is in `PAS_TIMEZONE` (FND-2). One zone for the whole installation is the present limit (TZ-1).
+- *A coverage floor that only rises.* CI fails below the current figure, and the floor goes up with each step towards 99%. Test code inside source files is left out of the count, so the first floor may be lower than 97.6%.
+- *Hazards.* FND-1 to FND-8 and FND-11 can each lead to a patient in the wrong place, or not told. Each fix adds or updates its row in `governance/clinical-safety.md`; only a Clinical Safety Officer can close one.
+
+**Left for the owner.** Whether a proxy's cancel of an urgent appointment is held like the patient's own (FND-22); whether staff may see one patient's audit rows (FND-35); Dependabot alerts, a repository setting (FND-71); and whether to retire the operator dashboard (QUAL-31), which could make FND-44 unnecessary.

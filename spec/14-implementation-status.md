@@ -13,9 +13,9 @@ The block below is generated from the repository by [`scripts/generate-status.sh
 | UI unit test files | 29 |
 | UI browser spec files | 27 |
 | UI locale catalogues | 52 |
-| Functional requirements | 256 |
+| Functional requirements | 264 |
 | Non-functional requirements | 47 |
-| Requirements marked not yet tested or not yet built | 7 |
-| Tasks done | 326 |
-| Tasks open | 70 |
+| Requirements marked not yet tested or not yet built | 15 |
+| Tasks done | 327 |
+| Tasks open | 141 |
 <!-- status:end -->

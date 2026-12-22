@@ -43,3 +43,16 @@ The measurement behind it: the server's `main` test binary, its 675 database tes
 | 6 | libtest | 89 | 12.5 |
 
 During run 1, at most 3 connections to the test database were open at any moment, sampled every 5 seconds. So the guess from an earlier attempt, that one process lets earlier tests' pools pile up, does not hold. That attempt's `PoolTimedOut` failures came with a VM clock 28 minutes behind and another project loading the machine.
+
+## Coverage and what a test must show (audit of 2026-12-22)
+
+**Goal: 99% of lines, in every Rust crate and in the UI. Not met.** On 2026-12-22 Rust was at 97.6% (domain 99.4, load generator 98.1, HL7 v2 codec 97.8, operator front-end 97.8, server 97.4, migrations 91.7), counting test code inside source files. The UI's `src/lib/server/` was at 97.3% and CI requires 95%; the rest of the UI is run by browser tests that are not measured. CI reports the Rust figure and enforces no floor. FND-69 adds the floor, which may only rise, leaves test code out of the count and measures the browser tests.
+
+Coverage says a line ran, not that it is right: tests already ran 822 of the 837 Rust lines that the audit's findings cite. So:
+
+- A test of something that reads an event or a message MUST take it from the code that writes it, not from a copy in the test.
+- A test of a limit, a date rule or a capacity MUST try the edge and one step either side.
+- A test that a job is safe to repeat MUST run it twice at the same moment without the lease.
+- A rule that covers every route (an audit row, a refusal) MUST be tested over the list of routes taken from the router, so that a new route cannot be missed.
+
+These apply to new and changed tests from this date; older tests are brought into line as each finding is fixed.
