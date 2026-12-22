@@ -15,5 +15,6 @@ A map by what you came to do. The specification in [`spec/`](../spec/index.md) d
 | Assure it (safety, privacy, security) | [`governance/`](../governance/README.md) (every document there is an unreviewed draft), [compliance](../spec/12-compliance.md), [`SECURITY.md`](../SECURITY.md), the [NHS DTAC self-assessment](united-kingdom/national-health-service/digital-technology-assessment-criteria/2.0/index.md) |
 | Deploy it in the European Union | [`governance/european-union.md`](../governance/european-union.md): a draft map of the rules, what exists and what is missing |
 | See what is done and what is not | [Implementation status](../spec/14-implementation-status.md) (generated), [`tasks.md`](../tasks.md), [open questions](../spec/16-open-questions.md) |
+| Know what is wrong with it | The [audit of 2026-12-22](audits/2026-12-22.md) |
 
-**Status.** Built and tested; not in use with real patients. What is left is mostly people and contracts, not code.
+**Status.** Built and tested; not in use with real patients. What is left is people and contracts, and the faults in the [latest audit](audits/2026-12-22.md).
