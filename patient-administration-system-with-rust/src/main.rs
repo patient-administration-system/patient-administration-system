@@ -73,7 +73,9 @@ async fn run(
     let db = connect(&cfg.database_url).await?;
     let (person_client, worker_client) = upstream_clients(cfg)?;
     let publisher = publisher_chain(cfg, &db, person_client.as_ref(), worker_client.as_ref())?;
-    let state = build_state(&db, sms_provider(cfg), person_client, worker_client);
+    let state = build_state(&db, sms_provider(cfg), person_client, worker_client).with_quiet_hours(
+        patient_administration_system::communication::consent::QuietHours::from_env()?,
+    );
 
     // Every timer loop runs under `jobs`: one at a time across replicas, a panic does not end it, and it
     // stops cleanly on SIGTERM (QUAL-2).

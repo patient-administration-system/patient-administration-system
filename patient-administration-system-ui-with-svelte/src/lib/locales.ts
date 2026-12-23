@@ -197,6 +197,19 @@ export function splitPath(pathname: string): SplitPath {
   return { locale: null, rest: pathname || "/" };
 }
 
+/**
+ * The language a link in a message asks for (`?lang=cy`), and the query without it. A text in Welsh opens a page in
+ * Welsh, whatever the phone's language is. One that is not supported is ignored.
+ */
+export function languageAsked(search: string): { locale: Locale | null; search: string } {
+  const params = new URLSearchParams(search);
+  const asked = params.get("lang");
+  if (asked === null) return { locale: null, search };
+  params.delete("lang");
+  const left = params.toString();
+  return { locale: normalizeLocale(asked), search: left ? `?${left}` : "" };
+}
+
 /** The locale named by a pathname's prefix, or null. */
 export function localeOfPath(pathname: string): Locale | null {
   const s = splitPath(pathname);

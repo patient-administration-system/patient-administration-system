@@ -14,6 +14,11 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Fix, reminders are not lost or sent twice (FR-273, NFR-19; FND-18, FND-20, FND-46, FND-45).** A step of the reminder ladder that failed for a passing reason (person-service or a carrier down) was never tried again; it now stays due and is retried. A job that ran for more than 15 minutes could run on two servers and text patients twice; it now keeps its lease, and only one run at a time can message a patient about an appointment. After a bounce the next channel is used, not the same one. **On upgrade,** migration 96 builds two indexes on the tables of letters and replies, which are locked for writing while it runs.
+- **Fix, freed slots (FR-96; FND-19).** A slot freed while messages were paused was never offered to the waiting patients. It is offered on the next pass.
+- **Fix, languages (FR-54, FR-129; FND-90, FND-113, FND-47).** The link in a message opens in the message's language, not the phone's. With two regional versions of a message (`zh-CN`, `zh-TW`) each patient gets their own. Stopping a wording experiment no longer changes the wording for appointments already in it.
+- **Fix, quiet hours (NFR-15; FND-99).** The function every message passes now refuses an automatic text in quiet hours, so a new job cannot forget them.
+
 - **Fix, names and addresses in HL7 v2 (FR-271; FND-25, FND-27).** A name or address sent twice was joined into one, so `Jones^Ann~Smith^Ann` was stored with the first name `Ann~Smith`. Letters in older character sets were replaced with `�`. The legal name and home address are now used, and MSH-18 is read. **For HL7 v2 senders:** a message that is not UTF-8 must say its set in MSH-18 (`8859/1`), or it is answered with an AE. **On upgrade,** names stored earlier are not corrected; look for `~` and `�` in the names in person-service.
 - **Fix, HL7 v2 charges and staff files (FR-272; FND-58, FND-59, FND-57).** A `DFT^P03` charge must not be negative and must be in the account's currency, as by REST. A staff file with a bad entry is refused whole. Two invoices made at the same moment can no longer take the same charge.
 

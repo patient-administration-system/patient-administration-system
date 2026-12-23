@@ -25,6 +25,14 @@ test("opening a link shows the appointment and four choices, and changes nothing
   expect(await acts(request, t), "a GET must never act").toEqual([]);
 });
 
+// FND-90: the browser of these tests asks for English.
+test("a link in a Welsh message opens in Welsh", async ({ page }) => {
+  const t = token();
+  await page.goto(`/r/${t}?lang=cy`);
+  await expect(page).toHaveURL(new RegExp(`/cy-001/r/${t}$`));
+  await expect(page.locator("html")).toHaveAttribute("lang", "cy-001");
+});
+
 test("confirming works once and then the link is used up", async ({ page, request }) => {
   const t = token();
   await page.goto(`/en-001/r/${t}`);

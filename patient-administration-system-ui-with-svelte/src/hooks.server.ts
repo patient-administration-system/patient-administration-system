@@ -18,6 +18,7 @@ import {
   type Locale,
   isRtl,
   isUnlocalized,
+  languageAsked,
   localeFromAcceptLanguage,
   localizePath,
   normalizeLocale,
@@ -95,7 +96,8 @@ export const handle: Handle = async ({ event, resolve }) => {
     const reading = event.request.method === "GET" || event.request.method === "HEAD";
     if (!locale && reading) {
       // A bare URL (a bookmark, a link in a text message) gains its locale prefix.
-      redirect(302, `${localizePath(rest, negotiated)}${search}`);
+      const asked = languageAsked(search);
+      redirect(302, `${localizePath(rest, asked.locale ?? negotiated)}${asked.search}`);
     }
     if (locale) {
       event.locals.locale = locale;

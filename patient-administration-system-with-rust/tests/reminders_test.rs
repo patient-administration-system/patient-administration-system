@@ -105,9 +105,10 @@ async fn reminders_send_once_skip_unreachable_and_ignore_far_future() {
         .await
         .unwrap();
     assert!(
-        LetterRepository::exists_for_appointment(&state.db, soon.id, template.id)
+        LetterRepository::attempts(&state.db, soon.id, &[template.id])
             .await
             .unwrap()
+            .reminded
     );
 
     // A second scan must not send again.
@@ -355,4 +356,37 @@ async fn a_deactivated_template_group_is_not_seeded_again() {
     );
     assert_eq!(active, 0, "nothing was made active again");
     assert_eq!(all, rows, "no replacement template was created");
+}
+
+/// FND-45: each of these read the whole table for every appointment on every scan.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn the_questions_of_a_scan_have_an_index() {
+    use patient_administration_system::db::row::RowExt;
+    use patient_administration_system::db::sql::Transact;
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let txn = state.db.begin_txn().await.unwrap();
+    // A small table is read whole whatever the index; this asks whether the index can be used.
+    txn.run(Stmt::text("SET LOCAL enable_seqscan = off".to_string()))
+        .await
+        .unwrap();
+    for (index, sql) in [
+        (
+            "idx_generated_letters_appointment",
+            "EXPLAIN SELECT 1 FROM generated_letters WHERE appointment_id = $1 AND template_id = $1",
+        ),
+        (
+            "idx_inbound_texts_appointment",
+            "EXPLAIN SELECT 1 FROM inbound_texts WHERE appointment_id = $1",
+        ),
+    ] {
+        let plan: Vec<String> = txn
+            .all(Stmt::new(sql, [Uuid::new_v4().into()]))
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| r.col("QUERY PLAN").unwrap())
+            .collect();
+        assert!(plan.join(" ").contains(index), "{plan:?}");
+    }
 }

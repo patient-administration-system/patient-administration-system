@@ -299,9 +299,10 @@ async fn a_failed_reminder_is_retried_after_a_growing_delay_and_then_given_up_on
     assert!(last.gave_up >= 1, "{last:?}");
     let template = svc.ensure_default_template().await.unwrap();
     assert_eq!(
-        LetterRepository::count_failed_for_appointment(&s.db, a.id, template.id)
+        LetterRepository::attempts(&s.db, a.id, &[template.id])
             .await
-            .unwrap(),
+            .unwrap()
+            .failed,
         patient_administration_system::communication::reminders::MAX_FAILED_ATTEMPTS
     );
 }

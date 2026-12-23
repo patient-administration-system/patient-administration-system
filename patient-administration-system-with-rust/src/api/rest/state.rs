@@ -244,6 +244,19 @@ impl AppState {
         self.rewire_backfill()
     }
 
+    /// Hold automatic texts back in these hours of the clinic's day, by this state's clock (NFR-15).
+    pub fn with_quiet_hours(
+        mut self,
+        hours: Option<crate::communication::consent::QuietHours>,
+    ) -> Self {
+        let svc = self
+            .communication
+            .derive()
+            .with_quiet_hours(hours, self.clock.clone());
+        self.communication = Arc::new(svc);
+        self.rewire_backfill()
+    }
+
     /// Wire a sender for Email, AppleMessages or WhatsApp.
     pub fn with_sender(
         mut self,

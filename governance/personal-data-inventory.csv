@@ -832,6 +832,9 @@ export_files,count,none,"Not personal data (structure, status, timestamps, place
 export_files,sha256,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
 export_files,nonce,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
 export_files,sealed,health,"A bulk export file: pseudonymised appointments, encounters, slots or schedules with no free text, sealed with AES-256-GCM until it is downloaded; deleted when the export expires or is cancelled",short-lived
+send_claims,name,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+send_claims,holder,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
+send_claims,claimed_until,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
 job_leases,name,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
 job_leases,holder,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived
 job_leases,held_until,none,"Not personal data (structure, status, timestamps, places, templates)",short-lived

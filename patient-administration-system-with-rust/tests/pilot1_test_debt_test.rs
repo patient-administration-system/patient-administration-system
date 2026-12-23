@@ -182,9 +182,10 @@ async fn when_every_channel_fails_the_reminder_gives_up_after_the_cap_instead_of
     assert!(last.gave_up >= 1, "the report says it gave up");
     let template = svc.ensure_default_template().await.unwrap();
     assert!(
-        LetterRepository::count_failed_for_appointment(&s.db, a.id, template.id)
+        LetterRepository::attempts(&s.db, a.id, &[template.id])
             .await
             .unwrap()
+            .failed
             >= MAX_FAILED_ATTEMPTS
     );
 }

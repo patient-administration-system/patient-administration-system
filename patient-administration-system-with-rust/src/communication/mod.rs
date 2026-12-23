@@ -18,6 +18,7 @@
 //!    upstream JSON, dispatches via [`SmsProvider::send`], and flips
 //!    status accordingly.
 
+pub mod bounces;
 pub mod consent;
 pub mod ladder;
 pub mod names;
@@ -56,7 +57,12 @@ pub struct CommunicationService {
     /// renderer needs the upstream client to fetch demographic JSON.
     /// `main.rs` injects the client at startup.
     person_client: Option<Arc<dyn PersonClient>>,
+    /// When automatic texts are held back, and the clock that says so (NFR-15). `main.rs` sets it.
+    quiet_hours: Option<(consent::QuietHours, crate::clock::SharedClock)>,
 }
+
+/// The trigger of a message that a person chose to send. Every other trigger is automatic.
+pub const MANUAL: &str = "manual";
 
 impl CommunicationService {
     pub fn new(db: Pool, publisher: Arc<dyn EventPublisher>) -> Self {
@@ -67,6 +73,7 @@ impl CommunicationService {
             senders: HashMap::new(),
             portal_base_url: None,
             person_client: None,
+            quiet_hours: None,
         }
     }
 
@@ -81,6 +88,32 @@ impl CommunicationService {
             senders: self.senders.clone(),
             portal_base_url: self.portal_base_url.clone(),
             person_client: self.person_client.clone(),
+            quiet_hours: self.quiet_hours.clone(),
+        }
+    }
+
+    /// Refuse automatic texts in these hours of the clinic's day (NFR-15).
+    pub fn with_quiet_hours(
+        mut self,
+        hours: Option<consent::QuietHours>,
+        clock: crate::clock::SharedClock,
+    ) -> Self {
+        self.quiet_hours = hours.map(|h| (h, clock));
+        self
+    }
+
+    /// Is nothing automatic to go out on `channel` just now: messages are paused, or it is quiet hours? A refusal is
+    /// then not about the patient, and the message is still due.
+    pub async fn held_now(&self, channel: DeliveryChannel) -> Result<bool> {
+        Ok(self.is_quiet(channel)? || pause::is_paused(&self.db).await?)
+    }
+
+    fn is_quiet(&self, channel: DeliveryChannel) -> Result<bool> {
+        match &self.quiet_hours {
+            Some((hours, clock)) if consent::is_intrusive(channel) => {
+                Ok(hours.contains(clock.now(), crate::inbound::messages::timezone()?))
+            }
+            _ => Ok(false),
         }
     }
 
@@ -263,7 +296,7 @@ impl CommunicationService {
             appointment_id,
             channel,
             extra_context,
-            "manual",
+            MANUAL,
             None,
             ctx,
         )
@@ -287,6 +320,12 @@ impl CommunicationService {
         trigger_ref: Option<String>,
         ctx: &UserContext,
     ) -> Result<GeneratedLetter> {
+        // An automatic text waits for the morning, whichever job sends it; one a person chose to send goes (NFR-15).
+        if trigger != MANUAL && self.is_quiet(channel)? {
+            return Err(Error::conflict(
+                "an automatic message is not sent in quiet hours",
+            ));
+        }
         let person_client = self.person_client.as_ref().ok_or_else(|| {
             Error::upstream(
                 "CommunicationService not wired with a PersonClient; \

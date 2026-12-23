@@ -142,6 +142,8 @@ pub struct OfferOutcome {
 pub struct TickReport {
     pub expired: usize,
     pub offered: usize,
+    /// Releases that could not be offered because of an error; the next pass tries them again.
+    pub failed: usize,
 }
 
 pub struct BackfillService {
@@ -376,7 +378,10 @@ impl BackfillService {
                 "when": messages::when_in(start, &template.locale, zone.clone()),
                 "minutes": offer.expires_at.duration_since(self.now()).as_mins().max(1),
             },
-            "offer_url": format!("{base}/o/{token}"),
+            "offer_url": format!(
+                "{base}/o/{token}?lang={}",
+                crate::communication::templates::link_language(&template.locale)
+            ),
         });
         for channel in [
             DeliveryChannel::Sms,
@@ -464,7 +469,8 @@ impl BackfillService {
         Ok(())
     }
 
-    /// Expire offers past their time and move each release on to the next patient.
+    /// Expire offers past their time, then offer every freed slot that nobody has an offer for: one whose offer ran out,
+    /// and one that was freed while messages were paused or whose first offer failed (FR-96, FR-248).
     #[expect(
         clippy::arithmetic_side_effects,
         reason = "RCA-EXC-2: each counter here rises by one per item of a collection already in memory, or per event handled, so it cannot reach the maximum of its type"
@@ -480,12 +486,26 @@ impl BackfillService {
             .await?;
         let mut report = TickReport {
             expired: rows.len(),
-            offered: 0,
+            ..Default::default()
         };
-        for r in rows {
-            let rid: Uuid = r.col("release_id")?;
-            if self.offer_and_notify(rid).await? {
-                report.offered += 1;
+        let waiting = self
+            .db
+            .all(Stmt::new(
+                "SELECT r.id FROM slot_releases r JOIN slots s ON s.id = r.slot_id AND s.status = 'free' \
+                 WHERE r.status = 'open' AND r.start_datetime > $1 \
+                   AND NOT EXISTS (SELECT 1 FROM slot_offers o WHERE o.release_id = r.id AND o.status = 'open') \
+                 ORDER BY r.start_datetime, r.id",
+                [now.into()],
+            ))
+            .await?;
+        for r in waiting {
+            let id: Uuid = r.col("id")?;
+            match self.offer_and_notify(id).await {
+                Ok(made) => report.offered += usize::from(made),
+                Err(e) => {
+                    tracing::warn!(target: "pas::backfill", release_id = %id, "not offered on this pass: {e}");
+                    report.failed += 1;
+                }
             }
         }
         Ok(report)

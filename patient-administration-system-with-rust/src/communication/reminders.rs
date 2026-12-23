@@ -10,15 +10,14 @@
 //! Template variables: `patient` (upstream person), `appointment`
 //! (`id`, `start`, `end`, `reason`).
 
-use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Pool, Stmt};
+use crate::db::sql::Pool;
 use jiff::{SignedDuration, Timestamp};
 use std::sync::Arc;
 
 use super::CommunicationService;
 use crate::db::repositories::appointment::AppointmentRepository;
 use crate::db::repositories::audit::UserContext;
-use crate::db::repositories::letter::LetterRepository;
+use crate::db::repositories::letter::{Attempts, LetterRepository};
 use crate::models::appointment::Appointment;
 use crate::models::communication::{DeliveryChannel, LetterTemplate};
 use crate::{Error, Result};
@@ -50,6 +49,8 @@ pub struct ReminderReport {
     pub backing_off: usize,
     /// Cancelled, moved or attended after the scan and before its reminder went: not sent (TSC-2).
     pub skipped_no_longer_booked: usize,
+    /// Another run is sending it at this moment (NFR-19).
+    pub in_progress: usize,
 }
 
 pub struct ReminderService {
@@ -212,45 +213,30 @@ impl ReminderService {
     ) -> Result<ReminderReport> {
         // Without a zone no reminder can say when, so nothing is claimed or sent (NFR-41).
         crate::inbound::messages::timezone()?;
-        let required = super::templates::required_locales();
         let ids: Vec<uuid::Uuid> = templates.iter().map(|t| t.id).collect();
         let mut report = ReminderReport {
             considered: appointments.len(),
             ..Default::default()
         };
-        let ctx = UserContext::system();
+        let all: Vec<uuid::Uuid> = appointments.iter().map(|a| a.id).collect();
+        let reminded = LetterRepository::reminded(&self.db, &all, &ids).await?;
         for a in appointments {
-            match self.skip_reason(&a, &ids, now).await? {
-                Some(Skip::AlreadyReminded) => {
-                    report.skipped_already_reminded += 1;
-                    continue;
-                }
-                Some(Skip::GaveUp) => {
-                    report.gave_up += 1;
-                    continue;
-                }
-                Some(Skip::BackingOff) => {
-                    report.backing_off += 1;
-                    continue;
-                }
-                None => {}
+            if reminded.contains(&a.id) {
+                report.skipped_already_reminded += 1;
+                continue;
             }
-            // The patient's language picks the variant; `when` reads in that language and the clinic's
-            // time zone, which is how they will read it (the RFC 3339 `start` stays for templates that want it).
-            let language = crate::contact::preferred_language(&self.db, a.person_id).await?;
-            let Some(template) =
-                super::templates::choose(templates, language.as_deref(), &required)
-            else {
-                report.skipped_no_channel += 1;
+            // Two runs can meet here; the one with the claim asks again whether it is still to be sent (NFR-19).
+            let Some(claim) = crate::jobs::claim(&self.db, claim_name(a.id)).await? else {
+                report.in_progress += 1;
                 continue;
             };
-            // The purpose is checked at the moment it would go, not only when the scan ran (TSC-2).
-            if !AppointmentRepository::still_booked_at(&self.db, a.id, a.start_datetime).await? {
-                tracing::info!(target: "pas::reminders", appointment_id = %a.id, "not sent: no longer booked at that time");
-                report.skipped_no_longer_booked += 1;
-                continue;
-            }
-            match self.try_channels(&a, template, channels, now, &ctx).await? {
+            let tried = self.remind_one(&a, templates, channels, &ids, now).await;
+            claim.release(&self.db).await;
+            match tried? {
+                Tried::AlreadyReminded => report.skipped_already_reminded += 1,
+                Tried::GaveUp => report.gave_up += 1,
+                Tried::BackingOff => report.backing_off += 1,
+                Tried::NotBooked => report.skipped_no_longer_booked += 1,
                 Tried::Sent => report.sent += 1,
                 Tried::Deferred => report.deferred_quiet_hours += 1,
                 Tried::OptedOut => report.skipped_opted_out += 1,
@@ -260,51 +246,41 @@ impl ReminderService {
         Ok(report)
     }
 
-    /// Why this appointment is not reminded on this scan, if it is not.
-    async fn skip_reason(
+    async fn remind_one(
         &self,
         a: &Appointment,
+        templates: &[LetterTemplate],
+        channels: &[DeliveryChannel],
         template_ids: &[uuid::Uuid],
         now: Timestamp,
-    ) -> Result<Option<Skip>> {
+    ) -> Result<Tried> {
         // Any language variant counts: the patient was reminded either way.
-        let mut already = false;
-        let mut failed: i64 = 0;
-        for id in template_ids {
-            already |= LetterRepository::exists_for_appointment(&self.db, a.id, *id).await?;
-            // Saturating: the total is only compared with MAX_FAILED_ATTEMPTS.
-            let n = LetterRepository::count_failed_for_appointment(&self.db, a.id, *id).await?;
-            failed = crate::arith::add("failed letters", failed, n)?;
+        let so_far = LetterRepository::attempts(&self.db, a.id, template_ids).await?;
+        if so_far.reminded {
+            return Ok(Tried::AlreadyReminded);
         }
-        if already {
-            return Ok(Some(Skip::AlreadyReminded));
-        }
-        if failed >= MAX_FAILED_ATTEMPTS {
+        if so_far.failed >= MAX_FAILED_ATTEMPTS {
             tracing::warn!(target: "pas::reminders", appointment_id = %a.id, "giving up after {MAX_FAILED_ATTEMPTS} failed attempts");
-            return Ok(Some(Skip::GaveUp));
+            return Ok(Tried::GaveUp);
         }
-        // A reminder that failed is tried again after a growing delay, not on every scan (NOT-4).
-        if self.backoff && failed > 0 {
-            let last: Option<Timestamp> = self
-                .db
-                .one(Stmt::new(
-                    "SELECT max(updated_at) AS t FROM generated_letters \
-                     WHERE appointment_id = $1 AND status = 'failed' AND template_id = ANY($2) \
-                       AND created_at >= COALESCE((SELECT a.moved_at FROM appointments a WHERE a.id = appointment_id), '-infinity'::timestamptz)",
-                    [a.id.into(), template_ids.to_vec().into()],
-                ))
-                .await?
-                .map(|r| r.col::<Option<Timestamp>>("t"))
-                .transpose()?
-                .flatten();
-            if let Some(last) = last
-                && crate::time::plus(last, crate::receipts::retry_delay(failed))
-                    .map_or(true, |due| now < due)
-            {
-                return Ok(Some(Skip::BackingOff));
-            }
+        if self.backoff && backing_off(&so_far, now) {
+            return Ok(Tried::BackingOff);
         }
-        Ok(None)
+        // The patient's language picks the variant; `when` reads in that language and the clinic's
+        // time zone, which is how they will read it (the RFC 3339 `start` stays for templates that want it).
+        let language = crate::contact::preferred_language(&self.db, a.person_id).await?;
+        let required = super::templates::required_locales();
+        let Some(template) = super::templates::choose(templates, language.as_deref(), &required)
+        else {
+            return Ok(Tried::NoChannel);
+        };
+        // The purpose is checked at the moment it would go, not only when the scan ran (TSC-2).
+        if !AppointmentRepository::still_booked_at(&self.db, a.id, a.start_datetime).await? {
+            tracing::info!(target: "pas::reminders", appointment_id = %a.id, "not sent: no longer booked at that time");
+            return Ok(Tried::NotBooked);
+        }
+        self.try_channels(a, template, channels, now, &UserContext::system())
+            .await
     }
 
     /// Try the channels in the patient's order (their own choice first) until one reaches them.
@@ -331,7 +307,14 @@ impl ReminderService {
         let preferred = crate::contact::preferred_channel(&self.db, a.person_id)
             .await?
             .and_then(|c| crate::db::repositories::letter::delivery_channel_from_str(&c).ok());
-        for channel in &prefer_first(channels, preferred) {
+        let order = super::bounces::order_after_bounces(
+            &self.db,
+            prefer_first(channels, preferred),
+            a.person_id,
+            a.id,
+        )
+        .await?;
+        for channel in &order {
             if !self.communication.channel_ready(*channel) {
                 continue;
             }
@@ -381,7 +364,13 @@ impl ReminderService {
                 Ok(letter) if letter.status == crate::models::communication::LetterStatus::Sent => {
                     return Ok(Tried::Sent);
                 }
-                Ok(_) => continue, // the sender failed; try the next channel
+                Ok(letter)
+                    if letter.status == crate::models::communication::LetterStatus::Failed =>
+                {
+                    continue; // the sender failed; try the next channel
+                }
+                // It may have gone, though that could not be recorded: not sent a second time.
+                Ok(_) => return Ok(Tried::Sent),
                 Err(e) => {
                     tracing::warn!(target: "pas::reminders", appointment_id = %a.id, "reminder failed: {e}");
                     continue;
@@ -398,15 +387,25 @@ impl ReminderService {
     }
 }
 
-/// Why a scan leaves an appointment alone.
-enum Skip {
+/// The claim held while a message about an appointment is sent, by the reminders and by the ladder.
+pub(super) fn claim_name(appointment_id: uuid::Uuid) -> String {
+    format!("appointment:{appointment_id}")
+}
+
+/// Is it too soon to try again after the last failure? The wait grows with each one (NOT-4).
+pub(super) fn backing_off(so_far: &Attempts, now: Timestamp) -> bool {
+    so_far.last_failed.is_some_and(|last| {
+        crate::time::plus(last, crate::receipts::retry_delay(so_far.failed))
+            .map_or(true, |due| now < due)
+    })
+}
+
+/// What came of one appointment's reminder on one scan.
+enum Tried {
     AlreadyReminded,
     GaveUp,
     BackingOff,
-}
-
-/// What came of trying one appointment's channels.
-enum Tried {
+    NotBooked,
     Sent,
     Deferred,
     OptedOut,

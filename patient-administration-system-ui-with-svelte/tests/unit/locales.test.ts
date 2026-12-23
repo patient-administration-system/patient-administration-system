@@ -5,6 +5,7 @@ import {
   LOCALES,
   isRtl,
   isUnlocalized,
+  languageAsked,
   localeFromAcceptLanguage,
   localeOfPath,
   localizePath,
@@ -63,6 +64,15 @@ describe("Accept-Language", () => {
     expect(localeFromAcceptLanguage("cy;q=0")).toBeNull();
     expect(localeFromAcceptLanguage(null)).toBeNull();
     expect(localeFromAcceptLanguage("*")).toBeNull();
+  });
+});
+
+describe("languageAsked", () => {
+  it("reads the language a link in a message asks for, and takes it out of the query", () => {
+    expect(languageAsked("?lang=cy")).toEqual({ locale: "cy-001", search: "" });
+    expect(languageAsked("?a=1&lang=zh-TW")).toEqual({ locale: "zh-tw", search: "?a=1" });
+    expect(languageAsked("?lang=tlh")).toEqual({ locale: null, search: "" });
+    expect(languageAsked("?a=1")).toEqual({ locale: null, search: "?a=1" });
   });
 });
 

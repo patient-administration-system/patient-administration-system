@@ -58,13 +58,27 @@ pub fn missing(required: &[String], present: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The variant for a patient: their language if the group has it, else the first required locale's
-/// variant, else the first variant at all.
+/// How a link in a message names the message's language, so that the page opens in it: `cy-001` is `cy`, `zh-TW` stays.
+pub fn link_language(locale: &str) -> &str {
+    locale.strip_suffix("-001").unwrap_or(locale)
+}
+
+/// The variant for a patient: their language and region if the group has it, else their language, else the first
+/// required locale's variant, else the first variant at all.
 pub fn choose<'a>(
     variants: &'a [LetterTemplate],
     preferred: Option<&str>,
     required: &[String],
 ) -> Option<&'a LetterTemplate> {
+    let same = |a: &str, b: &str| {
+        a.replace('_', "-")
+            .eq_ignore_ascii_case(&b.replace('_', "-"))
+    };
+    if let Some(p) = preferred
+        && let Some(v) = variants.iter().find(|v| same(&v.locale, p))
+    {
+        return Some(v);
+    }
     if let Some(p) = preferred.map(primary).filter(|p| !p.is_empty())
         && let Some(v) = variants.iter().find(|v| primary(&v.locale) == p)
     {
@@ -175,5 +189,24 @@ mod tests {
         if std::env::var("PAS_REQUIRED_LOCALES").is_err() {
             assert_eq!(required_locales(), req());
         }
+    }
+
+    /// FND-113: only the language was compared, so the first of two regions in the alphabet always won.
+    #[test]
+    fn a_patient_gets_the_version_of_their_own_region() {
+        let both = [t("zh-CN"), t("zh-TW"), t("en-001")];
+        for (wanted, given) in [
+            ("zh-TW", "zh-TW"),
+            ("zh_tw", "zh-TW"),
+            ("zh-CN", "zh-CN"),
+            ("zh-HK", "zh-CN"),
+            ("fr", "en-001"),
+        ] {
+            assert_eq!(choose(&both, Some(wanted), &req()).unwrap().locale, given);
+        }
+        assert_eq!(
+            (link_language("cy-001"), link_language("zh-TW")),
+            ("cy", "zh-TW")
+        );
     }
 }

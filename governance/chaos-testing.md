@@ -31,7 +31,7 @@ CI runs the Rust chaos tests with the other database tests (random seed each tim
 
 ## Known by design, not a bug
 
-- A reminder step whose send fails is recorded as `failed` and is **not retried**; the next step, and the call to a person for a patient who stays silent, are the safety net. The chaos test checks that the net holds. If a retry is wanted, it should be a deliberate change to the ladder (a `failed` step that is retried within its window), with its own tests.
+- A reminder step whose send fails stays due and is tried again after a growing delay, until the next step is due or six attempts have failed; then it is recorded as `failed` (FR-273). The next step, and the call to a person for a patient who stays silent, are the safety net. The chaos test checks that the net holds.
 
 ## Not covered yet
 

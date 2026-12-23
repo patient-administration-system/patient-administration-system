@@ -21,6 +21,10 @@
 //! If a scan finds several steps due at once (an appointment booked late), only the latest runs and the
 //! earlier ones are logged as `skipped_late`: nobody gets three reminders in a minute.
 //!
+//! **A step stays due until it has an outcome.** A lookup or a send that failed for a passing reason is tried again on a
+//! later scan, after a growing delay, until the next step is due or it has failed too often (`failed`). A message that
+//! bounces makes its step due again on another channel.
+//!
 //! Guardrails, all checked on every send: a touch cap per appointment, quiet hours (a held step stays due
 //! and goes in the morning), STOP and opt-out (`communication::consent`), no clinical detail (the wording),
 //! and the language variant of the patient's preference.
@@ -37,7 +41,9 @@ use super::reminders::{MAX_FAILED_ATTEMPTS, ReminderService};
 use crate::config::env;
 use crate::db::repositories::appointment::AppointmentRepository;
 use crate::db::repositories::audit::UserContext;
-use crate::db::repositories::letter::LetterRepository;
+use crate::db::repositories::letter::{
+    LetterRepository, delivery_channel_from_str, letter_status_from_str,
+};
 use crate::models::appointment::Appointment;
 use crate::models::communication::{DeliveryChannel, LetterStatus};
 use crate::{Error, Result};
@@ -62,6 +68,12 @@ pub struct LadderReport {
     pub failed: usize,
     /// No longer booked at that time when its step came to run: nothing sent, the reason logged (TSC-2).
     pub skipped_not_booked: usize,
+    /// Not sent because of a fault that may pass: still due, tried again on a later scan.
+    pub kept_due: usize,
+    /// Failed before and not yet due for another try (NOT-4).
+    pub backing_off: usize,
+    /// Another run is sending it at this moment (NFR-19).
+    pub in_progress: usize,
 }
 
 enum Delivery {
@@ -74,6 +86,14 @@ enum Delivery {
     OptedOut,
     NoChannel,
     Failed,
+    /// A fault that may pass. The step stays due.
+    Retry,
+    BackingOff,
+}
+
+/// What `generated_letters.trigger` says of a letter this step made.
+fn trigger(step: Step) -> String {
+    format!("reminder_ladder:{}", step.as_str())
 }
 
 pub struct LadderService {
@@ -218,19 +238,24 @@ impl LadderService {
         else {
             return Ok(Delivery::NoChannel);
         };
-        let mut failed: i64 = 0;
-        for t in &templates {
-            // Saturating: the total is only compared with MAX_FAILED_ATTEMPTS.
-            let n = LetterRepository::count_failed_for_appointment(&self.db, a.id, t.id).await?;
-            failed = crate::arith::add("failed letters", failed, n)?;
-        }
-        if failed >= MAX_FAILED_ATTEMPTS {
+        let ids: Vec<Uuid> = templates.iter().map(|t| t.id).collect();
+        let so_far = LetterRepository::attempts(&self.db, a.id, &ids).await?;
+        if so_far.failed >= MAX_FAILED_ATTEMPTS {
             return Ok(Delivery::Failed);
+        }
+        if super::reminders::backing_off(&so_far, now) {
+            return Ok(Delivery::BackingOff);
         }
         let preferred = crate::contact::preferred_channel(&self.db, a.person_id)
             .await?
-            .and_then(|c| crate::db::repositories::letter::delivery_channel_from_str(&c).ok());
-        let order = channel_order(&template.channels, preferred, step, first_channel);
+            .and_then(|c| delivery_channel_from_str(&c).ok());
+        let order = super::bounces::order_after_bounces(
+            &self.db,
+            channel_order(&template.channels, preferred, step, first_channel),
+            a.person_id,
+            a.id,
+        )
+        .await?;
         let ctx = UserContext::system();
 
         let zone = crate::inbound::messages::timezone()?;
@@ -243,7 +268,7 @@ impl LadderService {
                 "reason": a.reason,
             }
         });
-        let (mut deferred, mut opted_out) = (false, false);
+        let (mut deferred, mut opted_out, mut retry) = (false, false, false);
         let mut link_minted = false;
         for channel in &order {
             if !self.communication.channel_ready(*channel) {
@@ -258,6 +283,8 @@ impl LadderService {
                 Ok(None) => continue,
                 Err(e) => {
                     tracing::warn!(target: "pas::ladder", appointment_id = %a.id, "recipient lookup failed: {e}");
+                    // A record that is not there will not be there later either.
+                    retry = !matches!(e, Error::NotFound(_));
                     break;
                 }
             };
@@ -281,7 +308,10 @@ impl LadderService {
                 json_set(
                     &mut extra,
                     "reply_url",
-                    serde_json::json!(format!("{base}/r/{token}")),
+                    serde_json::json!(format!(
+                        "{base}/r/{token}?lang={}",
+                        super::templates::link_language(&template.locale)
+                    )),
                 );
                 link_minted = true;
             }
@@ -293,7 +323,7 @@ impl LadderService {
                     Some(a.id),
                     *channel,
                     extra.clone(),
-                    &format!("reminder_ladder:{}", step.as_str()),
+                    &trigger(step),
                     Some(a.id.to_string()),
                     &ctx,
                 )
@@ -306,15 +336,31 @@ impl LadderService {
                         letter_id: letter.id,
                     });
                 }
-                Ok(_) => continue,
+                Ok(letter) if letter.status == LetterStatus::Failed => {
+                    retry = true;
+                    continue;
+                }
+                // It may have gone, though that could not be recorded: not sent a second time.
+                Ok(_) => return Ok(Delivery::Failed),
                 Err(e) => {
                     tracing::warn!(target: "pas::ladder", appointment_id = %a.id, "send failed: {e}");
+                    // Refused because of the patient or the wording: this channel is no use, now or later. A pause or
+                    // the quiet hours that began during the run, and any other fault, pass.
+                    retry |= !matches!(
+                        e,
+                        Error::Conflict(_)
+                            | Error::Validation(_)
+                            | Error::Render(_)
+                            | Error::NotFound(_)
+                    ) || self.communication.held_now(*channel).await?;
                     continue;
                 }
             }
         }
         Ok(if deferred {
             Delivery::Deferred
+        } else if retry {
+            Delivery::Retry
         } else if opted_out {
             Delivery::OptedOut
         } else {
@@ -367,153 +413,257 @@ impl LadderService {
             considered: appointments.len(),
             ..Default::default()
         };
+        let ids: Vec<Uuid> = appointments.iter().map(|a| a.id).collect();
+        self.reopen_bounced(&ids).await?;
         for a in appointments {
             let logged = self.logged(a.id).await?;
-            let done = |s: Step| logged.iter().any(|(st, _, _)| st == s.as_str());
-            let mut due: Vec<(Step, Timestamp)> = due_steps(&self.steps, a.start_datetime, now)
-                .into_iter()
-                .filter(|(s, _)| !done(*s))
-                .collect();
-            // A message whose time had passed when the appointment was moved is not sent: the notice of the move told
-            // the patient the new time. A phone call is still due, for a patient the notice did not reach.
-            if let Some(moved) = AppointmentRepository::moved_at(&self.db, a.id).await? {
-                for (s, at) in due.extract_if(.., |(s, at)| *s != Step::Call && *at <= moved) {
-                    self.log(a.id, s, at, None, None, StepOutcome::SkippedLate, None)
-                        .await?;
-                    report.skipped_late += 1;
-                }
+            if self.unlogged(&a, &logged, now).is_empty() {
+                continue;
             }
-            let Some((&(step, planned), earlier)) = due.split_last() else {
+            // Two runs can meet here; the one with the claim asks again what is still to be done (NFR-19).
+            let Some(claim) =
+                crate::jobs::claim(&self.db, super::reminders::claim_name(a.id)).await?
+            else {
+                report.in_progress += 1;
                 continue;
             };
-            // Earlier steps that were never run because the appointment was booked late.
-            for (s, at) in earlier {
-                self.log(a.id, *s, *at, None, None, StepOutcome::SkippedLate, None)
-                    .await?;
+            let ran = self.run_due(&a, now, &mut report).await;
+            claim.release(&self.db).await;
+            ran?;
+        }
+        Ok(report)
+    }
+
+    /// The steps of `a` that are due and have no outcome yet, earliest first.
+    fn unlogged(
+        &self,
+        a: &Appointment,
+        logged: &[(String, String, Option<String>)],
+        now: Timestamp,
+    ) -> Vec<(Step, Timestamp)> {
+        due_steps(&self.steps, a.start_datetime, now)
+            .into_iter()
+            .filter(|(s, _)| !logged.iter().any(|(st, _, _)| st == s.as_str()))
+            .collect()
+    }
+
+    /// A step whose message bounced did not reach the patient. Its log row is kept as history and the step is due again,
+    /// on another channel (FND-46).
+    async fn reopen_bounced(&self, appointments: &[Uuid]) -> Result<()> {
+        self.db
+            .run(Stmt::new(
+                "UPDATE reminder_steps s SET superseded_at = now() FROM generated_letters g \
+                 WHERE s.appointment_id = ANY($1) AND s.superseded_at IS NULL AND s.outcome = 'sent' \
+                   AND g.id = s.letter_id AND g.status = 'failed'",
+                [appointments.to_vec().into()],
+            ))
+            .await?;
+        Ok(())
+    }
+
+    /// The letters this step made since the appointment was last moved, newest first, as (id, status, channel, language).
+    async fn letters_of(
+        &self,
+        appointment_id: Uuid,
+        step: Step,
+    ) -> Result<Vec<(Uuid, LetterStatus, DeliveryChannel, Option<String>)>> {
+        self.db
+            .all(Stmt::new(
+                "SELECT g.id, g.status, g.channel, g.locale FROM generated_letters g JOIN appointments a ON a.id = g.appointment_id \
+                 WHERE g.appointment_id = $1 AND g.trigger = $2 AND g.created_at >= COALESCE(a.moved_at, '-infinity'::timestamptz) \
+                 ORDER BY g.created_at DESC, g.id",
+                [appointment_id.into(), trigger(step).into()],
+            ))
+            .await?
+            .iter()
+            .map(|r| {
+                Ok((
+                    r.col("id")?,
+                    letter_status_from_str(&r.col::<String>("status")?)?,
+                    delivery_channel_from_str(&r.col::<String>("channel")?)?,
+                    r.col("locale")?,
+                ))
+            })
+            .collect()
+    }
+
+    /// Log an outcome that sent nothing.
+    async fn note(
+        &self,
+        a: &Appointment,
+        at: (Step, Timestamp),
+        outcome: StepOutcome,
+    ) -> Result<()> {
+        self.log(a.id, at.0, at.1, None, None, outcome, None).await
+    }
+
+    /// Run the latest due step of one appointment, whose claim is held.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "RCA-EXC-2: each report counter rises by one per appointment in a list already held in memory, so it stays below usize::MAX"
+    )]
+    async fn run_due(
+        &self,
+        a: &Appointment,
+        now: Timestamp,
+        report: &mut LadderReport,
+    ) -> Result<()> {
+        let logged = self.logged(a.id).await?;
+        let mut due = self.unlogged(a, &logged, now);
+        // A message whose time had passed when the appointment was moved is not sent: the notice of the move told
+        // the patient the new time. A phone call is still due, for a patient the notice did not reach.
+        if let Some(moved) = AppointmentRepository::moved_at(&self.db, a.id).await? {
+            for late in due.extract_if(.., |(s, at)| *s != Step::Call && *at <= moved) {
+                self.note(a, late, StepOutcome::SkippedLate).await?;
                 report.skipped_late += 1;
             }
+        }
+        let Some((&(step, planned), earlier)) = due.split_last() else {
+            return Ok(());
+        };
+        // Earlier steps whose time has passed: tried without success, or never run because the appointment was booked late.
+        for s in earlier {
+            if self.letters_of(a.id, s.0).await?.is_empty() {
+                self.note(a, *s, StepOutcome::SkippedLate).await?;
+                report.skipped_late += 1;
+            } else {
+                self.note(a, *s, StepOutcome::Failed).await?;
+                report.failed += 1;
+            }
+        }
 
-            // The purpose is checked at the moment the step would act, not only when the scan ran (TSC-2).
-            if !AppointmentRepository::still_booked_at(&self.db, a.id, a.start_datetime).await? {
-                self.log(
+        // The purpose is checked at the moment the step would act, not only when the scan ran (TSC-2).
+        if !AppointmentRepository::still_booked_at(&self.db, a.id, a.start_datetime).await? {
+            self.note(a, (step, planned), StepOutcome::SkippedNotBooked)
+                .await?;
+            report.skipped_not_booked += 1;
+            return Ok(());
+        }
+        let acted = self.has_acted(a.id).await?;
+        match step {
+            Step::Second | Step::Call if acted => {
+                self.note(a, (step, planned), StepOutcome::SkippedReplied)
+                    .await?;
+                report.skipped_replied += 1;
+            }
+            Step::Call => {
+                // Already phoned about the time it had before a move: phoned again about this one.
+                crate::follow_up::ask_for_call(
+                    &self.db,
+                    a.id,
+                    a.person_id,
+                    CallReason::Silent,
+                    planned,
+                )
+                .await?;
+                self.note(a, (step, planned), StepOutcome::CallTask).await?;
+                report.call_tasks += 1;
+            }
+            _ => {
+                self.send_step(a, (step, planned), &logged, now, report)
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "RCA-EXC-2: each report counter rises by one per appointment in a list already held in memory, so it stays below usize::MAX"
+    )]
+    async fn send_step(
+        &self,
+        a: &Appointment,
+        (step, planned): (Step, Timestamp),
+        logged: &[(String, String, Option<String>)],
+        now: Timestamp,
+        report: &mut LadderReport,
+    ) -> Result<()> {
+        let sent = |o: &str| o == StepOutcome::Sent.as_str();
+        // A run that was cut off after it sent the message and before it logged the step.
+        if let Some((letter, status, channel, locale)) = self
+            .letters_of(a.id, step)
+            .await?
+            .into_iter()
+            .find(|(_, status, _, _)| *status != LetterStatus::Failed)
+        {
+            // `pending`: nobody knows whether it went, so it is not sent again and not called sent.
+            let outcome = if status == LetterStatus::Sent {
+                StepOutcome::Sent
+            } else {
+                StepOutcome::Failed
+            };
+            return self
+                .log(
                     a.id,
                     step,
                     planned,
-                    None,
-                    None,
-                    StepOutcome::SkippedNotBooked,
-                    None,
+                    Some(channel),
+                    locale.as_deref(),
+                    outcome,
+                    Some(letter),
                 )
-                .await?;
-                report.skipped_not_booked += 1;
-                continue;
-            }
-            let acted = self.has_acted(a.id).await?;
-            match step {
-                Step::Second | Step::Call if acted => {
-                    self.log(
+                .await;
+        }
+        if logged.iter().filter(|(_, o, _)| sent(o)).count() >= self.max_touches {
+            self.note(a, (step, planned), StepOutcome::Capped).await?;
+            report.capped += 1;
+            return Ok(());
+        }
+        let first_channel = logged
+            .iter()
+            .find(|(s, o, _)| s == Step::Main.as_str() && sent(o))
+            .and_then(|(_, _, c)| c.as_deref())
+            .and_then(|c| delivery_channel_from_str(c).ok());
+        let Some(name) = step.template_name() else {
+            return Ok(());
+        };
+        let skipped = match self.deliver(a, name, step, first_channel, now).await? {
+            Delivery::Sent {
+                channel,
+                locale,
+                letter_id,
+            } => {
+                report.sent += 1;
+                return self
+                    .log(
                         a.id,
                         step,
                         planned,
-                        None,
-                        None,
-                        StepOutcome::SkippedReplied,
-                        None,
+                        Some(channel),
+                        Some(&locale),
+                        StepOutcome::Sent,
+                        Some(letter_id),
                     )
-                    .await?;
-                    report.skipped_replied += 1;
-                }
-                Step::Call => {
-                    // Already phoned about the time it had before a move: phoned again about this one.
-                    crate::follow_up::ask_for_call(
-                        &self.db,
-                        a.id,
-                        a.person_id,
-                        CallReason::Silent,
-                        planned,
-                    )
-                    .await?;
-                    self.log(a.id, step, planned, None, None, StepOutcome::CallTask, None)
-                        .await?;
-                    report.call_tasks += 1;
-                }
-                _ => {
-                    let sent_touches = logged
-                        .iter()
-                        .filter(|(_, o, _)| o == StepOutcome::Sent.as_str())
-                        .count();
-                    if sent_touches >= self.max_touches {
-                        self.log(a.id, step, planned, None, None, StepOutcome::Capped, None)
-                            .await?;
-                        report.capped += 1;
-                        continue;
-                    }
-                    let first_channel = logged
-                        .iter()
-                        .find(|(s, o, _)| s == "main" && o == StepOutcome::Sent.as_str())
-                        .and_then(|(_, _, c)| c.as_deref())
-                        .and_then(|c| {
-                            crate::db::repositories::letter::delivery_channel_from_str(c).ok()
-                        });
-                    let Some(name) = step.template_name() else {
-                        continue;
-                    };
-                    match self.deliver(&a, name, step, first_channel, now).await? {
-                        Delivery::Sent {
-                            channel,
-                            locale,
-                            letter_id,
-                        } => {
-                            self.log(
-                                a.id,
-                                step,
-                                planned,
-                                Some(channel),
-                                Some(&locale),
-                                StepOutcome::Sent,
-                                Some(letter_id),
-                            )
-                            .await?;
-                            report.sent += 1;
-                        }
-                        // A held step stays due and goes on a later scan.
-                        Delivery::Deferred => report.deferred_quiet_hours += 1,
-                        Delivery::OptedOut => {
-                            self.log(
-                                a.id,
-                                step,
-                                planned,
-                                None,
-                                None,
-                                StepOutcome::SkippedOptedOut,
-                                None,
-                            )
-                            .await?;
-                            report.skipped_opted_out += 1;
-                        }
-                        Delivery::NoChannel => {
-                            self.log(
-                                a.id,
-                                step,
-                                planned,
-                                None,
-                                None,
-                                StepOutcome::SkippedNoChannel,
-                                None,
-                            )
-                            .await?;
-                            report.skipped_no_channel += 1;
-                        }
-                        Delivery::Failed => {
-                            self.log(a.id, step, planned, None, None, StepOutcome::Failed, None)
-                                .await?;
-                            report.failed += 1;
-                        }
-                    }
-                }
+                    .await;
             }
-        }
-        Ok(report)
+            // These three stay due and are looked at again on a later scan.
+            Delivery::Deferred => {
+                report.deferred_quiet_hours += 1;
+                return Ok(());
+            }
+            Delivery::Retry => {
+                report.kept_due += 1;
+                return Ok(());
+            }
+            Delivery::BackingOff => {
+                report.backing_off += 1;
+                return Ok(());
+            }
+            Delivery::OptedOut => {
+                report.skipped_opted_out += 1;
+                StepOutcome::SkippedOptedOut
+            }
+            Delivery::NoChannel => {
+                report.skipped_no_channel += 1;
+                StepOutcome::SkippedNoChannel
+            }
+            Delivery::Failed => {
+                report.failed += 1;
+                StepOutcome::Failed
+            }
+        };
+        self.note(a, (step, planned), skipped).await
     }
 
     /// Open staff call tasks, soonest first.

@@ -11,8 +11,8 @@ use crate::db::repositories::letter::LetterRepository;
 use crate::db::sql::Conn;
 use crate::models::communication::LetterTemplate;
 pub use patient_administration_system_domain::communication::templates::{
-    DEFAULT_REQUIRED_LOCALES, check_complete, choose, missing, primary, required_locales,
-    validate_locale,
+    DEFAULT_REQUIRED_LOCALES, check_complete, choose, link_language, missing, primary,
+    required_locales, validate_locale,
 };
 
 /// The locales of the active variants of a group, optionally treating one template as changed.

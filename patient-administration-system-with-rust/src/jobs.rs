@@ -46,8 +46,8 @@ pub enum Outcome {
 }
 
 /// How long a run may hold its job before another replica may take it: a run that dies (a crash, a lost
-/// network) blocks the job for no longer than this. A run that takes longer may overlap the next replica's,
-/// which jobs already allow: each is safe to repeat.
+/// network) blocks the job for no longer than this. A run that is still working renews its lease three times in that
+/// time, and one that has lost its lease is stopped (NFR-19).
 pub const LEASE: Duration = Duration::from_secs(15 * 60);
 
 /// Run `work` only if no other process is running the job `name`.
@@ -76,8 +76,23 @@ where
     F: FnOnce() -> Fut,
     Fut: Future<Output = crate::Result<()>> + Send + 'static,
 {
+    run_leased(db, name, every, LEASE, work).await
+}
+
+/// [`run_recorded`] with a lease of its own length, for tests.
+pub async fn run_leased<F, Fut>(
+    db: &Pool,
+    name: &str,
+    every: Option<Duration>,
+    lease: Duration,
+    work: F,
+) -> Outcome
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = crate::Result<()>> + Send + 'static,
+{
     let holder = uuid::Uuid::new_v4();
-    let lease_secs = i64::try_from(LEASE.as_secs()).unwrap_or(i64::MAX);
+    let lease_secs = i64::try_from(lease.as_secs().max(1)).unwrap_or(i64::MAX);
     let taken = db
         .one(Stmt::new(
             "INSERT INTO job_leases (name, holder, held_until, taken_at) \
@@ -100,7 +115,16 @@ where
             return Outcome::Unavailable;
         }
     }
-    let outcome = match tokio::spawn(work()).await {
+    let mut run = tokio::spawn(work());
+    let ended = tokio::select! {
+        ended = &mut run => ended,
+        () = lease_lost(db, name, holder, lease) => {
+            // Another replica may be running the job now, so this run goes no further.
+            run.abort();
+            run.await
+        }
+    };
+    let outcome = match ended {
         Ok(Ok(())) => Outcome::Ran,
         Ok(Err(e)) => {
             tracing::warn!(target: "pas::jobs", job = name, "job failed: {e}");
@@ -133,6 +157,78 @@ where
         tracing::warn!(target: "pas::jobs", job = name, "job lease not released (it lapses): {e}");
     }
     outcome
+}
+
+/// Renew the lease three times in its length. Returns only when the lease is no longer this run's: another run took it,
+/// or it could not be renewed before it ran out.
+async fn lease_lost(db: &Pool, name: &str, holder: uuid::Uuid, lease: Duration) {
+    let lease_secs = i64::try_from(lease.as_secs().max(1)).unwrap_or(i64::MAX);
+    // RCA-DECL-1: the divisor is not zero, so the third always exists.
+    let third = lease.checked_div(3).unwrap_or(lease);
+    let mut renewed = tokio::time::Instant::now();
+    loop {
+        tokio::time::sleep(third).await;
+        let asked = tokio::time::Instant::now();
+        let kept = db
+            .run(Stmt::new(
+                "UPDATE job_leases SET held_until = now() + make_interval(secs => $3) \
+                 WHERE name = $1 AND holder = $2",
+                [name.into(), holder.into(), lease_secs.into()],
+            ))
+            .await;
+        match kept {
+            Ok(r) if r.rows_affected() > 0 => renewed = asked,
+            Ok(_) => {
+                tracing::error!(target: "pas::jobs", job = name, "the job's lease was taken by another run; this one stops");
+                return;
+            }
+            Err(e) => {
+                tracing::warn!(target: "pas::jobs", job = name, "job lease not renewed: {e}");
+                if renewed.elapsed() >= lease {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/// The right to do one thing that must not be done twice, such as to message a patient about an appointment. Two runs
+/// can meet there although each job has a lease: the reminders and the ladder are different jobs, and a run can go on for
+/// a moment after its lease is lost.
+pub struct Claim {
+    name: String,
+    holder: uuid::Uuid,
+}
+
+/// Claim `name` for as long as [`LEASE`], or `None` when someone else has it. Look again, after this, at whether the
+/// thing is still to be done.
+pub async fn claim(db: &Pool, name: String) -> crate::Result<Option<Claim>> {
+    let holder = uuid::Uuid::new_v4();
+    let secs = i64::try_from(LEASE.as_secs()).unwrap_or(i64::MAX);
+    let taken = db
+        .run(Stmt::new(
+            "INSERT INTO send_claims (name, holder, claimed_until) VALUES ($1, $2, now() + make_interval(secs => $3)) \
+             ON CONFLICT (name) DO UPDATE SET holder = EXCLUDED.holder, claimed_until = EXCLUDED.claimed_until \
+             WHERE send_claims.claimed_until < now()",
+            [name.clone().into(), holder.into(), secs.into()],
+        ))
+        .await?;
+    Ok((taken.rows_affected() > 0).then_some(Claim { name, holder }))
+}
+
+impl Claim {
+    /// Give it back. If that fails the claim runs out by itself.
+    pub async fn release(self, db: &Pool) {
+        if let Err(e) = db
+            .run(Stmt::new(
+                "DELETE FROM send_claims WHERE name = $1 AND holder = $2",
+                [self.name.into(), self.holder.into()],
+            ))
+            .await
+        {
+            tracing::warn!(target: "pas::jobs", "a claim was not given back (it runs out): {e}");
+        }
+    }
 }
 
 /// The set of running background jobs.

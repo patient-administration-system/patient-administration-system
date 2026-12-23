@@ -10,6 +10,15 @@ use crate::models::communication::{
 };
 use crate::{Error, Result};
 
+/// What has come of the letters about one appointment ([`LetterRepository::attempts`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Attempts {
+    /// One was sent, or may have been.
+    pub reminded: bool,
+    pub failed: i64,
+    pub last_failed: Option<jiff::Timestamp>,
+}
+
 pub struct LetterRepository;
 
 impl LetterRepository {
@@ -107,15 +116,47 @@ impl LetterRepository {
         template_from_model(updated)
     }
 
-    /// True when a non-failed reminder letter already exists for the appointment.
-    pub async fn exists_for_appointment<C: Conn>(
+    /// Those of `appointments` that have a letter made from one of `templates` that did not fail, since they were last
+    /// moved: they have been reminded. One question for a whole scan (FND-45).
+    pub async fn reminded<C: Conn>(
+        conn: &C,
+        appointments: &[Uuid],
+        templates: &[Uuid],
+    ) -> Result<std::collections::HashSet<Uuid>> {
+        conn.all(Stmt::new(
+            "SELECT DISTINCT g.appointment_id FROM generated_letters g JOIN appointments a ON a.id = g.appointment_id \
+             WHERE g.appointment_id = ANY($1) AND g.template_id = ANY($2) AND g.status <> 'failed' \
+               AND g.created_at >= COALESCE(a.moved_at, '-infinity'::timestamptz)",
+            [appointments.to_vec().into(), templates.to_vec().into()],
+        ))
+        .await?
+        .iter()
+        .map(|r| r.col("appointment_id"))
+        .collect()
+    }
+
+    /// What has come of the letters made for an appointment from `templates`, since it was last moved.
+    pub async fn attempts<C: Conn>(
         conn: &C,
         appointment_id: Uuid,
-        template_id: Uuid,
-    ) -> Result<bool> {
-        let n = conn.count(Stmt::new("SELECT count(*) AS n FROM generated_letters WHERE appointment_id = $1 AND template_id = $2 AND status <> $3 \
-             AND created_at >= COALESCE((SELECT a.moved_at FROM appointments a WHERE a.id = appointment_id), '-infinity'::timestamptz)", [appointment_id.into(), template_id.into(), "failed".into()])).await?;
-        Ok(n > 0)
+        templates: &[Uuid],
+    ) -> Result<Attempts> {
+        let r = conn
+            .one(Stmt::new(
+                "SELECT count(*) FILTER (WHERE status <> 'failed') > 0 AS reminded, \
+                    count(*) FILTER (WHERE status = 'failed') AS failed, \
+                    max(updated_at) FILTER (WHERE status = 'failed') AS last_failed \
+                 FROM generated_letters WHERE appointment_id = $1 AND template_id = ANY($2) \
+                   AND created_at >= COALESCE((SELECT a.moved_at FROM appointments a WHERE a.id = $1), '-infinity'::timestamptz)",
+                [appointment_id.into(), templates.to_vec().into()],
+            ))
+            .await?
+            .ok_or_else(|| Error::internal("a count gave no row"))?;
+        Ok(Attempts {
+            reminded: r.col("reminded")?,
+            failed: r.col("failed")?,
+            last_failed: r.col("last_failed")?,
+        })
     }
 
     /// One page of a person's letters, newest first (ties by id), optionally only one channel (audit PA-14).
@@ -155,17 +196,6 @@ impl LetterRepository {
             })
             .await?;
         rows.into_iter().map(letter_from_model).collect()
-    }
-
-    /// How many delivery attempts for this appointment and template have failed.
-    pub async fn count_failed_for_appointment<C: Conn>(
-        conn: &C,
-        appointment_id: Uuid,
-        template_id: Uuid,
-    ) -> Result<i64> {
-        let n = conn.count(Stmt::new("SELECT count(*) AS n FROM generated_letters WHERE appointment_id = $1 AND template_id = $2 AND status = $3 \
-             AND created_at >= COALESCE((SELECT a.moved_at FROM appointments a WHERE a.id = appointment_id), '-infinity'::timestamptz)", [appointment_id.into(), template_id.into(), "failed".into()])).await?;
-        Ok(i64::try_from(n).unwrap_or(i64::MAX))
     }
 
     pub async fn list_active_templates<C: Conn>(conn: &C) -> Result<Vec<LetterTemplate>> {

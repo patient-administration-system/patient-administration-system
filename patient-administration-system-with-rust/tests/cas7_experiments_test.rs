@@ -172,6 +172,37 @@ async fn an_experiment_needs_two_to_eight_complete_named_variants_and_one_per_me
         .unwrap();
 }
 
+/// FND-47: those already assigned keep their wording after the stop, until it is switched off.
+async fn those_assigned_keep_their_wording(s: &AppState, exp: Uuid, b_name: &str) {
+    let on_b: Uuid =
+        s.db.one(Stmt::new(
+            "SELECT appointment_id FROM message_experiment_assignments WHERE experiment_id = $1 AND variant = 'B' LIMIT 1",
+            [exp.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .col("appointment_id")
+        .unwrap();
+    let wording = async || {
+        patient_administration_system::experiments::resolve_name(
+            &s.db,
+            on_b,
+            "appointment_reminder",
+        )
+        .await
+        .unwrap()
+    };
+    assert_eq!(wording().await, b_name);
+    s.db.run(Stmt::new(
+        "UPDATE letter_templates SET active = false WHERE name = $1",
+        [b_name.into()],
+    ))
+    .await
+    .unwrap();
+    assert_eq!(wording().await, "appointment_reminder");
+}
+
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn each_appointment_gets_one_recorded_variant_in_its_own_language_and_keeps_it() {
@@ -319,6 +350,7 @@ async fn each_appointment_gets_one_recorded_variant_in_its_own_language_and_keep
     .await
     .unwrap();
     assert_eq!(fresh, "appointment_reminder");
+    those_assigned_keep_their_wording(&s, exp, &b_name).await;
     // Only this test's appointments: on a reused database the ladder also reaches any other booked appointment that
     // happens to fall in the same week, and the experiment rightly records those too.
     let mine: Vec<Uuid> = who.iter().map(|(_, _, appt)| *appt).collect();

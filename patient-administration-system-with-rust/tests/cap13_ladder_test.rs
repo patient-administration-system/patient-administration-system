@@ -196,8 +196,15 @@ async fn the_main_prompt_goes_once_at_seven_days_with_a_link_and_is_logged() {
         .split_whitespace()
         .find(|t| t.starts_with("https://pas.test/r/"))
         .expect("a link");
-    let token = url.trim_start_matches("https://pas.test/r/");
+    let (token, language) = url
+        .trim_start_matches("https://pas.test/r/")
+        .split_once('?')
+        .unwrap();
     assert_eq!(token.len(), 64, "an opaque token");
+    assert_eq!(
+        language, "lang=en",
+        "the page opens in the message's language (FND-90)"
+    );
     assert!(
         !url.contains(&w.person.to_string()) && !url.contains(&w.appt.id.to_string()),
         "no personal data in the link"
@@ -943,4 +950,248 @@ async fn two_scans_at_once_send_each_step_once() {
         vec![("main".to_string(), "sent".to_string())]
     );
     assert_eq!(w.channels().len(), 1, "one text, not two");
+}
+
+// ---- faults, two runs at once, bounces (FND-18, FND-20, FND-46, FND-99) ---------------------------
+
+/// A carrier that fails, or is slow, as told.
+struct Carrier {
+    down: std::sync::atomic::AtomicBool,
+    slow: std::time::Duration,
+    sent: Log,
+}
+
+#[async_trait]
+impl MessageSender for Carrier {
+    fn is_enabled(&self) -> bool {
+        true
+    }
+    async fn send(
+        &self,
+        to: &str,
+        _s: &str,
+        body: &str,
+    ) -> patient_administration_system::Result<()> {
+        tokio::time::sleep(self.slow).await;
+        if self.down.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(patient_administration_system::Error::upstream("down"));
+        }
+        self.sent
+            .lock()
+            .unwrap()
+            .push(("carrier".into(), to.into(), body.into()));
+        Ok(())
+    }
+}
+
+/// `w` with one carrier for texts, WhatsApp and email.
+fn with_carrier(w: World, down: bool, slow_ms: u64) -> (World, Arc<Carrier>) {
+    let carrier = Arc::new(Carrier {
+        down: down.into(),
+        slow: std::time::Duration::from_millis(slow_ms),
+        sent: w.log.clone(),
+    });
+    let mut w = w;
+    for channel in [
+        DeliveryChannel::Sms,
+        DeliveryChannel::WhatsApp,
+        DeliveryChannel::Email,
+    ] {
+        w.s = w.s.with_sender(channel, carrier.clone());
+    }
+    (w, carrier)
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_step_that_failed_for_a_passing_reason_goes_on_a_later_scan() {
+    use patient_administration_system::communication::CommunicationService;
+    // person-service cannot be asked for one scan.
+    let w = world().await;
+    let unreachable = CommunicationService::new(w.s.db.clone(), w.s.publisher.clone()).with_sender(
+        DeliveryChannel::Sms,
+        Arc::new(Capture("sms", w.log.clone())),
+    );
+    let now = w.at(D7());
+    let r = LadderService::new(w.s.db.clone(), Arc::new(unreachable))
+        .run_once(now)
+        .await
+        .unwrap();
+    assert!(r.kept_due >= 1, "{r:?}");
+    assert!(
+        w.steps().await.is_empty(),
+        "nothing is logged: it is still due"
+    );
+    w.ladder().run_once(now).await.unwrap();
+    assert_eq!(w.steps().await, [("main".to_string(), "sent".to_string())]);
+
+    // The carrier is down for one scan, and then until the next step is due.
+    for back_in_time in [true, false] {
+        let (w, carrier) = with_carrier(world().await, true, 0);
+        let r = w.ladder().run_once(now.max(w.at(D7()))).await.unwrap();
+        assert!(r.kept_due >= 1, "{r:?}");
+        assert!(w.steps().await.is_empty());
+        carrier
+            .down
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        let (later, want) = if back_in_time {
+            (D7(), vec![("main", "sent")])
+        } else {
+            (D4(), vec![("main", "failed"), ("second", "sent")])
+        };
+        w.ladder().run_once(w.at(later)).await.unwrap();
+        let steps = w.steps().await;
+        let steps: Vec<(&str, &str)> = steps
+            .iter()
+            .map(|(s, o)| (s.as_str(), o.as_str()))
+            .collect();
+        assert_eq!(steps, want);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn two_scans_without_a_lease_and_a_slow_carrier_send_each_message_once() {
+    use patient_administration_system::communication::reminders::ReminderService;
+    let (w, _) = with_carrier(world().await, false, 300);
+    let now = w.at(D7());
+    let (one, two) = (w.ladder(), w.ladder());
+    let (a, b) = tokio::join!(one.run_once(now), two.run_once(now));
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert_eq!(w.channels().len(), 1, "{a:?} {b:?}");
+    assert_eq!(w.steps().await, [("main".to_string(), "sent".to_string())]);
+
+    // The single reminder has the same rule.
+    let (w, _) = with_carrier(world().await, false, 300);
+    let now = w.at(D7());
+    let service = || ReminderService::new(w.s.db.clone(), w.s.communication.clone());
+    let (one, two) = (service(), service());
+    let lead = patient_administration_system::time::days(8);
+    let (a, b) = tokio::join!(one.run_once(now, lead), two.run_once(now, lead));
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert_eq!(w.channels().len(), 1, "{a:?} {b:?}");
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_run_cut_off_after_the_send_does_not_send_again() {
+    let w = world().await;
+    let now = w.at(D7());
+    w.ladder().run_once(now).await.unwrap();
+    // As if the process had died before it logged the step.
+    w.s.db
+        .run(Stmt::new(
+            "DELETE FROM reminder_steps WHERE appointment_id = $1",
+            [w.appt.id.into()],
+        ))
+        .await
+        .unwrap();
+    w.ladder().run_once(now).await.unwrap();
+    assert_eq!(w.channels().len(), 1);
+    assert_eq!(w.steps().await, [("main".to_string(), "sent".to_string())]);
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn after_a_bounce_the_next_channel_is_tried_and_not_the_same_one() {
+    use patient_administration_system::communication::reminders::ReminderService;
+    for ladder in [true, false] {
+        let w = world().await;
+        let now = w.at(D7());
+        let run = async || {
+            if ladder {
+                w.ladder().run_once(now).await.unwrap();
+            } else {
+                ReminderService::new(w.s.db.clone(), w.s.communication.clone())
+                    .run_once(now, patient_administration_system::time::days(8))
+                    .await
+                    .unwrap();
+            }
+        };
+        run().await;
+        run().await;
+        let first = w.channels();
+        assert_eq!(first.len(), 1);
+        let letter: Uuid = w
+            .s
+            .db
+            .one(Stmt::new(
+                "SELECT id FROM generated_letters WHERE appointment_id = $1 AND status = 'sent'",
+                [w.appt.id.into()],
+            ))
+            .await
+            .unwrap()
+            .unwrap()
+            .col("id")
+            .unwrap();
+        w.s.receipts
+            .record(
+                "test",
+                &format!("b-{letter}"),
+                letter,
+                "bounced",
+                Some("no such number"),
+                None,
+                &sys(),
+            )
+            .await
+            .unwrap();
+        run().await;
+        run().await;
+        let both = w.channels();
+        assert_eq!(both.len(), 2, "{both:?}");
+        assert_ne!(both[0], both[1]);
+        if ladder {
+            assert_eq!(
+                w.steps().await,
+                vec![("main".to_string(), "sent".to_string()); 2],
+                "the bounced one is kept as history"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn an_automatic_text_is_refused_in_quiet_hours_where_every_message_passes() {
+    use patient_administration_system::clock::FixedClock;
+    use patient_administration_system::communication::reminders::ReminderService;
+    use patient_administration_system::error::Error;
+    let w = world().await;
+    let template = ReminderService::new(w.s.db.clone(), w.s.communication.clone())
+        .ensure_default_template()
+        .await
+        .unwrap()
+        .id;
+    let zone = patient_administration_system::inbound::messages::timezone().unwrap();
+    let hours = QuietHours::parse("21:00-08:00").unwrap();
+    let night = (0..24)
+        .map(|h| Timestamp::now() + SignedDuration::from_hours(h))
+        .find(|t| hours.contains(*t, zone.clone()))
+        .unwrap();
+    let c =
+        w.s.communication
+            .derive()
+            .with_quiet_hours(Some(hours), FixedClock::at(night));
+    let extra = serde_json::json!({ "appointment": { "when": "Monday" } });
+    let user = sys();
+    let send = async |channel, trigger| {
+        c.generate_letter_for(
+            template,
+            w.person,
+            None,
+            channel,
+            extra.clone(),
+            trigger,
+            None,
+            &user,
+        )
+        .await
+    };
+    let refused = send(DeliveryChannel::Sms, "some_new_job").await;
+    assert!(matches!(refused, Err(Error::Conflict(_))), "{refused:?}");
+    assert!(w.channels().is_empty());
+    send(DeliveryChannel::Email, "some_new_job").await.unwrap();
+    send(DeliveryChannel::Sms, "manual").await.unwrap();
+    assert_eq!(w.channels(), ["email", "sms"]);
 }

@@ -47,24 +47,35 @@ pub fn pick(experiment: Uuid, appointment: Uuid, variants: usize) -> usize {
     n.checked_rem(variants.max(1) as u64).unwrap_or(0) as usize
 }
 
-/// The template group to send for this appointment: the assigned variant's, if a live experiment covers
-/// `template_name` and the patient has not refused experiments, else `template_name` itself. Assigns (and
-/// records) on first use.
+/// The template group to send for this appointment: that of the variant it was assigned, also after the experiment was
+/// stopped (FR-129), or of a variant of the experiment running now, or `template_name` itself. A patient who refused
+/// experiments always gets `template_name`. Assigns (and records) on first use.
 pub async fn resolve_name<C: Conn>(
     conn: &C,
     appointment_id: Uuid,
     template_name: &str,
 ) -> Result<String> {
-    let Some(exp) = conn
+    // Already assigned: the same wording as before, unless that wording has been switched off since.
+    let assigned = conn
+        .one(Stmt::new(
+            "SELECT v.template_name FROM message_experiment_assignments a \
+               JOIN message_experiments e ON e.id = a.experiment_id AND e.template_name = $1 \
+               JOIN message_experiment_variants v ON v.experiment_id = a.experiment_id AND v.variant = a.variant \
+             WHERE a.appointment_id = $2 \
+               AND EXISTS (SELECT 1 FROM letter_templates t WHERE t.name = v.template_name AND t.active) \
+             ORDER BY e.started_at DESC, e.id LIMIT 1",
+            [template_name.into(), appointment_id.into()],
+        ))
+        .await?;
+    let running = conn
         .one(Stmt::new(
             "SELECT id FROM message_experiments WHERE template_name = $1 AND stopped_at IS NULL",
             [template_name.into()],
         ))
-        .await?
-    else {
+        .await?;
+    if assigned.is_none() && running.is_none() {
         return Ok(template_name.to_string());
-    };
-    let exp_id: Uuid = exp.col("id")?;
+    }
     // A patient who refused wording experiments gets the usual wording and is not assigned, even if they
     // were before they refused (TSC-11).
     if let Some(row) = conn
@@ -83,17 +94,13 @@ pub async fn resolve_name<C: Conn>(
     {
         return Ok(template_name.to_string());
     }
-    // Already assigned: the same wording as before.
-    if let Some(r) = conn
-        .one(Stmt::new("SELECT v.template_name FROM message_experiment_assignments a \
-             JOIN message_experiment_variants v ON v.experiment_id = a.experiment_id AND v.variant = a.variant \
-             WHERE a.experiment_id = $1 AND a.appointment_id = $2",
-            [exp_id.into(), appointment_id.into()],
-        ))
-.await?
-    {
+    if let Some(r) = assigned {
         return r.col("template_name");
     }
+    let Some(exp) = running else {
+        return Ok(template_name.to_string());
+    };
+    let exp_id: Uuid = exp.col("id")?;
     let variants = conn
         .all(Stmt::new("SELECT variant, template_name FROM message_experiment_variants WHERE experiment_id = $1 ORDER BY variant",
             [exp_id.into()],
