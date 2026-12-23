@@ -185,6 +185,8 @@ Each number is the finding of the same number in [`docs/audits/2026-12-22.md`](d
 
 #### Tests and tooling
 
+- [x] **FND-75 (S), CI is red: a security advisory in the token library. Done 2026-12-22, asked by the owner.** `rusty_paseto` 0.10.1 to 0.10.2 (RUSTSEC-2026-0714), once the two-day wait for new releases had passed. We were not exposed: only its core signing functions are used. It still brings `curve25519-dalek` 4.1.3, so the exception in `deny.toml` stays (GATE-1). **Acceptance, as tested:** `just deny` passes, and so do the sign-in and token tests.
+- [x] **FND-76 (S), a test starts failing on 1 January 2027. Done 2026-12-22, asked by the owner.** `tests/closed_pool_error_paths_test.rs` now works its dates out from today. **Acceptance, as tested:** no fixed future date is left in the requests that need one, and the file passes. **Not done:** its checks are still loose (audit finding 91).
 - [ ] **FND-70 (S), the weekly mutation test failed on 19 December.** Low. Add tests at the exact threshold and for both reads, and look at the four timeouts. **Acceptance:** the next weekly run is green.
 - [ ] **FND-69 (L), test coverage is below 99%, and nothing stops it falling.** Low. Start with the staff work queue (67.3%), bulk export and subject access, then set a floor in CI and raise it. **Acceptance:** CI fails below the floor; Rust reaches 99% of lines without counting test code; browser coverage of the UI is measured.
 - [ ] **FND-71 (S), open code-scanning alerts have not been triaged, and Dependabot alerts are off.** Low. Close each with a reason or a fix. Turning on Dependabot alerts is a repository setting for the owner. **Acceptance:** no open alert without a decision.

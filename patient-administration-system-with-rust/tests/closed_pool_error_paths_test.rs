@@ -29,6 +29,15 @@ async fn closed_state(with_upstreams: bool) -> AppState {
     }
 }
 
+/// The day this many days from now, as `YYYY-MM-DD`. A fixed date is refused as past once it has gone by, before the
+/// request reaches the closed database (FND-76).
+fn day_from_now(days: i64) -> String {
+    (jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24 * days))
+        .strftime("%Y-%m-%d")
+        .to_string()
+}
+
+/// Sends a request. `IN_30_DAYS` and `IN_36_DAYS` in the body stand for dates that far ahead.
 async fn send(
     app: &axum::Router,
     method: Method,
@@ -43,9 +52,11 @@ async fn send(
     if if_match {
         builder = builder.header("if-match", "\"2026-06-01T12:00:00Z\"");
     }
-    let req = builder
-        .body(Body::from(body.unwrap_or("").to_string()))
-        .expect("build request");
+    let body = body
+        .unwrap_or("")
+        .replace("IN_30_DAYS", &day_from_now(30))
+        .replace("IN_36_DAYS", &day_from_now(36));
+    let req = builder.body(Body::from(body)).expect("build request");
     let resp = app.clone().oneshot(req).await.expect("oneshot");
     let status = resp.status();
     let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
@@ -732,7 +743,7 @@ async fn remaining_post_put_and_fhir_routes_return_safe_errors_when_database_is_
     let other = Uuid::new_v4();
 
     let cases: Vec<(Method, String, String, bool)> = vec![
-        (Method::POST, format!("/api/patients/{id}/pifu"), r#"{"service_type":"cardiology","conditions":"Contact clinic if symptoms worsen.","opened_by":"Dr A","expires_at":"2027-01-01T00:00:00Z"}"#.into(), false),
+        (Method::POST, format!("/api/patients/{id}/pifu"), r#"{"service_type":"cardiology","conditions":"Contact clinic if symptoms worsen.","opened_by":"Dr A","expires_at":"IN_30_DAYST00:00:00Z"}"#.into(), false),
         (Method::POST, format!("/api/pifu/{id}/request"), r#"{"channel":"portal"}"#.into(), false),
         (Method::POST, format!("/api/pifu/{id}/review"), r#"{"reviewed_by":"Dr A","outcome":"extend","new_expires_at":"2027-06-01T00:00:00Z"}"#.into(), false),
         (Method::POST, format!("/api/pifu/requests/{id}/handle"), r#"{"handled_by":"Clerk","outcome":"booked"}"#.into(), false),
@@ -742,8 +753,8 @@ async fn remaining_post_put_and_fhir_routes_return_safe_errors_when_database_is_
         (Method::POST, "/api/validate/identifier".into(), r#"{"system":"https://fhir.nhs.uk/Id/nhs-number","value":"9434765919"}"#.into(), false),
         (Method::PUT, "/api/noshow/rollout/cardiology".into(), r#"{"stage":"live","changed_by":"Dr A"}"#.into(), false),
         (Method::POST, "/api/noshow/reviews".into(), r#"{"kind":"fairness","reviewer":"Dr A","decision":"approved","notes":"ok"}"#.into(), false),
-        (Method::POST, format!("/api/session-templates/{id}/versions"), r#"{"weekday":1,"start_time":"09:00:00","slot_minutes":20,"effective_from":"2027-01-01","lines":[{"slot_type":"new","slots":4,"ring_fenced":false}],"proposed_by":"Dr A"}"#.into(), false),
-        (Method::POST, format!("/api/session-templates/{id}/generate"), r#"{"from":"2027-01-01","to":"2027-01-07","generated_by":"Dr A"}"#.into(), false),
+        (Method::POST, format!("/api/session-templates/{id}/versions"), r#"{"weekday":1,"start_time":"09:00:00","slot_minutes":20,"effective_from":"IN_30_DAYS","lines":[{"slot_type":"new","slots":4,"ring_fenced":false}],"proposed_by":"Dr A"}"#.into(), false),
+        (Method::POST, format!("/api/session-templates/{id}/generate"), r#"{"from":"IN_30_DAYS","to":"IN_36_DAYS","generated_by":"Dr A"}"#.into(), false),
         (Method::POST, "/api/write-back/batch".into(), r#"{"replies":[]}"#.into(), false),
         (Method::POST, "/api/validation-campaigns".into(), r#"{"name":"Autumn","started_by":"Dr A","limit":10,"reply_in_days":14,"final_wait_days":14}"#.into(), false),
         (Method::POST, format!("/api/validation-campaigns/{id}/items/{other}/asked"), r#"{"asked_by":"Clerk","channel":"phone"}"#.into(), false),
@@ -759,8 +770,8 @@ async fn remaining_post_put_and_fhir_routes_return_safe_errors_when_database_is_
         (Method::POST, format!("/api/referrals/{id}/book-first-available"), r#"{}"#.into(), false),
         (Method::POST, "/api/waitlist".into(), format!(r#"{{"person_id":"{id}","target_service":"cardiology"}}"#), false),
         (Method::POST, format!("/api/waitlist/{id}/book"), format!(r#"{{"slot_id":"{other}"}}"#), false),
-        (Method::PUT, format!("/api/waitlist/{id}/clinical-priority"), r#"{"priority":"P2","set_by":"Dr A","review_by":"2027-01-01"}"#.into(), false),
-        (Method::PUT, format!("/api/waitlist/{id}/follow-up-target"), r#"{"target_date":"2027-01-01","set_by":"Dr A"}"#.into(), false),
+        (Method::PUT, format!("/api/waitlist/{id}/clinical-priority"), r#"{"priority":"P2","set_by":"Dr A","review_by":"IN_30_DAYS"}"#.into(), false),
+        (Method::PUT, format!("/api/waitlist/{id}/follow-up-target"), r#"{"target_date":"IN_30_DAYS","set_by":"Dr A"}"#.into(), false),
         (Method::POST, "/api/rtt/start".into(), format!(r#"{{"person_id":"{id}","target_service":"cardiology","breach_weeks":18}}"#), false),
         (Method::POST, "/api/accounts".into(), format!(r#"{{"person_id":"{id}","currency":"GBP"}}"#), false),
         (Method::POST, "/api/charges".into(), format!(r#"{{"account_id":"{id}","code":"C01","description":"Exam","amount":"50.00","currency":"GBP"}}"#), false),
@@ -1144,7 +1155,7 @@ async fn validation_and_error_branches_for_pifu_noshow_writeback_and_capacity() 
     // PIFU review decision validation + closed-DB path.
     for (body, expected) in [
         (
-            r#"{"decision":"discharge","expires_at":"2027-01-01T00:00:00Z","reviewed_by":"Dr A"}"#,
+            r#"{"decision":"discharge","expires_at":"IN_30_DAYST00:00:00Z","reviewed_by":"Dr A"}"#,
             StatusCode::BAD_REQUEST,
         ),
         (
@@ -1156,7 +1167,7 @@ async fn validation_and_error_branches_for_pifu_noshow_writeback_and_capacity() 
             StatusCode::BAD_REQUEST,
         ),
         (
-            r#"{"decision":"extend","expires_at":"2027-01-01T00:00:00Z","reviewed_by":"Dr A"}"#,
+            r#"{"decision":"extend","expires_at":"IN_30_DAYST00:00:00Z","reviewed_by":"Dr A"}"#,
             StatusCode::INTERNAL_SERVER_ERROR,
         ),
     ] {

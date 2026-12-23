@@ -14,6 +14,8 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Dependency, `rusty_paseto` 0.10.2 (FND-75):** clears RUSTSEC-2026-0714. The server was not exposed: it does not use the parsers the advisory is about.
+
 ## 2026-12-21 - Release 0.53.0 (REL-6)
 
 - **Release 0.53.0 (REL-6):** server, domain, and HL7 v2 crates bumped to `0.53.0`; migrations crate bumped to `0.5.0` (front-end requirement updated to match); `spec/openapi.json` and `patient-administration-system-ui-with-svelte/src/lib/server/api-types.ts` regenerated. Includes the POSIX `dash` compatibility fix invoking `ci-local.sh` with `bash` (`.githooks/pre-push`, `scripts/ci-local-test.sh`).
