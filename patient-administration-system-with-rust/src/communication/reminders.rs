@@ -23,7 +23,8 @@ use crate::models::appointment::Appointment;
 use crate::models::communication::{DeliveryChannel, LetterTemplate};
 use crate::{Error, Result};
 pub use patient_administration_system_domain::communication::reminders::{
-    BUILT_IN_TEMPLATE_NAMES, REMINDER_TEMPLATE_NAME, default_wording, lead_from_hours, prefer_first,
+    BUILT_IN_TEMPLATE_NAMES, MOVED_TEMPLATE_NAME, REMINDER_TEMPLATE_NAME, default_wording,
+    lead_from_hours, prefer_first,
 };
 
 /// After this many failed delivery attempts for one appointment, stop trying. Without a limit a
@@ -35,6 +36,8 @@ pub const MAX_FAILED_ATTEMPTS: i64 = 6;
 pub struct ReminderReport {
     /// Appointments given up on after [`MAX_FAILED_ATTEMPTS`] failed attempts.
     pub gave_up: usize,
+    /// Patients told that their appointment has moved (FR-265).
+    pub told_moved: usize,
     pub considered: usize,
     pub sent: usize,
     pub skipped_already_reminded: usize,
@@ -163,7 +166,34 @@ impl ReminderService {
             crate::time::plus(now, lead)?,
         )
         .await?;
-        self.remind(&templates, &channels, appointments, now).await
+        // The notice of a move stands in for a reminder whose time had already passed when it was moved.
+        let mut due = Vec::with_capacity(appointments.len());
+        for a in appointments {
+            let moved = AppointmentRepository::moved_at(&self.db, a.id).await?;
+            let reminder_at = crate::time::minus(a.start_datetime, lead)?;
+            if moved.is_none_or(|at| at < reminder_at) {
+                due.push(a);
+            }
+        }
+        let told = self.tell_moved(now).await?;
+        let mut report = self.remind(&templates, &channels, due, now).await?;
+        report.told_moved = told;
+        Ok(report)
+    }
+
+    /// Tell each patient whose appointment another system moved (FR-265). Returns how many were told. Both reminder
+    /// jobs call it, so it is not sent while neither is on.
+    pub async fn tell_moved(&self, now: Timestamp) -> Result<usize> {
+        let moved =
+            AppointmentRepository::list_moved_untold(&self.db, MOVED_TEMPLATE_NAME, now).await?;
+        if moved.is_empty() {
+            return Ok(0);
+        }
+        let templates = self.ensure_templates_named(MOVED_TEMPLATE_NAME).await?;
+        let Some(channels) = templates.first().map(|t| t.channels.clone()) else {
+            return Ok(0); // A person has switched the message off.
+        };
+        Ok(self.remind(&templates, &channels, moved, now).await?.sent)
     }
 
     /// Remind each of `appointments`, as one scan found them. Each is checked again just before its
@@ -259,7 +289,8 @@ impl ReminderService {
                 .db
                 .one(Stmt::new(
                     "SELECT max(updated_at) AS t FROM generated_letters \
-                     WHERE appointment_id = $1 AND status = 'failed' AND template_id = ANY($2)",
+                     WHERE appointment_id = $1 AND status = 'failed' AND template_id = ANY($2) \
+                       AND created_at >= COALESCE((SELECT a.moved_at FROM appointments a WHERE a.id = appointment_id), '-infinity'::timestamptz)",
                     [a.id.into(), template_ids.to_vec().into()],
                 ))
                 .await?
@@ -394,6 +425,7 @@ mod tests {
             "appointment_reminder_second",
             "appointment_reminder_final",
             "slot_offer",
+            MOVED_TEMPLATE_NAME,
         ] {
             let en =
                 default_wording(name, "en-001").unwrap_or_else(|| panic!("{name} has no English"));

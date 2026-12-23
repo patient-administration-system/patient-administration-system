@@ -624,8 +624,8 @@ mod tests {
         let zone = |name: &str| jiff::tz::TimeZone::get(name).unwrap();
         let (winter, summer) = (at(2026, 1, 2, 3, 4, 5), at(2026, 7, 1, 8, 30, 0));
         for (t, name, want) in [
-            (winter, "Europe/London", "20260102030405+0000"),
-            (summer, "Europe/London", "20260701093000+0100"),
+            (winter, "Europe/Paris", "20260102040405+0100"),
+            (summer, "Europe/Paris", "20260701103000+0200"),
             (summer, "America/New_York", "20260701043000-0400"),
             (summer, "Asia/Kolkata", "20260701140000+0530"),
         ] {

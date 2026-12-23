@@ -173,6 +173,43 @@ impl AppointmentRepository {
         rows.into_iter().map(from_model).collect()
     }
 
+    /// When appointment `id` was last moved in place (FR-265), if it was.
+    pub async fn moved_at<C: Conn>(conn: &C, id: Uuid) -> Result<Option<Timestamp>> {
+        Ok(conn
+            .one(Stmt::new(
+                "SELECT moved_at FROM appointments WHERE id = $1",
+                [id.into()],
+            ))
+            .await?
+            .map(|r| crate::db::row::RowExt::col::<Option<Timestamp>>(&r, "moved_at"))
+            .transpose()?
+            .flatten())
+    }
+
+    /// Booked appointments still to come that were moved in place and whose patient has not been told: no letter of
+    /// template `name` since the move. The one moved longest ago first.
+    pub async fn list_moved_untold<C: Conn>(
+        conn: &C,
+        name: &str,
+        now: Timestamp,
+    ) -> Result<Vec<Appointment>> {
+        let rows = conn
+            .all_as::<appointment::Model>(Stmt::new(
+                "SELECT a.* FROM appointments a WHERE a.moved_at IS NOT NULL AND a.status = $1 \
+                   AND a.start_datetime > $2 AND a.deleted_at IS NULL \
+                   AND NOT EXISTS (SELECT 1 FROM generated_letters l JOIN letter_templates t ON t.id = l.template_id \
+                     WHERE l.appointment_id = a.id AND t.name = $3 AND l.status <> 'failed' AND l.created_at >= a.moved_at) \
+                 ORDER BY a.moved_at, a.id",
+                [
+                    appointment_status_to_str(AppointmentStatus::Booked).into(),
+                    now.into(),
+                    name.into(),
+                ],
+            ))
+            .await?;
+        rows.into_iter().map(from_model).collect()
+    }
+
     /// Whether appointment `id` is still booked to start at `start`: the check a scheduled message makes at the
     /// moment it would go, so a cancellation or a move after the scan is not reminded (TSC-2).
     pub async fn still_booked_at<C: Conn>(conn: &C, id: Uuid, start: Timestamp) -> Result<bool> {

@@ -189,11 +189,6 @@ pub async fn schedule_reschedule(
     let Some(start) = sch.start else {
         return ae(&r.inbound, NO_START);
     };
-    let duration = sch.duration_minutes.unwrap_or(30);
-    let Ok(end) = crate::time::plus(start, jiff::SignedDuration::from_mins(i64::from(duration)))
-    else {
-        return ae(&r.inbound, "SCH-11 and SCH-9 end after the last date held");
-    };
     // Lock the appointment, verify ownership/status/overlaps, update, audit, and outbox in one transaction (NFR-25).
     enum S13Fail {
         Reject(String),
@@ -231,6 +226,17 @@ pub async fn schedule_reschedule(
                 existing.status
             )));
         }
+        // With no length in the message, it keeps the one it has.
+        let length = sch.duration_minutes.map_or_else(
+            || {
+                existing
+                    .end_datetime
+                    .duration_since(existing.start_datetime)
+            },
+            |m| jiff::SignedDuration::from_mins(i64::from(m)),
+        );
+        let end = crate::time::plus(start, length)
+            .map_err(|_| S13Fail::Reject("SCH-11 and SCH-9 end after the last date held".into()))?;
         let conflicts = AppointmentRepository::find_overlapping_for_patient_excluding(
             &txn,
             existing.person_id,
@@ -246,13 +252,10 @@ pub async fn schedule_reschedule(
                 first.id
             )));
         }
-        let mut updated = existing.clone();
-        updated.start_datetime = start;
-        updated.end_datetime = end;
-        updated.updated_at = jiff::Timestamp::now();
-        let saved = AppointmentRepository::update(&txn, &updated)
-            .await
-            .map_err(S13Fail::Err)?;
+        let saved =
+            crate::scheduling::SchedulingService::move_tx(&txn, &existing, start, end, &r.audit)
+                .await
+                .map_err(S13Fail::Err)?;
         AuditLogRepository::log(
             &txn,
             "appointment",
@@ -271,7 +274,12 @@ pub async fn schedule_reschedule(
         OutboxRepository::publish(
             &txn,
             "AppointmentRescheduled",
-            &serde_json::json!({ "appointment_id": saved.id, "source": "hl7v2_s13" }),
+            &serde_json::json!({
+                "appointment_id": saved.id,
+                "person_id": saved.person_id,
+                "start": saved.start_datetime,
+                "source": "hl7v2_s13",
+            }),
         )
         .await
         .map_err(S13Fail::Err)?;
@@ -282,7 +290,10 @@ pub async fn schedule_reschedule(
     }
     .await;
     match res {
-        Ok(()) => aa(&r.inbound, Some(&format!("rescheduled filler={filler}"))),
+        Ok(()) => {
+            state.scheduling.publish_moved(filler).await;
+            aa(&r.inbound, Some(&format!("rescheduled filler={filler}")))
+        }
         Err(S13Fail::Reject(msg)) => ae(&r.inbound, &msg),
         Err(S13Fail::Err(e)) => ae(&r.inbound, &client_text(&e)),
     }

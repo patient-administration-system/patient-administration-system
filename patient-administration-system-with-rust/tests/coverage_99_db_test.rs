@@ -1562,7 +1562,7 @@ async fn worker_merge_schedules_and_siu_s13_edge_cases() {
     AppointmentRepository::create(&state.db, &a2).await.unwrap();
     let s13_overlap = format!(
         "MSH|^~\\&|SYS|FAC|PAS|FAC|20270501120300||SIU^S13|S13O-{tag}|P|2.5\r\
-         SCH||{}|||||||30|min|^^^20270710100000\r\
+         SCH||{}|||||||30|min|^^^20270710100000+0000\r\
          PID|1||S13MRN-{tag}^^^HOSP||Davies^Rhys||19850505|M\r",
         a1.id
     );

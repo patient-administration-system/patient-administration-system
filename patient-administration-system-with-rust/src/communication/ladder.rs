@@ -48,6 +48,8 @@ pub use patient_administration_system_domain::communication::ladder::{
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct LadderReport {
+    /// Patients told that their appointment has moved (FR-265).
+    pub told_moved: usize,
     pub considered: usize,
     pub sent: usize,
     pub call_tasks: usize,
@@ -114,6 +116,7 @@ impl LadderService {
     }
     pub fn with_quiet_hours(mut self, q: Option<super::consent::QuietHours>) -> Self {
         self.quiet_hours = q;
+        self.reminders = self.reminders.with_quiet_hours(q);
         self
     }
 
@@ -132,13 +135,16 @@ impl LadderService {
             .with_quiet_hours(super::consent::QuietHours::from_env()?))
     }
 
-    /// Has the patient taken an action: confirmed, asked to reschedule, or used a link? (Never "opened".)
+    /// Has the patient taken an action: confirmed, asked to reschedule, or used a link? (Never "opened".) Only since
+    /// the appointment was last moved: an answer about the old time is not one about the new (FR-265).
     pub async fn has_acted(&self, appointment_id: Uuid) -> Result<bool> {
         let r = self
             .db
             .one(Stmt::new("SELECT (a.confirmed_at IS NOT NULL \
-                    OR EXISTS (SELECT 1 FROM inbound_texts t WHERE t.appointment_id = a.id AND t.outcome IN ('applied','needs_staff')) \
-                    OR EXISTS (SELECT 1 FROM reply_tokens r WHERE r.appointment_id = a.id AND r.consumed_at IS NOT NULL)) AS acted \
+                    OR EXISTS (SELECT 1 FROM inbound_texts t WHERE t.appointment_id = a.id AND t.outcome IN ('applied','needs_staff') \
+                      AND t.received_at >= COALESCE(a.moved_at, '-infinity'::timestamptz)) \
+                    OR EXISTS (SELECT 1 FROM reply_tokens r WHERE r.appointment_id = a.id \
+                      AND r.consumed_at >= COALESCE(a.moved_at, '-infinity'::timestamptz))) AS acted \
                  FROM appointments a WHERE a.id = $1",
                 [appointment_id.into()],
             ))
@@ -153,7 +159,7 @@ impl LadderService {
         let rows = self
             .db
             .all(Stmt::new(
-                "SELECT step, outcome, channel FROM reminder_steps WHERE appointment_id = $1",
+                "SELECT step, outcome, channel FROM reminder_steps WHERE appointment_id = $1 AND superseded_at IS NULL",
                 [appointment_id.into()],
             ))
             .await?;
@@ -178,7 +184,7 @@ impl LadderService {
     ) -> Result<()> {
         self.db
             .run(Stmt::new("INSERT INTO reminder_steps (id, appointment_id, step, planned_for, channel, locale, outcome, letter_id) \
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (appointment_id, step) DO NOTHING",
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (appointment_id, step) WHERE superseded_at IS NULL DO NOTHING",
                 [
                     Uuid::new_v4().into(),
                     appointment_id.into(),
@@ -337,7 +343,10 @@ impl LadderService {
             crate::time::plus(now, reach)?,
         )
         .await?;
-        self.run_for(appointments, now).await
+        let told = self.reminders.tell_moved(now).await?;
+        let mut report = self.run_for(appointments, now).await?;
+        report.told_moved = told;
+        Ok(report)
     }
 
     /// Run the next due step of each of `appointments`, as one scan found them. Each is checked again just
@@ -361,10 +370,19 @@ impl LadderService {
         for a in appointments {
             let logged = self.logged(a.id).await?;
             let done = |s: Step| logged.iter().any(|(st, _, _)| st == s.as_str());
-            let due: Vec<(Step, Timestamp)> = due_steps(&self.steps, a.start_datetime, now)
+            let mut due: Vec<(Step, Timestamp)> = due_steps(&self.steps, a.start_datetime, now)
                 .into_iter()
                 .filter(|(s, _)| !done(*s))
                 .collect();
+            // A message whose time had passed when the appointment was moved is not sent: the notice of the move told
+            // the patient the new time. A phone call is still due, for a patient the notice did not reach.
+            if let Some(moved) = AppointmentRepository::moved_at(&self.db, a.id).await? {
+                for (s, at) in due.extract_if(.., |(s, at)| *s != Step::Call && *at <= moved) {
+                    self.log(a.id, s, at, None, None, StepOutcome::SkippedLate, None)
+                        .await?;
+                    report.skipped_late += 1;
+                }
+            }
             let Some((&(step, planned), earlier)) = due.split_last() else {
                 continue;
             };
@@ -406,9 +424,11 @@ impl LadderService {
                     report.skipped_replied += 1;
                 }
                 Step::Call => {
+                    // Already phoned about the time it had before a move: phoned again about this one.
                     self.db
                         .run(Stmt::new("INSERT INTO staff_call_tasks (id, appointment_id, person_id, reason, due_at) VALUES ($1,$2,$3,'silent',$4) \
-                             ON CONFLICT (appointment_id, reason) DO NOTHING",
+                             ON CONFLICT (appointment_id, reason) DO UPDATE SET due_at = $4, handled_at = NULL, handled_by = NULL, call_outcome = NULL \
+                             WHERE staff_call_tasks.handled_at IS NOT NULL",
                             [Uuid::new_v4().into(), a.id.into(), a.person_id.into(), planned.into()],
                         ))
 .await?;

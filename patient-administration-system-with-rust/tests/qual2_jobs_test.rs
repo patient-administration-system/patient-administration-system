@@ -97,11 +97,14 @@ async fn a_panicking_job_keeps_ticking_and_stop_finishes_the_current_run() {
             Ok(())
         }
     });
-    tokio::time::sleep(Duration::from_millis(400)).await;
-    assert!(
-        ticks.load(Ordering::SeqCst) >= 2,
-        "the loop outlived the panic"
-    );
+    // Waited for, not timed: a busy machine can take longer than any fixed pause.
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while ticks.load(Ordering::SeqCst) < 2 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the loop outlived the panic");
     let started = ticks.load(Ordering::SeqCst);
     jobs.stop(Duration::from_secs(5)).await;
     // Every run that started finished (the first one panicked, so one fewer finished).

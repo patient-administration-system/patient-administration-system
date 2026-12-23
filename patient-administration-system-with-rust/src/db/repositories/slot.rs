@@ -74,6 +74,27 @@ impl SlotRepository {
         m.map(from_model).transpose()
     }
 
+    /// The slots of `wanted`'s schedule that overlap it, other than `except`, locked. Use inside a transaction.
+    pub async fn overlapping_for_update<C: Conn>(
+        conn: &C,
+        wanted: &Slot,
+        except: Uuid,
+    ) -> Result<Vec<Slot>> {
+        let rows = conn
+            .all_as::<slot::Model>(Stmt::new(
+                "SELECT * FROM slots WHERE schedule_id = $1 AND start_datetime < $3 AND end_datetime > $2 \
+                 AND id <> $4 ORDER BY id FOR UPDATE",
+                [
+                    wanted.schedule_id.into(),
+                    wanted.start_datetime.into(),
+                    wanted.end_datetime.into(),
+                    except.into(),
+                ],
+            ))
+            .await?;
+        rows.into_iter().map(from_model).collect()
+    }
+
     /// Full replace by id. Used by `PUT /fhir/Slot/{id}` (v0.21). The
     /// `status` column is the only thing protected by the state-
     /// machine validation in `update_status`; full replace skips that

@@ -68,6 +68,32 @@ pub async fn on_booked(txn: &Txn, appt: &Appointment) -> Result<()> {
     Ok(())
 }
 
+/// The appointment has a new time, so a confirmed interpreter is not confirmed for it: back on the list for a person
+/// to book again (FR-42). The booking reference is kept, so that the old booking can be found and changed.
+pub async fn on_moved(txn: &Txn, appointment_id: Uuid, ctx: &UserContext) -> Result<()> {
+    let reopened = txn
+        .one(Stmt::new(
+            "UPDATE interpreter_requests SET status = 'requested', confirmed_by = NULL, confirmed_at = NULL, \
+               updated_at = now() \
+             WHERE appointment_id = $1 AND status = 'confirmed' RETURNING id, booking_ref",
+            [appointment_id.into()],
+        ))
+        .await?;
+    let Some(row) = reopened else {
+        return Ok(());
+    };
+    AuditLogRepository::log(
+        txn,
+        "interpreter_request",
+        row.col("id")?,
+        "reopened_appointment_moved",
+        None,
+        Some(serde_json::json!({ "booking_ref": row.col::<Option<String>>("booking_ref")? })),
+        ctx,
+    )
+    .await
+}
+
 /// Cancel the interpreter request of a cancelled appointment, inside the cancellation's transaction.
 pub async fn on_cancelled(txn: &Txn, appointment_id: Uuid) -> Result<()> {
     txn.run(Stmt::new(

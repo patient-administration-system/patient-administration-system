@@ -53,6 +53,22 @@ impl SchedulingService {
         Ok(())
     }
 
+    /// Whether a slot is being held for a patient other than `person_id` (IHE `$hold`, NEW-10).
+    pub(super) async fn held_for_other(
+        txn: &crate::db::sql::Txn,
+        slot_id: Uuid,
+        person_id: Uuid,
+    ) -> Result<bool> {
+        Ok(txn
+            .one(Stmt::new(
+                "SELECT 1 AS ok FROM slot_proposals WHERE slot_id = $1 AND status = 'held' \
+                   AND expires_at > now() AND person_id <> $2 LIMIT 1",
+                [slot_id.into(), person_id.into()],
+            ))
+            .await?
+            .is_some())
+    }
+
     pub(crate) async fn book_inner(
         txn: &crate::db::sql::Txn,
         slot_id: Uuid,
@@ -95,14 +111,7 @@ impl SchedulingService {
         Self::check_owner_free(txn, &slot).await?;
         // A slot held for someone else (IHE `$hold`, NEW-10) is not bookable until the hold is booked,
         // released or has run out.
-        let held_for_other = txn
-            .one(Stmt::new(
-                "SELECT 1 AS ok FROM slot_proposals WHERE slot_id = $1 AND status = 'held' \
-                   AND expires_at > now() AND person_id <> $2 LIMIT 1",
-                [slot_id.into(), person_id.into()],
-            ))
-            .await?;
-        if held_for_other.is_some() {
+        if Self::held_for_other(txn, slot_id, person_id).await? {
             return Err(Error::conflict(format!(
                 "slot {slot_id} is being held for another patient"
             )));

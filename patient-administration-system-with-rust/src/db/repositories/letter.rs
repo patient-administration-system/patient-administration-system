@@ -113,7 +113,8 @@ impl LetterRepository {
         appointment_id: Uuid,
         template_id: Uuid,
     ) -> Result<bool> {
-        let n = conn.count(Stmt::new("SELECT count(*) AS n FROM generated_letters WHERE appointment_id = $1 AND template_id = $2 AND status <> $3", [appointment_id.into(), template_id.into(), "failed".into()])).await?;
+        let n = conn.count(Stmt::new("SELECT count(*) AS n FROM generated_letters WHERE appointment_id = $1 AND template_id = $2 AND status <> $3 \
+             AND created_at >= COALESCE((SELECT a.moved_at FROM appointments a WHERE a.id = appointment_id), '-infinity'::timestamptz)", [appointment_id.into(), template_id.into(), "failed".into()])).await?;
         Ok(n > 0)
     }
 
@@ -162,7 +163,8 @@ impl LetterRepository {
         appointment_id: Uuid,
         template_id: Uuid,
     ) -> Result<i64> {
-        let n = conn.count(Stmt::new("SELECT count(*) AS n FROM generated_letters WHERE appointment_id = $1 AND template_id = $2 AND status = $3", [appointment_id.into(), template_id.into(), "failed".into()])).await?;
+        let n = conn.count(Stmt::new("SELECT count(*) AS n FROM generated_letters WHERE appointment_id = $1 AND template_id = $2 AND status = $3 \
+             AND created_at >= COALESCE((SELECT a.moved_at FROM appointments a WHERE a.id = appointment_id), '-infinity'::timestamptz)", [appointment_id.into(), template_id.into(), "failed".into()])).await?;
         Ok(i64::try_from(n).unwrap_or(i64::MAX))
     }
 

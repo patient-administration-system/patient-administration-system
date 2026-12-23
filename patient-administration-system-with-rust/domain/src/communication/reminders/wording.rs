@@ -5,8 +5,8 @@
 //! keyboard. The variables are the same as the English and Welsh in the parent module.
 
 /// Per language: reminder subject, reminder body, slot-offer subject, slot-offer body, second-reminder
-/// body, final-reminder subject, final-reminder body.
-type Words = [&'static str; 7];
+/// body, final-reminder subject, final-reminder body, moved-appointment subject, moved-appointment body.
+type Words = [&'static str; 9];
 
 const TABLE: &[(&str, Words)] = &[
     (
@@ -19,6 +19,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"{{ patient.name.given | default(value="") }}，您好，我们尚未收到您对{{ appointment.when }}预约的回复。回复 Y 确认，回复 N 取消，回复 R 更改。{% if reply_url %} 或点击: {{ reply_url }}{% endif %}"#,
             r#"明天的预约"#,
             r#"提醒：您的预约时间是{{ appointment.when }}。如需与我们联系，请回复 HELP。"#,
+            r#"预约时间已更改"#,
+            r#"{{ patient.name.given | default(value="") }}，您好，您的预约时间已更改。新的时间是{{ appointment.when }}。回复 Y 确认，回复 N 取消，回复 R 更改。{% if reply_url %} 或点击: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -31,6 +33,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"नमस्ते {{ patient.name.given | default(value="") }}, {{ appointment.when }} को आपकी अपॉइंटमेंट के बारे में हमें आपका उत्तर नहीं मिला है। पुष्टि के लिए Y, रद्द करने के लिए N या बदलने के लिए R भेजें।{% if reply_url %} या टैप करें: {{ reply_url }}{% endif %}"#,
             r#"कल की अपॉइंटमेंट"#,
             r#"याद दिलाना: आपकी अपॉइंटमेंट {{ appointment.when }} को है। यदि आपको हमसे बात करनी हो तो HELP भेजें।"#,
+            r#"अपॉइंटमेंट का समय बदल गया है"#,
+            r#"नमस्ते {{ patient.name.given | default(value="") }}, आपकी अपॉइंटमेंट का समय बदल गया है। अब यह {{ appointment.when }} को है। पुष्टि के लिए Y, रद्द करने के लिए N या बदलने के लिए R भेजें।{% if reply_url %} या टैप करें: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -43,6 +47,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"مرحباً {{ patient.name.given | default(value="") }}، لم نتلقَّ ردّاً منكم بشأن موعدكم في {{ appointment.when }}. أرسلوا Y للتأكيد أو N للإلغاء أو R للتغيير.{% if reply_url %} أو اضغطوا: {{ reply_url }}{% endif %}"#,
             r#"موعد الغد"#,
             r#"تذكير: موعدكم في {{ appointment.when }}. أرسلوا HELP إذا احتجتم إلى التحدث معنا."#,
+            r#"تغيّر موعدكم"#,
+            r#"مرحباً {{ patient.name.given | default(value="") }}، لقد تغيّر وقت موعدكم. أصبح الآن في {{ appointment.when }}. أرسلوا Y للتأكيد أو N للإلغاء أو R للتغيير.{% if reply_url %} أو اضغطوا: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -55,6 +61,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"Hola {{ patient.name.given | default(value="") }}, no hemos recibido respuesta sobre su cita del {{ appointment.when }}. Responda Y para confirmar, N para cancelar o R para cambiarla.{% if reply_url %} O pulse: {{ reply_url }}{% endif %}"#,
             r#"Cita de mañana"#,
             r#"Recordatorio: su cita es el {{ appointment.when }}. Responda HELP si necesita hablar con nosotros."#,
+            r#"Su cita ha cambiado de hora"#,
+            r#"Hola {{ patient.name.given | default(value="") }}, la hora de su cita ha cambiado. Ahora es el {{ appointment.when }}. Responda Y para confirmar, N para cancelar o R para cambiarla.{% if reply_url %} O pulse: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -67,6 +75,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"Bonjour {{ patient.name.given | default(value="") }}, nous n'avons pas reçu de réponse concernant votre rendez-vous du {{ appointment.when }}. Répondez Y pour confirmer, N pour annuler ou R pour le modifier.{% if reply_url %} Ou appuyez sur: {{ reply_url }}{% endif %}"#,
             r#"Rendez-vous demain"#,
             r#"Rappel : votre rendez-vous a lieu le {{ appointment.when }}. Répondez HELP si vous avez besoin de nous parler."#,
+            r#"Votre rendez-vous a été déplacé"#,
+            r#"Bonjour {{ patient.name.given | default(value="") }}, l'horaire de votre rendez-vous a changé. Il a maintenant lieu le {{ appointment.when }}. Répondez Y pour confirmer, N pour annuler ou R pour le modifier.{% if reply_url %} Ou appuyez sur: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -79,6 +89,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"Здравствуйте, {{ patient.name.given | default(value="") }}! Мы не получили ответа по поводу вашего приёма {{ appointment.when }}. Ответьте Y, чтобы подтвердить, N, чтобы отменить, или R, чтобы изменить.{% if reply_url %} Или нажмите: {{ reply_url }}{% endif %}"#,
             r#"Приём завтра"#,
             r#"Напоминание: ваш приём {{ appointment.when }}. Ответьте HELP, если вам нужно связаться с нами."#,
+            r#"Время приёма изменилось"#,
+            r#"Здравствуйте, {{ patient.name.given | default(value="") }}! Время вашего приёма изменилось. Теперь он состоится {{ appointment.when }}. Ответьте Y, чтобы подтвердить, N, чтобы отменить, или R, чтобы изменить.{% if reply_url %} Или нажмите: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -91,6 +103,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"নমস্কার {{ patient.name.given | default(value="") }}, {{ appointment.when }} তারিখে আপনার অ্যাপয়েন্টমেন্ট সম্পর্কে আমরা কোনো উত্তর পাইনি। নিশ্চিত করতে Y, বাতিল করতে N অথবা পরিবর্তন করতে R লিখে উত্তর দিন।{% if reply_url %} অথবা ট্যাপ করুন: {{ reply_url }}{% endif %}"#,
             r#"আগামীকালের অ্যাপয়েন্টমেন্ট"#,
             r#"অনুস্মারক: আপনার অ্যাপয়েন্টমেন্ট {{ appointment.when }} তারিখে। আমাদের সঙ্গে কথা বলতে চাইলে HELP লিখে উত্তর দিন।"#,
+            r#"অ্যাপয়েন্টমেন্টের সময় পরিবর্তন হয়েছে"#,
+            r#"নমস্কার {{ patient.name.given | default(value="") }}, আপনার অ্যাপয়েন্টমেন্টের সময় পরিবর্তন হয়েছে। এটি এখন {{ appointment.when }} তারিখে। নিশ্চিত করতে Y, বাতিল করতে N অথবা পরিবর্তন করতে R লিখে উত্তর দিন।{% if reply_url %} অথবা ট্যাপ করুন: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -103,6 +117,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"Halo {{ patient.name.given | default(value="") }}, kami belum menerima balasan mengenai janji temu Anda pada {{ appointment.when }}. Balas Y untuk mengonfirmasi, N untuk membatalkan, atau R untuk mengubahnya.{% if reply_url %} Atau ketuk: {{ reply_url }}{% endif %}"#,
             r#"Janji temu besok"#,
             r#"Pengingat: janji temu Anda pada {{ appointment.when }}. Balas HELP jika Anda perlu berbicara dengan kami."#,
+            r#"Waktu janji temu berubah"#,
+            r#"Halo {{ patient.name.given | default(value="") }}, waktu janji temu Anda telah berubah. Sekarang menjadi {{ appointment.when }}. Balas Y untuk mengonfirmasi, N untuk membatalkan, atau R untuk mengubahnya.{% if reply_url %} Atau ketuk: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -115,6 +131,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"{{ patient.name.given | default(value="") }}様、{{ appointment.when }}のご予約について、まだご返信をいただいておりません。確認は Y、キャンセルは N、変更は R を返信してください。{% if reply_url %} またはこちらをタップ: {{ reply_url }}{% endif %}"#,
             r#"明日のご予約"#,
             r#"お知らせ：ご予約は{{ appointment.when }}です。お問い合わせは HELP を返信してください。"#,
+            r#"ご予約日時の変更"#,
+            r#"{{ patient.name.given | default(value="") }}様、ご予約の日時が変更されました。新しい日時は{{ appointment.when }}です。確認は Y、キャンセルは N、変更は R を返信してください。{% if reply_url %} またはこちらをタップ: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -127,6 +145,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"{{ patient.name.given | default(value="") }}님, {{ appointment.when }} 예약에 대한 회신을 받지 못했습니다. 확인은 Y, 취소는 N, 변경은 R로 회신해 주십시오.{% if reply_url %} 또는 누르기: {{ reply_url }}{% endif %}"#,
             r#"내일 예약"#,
             r#"알림: 예약은 {{ appointment.when }}입니다. 문의가 필요하시면 HELP로 회신해 주십시오."#,
+            r#"예약 시간 변경"#,
+            r#"{{ patient.name.given | default(value="") }}님, 예약 시간이 변경되었습니다. 새 예약 시간은 {{ appointment.when }}입니다. 확인은 Y, 취소는 N, 변경은 R로 회신해 주십시오.{% if reply_url %} 또는 누르기: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -139,6 +159,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"Hujambo {{ patient.name.given | default(value="") }}, hatujapata jibu kuhusu miadi yako tarehe {{ appointment.when }}. Jibu Y kuthibitisha, N kughairi au R kubadilisha.{% if reply_url %} Au bofya: {{ reply_url }}{% endif %}"#,
             r#"Miadi ya kesho"#,
             r#"Ukumbusho: miadi yako ni tarehe {{ appointment.when }}. Jibu HELP ikiwa unahitaji kuzungumza nasi."#,
+            r#"Muda wa miadi umebadilika"#,
+            r#"Hujambo {{ patient.name.given | default(value="") }}, muda wa miadi yako umebadilika. Sasa ni tarehe {{ appointment.when }}. Jibu Y kuthibitisha, N kughairi au R kubadilisha.{% if reply_url %} Au bofya: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -151,6 +173,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"Hej {{ patient.name.given | default(value="") }}, vi har inte fått något svar om din bokade tid den {{ appointment.when }}. Svara Y för att bekräfta, N för att avboka eller R för att ändra.{% if reply_url %} Eller tryck: {{ reply_url }}{% endif %}"#,
             r#"Bokad tid i morgon"#,
             r#"Påminnelse: din bokade tid är den {{ appointment.when }}. Svara HELP om du behöver prata med oss."#,
+            r#"Din tid har ändrats"#,
+            r#"Hej {{ patient.name.given | default(value="") }}, din bokade tid har ändrats. Den nya tiden är den {{ appointment.when }}. Svara Y för att bekräfta, N för att avboka eller R för att ändra.{% if reply_url %} Eller tryck: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -163,6 +187,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"Goedendag {{ patient.name.given | default(value="") }}, wij hebben geen antwoord ontvangen over uw afspraak op {{ appointment.when }}. Antwoord Y om te bevestigen, N om te annuleren of R om te wijzigen.{% if reply_url %} Of tik op: {{ reply_url }}{% endif %}"#,
             r#"Afspraak morgen"#,
             r#"Herinnering: uw afspraak is op {{ appointment.when }}. Antwoord HELP als u contact met ons wilt opnemen."#,
+            r#"Uw afspraak is verplaatst"#,
+            r#"Goedendag {{ patient.name.given | default(value="") }}, uw afspraak is verplaatst. De nieuwe afspraak is op {{ appointment.when }}. Antwoord Y om te bevestigen, N om te annuleren of R om te wijzigen.{% if reply_url %} Of tik op: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -175,6 +201,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"Xin chào {{ patient.name.given | default(value="") }}, chúng tôi chưa nhận được phản hồi về lịch hẹn của quý vị vào {{ appointment.when }}. Trả lời Y để xác nhận, N để hủy hoặc R để thay đổi.{% if reply_url %} Hoặc nhấn: {{ reply_url }}{% endif %}"#,
             r#"Lịch hẹn ngày mai"#,
             r#"Nhắc nhở: lịch hẹn của quý vị vào {{ appointment.when }}. Trả lời HELP nếu quý vị cần nói chuyện với chúng tôi."#,
+            r#"Lịch hẹn đã thay đổi"#,
+            r#"Xin chào {{ patient.name.given | default(value="") }}, thời gian lịch hẹn của quý vị đã thay đổi. Lịch hẹn mới là vào {{ appointment.when }}. Trả lời Y để xác nhận, N để hủy hoặc R để thay đổi.{% if reply_url %} Hoặc nhấn: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -187,6 +215,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"Guten Tag {{ patient.name.given | default(value="") }}, wir haben noch keine Antwort zu Ihrem Termin am {{ appointment.when }} erhalten. Antworten Sie mit Y zum Bestätigen, N zum Absagen oder R zum Ändern.{% if reply_url %} Oder tippen Sie: {{ reply_url }}{% endif %}"#,
             r#"Termin morgen"#,
             r#"Erinnerung: Ihr Termin ist am {{ appointment.when }}. Antworten Sie mit HELP, wenn Sie mit uns sprechen möchten."#,
+            r#"Ihr Termin wurde verschoben"#,
+            r#"Guten Tag {{ patient.name.given | default(value="") }}, Ihr Termin wurde verschoben. Er ist jetzt am {{ appointment.when }}. Antworten Sie mit Y zum Bestätigen, N zum Absagen oder R zum Ändern.{% if reply_url %} Oder tippen Sie: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -199,6 +229,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"Olá {{ patient.name.given | default(value="") }}, não recebemos resposta sobre a sua consulta em {{ appointment.when }}. Responda Y para confirmar, N para cancelar ou R para alterar.{% if reply_url %} Ou toque em: {{ reply_url }}{% endif %}"#,
             r#"Consulta amanhã"#,
             r#"Lembrete: a sua consulta é em {{ appointment.when }}. Responda HELP se precisar de falar connosco."#,
+            r#"A sua consulta mudou de horário"#,
+            r#"Olá {{ patient.name.given | default(value="") }}, o horário da sua consulta mudou. Agora é em {{ appointment.when }}. Responda Y para confirmar, N para cancelar ou R para alterar.{% if reply_url %} Ou toque em: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -211,6 +243,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"السلام علیکم {{ patient.name.given | default(value="") }}، {{ appointment.when }} کو آپ کی ملاقات کے بارے میں ہمیں آپ کا جواب نہیں ملا۔ تصدیق کے لیے Y، منسوخی کے لیے N یا تبدیلی کے لیے R بھیجیں۔{% if reply_url %} یا ٹیپ کریں: {{ reply_url }}{% endif %}"#,
             r#"کل کی ملاقات"#,
             r#"یاد دہانی: آپ کی ملاقات {{ appointment.when }} کو ہے۔ ہم سے بات کرنے کے لیے HELP بھیجیں۔"#,
+            r#"ملاقات کا وقت بدل گیا ہے"#,
+            r#"السلام علیکم {{ patient.name.given | default(value="") }}، آپ کی ملاقات کا وقت بدل گیا ہے۔ اب یہ {{ appointment.when }} کو ہے۔ تصدیق کے لیے Y، منسوخی کے لیے N یا تبدیلی کے لیے R بھیجیں۔{% if reply_url %} یا ٹیپ کریں: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -223,6 +257,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"Goddag {{ patient.name.given | default(value="") }}, vi har ikke fået svar om din aftale den {{ appointment.when }}. Svar Y for at bekræfte, N for at aflyse eller R for at ændre.{% if reply_url %} Eller tryk: {{ reply_url }}{% endif %}"#,
             r#"Aftale i morgen"#,
             r#"Påmindelse: din aftale er den {{ appointment.when }}. Svar HELP, hvis du har brug for at tale med os."#,
+            r#"Din aftale er flyttet"#,
+            r#"Goddag {{ patient.name.given | default(value="") }}, din aftale er flyttet. Den er nu den {{ appointment.when }}. Svar Y for at bekræfte, N for at aflyse eller R for at ændre.{% if reply_url %} Eller tryk: {{ reply_url }}{% endif %}"#,
         ],
     ),
     (
@@ -235,6 +271,8 @@ const TABLE: &[(&str, Words)] = &[
             r#"Buongiorno {{ patient.name.given | default(value="") }}, non abbiamo ricevuto risposta riguardo al Suo appuntamento del {{ appointment.when }}. Risponda Y per confermare, N per annullare o R per modificare.{% if reply_url %} Oppure tocchi: {{ reply_url }}{% endif %}"#,
             r#"Appuntamento domani"#,
             r#"Promemoria: il Suo appuntamento è il {{ appointment.when }}. Risponda HELP se ha bisogno di parlare con noi."#,
+            r#"L'orario dell'appuntamento è cambiato"#,
+            r#"Buongiorno {{ patient.name.given | default(value="") }}, l'orario del Suo appuntamento è cambiato. Ora è il {{ appointment.when }}. Risponda Y per confermare, N per annullare o R per modificare.{% if reply_url %} Oppure tocchi: {{ reply_url }}{% endif %}"#,
         ],
     ),
 ];
@@ -247,6 +285,7 @@ pub(super) fn translated(name: &str, lang: &str) -> Option<(&'static str, &'stat
         "slot_offer" => Some((w[2], w[3])),
         "appointment_reminder_second" => Some((w[0], w[4])),
         "appointment_reminder_final" => Some((w[5], w[6])),
+        super::MOVED_TEMPLATE_NAME => Some((w[7], w[8])),
         _ => None,
     }
 }

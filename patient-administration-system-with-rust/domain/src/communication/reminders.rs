@@ -9,13 +9,17 @@ pub mod wording;
 /// Name administrators edit to change the reminder wording.
 pub const REMINDER_TEMPLATE_NAME: &str = "appointment_reminder";
 
+/// Tells a patient that another system moved their appointment (FR-265).
+pub const MOVED_TEMPLATE_NAME: &str = "appointment_moved";
+
 /// Every message the server has wording of its own for: the reminder, the two later steps of the reminder
-/// ladder, and the offer of a freed slot.
-pub const BUILT_IN_TEMPLATE_NAMES: [&str; 4] = [
+/// ladder, the offer of a freed slot, and the notice of a move.
+pub const BUILT_IN_TEMPLATE_NAMES: [&str; 5] = [
     REMINDER_TEMPLATE_NAME,
     "appointment_reminder_second",
     "appointment_reminder_final",
     "slot_offer",
+    MOVED_TEMPLATE_NAME,
 ];
 
 /// The wording a missing variant starts with: `(subject, body)`, by message and language. **The Welsh is
@@ -56,6 +60,14 @@ pub fn default_wording(name: &str, locale: &str) -> Option<(&'static str, &'stat
         ("appointment_reminder_final", "cy") => Some((
             "Apwyntiad yfory",
             "Nodyn atgoffa: mae eich apwyntiad ar {{ appointment.when }}. Atebwch CYMORTH os oes angen siarad â ni.",
+        )),
+        (MOVED_TEMPLATE_NAME, "en") => Some((
+            "Your appointment has moved",
+            "Hello {{ patient.name.given | default(value=\"\") }}, your appointment has moved. It is now on {{ appointment.when }}. Reply Y to confirm, N to cancel or R to change it.{% if reply_url %} Or tap: {{ reply_url }}{% endif %}",
+        )),
+        (MOVED_TEMPLATE_NAME, "cy") => Some((
+            "Mae eich apwyntiad wedi symud",
+            "Helo {{ patient.name.given | default(value=\"\") }}, mae eich apwyntiad wedi symud. Mae bellach ar {{ appointment.when }}. Atebwch IE i gadarnhau, NA i ganslo neu NEWID i'w newid.{% if reply_url %} Neu tapiwch: {{ reply_url }}{% endif %}",
         )),
         _ => wording::translated(name, lang.as_str()),
     }

@@ -843,33 +843,33 @@ mod tests {
         assert_eq!(extract_bed_code_from_pv1(&pv1).as_deref(), Some("BED1"));
     }
 
-    /// FR-264, on both days the clocks change in Great Britain in 2027 (28 March and 31 October).
+    /// FR-264, on both days the clocks change in France in 2027 (28 March and 31 October).
     #[test]
     fn a_time_with_no_offset_is_local_and_the_clock_changes_are_decided() {
-        let london = || jiff::tz::TimeZone::get("Europe/London").ok();
-        let read = |raw: &str| parse_datetime_in(raw, london).map(|t| t.to_string());
+        let paris = || jiff::tz::TimeZone::get("Europe/Paris").ok();
+        let read = |raw: &str| parse_datetime_in(raw, paris).map(|t| t.to_string());
         for (raw, utc) in [
-            ("202707010930", "2027-07-01T08:30:00Z"),
-            ("20270701093000", "2027-07-01T08:30:00Z"),
-            ("202712010930", "2027-12-01T09:30:00Z"),
-            ("20270701", "2027-06-30T23:00:00Z"),
+            ("202707010930", "2027-07-01T07:30:00Z"),
+            ("20270701093000", "2027-07-01T07:30:00Z"),
+            ("202712010930", "2027-12-01T08:30:00Z"),
+            ("20270701", "2027-06-30T22:00:00Z"),
             // Its own offset wins.
             ("202707010930+0000", "2027-07-01T09:30:00Z"),
             ("202707010930-0500", "2027-07-01T14:30:00Z"),
             // Fractions of a second.
-            ("20270701093000.5", "2027-07-01T08:30:00.5Z"),
+            ("20270701093000.5", "2027-07-01T07:30:00.5Z"),
             ("20270701093000.1234+0100", "2027-07-01T08:30:00.1234Z"),
             // Either side of the hour that does not exist, and the hour that comes twice: the first.
-            ("202703280059", "2027-03-28T00:59:00Z"),
-            ("202703280200", "2027-03-28T01:00:00Z"),
-            ("202710310130", "2027-10-31T00:30:00Z"),
-            ("202710310200", "2027-10-31T02:00:00Z"),
+            ("202703280159", "2027-03-28T00:59:00Z"),
+            ("202703280300", "2027-03-28T01:00:00Z"),
+            ("202710310230", "2027-10-31T00:30:00Z"),
+            ("202710310300", "2027-10-31T02:00:00Z"),
         ] {
             assert_eq!(read(raw).as_deref(), Some(utc), "{raw}");
         }
         for raw in [
-            "202703280100",
-            "20270328013000",
+            "202703280200",
+            "20270328023000",
             "20270701093000.",
             "20270701093000.12345",
             "202707010930.5",

@@ -28,6 +28,16 @@ impl SchedulingService {
             .log_warn("in-process event");
     }
 
+    /// After an appointment was moved in place: its ride was for the old time (FR-86). The patient gets a new one when
+    /// they confirm the new time.
+    pub(crate) async fn publish_moved(&self, appointment_id: Uuid) {
+        if let Some(t) = self.transport()
+            && let Err(e) = t.on_cancelled(appointment_id).await
+        {
+            tracing::warn!(target: "pas::transport", "transport cancel failed: {e}");
+        }
+    }
+
     pub(crate) async fn publish_cancelled(&self, appt: &Appointment) {
         // The freed slot is offered to the next patient on standby, when offers are switched on (PILOT-8).
         if let Some(b) = self.backfill()
