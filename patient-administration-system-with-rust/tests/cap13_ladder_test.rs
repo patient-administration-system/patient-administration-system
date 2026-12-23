@@ -266,16 +266,27 @@ async fn a_silent_patient_climbs_the_whole_ladder_whatever_a_score_might_say() {
     // The person phones and records it; it leaves the list.
     let id: Uuid = calls[0].0;
     assert!(
-        l.complete_call(id, "reached", Some("nurse-1"))
-            .await
-            .unwrap()
+        l.complete_call(
+            id,
+            "reached",
+            &UserContext {
+                user_id: Some("nurse-1".into()),
+                ..UserContext::default()
+            }
+        )
+        .await
+        .unwrap()
     );
     assert!(
-        !l.complete_call(id, "reached", None).await.unwrap(),
+        !l.complete_call(id, "reached", &UserContext::system())
+            .await
+            .unwrap(),
         "only once"
     );
     assert!(
-        l.complete_call(id, "shrugged", None).await.is_err(),
+        l.complete_call(id, "shrugged", &UserContext::system())
+            .await
+            .is_err(),
         "an unknown outcome is refused"
     );
     assert!(w.open_calls().await.iter().all(|(t, _)| *t != id));

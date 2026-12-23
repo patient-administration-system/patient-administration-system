@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::Error;
 use crate::api::rest::AppState;
 use crate::api::rest::handlers::ok_json;
-use crate::api::rest::handlers::{HandlerResult, error_to_response};
+use crate::api::rest::handlers::{HandlerResult, error_to_response, request_audit_ctx};
 use crate::api::rest::upstream_proxy::user_context_from_headers;
 use crate::db::repositories::audit::UserContext as RepoUserContext;
 use crate::reply_links::LinkAction;
@@ -185,12 +185,8 @@ pub async fn call_outcome(
     Path(id): Path<Uuid>,
     Json(b): Json<CallOutcomeBody>,
 ) -> HandlerResult {
-    let uc = user_context_from_headers(&headers);
-    match state
-        .ladder
-        .complete_call(id, &b.outcome, uc.user_id.as_deref())
-        .await
-    {
+    let ctx = request_audit_ctx(&headers);
+    match state.ladder.complete_call(id, &b.outcome, &ctx).await {
         Ok(true) => ok_json(CallHandled { handled: true }),
         Ok(false) => error_to_response(Error::not_found("no open call task with that id")),
         Err(e) => error_to_response(e),

@@ -99,15 +99,15 @@ impl VirtualVisitService {
             approved_by,
             "a service can go virtual only when a named clinician approves it (approved_by)",
         )?;
-        self.db
-            .run(Stmt::new(
-                "INSERT INTO virtual_ok_services (service_type, approved_by) VALUES ($1,$2) \
+        let txn = self.db.begin_txn().await?;
+        txn.run(Stmt::new(
+            "INSERT INTO virtual_ok_services (service_type, approved_by) VALUES ($1,$2) \
                  ON CONFLICT (service_type) DO UPDATE SET approved_by = $2, approved_at = now()",
-                [service_type.into(), approved_by.into()],
-            ))
-            .await?;
+            [service_type.into(), approved_by.into()],
+        ))
+        .await?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "virtual_ok_service",
             Uuid::new_v5(&Uuid::NAMESPACE_OID, service_type.as_bytes()),
             "approved",
@@ -116,6 +116,7 @@ impl VirtualVisitService {
             ctx,
         )
         .await?;
+        txn.commit().await?;
         self.list_services()
             .await?
             .into_iter()
@@ -124,8 +125,8 @@ impl VirtualVisitService {
     }
 
     pub async fn remove_service(&self, service_type: &str, ctx: &UserContext) -> Result<()> {
-        let r = self
-            .db
+        let txn = self.db.begin_txn().await?;
+        let r = txn
             .run(Stmt::new(
                 "DELETE FROM virtual_ok_services WHERE service_type = $1",
                 [service_type.trim().into()],
@@ -137,7 +138,7 @@ impl VirtualVisitService {
             )));
         }
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "virtual_ok_service",
             Uuid::new_v5(&Uuid::NAMESPACE_OID, service_type.trim().as_bytes()),
             "removed",
@@ -145,7 +146,9 @@ impl VirtualVisitService {
             Some(serde_json::json!({ "service_type": service_type.trim() })),
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
 
     pub async fn list_services(&self) -> Result<Vec<ApprovedService>> {

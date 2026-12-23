@@ -14,6 +14,8 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **No change is kept without its audit row (FND-28).** Every change a call makes is written in one transaction with its audit row, and is refused if that row cannot be written. These now have a row and had none: the outcome of a staff call, an offer turned down or missed, a STOP or START held against a number, a text received, a tolerance alert raised or cleared, and a request to recalculate the no-show scores. A deprivation lookup is loaded whole or not at all. A test calls every route that changes something, so a new one cannot be left out.
+
 - **Privacy fix, the record of who read what (FR-190, FR-196; FND-31, FND-37).** Standby, the attendees of a slot, a ward's overview and other answers that name people below the first level wrote no read-audit row. Any answer with a `person_id` in it now does. Pointing at a link in the web pages no longer loads, and records a read of, a record nobody opened.
 - **Privacy fix, the subject access export (FR-238; FND-29).** It gave out the token hash of a slot offer and left out opt-outs held against a phone number, reminder steps, print batches, freed slots and the audit of the person's appointments and letters. It now fails, rather than leave opt-outs out, when person-service cannot be reached. **Exports already given may be incomplete.**
 - **Privacy fix, disclosures (FR-239; FND-110).** An address sent to a transport provider that then refused the ride is listed.

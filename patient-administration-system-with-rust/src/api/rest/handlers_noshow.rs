@@ -213,8 +213,12 @@ pub struct Recalculated {
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
 )]
-pub async fn recalculate(State(state): State<AppState>) -> HandlerResult {
-    match state.noshow.recalculate_all().await {
+pub async fn recalculate(State(state): State<AppState>, headers: HeaderMap) -> HandlerResult {
+    match state
+        .noshow
+        .recalculate_all(&request_audit_ctx(&headers))
+        .await
+    {
         Ok(assessed) => ok_json(Recalculated { assessed }),
         Err(e) => error_to_response(e),
     }

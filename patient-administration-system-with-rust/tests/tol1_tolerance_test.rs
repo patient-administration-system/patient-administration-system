@@ -516,9 +516,17 @@ async fn a_red_measure_opens_one_alert_that_closes_when_it_recovers() {
     };
 
     // Red: an alert opens, once, however many times it is checked.
-    let first = s.tolerance.evaluate(30).await.unwrap();
+    let first = s
+        .tolerance
+        .evaluate(30, &UserContext::system())
+        .await
+        .unwrap();
     assert!(first.raised >= 1 && first.open >= 1);
-    let again = s.tolerance.evaluate(30).await.unwrap();
+    let again = s
+        .tolerance
+        .evaluate(30, &UserContext::system())
+        .await
+        .unwrap();
     let open = mine_alerts(true).await;
     assert_eq!(open.len(), 1, "one alert, not one per check");
     assert!(again.raised == 0 || again.raised < first.raised);
@@ -575,7 +583,11 @@ async fn a_red_measure_opens_one_alert_that_closes_when_it_recovers() {
         )
         .await
         .unwrap();
-    let done = s.tolerance.evaluate(30).await.unwrap();
+    let done = s
+        .tolerance
+        .evaluate(30, &UserContext::system())
+        .await
+        .unwrap();
     assert!(done.cleared >= 1);
     assert!(mine_alerts(true).await.is_empty());
     let all = mine_alerts(false).await;
@@ -587,7 +599,10 @@ async fn a_red_measure_opens_one_alert_that_closes_when_it_recovers() {
         .reset("slot_utilisation", &mine, &sys())
         .await
         .unwrap();
-    s.tolerance.evaluate(30).await.unwrap();
+    s.tolerance
+        .evaluate(30, &UserContext::system())
+        .await
+        .unwrap();
     assert_eq!(mine_alerts(false).await.len(), 2);
     assert_eq!(mine_alerts(true).await.len(), 1);
     reset_all(&s).await;
@@ -713,7 +728,10 @@ async fn a_status_or_alert_list_cut_short_says_so_and_keeps_what_is_red() {
         .unwrap();
     idle_service(&s).await;
     idle_service(&s).await;
-    s.tolerance.evaluate(30).await.unwrap();
+    s.tolerance
+        .evaluate(30, &UserContext::system())
+        .await
+        .unwrap();
     let app = patient_administration_system::api::rest::router(s.clone());
     let get = |uri: &'static str| {
         let app = app.clone();

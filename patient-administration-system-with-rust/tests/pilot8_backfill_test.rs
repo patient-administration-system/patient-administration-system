@@ -186,7 +186,7 @@ async fn offers_go_in_standby_order_one_at_a_time_and_move_on_when_declined_or_e
     );
 
     // p1 declines: p2 is offered at once.
-    w.svc.decline(&t1).await.unwrap();
+    w.svc.decline(&t1, &UserContext::system()).await.unwrap();
     assert_eq!(w.statuses(release).await, ["declined", "open"]);
 
     // p2's offer runs out: the scan expires it and offers p3.
@@ -288,7 +288,7 @@ async fn an_expired_offer_cannot_be_accepted_and_is_time_limited() {
     w.expire_live_offer(release).await;
     assert_eq!(w.svc.info(&token).await.unwrap().state, "expired");
     assert!(w.svc.accept(&token, &sys()).await.is_err());
-    assert!(w.svc.decline(&token).await.is_err());
+    assert!(w.svc.decline(&token, &UserContext::system()).await.is_err());
 }
 
 #[tokio::test]

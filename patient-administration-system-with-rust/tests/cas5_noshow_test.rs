@@ -131,7 +131,12 @@ async fn it_is_off_until_it_is_switched_on_and_a_named_person_has_approved_fairn
             .to_string()
             .contains("switched off")
     );
-    assert!(s.noshow.recalculate_all().await.is_err());
+    assert!(
+        s.noshow
+            .recalculate_all(&UserContext::system())
+            .await
+            .is_err()
+    );
     assert!(s.noshow.priority_list(10).await.is_err());
 
     set("PAS_NOSHOW_SCORE", "true");
@@ -284,8 +289,16 @@ async fn a_new_booking_gets_a_probability_with_its_factors_and_a_rerun_the_same_
     // A rerun the same day returns the same assessment, not a new one.
     let again = s.noshow.for_appointment(a.id).await.unwrap();
     assert_eq!(again.computed_at, shown.computed_at);
-    let n1 = s.noshow.recalculate_all().await.unwrap();
-    let n2 = s.noshow.recalculate_all().await.unwrap();
+    let n1 = s
+        .noshow
+        .recalculate_all(&UserContext::system())
+        .await
+        .unwrap();
+    let n2 = s
+        .noshow
+        .recalculate_all(&UserContext::system())
+        .await
+        .unwrap();
     assert!(n1 >= 1 && n1 == n2);
     assert_eq!(
         s.noshow.for_appointment(a.id).await.unwrap().computed_at,
@@ -400,7 +413,7 @@ async fn the_call_list_is_the_top_few_matched_to_capacity_not_a_probability_cut_
     let task: Uuid = item.task_id;
     assert!(
         s.ladder
-            .complete_call(task, "reached", Some("Nurse B"))
+            .complete_call(task, "reached", &UserContext::system())
             .await
             .unwrap()
     );

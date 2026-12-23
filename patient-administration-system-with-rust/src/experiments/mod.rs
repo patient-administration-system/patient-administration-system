@@ -262,8 +262,8 @@ impl ExperimentService {
             stopped_by,
             "stopping is done by a named person (stopped_by)",
         )?;
-        let r = self
-            .db
+        let txn = self.db.begin_txn().await?;
+        let r = txn
             .run(Stmt::new("UPDATE message_experiments SET stopped_at = now(), stopped_by = $2 WHERE id = $1 AND stopped_at IS NULL",
                 [id.into(), by.into()],
             ))
@@ -274,7 +274,7 @@ impl ExperimentService {
             ));
         }
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "message_experiment",
             id,
             "stopped",
@@ -282,7 +282,9 @@ impl ExperimentService {
             Some(serde_json::json!({ "stopped_by": by })),
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
 
     /// Experiments, newest first, up to `limit`.

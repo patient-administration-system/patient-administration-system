@@ -60,7 +60,9 @@ const AUDIT_OF_PERSON: &str = "t.entity_id = $1 \
     OR t.entity_id IN (SELECT id FROM coverages WHERE person_id = $1) \
     OR t.entity_id IN (SELECT id FROM consents WHERE person_id = $1) \
     OR t.entity_id IN (SELECT id FROM support_flags WHERE person_id = $1) \
-    OR t.entity_id IN (SELECT id FROM standby_entries WHERE person_id = $1)";
+    OR t.entity_id IN (SELECT id FROM standby_entries WHERE person_id = $1) \
+    OR t.entity_id IN (SELECT id FROM inbound_texts WHERE person_id = $1) \
+    OR t.entity_id IN (SELECT id FROM slot_offers WHERE person_id = $1)";
 
 /// Every table the export reads, in the order the answer lists them.
 pub const SOURCES: &[Source] = &[

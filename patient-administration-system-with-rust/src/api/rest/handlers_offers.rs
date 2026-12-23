@@ -62,7 +62,7 @@ pub async fn post_offer_action(
     };
     let r = match action.as_str() {
         "accept" => state.backfill.accept(&token, &ctx).await,
-        "decline" => state.backfill.decline(&token).await,
+        "decline" => state.backfill.decline(&token, &ctx).await,
         _ => Err(Error::validation("action must be accept or decline")),
     };
     match r {

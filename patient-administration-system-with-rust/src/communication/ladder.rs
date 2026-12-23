@@ -30,7 +30,7 @@
 //! and the language variant of the patient's preference.
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Pool, Stmt};
+use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use jiff::Timestamp;
 use patient_administration_system_domain::jsonx::set as json_set;
 use std::sync::Arc;
@@ -40,7 +40,7 @@ use super::CommunicationService;
 use super::reminders::{MAX_FAILED_ATTEMPTS, ReminderService};
 use crate::config::env;
 use crate::db::repositories::appointment::AppointmentRepository;
-use crate::db::repositories::audit::UserContext;
+use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::db::repositories::letter::{
     LetterRepository, delivery_channel_from_str, letter_status_from_str,
 };
@@ -691,17 +691,37 @@ impl LadderService {
     }
 
     /// A person phoned: record what happened. Returns false when the task was not open.
-    pub async fn complete_call(&self, id: Uuid, outcome: &str, by: Option<&str>) -> Result<bool> {
+    pub async fn complete_call(&self, id: Uuid, outcome: &str, ctx: &UserContext) -> Result<bool> {
         let outcome: CallOutcome = outcome.parse().map_err(|_| {
             Error::validation("outcome must be reached, no_answer, declined_help or wrong_number")
         })?;
-        let r = self
-            .db
-            .run(Stmt::new("UPDATE staff_call_tasks SET handled_at = now(), handled_by = $3, call_outcome = $2 WHERE id = $1 AND handled_at IS NULL",
-                [id.into(), outcome.as_str().into(), by.map(String::from).into()],
+        let txn = self.db.begin_txn().await?;
+        let Some(row) = txn
+            .one(Stmt::new(
+                "UPDATE staff_call_tasks SET handled_at = now(), handled_by = $3, call_outcome = $2 \
+                 WHERE id = $1 AND handled_at IS NULL RETURNING appointment_id, reason",
+                [id.into(), outcome.as_str().into(), ctx.user_id.clone().into()],
             ))
-.await?;
-        Ok(r.rows_affected() > 0)
+            .await?
+        else {
+            return Ok(false);
+        };
+        let appointment: Uuid = row.col("appointment_id")?;
+        let reason: String = row.col("reason")?;
+        AuditLogRepository::log(
+            &txn,
+            "appointment",
+            appointment,
+            "staff_call_completed",
+            None,
+            Some(
+                serde_json::json!({ "task_id": id, "reason": reason, "outcome": outcome.as_str() }),
+            ),
+            ctx,
+        )
+        .await?;
+        txn.commit().await?;
+        Ok(true)
     }
 }
 

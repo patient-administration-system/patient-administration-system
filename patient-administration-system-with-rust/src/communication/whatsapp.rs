@@ -7,7 +7,7 @@
 //! it before WhatsApp goes live (`operations/deployment.md`). STOP still silences WhatsApp whatever is
 //! recorded here (`consent`).
 
-use crate::db::sql::{Conn, Pool, Stmt};
+use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use uuid::Uuid;
 
 use crate::config::env;
@@ -80,14 +80,15 @@ impl WhatsAppService {
                 "an opt-in is recorded by a named person (recorded_by)",
             ));
         }
-        self.db
+        let txn = self.db.begin_txn().await?;
+        txn
             .run(Stmt::new("INSERT INTO whatsapp_optins (person_id, source, recorded_by) VALUES ($1,$2,$3) \
                  ON CONFLICT (person_id) DO UPDATE SET source = $2, recorded_by = $3, opted_in_at = now(), withdrawn_at = NULL",
                 [person.into(), source.into(), by.into()],
             ))
 .await?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "patient",
             person,
             "whatsapp_optin_recorded",
@@ -95,12 +96,14 @@ impl WhatsAppService {
             Some(serde_json::json!({ "source": source, "recorded_by": by })),
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
 
     pub async fn withdraw_optin(&self, person: Uuid, ctx: &UserContext) -> Result<()> {
-        let r = self
-            .db
+        let txn = self.db.begin_txn().await?;
+        let r = txn
             .run(Stmt::new("UPDATE whatsapp_optins SET withdrawn_at = now() WHERE person_id = $1 AND withdrawn_at IS NULL",
                 [person.into()],
             ))
@@ -109,7 +112,7 @@ impl WhatsAppService {
             return Err(Error::not_found("no live WhatsApp opt-in for that patient"));
         }
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "patient",
             person,
             "whatsapp_optin_withdrawn",
@@ -117,7 +120,9 @@ impl WhatsAppService {
             None,
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
 
     pub async fn approve_template(
@@ -133,8 +138,8 @@ impl WhatsAppService {
                 "a template approval needs the provider's template id and a named person (approved_by)",
             ));
         }
-        let exists = self
-            .db
+        let txn = self.db.begin_txn().await?;
+        let exists = txn
             .one(Stmt::new(
                 "SELECT 1 AS ok FROM letter_templates WHERE id = $1",
                 [template.into()],
@@ -143,14 +148,14 @@ impl WhatsAppService {
         if exists.is_none() {
             return Err(Error::not_found(format!("letter template {template}")));
         }
-        self.db
+        txn
             .run(Stmt::new("INSERT INTO whatsapp_template_approvals (template_id, provider_template_id, approved_by) VALUES ($1,$2,$3) \
                  ON CONFLICT (template_id) DO UPDATE SET provider_template_id = $2, approved_by = $3, approved_at = now(), revoked_at = NULL",
                 [template.into(), pid.into(), by.into()],
             ))
 .await?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "letter_template",
             template,
             "whatsapp_approved",
@@ -158,12 +163,14 @@ impl WhatsAppService {
             Some(serde_json::json!({ "provider_template_id": pid, "approved_by": by })),
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
 
     pub async fn revoke_template(&self, template: Uuid, ctx: &UserContext) -> Result<()> {
-        let r = self
-            .db
+        let txn = self.db.begin_txn().await?;
+        let r = txn
             .run(Stmt::new("UPDATE whatsapp_template_approvals SET revoked_at = now() WHERE template_id = $1 AND revoked_at IS NULL",
                 [template.into()],
             ))
@@ -174,7 +181,7 @@ impl WhatsAppService {
             ));
         }
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "letter_template",
             template,
             "whatsapp_approval_revoked",
@@ -182,6 +189,8 @@ impl WhatsAppService {
             None,
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
 }

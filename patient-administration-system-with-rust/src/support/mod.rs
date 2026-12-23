@@ -6,7 +6,7 @@
 //! scores, ranks, penalises or suppresses contact. Resolving a flag needs a named person and an outcome.
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Pool, Stmt};
+use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use jiff::Timestamp;
 use serde::Serialize;
 use uuid::Uuid;
@@ -74,7 +74,8 @@ impl SupportService {
         )?;
         check_reason_code(reason_code)?;
         let id = Uuid::new_v4();
-        self.db
+        let txn = self.db.begin_txn().await?;
+        txn
             .run(Stmt::new("INSERT INTO support_flags (id, person_id, appointment_id, kind, reason_code, created_by) \
                  VALUES ($1,$2,$3,$4,$5,$6)",
                 [
@@ -88,7 +89,7 @@ impl SupportService {
             ))
 .await?;
         AuditLogRepository::log_with(
-            &self.db,
+            &txn,
             "support_flag",
             id,
             "raised",
@@ -99,6 +100,7 @@ impl SupportService {
             ctx,
         )
         .await?;
+        txn.commit().await?;
         Ok(id)
     }
 
@@ -146,8 +148,8 @@ impl SupportService {
             resolved_by,
             "a flag is resolved by a named person (resolved_by)",
         )?;
-        let r = self
-            .db
+        let txn = self.db.begin_txn().await?;
+        let r = txn
             .run(Stmt::new(
                 "UPDATE support_flags SET resolved_at = now(), resolved_by = $3, outcome = $2 \
                  WHERE id = $1 AND resolved_at IS NULL",
@@ -158,7 +160,7 @@ impl SupportService {
             return Err(Error::conflict("that support flag is not open"));
         }
         AuditLogRepository::log_with(
-            &self.db,
+            &txn,
             "support_flag",
             id,
             "resolved",
@@ -168,7 +170,9 @@ impl SupportService {
             None,
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
 }
 

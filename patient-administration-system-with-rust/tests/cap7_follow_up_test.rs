@@ -593,8 +593,9 @@ async fn a_second_request_after_the_call_was_closed_is_a_new_call() {
     assert_eq!(first.len(), 1, "one waiting call is enough");
     let done =
         w.s.ladder
-            .complete_call(first[0].0, "no_answer", Some("Nurse B"));
-    assert!(done.await.unwrap());
+            .complete_call(first[0].0, "no_answer", &UserContext::system())
+            .await;
+    assert!(done.unwrap());
     assert!(w.patient_cancels(&a).await);
     let now = calls().await;
     assert_eq!(now.iter().map(|c| c.1).collect::<Vec<_>>(), [false, true]);

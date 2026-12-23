@@ -405,7 +405,7 @@ fn spawn_tolerance(jobs: &mut Jobs, state: &AppState) -> Result<()> {
             move || {
                 let tolerance = tolerance.clone();
                 async move {
-                    let e = tolerance.evaluate(30).await?;
+                    let e = tolerance.evaluate(30, &patient_administration_system::db::repositories::audit::UserContext::system()).await?;
                     tracing::info!(
                         target: "pas::tolerance",
                         raised = e.raised,
@@ -432,7 +432,7 @@ fn spawn_noshow(jobs: &mut Jobs, state: &AppState) -> Result<()> {
             async move {
                 // A refusal here is the gate working (no approved reviews, or the clinic is not live), not a
                 // fault, so it is not counted as a failed tick.
-                match noshow.recalculate_all().await {
+                match noshow.recalculate_all(&patient_administration_system::db::repositories::audit::UserContext::system()).await {
                     Ok(n) => {
                         tracing::info!(target: "pas::noshow", assessed = n, "no-show pass complete");
                     }

@@ -170,25 +170,67 @@ pub async fn record_choice(
     source: OptOutSource,
     ctx: &UserContext,
 ) -> Result<bool> {
-    let subject = person_subject(person);
+    record_for(
+        db,
+        &person_subject(person),
+        ("patient", person),
+        choice,
+        source,
+        ctx,
+    )
+    .await
+}
+
+/// The same for a number or email address, whoever it belongs to. The audit row names it by a digest: the address is in
+/// `message_optouts` or `message_kind_refusals`, not in the log.
+pub async fn record_address_choice(
+    db: &Pool,
+    address: &str,
+    choice: Choice,
+    source: OptOutSource,
+    ctx: &UserContext,
+) -> Result<bool> {
+    let id = Uuid::new_v5(
+        &Uuid::NAMESPACE_OID,
+        address.trim().to_lowercase().as_bytes(),
+    );
+    record_for(
+        db,
+        &address_subject(address),
+        ("contact_address", id),
+        choice,
+        source,
+        ctx,
+    )
+    .await
+}
+
+async fn record_for(
+    db: &Pool,
+    subject: &str,
+    (entity, id): (&str, Uuid),
+    choice: Choice,
+    source: OptOutSource,
+    ctx: &UserContext,
+) -> Result<bool> {
     let by = ctx.user_id.as_deref();
     let txn = db.begin_txn().await?;
     let (changed, action, what) = match choice {
         Choice::Stop(ch) => {
-            record_optout(&txn, &subject, ch, source, by).await?;
+            record_optout(&txn, subject, ch, source, by).await?;
             (true, "opt_out", ("channel", ch.as_str()))
         }
         Choice::Resume(ch) => (
-            resume(&txn, &subject, ch).await?,
+            resume(&txn, subject, ch).await?,
             "opt_out_lifted",
             ("channel", ch.as_str()),
         ),
         Choice::RefuseKind(kind) => {
-            refuse_kind(&txn, &subject, kind, source, by).await?;
+            refuse_kind(&txn, subject, kind, source, by).await?;
             (true, "message_kind_refused", ("kind", kind.as_str()))
         }
         Choice::AcceptKind(kind) => (
-            resume_kind(&txn, &subject, kind).await?,
+            resume_kind(&txn, subject, kind).await?,
             "message_kind_refusal_lifted",
             ("kind", kind.as_str()),
         ),
@@ -198,8 +240,8 @@ pub async fn record_choice(
     }
     AuditLogRepository::log(
         &txn,
-        "patient",
-        person,
+        entity,
+        id,
         action,
         None,
         Some(serde_json::json!({ (what.0): what.1, "source": source.as_str() })),

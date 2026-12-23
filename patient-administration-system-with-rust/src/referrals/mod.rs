@@ -194,8 +194,8 @@ impl ReferralService {
         }
         let id = Uuid::new_v4();
         let received = n.received_at.unwrap_or_else(jiff::Timestamp::now);
-        let made = self
-            .db
+        let txn = self.db.begin_txn().await?;
+        let made = txn
             .run(Stmt::new("INSERT INTO referrals (id, person_id, referring_worker_id, target_service, reason, received_at, created_at, \
                                         source, external_ref, status) \
                  VALUES ($1,$2,$3,$4,$5,$6,now(),$7,$8,'received') ON CONFLICT DO NOTHING",
@@ -213,8 +213,7 @@ impl ReferralService {
 .await?;
         if made.rows_affected() == 0 {
             // The same (source, external_ref) was received before.
-            let r = self
-                .db
+            let r = txn
                 .one(Stmt::new(
                     format!(
                         "SELECT {COLS} FROM referrals r WHERE r.source = $1 AND r.external_ref = $2"
@@ -232,7 +231,7 @@ impl ReferralService {
             return Ok((existing, true));
         }
         AuditLogRepository::log_with(
-            &self.db,
+            &txn,
             "referral",
             id,
             "received",
@@ -243,6 +242,7 @@ impl ReferralService {
             ctx,
         )
         .await?;
+        txn.commit().await?;
         Ok((self.get(id).await?, false))
     }
 

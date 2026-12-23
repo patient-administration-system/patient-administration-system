@@ -10,7 +10,7 @@
 //! no-show path returns the waiting-list entry to `waiting`, as it always has.
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Pool, Stmt};
+use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
 use uuid::Uuid;
@@ -203,15 +203,15 @@ impl FollowUpService {
             approved_by,
             "a follow-up policy needs a named clinician's approval (approved_by)",
         )?;
-        self.db
-            .run(Stmt::new(
-                "INSERT INTO follow_up_policies (service_type, approved_by) VALUES ($1,$2) \
+        let txn = self.db.begin_txn().await?;
+        txn.run(Stmt::new(
+            "INSERT INTO follow_up_policies (service_type, approved_by) VALUES ($1,$2) \
                  ON CONFLICT (service_type) DO UPDATE SET approved_by = $2, approved_at = now()",
-                [service_type.into(), approved_by.into()],
-            ))
-            .await?;
+            [service_type.into(), approved_by.into()],
+        ))
+        .await?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "follow_up_policy",
             Uuid::new_v5(&Uuid::NAMESPACE_OID, service_type.as_bytes()),
             "approved",
@@ -220,6 +220,7 @@ impl FollowUpService {
             ctx,
         )
         .await?;
+        txn.commit().await?;
         self.policies()
             .await?
             .into_iter()
@@ -291,8 +292,8 @@ impl FollowUpService {
             closed_by,
             "a follow-up is closed by a named person (closed_by)",
         )?;
-        let row = self
-            .db
+        let txn = self.db.begin_txn().await?;
+        let row = txn
             .one(Stmt::new(
                 "UPDATE follow_up_tasks SET outcome = $2, closed_by = $3, closed_at = now() \
                  WHERE id = $1 AND closed_at IS NULL RETURNING appointment_id",
@@ -304,7 +305,7 @@ impl FollowUpService {
         };
         let appointment_id: Uuid = row.col("appointment_id")?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "appointment",
             appointment_id,
             "follow_up_task_closed",
@@ -312,7 +313,9 @@ impl FollowUpService {
             Some(serde_json::json!({ "task_id": id, "outcome": outcome.as_str(), "closed_by": closed_by })),
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
 }
 

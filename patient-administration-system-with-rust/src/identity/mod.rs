@@ -152,8 +152,8 @@ impl IdentityService {
             revoked_by,
             "revoking is done by a named person (revoked_by)",
         )?;
-        let row = self
-            .db
+        let txn = self.db.begin_txn().await?;
+        let row = txn
             .one(Stmt::new(
                 "UPDATE identity_proofings SET revoked_at = now(), revoked_by = $2 \
                  WHERE subject = $1 AND revoked_at IS NULL RETURNING person_id",
@@ -163,7 +163,7 @@ impl IdentityService {
             .ok_or_else(|| Error::not_found("no live identity proofing for that account"))?;
         let person_id: Uuid = row.col("person_id")?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "patient",
             person_id,
             "identity_proofing_revoked",
@@ -171,7 +171,9 @@ impl IdentityService {
             Some(serde_json::json!({ "revoked_by": by })),
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
 
     /// Is this account proofed as exactly this patient?

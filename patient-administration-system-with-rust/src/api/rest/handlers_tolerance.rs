@@ -180,9 +180,11 @@ pub async fn status(State(state): State<AppState>, Query(q): Query<StatusQuery>)
 )]
 pub async fn evaluate(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Query(q): Query<StatusQuery>,
 ) -> HandlerResult {
-    match state.tolerance.evaluate(q.days.unwrap_or(30)).await {
+    let ctx = request_audit_ctx(&headers);
+    match state.tolerance.evaluate(q.days.unwrap_or(30), &ctx).await {
         Ok(v) => ok_json(v),
         Err(e) => error_to_response(e),
     }

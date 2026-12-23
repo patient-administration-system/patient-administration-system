@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Stmt};
+use crate::db::sql::{Conn, Stmt, Transact};
 
 impl ToleranceService {
     pub(super) async fn rows(&self) -> Result<Vec<Row>> {
@@ -105,7 +105,8 @@ impl ToleranceService {
             .into_iter()
             .find(|r| r.metric == m.key && &r.scope == scope)
             .map(|r| r.limits);
-        self.db
+        let txn = self.db.begin_txn().await?;
+        txn
             .run(Stmt::new("INSERT INTO tolerances (metric, scope_kind, scope_key, target, tolerance, escalate_beyond, set_by, note) \
                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8) \
                  ON CONFLICT (metric, scope_kind, scope_key) DO UPDATE SET target = $4, tolerance = $5, \
@@ -123,7 +124,7 @@ impl ToleranceService {
             ))
 .await?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "tolerance",
             scope.uuid(m.key),
             "set",
@@ -131,7 +132,9 @@ impl ToleranceService {
             serde_json::to_value(limits).ok(),
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
 
     /// Take away what a person set: the scope goes back to the whole service's limits, and the whole service
@@ -139,18 +142,18 @@ impl ToleranceService {
     pub async fn reset(&self, key: &str, scope: &Scope, ctx: &UserContext) -> Result<()> {
         let m = metric(key).ok_or_else(|| Error::not_found(format!("no such measure: {key}")))?;
         check_scope(m, scope)?;
-        self.db
-            .run(Stmt::new(
-                "DELETE FROM tolerances WHERE metric = $1 AND scope_kind = $2 AND scope_key = $3",
-                [
-                    m.key.into(),
-                    scope.kind.as_str().into(),
-                    scope.key.clone().into(),
-                ],
-            ))
-            .await?;
+        let txn = self.db.begin_txn().await?;
+        txn.run(Stmt::new(
+            "DELETE FROM tolerances WHERE metric = $1 AND scope_kind = $2 AND scope_key = $3",
+            [
+                m.key.into(),
+                scope.kind.as_str().into(),
+                scope.key.clone().into(),
+            ],
+        ))
+        .await?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "tolerance",
             scope.uuid(m.key),
             "reset",
@@ -158,6 +161,8 @@ impl ToleranceService {
             serde_json::to_value(m.default).ok(),
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
 }

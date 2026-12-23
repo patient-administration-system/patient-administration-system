@@ -597,13 +597,7 @@ impl BackfillService {
             // the booking transaction, mark this offer missed, and try the next patient.
             Err(Error::Conflict(_)) | Err(Error::NotFound(_)) => {
                 drop(txn);
-                self.db
-                    .run(Stmt::new(
-                        "UPDATE slot_offers SET status = 'missed', answered_at = $2 \
-                         WHERE id = $1 AND status = 'open'",
-                        [row.id.into(), now.into()],
-                    ))
-                    .await?;
+                self.answer(row.id, SlotOfferStatus::Missed, ctx).await?;
                 self.offer_and_notify(row.release_id)
                     .await
                     .log_warn("slot offer");
@@ -619,19 +613,12 @@ impl BackfillService {
     }
 
     /// Decline: the offer is over and the next patient is offered the slot.
-    pub async fn decline(&self, token: &str) -> Result<OfferOutcome> {
+    pub async fn decline(&self, token: &str, ctx: &UserContext) -> Result<OfferOutcome> {
         let row = self.row_by_hash(&hash(token)).await?;
         let tz = crate::time::zone_name(&messages::timezone()?);
-        let now = self.now();
-        let r = self
-            .db
-            .run(Stmt::new(
-                "UPDATE slot_offers SET status = 'declined', answered_at = $2 \
-                 WHERE id = $1 AND status = 'open' AND expires_at > $2",
-                [row.id.into(), now.into()],
-            ))
-            .await?;
-        if r.rows_affected() == 0 {
+        if row.expires_at <= self.now()
+            || !self.answer(row.id, SlotOfferStatus::Declined, ctx).await?
+        {
             return Err(Error::conflict(
                 "this offer has already been answered or has expired",
             ));
@@ -644,6 +631,39 @@ impl BackfillService {
             starts_at: None,
             time_zone: tz,
         })
+    }
+
+    /// Close an open offer that ended without a booking, with its audit row. `false` when it was no longer open.
+    async fn answer(
+        &self,
+        offer: Uuid,
+        status: SlotOfferStatus,
+        ctx: &UserContext,
+    ) -> Result<bool> {
+        let txn = self.db.begin_txn().await?;
+        let Some(row) = txn
+            .one(Stmt::new(
+                "UPDATE slot_offers SET status = $2, answered_at = $3 \
+                 WHERE id = $1 AND status = 'open' RETURNING release_id",
+                [offer.into(), status.as_str().into(), self.now().into()],
+            ))
+            .await?
+        else {
+            return Ok(false);
+        };
+        let release: Uuid = row.col("release_id")?;
+        AuditLogRepository::log(
+            &txn,
+            "slot_offer",
+            offer,
+            status.as_str(),
+            None,
+            Some(serde_json::json!({ "release_id": release })),
+            ctx,
+        )
+        .await?;
+        txn.commit().await?;
+        Ok(true)
     }
 
     /// Offers for a release, oldest first (for staff).

@@ -293,13 +293,14 @@ impl InboundService {
             .await?;
 
         let body: String = text.body.chars().take(MAX_BODY).collect();
-        let inserted = self
-            .db
+        let id = Uuid::new_v4();
+        let txn = self.db.begin_txn().await?;
+        let inserted = txn
             .run(Stmt::new("INSERT INTO inbound_texts (id, message_id, carrier, from_e164, body, received_at, person_id, intent, outcome, \
                    appointment_id, candidates, pending_intent, reply_text) \
                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (message_id) DO NOTHING",
                 [
-                    Uuid::new_v4().into(),
+                    id.into(),
                     message_id.clone().into(),
                     text.carrier.clone().into(),
                     from.clone().into(),
@@ -322,6 +323,17 @@ impl InboundService {
                 .await?
                 .ok_or_else(|| Error::internal("inbound text vanished"));
         }
+        AuditLogRepository::log(
+            &txn,
+            "inbound_text",
+            id,
+            "received",
+            None,
+            Some(serde_json::json!({ "intent": intent_str(d.intent), "outcome": d.outcome.as_str() })),
+            ctx,
+        )
+        .await?;
+        txn.commit().await?;
         Ok(InboundOutcome {
             message_id,
             outcome: d.outcome,
@@ -503,33 +515,18 @@ impl InboundService {
         ctx: &UserContext,
     ) -> Result<Option<Decision>> {
         use crate::communication::consent as c;
-        use crate::models::communication::OptOutSource;
         let help = self.help_line.as_deref();
         let (kind, outcome) = match intent {
             Intent::Start => {
                 for ch in c::TEXT_CHANNELS {
-                    c::resume(&self.db, &c::address_subject(from), ch).await?;
-                    if let Some(p) = single {
-                        let choice = c::Choice::Resume(ch);
-                        c::record_choice(&self.db, p, choice, OptOutSource::ReplyStop, ctx).await?;
-                    }
+                    self.choose(from, single, c::Choice::Resume(ch), ctx)
+                        .await?;
                 }
                 (Kind::Started, TextOutcome::Start)
             }
             Intent::Stop => {
                 for ch in c::TEXT_CHANNELS {
-                    c::record_optout(
-                        &self.db,
-                        &c::address_subject(from),
-                        ch,
-                        OptOutSource::ReplyStop,
-                        None,
-                    )
-                    .await?;
-                    if let Some(p) = single {
-                        let choice = c::Choice::Stop(ch);
-                        c::record_choice(&self.db, p, choice, OptOutSource::ReplyStop, ctx).await?;
-                    }
+                    self.choose(from, single, c::Choice::Stop(ch), ctx).await?;
                 }
                 (Kind::Stop, TextOutcome::Stop)
             }
@@ -537,18 +534,12 @@ impl InboundService {
             Intent::StopSurveys | Intent::StartSurveys => {
                 use crate::models::communication::OptionalKind;
                 let survey = OptionalKind::Survey;
-                let number = c::address_subject(from);
                 let choice = if intent == Intent::StopSurveys {
-                    c::refuse_kind(&self.db, &number, survey, OptOutSource::ReplyStop, None)
-                        .await?;
                     c::Choice::RefuseKind(survey)
                 } else {
-                    c::resume_kind(&self.db, &number, survey).await?;
                     c::Choice::AcceptKind(survey)
                 };
-                if let Some(p) = single {
-                    c::record_choice(&self.db, p, choice, OptOutSource::ReplyStop, ctx).await?;
-                }
+                self.choose(from, single, choice, ctx).await?;
                 if intent == Intent::StopSurveys {
                     (Kind::SurveysStopped, TextOutcome::StopKind)
                 } else {
@@ -563,6 +554,23 @@ impl InboundService {
             None => messages::bilingual(kind),
         };
         Ok(Some(blank(intent, outcome, single, Some(reply), lang)))
+    }
+
+    /// Hold a choice against the number it came from and, when we know who that is, the person. Each is audited.
+    async fn choose(
+        &self,
+        from: &str,
+        person: Option<Uuid>,
+        choice: crate::communication::consent::Choice,
+        ctx: &UserContext,
+    ) -> Result<()> {
+        use crate::communication::consent::{record_address_choice, record_choice};
+        let source = crate::models::communication::OptOutSource::ReplyStop;
+        record_address_choice(&self.db, from, choice, source, ctx).await?;
+        if let Some(p) = person {
+            record_choice(&self.db, p, choice, source, ctx).await?;
+        }
+        Ok(())
     }
 
     /// What a confirm, cancel, reschedule or numbered choice is about: either an answer to send now (a

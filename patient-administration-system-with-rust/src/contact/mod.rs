@@ -20,7 +20,7 @@
 pub(crate) mod merge;
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Pool, Stmt};
+use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use jiff::Timestamp;
 use patient_administration_system_domain::jsonx::set as json_set;
 use serde::{Deserialize, Serialize};
@@ -417,7 +417,8 @@ impl ContactService {
         let mobile_changed =
             before.as_ref().map(|p| p.row.mobile_e164.clone()) != Some(v.mobile.clone());
         let keep_verification = before.is_some() && !mobile_changed;
-        let row = self.db.one_as::<ProfileRow>(Stmt::new(format!(
+        let txn = self.db.begin_txn().await?;
+        let row = txn.one_as::<ProfileRow>(Stmt::new(format!(
                 "INSERT INTO patient_communication_profiles (person_id, mobile_e164, alternate_name, alternate_relationship, \
                    alternate_phone_e164, alternate_email, alternate_is_carer, alternate_is_emergency, preferred_channel, \
                    preferred_language, accessibility_needs, updated_by) \
@@ -451,7 +452,7 @@ impl ContactService {
         )).await?
         .ok_or_else(|| Error::internal("profile upsert returned no row"))?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "communication_profile",
             person_id,
             if before.is_some() { "update" } else { "create" },
@@ -460,6 +461,7 @@ impl ContactService {
             ctx,
         )
         .await?;
+        txn.commit().await?;
         Ok(Profile::from_row(row, Timestamp::now()))
     }
 
@@ -476,7 +478,8 @@ impl ContactService {
                 "method must be staff, portal or sms_code",
             ));
         }
-        let row = self.db.one_as::<ProfileRow>(Stmt::new(format!(
+        let txn = self.db.begin_txn().await?;
+        let row = txn.one_as::<ProfileRow>(Stmt::new(format!(
                 "UPDATE patient_communication_profiles SET mobile_verified_at = now(), mobile_verification_method = $2, \
                    updated_at = now(), updated_by = $3 WHERE person_id = $1 AND mobile_e164 IS NOT NULL RETURNING {COLS}"
             ),
@@ -484,7 +487,7 @@ impl ContactService {
         )).await?
         .ok_or_else(|| Error::not_found("no mobile number on file for that patient"))?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "communication_profile",
             person_id,
             "verify_mobile",
@@ -493,6 +496,7 @@ impl ContactService {
             ctx,
         )
         .await?;
+        txn.commit().await?;
         Ok(Profile::from_row(row, Timestamp::now()))
     }
 

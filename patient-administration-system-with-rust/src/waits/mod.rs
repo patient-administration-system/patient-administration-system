@@ -9,7 +9,7 @@
 //!   else: it does not remove the patient from a list or stop their clock. A person decides what follows.
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Pool, Stmt};
+use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -249,8 +249,8 @@ impl WaitsService {
     pub async fn ask(&self, pathway_id: Uuid, asked_by: &str, ctx: &UserContext) -> Result<Uuid> {
         let asked_by =
             crate::validation::named_person(asked_by, "a check names who asked (asked_by)")?;
-        let person = self
-            .db
+        let txn = self.db.begin_txn().await?;
+        let person = txn
             .one(Stmt::new(
                 "SELECT person_id FROM rtt_pathways WHERE id = $1 AND stopped_at IS NULL",
                 [pathway_id.into()],
@@ -259,13 +259,13 @@ impl WaitsService {
             .ok_or_else(|| Error::not_found(format!("open pathway {pathway_id}")))?;
         let person_id: Uuid = person.col("person_id")?;
         let id = Uuid::new_v4();
-        self.db
+        txn
             .run(Stmt::new("INSERT INTO still_needed_checks (id, pathway_id, person_id, asked_by) VALUES ($1,$2,$3,$4)",
                 [id.into(), pathway_id.into(), person_id.into(), asked_by.into()],
             ))
 .await?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "rtt_pathway",
             pathway_id,
             "still_needed_asked",
@@ -274,6 +274,7 @@ impl WaitsService {
             ctx,
         )
         .await?;
+        txn.commit().await?;
         Ok(id)
     }
 
@@ -295,8 +296,8 @@ impl WaitsService {
             recorded_by,
             "an answer is recorded by a named person (recorded_by)",
         )?;
-        let row = self
-            .db
+        let txn = self.db.begin_txn().await?;
+        let row = txn
             .one(Stmt::new(
                 "UPDATE still_needed_checks SET answer = $2, recorded_by = $3, answered_at = now() \
                  WHERE id = $1 AND answer IS NULL RETURNING pathway_id",
@@ -306,7 +307,7 @@ impl WaitsService {
             .ok_or_else(|| Error::conflict("that check is unknown or already answered"))?;
         let pathway_id: Uuid = row.col("pathway_id")?;
         AuditLogRepository::log_with(
-            &self.db,
+            &txn,
             "rtt_pathway",
             pathway_id,
             "still_needed_answered",
@@ -316,6 +317,8 @@ impl WaitsService {
             None,
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
 }

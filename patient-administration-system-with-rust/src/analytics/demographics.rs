@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Param, Stmt};
+use crate::db::sql::{Conn, Param, Stmt, Transact};
 use patient_administration_system_domain::arith::in_range;
 
 impl AnalyticsService {
@@ -25,7 +25,8 @@ impl AnalyticsService {
         {
             return Err(Error::validation("deprivation_quintile is 1 to 5"));
         }
-        self.db
+        let txn = self.db.begin_txn().await?;
+        txn
             .run(Stmt::new("INSERT INTO person_demographics (person_id, age_band, deprivation_quintile, source) VALUES ($1,$2,$3,$4) \
                  ON CONFLICT (person_id) DO UPDATE SET age_band = $2, deprivation_quintile = $3, source = $4, updated_at = now()",
                 [
@@ -44,7 +45,7 @@ impl AnalyticsService {
                 }
             })?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "patient",
             person_id,
             "demographic_bands_set",
@@ -52,7 +53,9 @@ impl AnalyticsService {
             Some(serde_json::json!({ "source": source.trim() })),
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
 
     /// Load a postcode to quintile lookup the health board supplies, as CSV lines `postcode,quintile` (a header
@@ -89,6 +92,7 @@ impl AnalyticsService {
             "rows in the file",
             csv.lines().filter(|l| !l.trim().is_empty()).count(),
         )?;
+        let txn = self.db.begin_txn().await?;
         for chunk in rows.chunks(1000) {
             let mut sql = String::from(
                 "INSERT INTO deprivation_lookup (postcode, quintile, dataset, loaded_by) VALUES ",
@@ -107,7 +111,7 @@ impl AnalyticsService {
                 values.extend([pc.clone().into(), (*q).into(), dataset.into(), by.into()]);
             }
             sql.push_str(" ON CONFLICT (postcode) DO UPDATE SET quintile = EXCLUDED.quintile, dataset = EXCLUDED.dataset, loaded_by = EXCLUDED.loaded_by, loaded_at = now()");
-            self.db.run(Stmt::new(sql, values)).await?;
+            txn.run(Stmt::new(sql, values)).await?;
             loaded = crate::arith::add(
                 "rows loaded",
                 loaded,
@@ -128,7 +132,7 @@ impl AnalyticsService {
                 .unwrap_or(0),
         )?;
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "deprivation_lookup",
             uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, dataset.as_bytes()),
             "deprivation_lookup_loaded",
@@ -137,6 +141,7 @@ impl AnalyticsService {
             ctx,
         )
         .await?;
+        txn.commit().await?;
         Ok((loaded, rejected))
     }
 

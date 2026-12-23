@@ -12,7 +12,7 @@ impl ToleranceService {
         clippy::arithmetic_side_effects,
         reason = "RCA-EXC-2: each counter here rises by one per item of a collection already in memory, or per event handled, so it cannot reach the maximum of its type"
     )]
-    pub async fn evaluate(&self, days: i64) -> Result<Evaluation> {
+    pub async fn evaluate(&self, days: i64, ctx: &UserContext) -> Result<Evaluation> {
         let status = self.status(days).await?;
         let readings: Vec<&Reading> = status
             .readings
@@ -21,35 +21,45 @@ impl ToleranceService {
             .chain(&status.by_ward)
             .collect();
         let (mut raised, mut cleared): (usize, usize) = (0, 0);
+        // One transaction: every alert this check opens or clears is kept with its audit row, or none is.
+        let txn = self.db.begin_txn().await?;
         for r in &readings {
             match (r.rag, r.value) {
                 (Rag::Red, Some(value)) => {
-                    if self.open_or_raise(r, value).await? {
+                    if open_or_raise(&txn, r, value, ctx).await? {
                         raised += 1;
                     }
                 }
                 (Rag::Green | Rag::Amber, _) => {
-                    let n = self
-                        .db
-                        .run(Stmt::new("UPDATE tolerance_alerts SET cleared_at = now() \
-                             WHERE metric = $1 AND scope_kind = $2 AND scope_key = $3 AND cleared_at IS NULL",
+                    let closed = txn
+                        .all(Stmt::new(
+                            "UPDATE tolerance_alerts SET cleared_at = now() \
+                             WHERE metric = $1 AND scope_kind = $2 AND scope_key = $3 AND cleared_at IS NULL RETURNING id",
                             [
                                 r.metric.into(),
                                 r.scope_kind.as_str().into(),
                                 r.scope_key.clone().into(),
                             ],
                         ))
-.await?
-                        .rows_affected();
-                    cleared = crate::arith::add(
-                        "alerts cleared",
-                        cleared,
-                        crate::arith::narrow::<usize, _>("alerts cleared", n)?,
-                    )?;
+                        .await?;
+                    for alert in &closed {
+                        AuditLogRepository::log(
+                            &txn,
+                            "tolerance_alert",
+                            alert.col("id")?,
+                            "clear",
+                            None,
+                            None,
+                            ctx,
+                        )
+                        .await?;
+                    }
+                    cleared = crate::arith::add("alerts cleared", cleared, closed.len())?;
                 }
                 _ => {}
             }
         }
+        txn.commit().await?;
         let open = self
             .db
             .one(Stmt::text(
@@ -65,59 +75,6 @@ impl ToleranceService {
             cleared,
             open,
         })
-    }
-
-    /// Open an alert for a red reading, or note that it is still red. True when a new alert opened.
-    pub(super) async fn open_or_raise(&self, r: &Reading, value: f64) -> Result<bool> {
-        let txn = self.db.begin_txn().await?;
-        let id = Uuid::new_v4();
-        let inserted = txn
-            .run(Stmt::new("INSERT INTO tolerance_alerts (id, metric, scope_kind, scope_key, value, target, tolerance, escalate_beyond) \
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING",
-                [
-                    id.into(),
-                    r.metric.into(),
-                    r.scope_kind.as_str().into(),
-                    r.scope_key.clone().into(),
-                    value.into(),
-                    r.limits.target.into(),
-                    r.limits.tolerance.into(),
-                    r.limits.escalate_beyond.into(),
-                ],
-            ))
-.await?
-            .rows_affected()
-            == 1;
-        if inserted {
-            OutboxRepository::publish(
-                &txn,
-                "ToleranceAlertRaised",
-                &serde_json::json!({
-                    "alert_id": id,
-                    "metric": r.metric,
-                    "scope_kind": r.scope_kind,
-                    "scope_key": r.scope_key,
-                    "value": value,
-                    "target": r.limits.target,
-                    "escalate_beyond": r.limits.escalate_beyond,
-                }),
-            )
-            .await?;
-        } else {
-            txn.run(Stmt::new(
-                "UPDATE tolerance_alerts SET last_seen_at = now(), value = $4 \
-                 WHERE metric = $1 AND scope_kind = $2 AND scope_key = $3 AND cleared_at IS NULL",
-                [
-                    r.metric.into(),
-                    r.scope_kind.as_str().into(),
-                    r.scope_key.clone().into(),
-                    value.into(),
-                ],
-            ))
-            .await?;
-        }
-        txn.commit().await.map_err(Error::Database)?;
-        Ok(inserted)
     }
 
     /// Alerts, newest first: the open ones, or every one, up to `limit` (see [`crate::paging`]).
@@ -177,8 +134,8 @@ impl ToleranceService {
             by,
             "name the person acknowledging the alert (acknowledged_by)",
         )?;
-        let n = self
-            .db
+        let txn = self.db.begin_txn().await?;
+        let n = txn
             .run(Stmt::new("UPDATE tolerance_alerts SET acknowledged_by = $2, acknowledged_at = now(), note = $3 \
                  WHERE id = $1 AND cleared_at IS NULL AND acknowledged_by IS NULL",
                 [id.into(), by.into(), note.trim().into()],
@@ -186,8 +143,7 @@ impl ToleranceService {
 .await?
             .rows_affected();
         if n == 0 {
-            let exists = self
-                .db
+            let exists = txn
                 .one(Stmt::new(
                     "SELECT 1 AS x FROM tolerance_alerts WHERE id = $1",
                     [id.into()],
@@ -201,7 +157,7 @@ impl ToleranceService {
             });
         }
         AuditLogRepository::log(
-            &self.db,
+            &txn,
             "tolerance_alert",
             id,
             "acknowledge",
@@ -209,6 +165,74 @@ impl ToleranceService {
             Some(serde_json::json!({ "acknowledged_by": by })),
             ctx,
         )
-        .await
+        .await?;
+        txn.commit().await?;
+        Ok(())
     }
+}
+
+/// Open an alert for a red reading, or note that it is still red. True when a new alert opened.
+async fn open_or_raise<C: Conn>(
+    txn: &C,
+    r: &Reading,
+    value: f64,
+    ctx: &UserContext,
+) -> Result<bool> {
+    let id = Uuid::new_v4();
+    let inserted = txn
+        .run(Stmt::new("INSERT INTO tolerance_alerts (id, metric, scope_kind, scope_key, value, target, tolerance, escalate_beyond) \
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING",
+            [
+                id.into(),
+                r.metric.into(),
+                r.scope_kind.as_str().into(),
+                r.scope_key.clone().into(),
+                value.into(),
+                r.limits.target.into(),
+                r.limits.tolerance.into(),
+                r.limits.escalate_beyond.into(),
+            ],
+        ))
+.await?
+        .rows_affected()
+        == 1;
+    if inserted {
+        OutboxRepository::publish(
+            txn,
+            "ToleranceAlertRaised",
+            &serde_json::json!({
+                "alert_id": id,
+                "metric": r.metric,
+                "scope_kind": r.scope_kind,
+                "scope_key": r.scope_key,
+                "value": value,
+                "target": r.limits.target,
+                "escalate_beyond": r.limits.escalate_beyond,
+            }),
+        )
+        .await?;
+        AuditLogRepository::log(
+            txn,
+            "tolerance_alert",
+            id,
+            "raise",
+            None,
+            Some(serde_json::json!({ "metric": r.metric, "value": value })),
+            ctx,
+        )
+        .await?;
+    } else {
+        txn.run(Stmt::new(
+            "UPDATE tolerance_alerts SET last_seen_at = now(), value = $4 \
+             WHERE metric = $1 AND scope_kind = $2 AND scope_key = $3 AND cleared_at IS NULL",
+            [
+                r.metric.into(),
+                r.scope_kind.as_str().into(),
+                r.scope_key.clone().into(),
+                value.into(),
+            ],
+        ))
+        .await?;
+    }
+    Ok(inserted)
 }
