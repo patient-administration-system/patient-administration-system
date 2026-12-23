@@ -58,13 +58,13 @@ pub async fn dft(
                 };
                 let account_id = account.id;
                 for ft1 in &parsed_clone {
-                    let amount = ft1.amount.parse::<rust_decimal::Decimal>().map_err(|_| {
+                    let money = Money::parse(&ft1.amount, currency.clone()).map_err(|_| {
                         crate::Error::validation(format!(
-                            "FT1[{}]-11.1 amount is not a number",
-                            ft1.label()
+                            "FT1[{}]-11.1 amount is not a number, or has over {} decimal places",
+                            ft1.label(),
+                            currency.minor_units()
                         ))
                     })?;
-                    let money = Money::new(amount, currency.clone());
                     let mut charge =
                         Charge::new(account_id, ft1.code.clone(), ft1.description.clone(), money);
                     if let Some(at) = ft1.posted_at {

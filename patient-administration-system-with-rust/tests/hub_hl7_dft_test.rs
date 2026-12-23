@@ -124,7 +124,7 @@ async fn charges_are_posted_to_one_account_that_is_opened_once() {
 async fn a_message_that_cannot_be_posted_is_refused_and_posts_nothing() {
     let w = world().await;
     let good = "FT1|1|||||CG|OK1^Consult|Consultation|||5.00^GBP";
-    let cases: [(&str, Vec<String>); 8] = [
+    let cases: [(&str, Vec<String>); 9] = [
         ("no FT1 at all", vec![]),
         (
             "a reversal, not a charge",
@@ -140,6 +140,10 @@ async fn a_message_that_cannot_be_posted_is_refused_and_posts_nothing() {
         (
             "an amount that is not a number",
             vec!["FT1|1|||||CG|OK1^Consult|Consultation|||lots^GBP".into()],
+        ),
+        (
+            "more decimal places than the currency has",
+            vec!["FT1|1|||||CG|OK1^Consult|Consultation|||5.001^GBP".into()],
         ),
         (
             "a currency that is not ISO 4217",

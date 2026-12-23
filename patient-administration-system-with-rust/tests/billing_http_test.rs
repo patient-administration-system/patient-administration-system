@@ -69,6 +69,8 @@ async fn an_account_is_charged_invoiced_paid_and_closed() {
     for bad in [
         charge(&account, "C1", "lots"),
         charge(&account, "C1", "-1.00"),
+        // Pounds have two decimal places, and an amount is never rounded to fit.
+        charge(&account, "C1", "10.999"),
     ] {
         let (st, _) = call(&app, "POST", "/api/charges", Some(bad)).await;
         assert!(st.is_client_error());

@@ -162,6 +162,7 @@ mod qual6_settings_test;
 mod qual7_sql_prepares_test;
 mod qual8_swallowed_errors_test;
 mod rate_limit_test;
+mod rca_decl_figures_test;
 mod rca_in_input_rejection_test;
 mod reminders_test;
 mod seaorm1_old_record_test;

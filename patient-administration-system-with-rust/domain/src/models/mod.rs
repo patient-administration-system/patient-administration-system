@@ -109,6 +109,18 @@ impl Iso4217 {
         }
         Ok(Self(code.to_string()))
     }
+
+    /// How many decimal places an amount in this currency can have (ISO 4217, minor units): two, but for the ones
+    /// listed. A code not in the standard's list gets two, as most have (RCA-MON-3).
+    pub fn minor_units(&self) -> u32 {
+        match self.0.as_str() {
+            "BIF" | "CLP" | "DJF" | "GNF" | "ISK" | "JPY" | "KMF" | "KRW" | "PYG" | "RWF"
+            | "UGX" | "UYI" | "VND" | "VUV" | "XAF" | "XOF" | "XPF" => 0,
+            "BHD" | "IQD" | "JOD" | "KWD" | "LYD" | "OMR" | "TND" => 3,
+            "CLF" | "UYW" => 4,
+            _ => 2,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -122,6 +134,22 @@ pub struct Money {
 impl Money {
     pub fn new(amount: Decimal, currency: Iso4217) -> Self {
         Self { amount, currency }
+    }
+
+    /// An amount as someone sent it: a plain decimal that is held exactly, with no more places than the currency has
+    /// (RCA-MON-3, RCA-IN-2). Ending zeros do not count, so `10.500` pounds is `10.50`. It is refused, never rounded.
+    pub fn parse(amount: &str, currency: Iso4217) -> Result<Self> {
+        let exact = Decimal::from_str_exact(amount.trim()).map_err(|_| {
+            Error::validation("the amount is not a decimal number that can be held")
+        })?;
+        if exact.normalize().scale() > currency.minor_units() {
+            return Err(Error::validation(format!(
+                "an amount in {} has at most {} decimal places",
+                currency.0,
+                currency.minor_units()
+            )));
+        }
+        Ok(Self::new(exact, currency))
     }
 
     pub fn zero(currency: Iso4217) -> Self {
@@ -171,6 +199,50 @@ mod tests {
     use super::*;
 
     use rust_decimal::Decimal;
+
+    #[test]
+    fn a_range_that_ends_when_it_starts_is_not_one() {
+        let start = Timestamp::UNIX_EPOCH;
+        let lasting = |nanoseconds| TimeRange {
+            start,
+            end: start + jiff::SignedDuration::from_nanos(nanoseconds),
+        };
+        assert!(lasting(1).is_valid());
+        assert!(!lasting(0).is_valid());
+        assert!(!lasting(-1).is_valid());
+    }
+
+    #[test]
+    fn an_amount_is_held_exactly_or_refused() {
+        let parse = |a: &str, c: &str| Money::parse(a, Iso4217::new(c).unwrap());
+        for (amount, currency) in [
+            ("10.99", "GBP"),
+            ("10.500", "GBP"),
+            ("1200", "JPY"),
+            ("1200.0", "JPY"),
+            ("1.234", "KWD"),
+            ("0.0001", "CLF"),
+            (" -3.10 ", "EUR"),
+        ] {
+            let m = parse(amount, currency).unwrap();
+            assert_eq!(m.amount, amount.trim().parse::<Decimal>().unwrap());
+            assert_eq!(m.currency.0, currency);
+        }
+        for (amount, currency) in [
+            ("10.999", "GBP"),
+            ("0.5", "JPY"),
+            ("1.2345", "KWD"),
+            ("0.00001", "CLF"),
+            // More digits than a decimal holds: reading it plainly would round it.
+            ("0.12345678901234567890123456789", "GBP"),
+            ("99999999999999999999999999999999", "GBP"),
+            ("ten", "GBP"),
+            ("", "GBP"),
+            ("1e3", "GBP"),
+        ] {
+            assert!(parse(amount, currency).is_err(), "{amount} {currency}");
+        }
+    }
 
     #[test]
     fn test_iso4217_accepts_usd() {

@@ -2,7 +2,6 @@
 
 use axa::extract::{Json, Path};
 use axum::{extract::State, http::HeaderMap};
-use rust_decimal::Decimal;
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -25,12 +24,8 @@ pub struct MoneyBody {
 
 impl MoneyBody {
     fn into_money(self) -> Result<Money, Error> {
-        let amount = self
-            .amount_value
-            .parse::<Decimal>()
-            .map_err(|e| Error::validation(format!("amount_value not a decimal: {e}")))?;
         let currency = Iso4217::new(&self.amount_currency)?;
-        Ok(Money::new(amount, currency))
+        Ok(Money::parse(&self.amount_value, currency)?)
     }
 }
 

@@ -67,7 +67,7 @@ while IFS= read -r path; do
     # External files read by Rust crates/tests or checked by Rust/docs gates.
     governance/personal-data-inventory.csv | governance/retention-schedule.md | \
     governance/national-assumptions-baseline.csv | governance/cryptography-inventory.md | \
-    governance/crypto-inventory.csv | spec/locales.md | \
+    governance/crypto-inventory.csv | spec/locales.md | spec/figures.md | \
     operations/* | \
     LICENSE.md | LICENSES/* | SECURITY.md)
       rust=true
