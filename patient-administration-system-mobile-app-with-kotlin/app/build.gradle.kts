@@ -17,7 +17,9 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    androidResources { localeFilters += listOf("en", "cy", "ar", "bn", "da", "de", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "sv", "sw", "ur", "vi", "zh") }
+    androidResources { localeFilters += listOf("en", "cy", "ar", "bn", "da", "de", "es", "fr", "hi", "in", "it", "ja", "ko", "nl", "pt", "ru", "sv", "sw", "ur", "vi", "zh") }
+    // Android finds Indonesian only under its old code, `in` (FND-111). Lint knows that, and only warned.
+    lint { error += "LocaleFolder" }
     testOptions { unitTests { isIncludeAndroidResources = true } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

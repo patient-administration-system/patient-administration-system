@@ -35,13 +35,11 @@ import io.github.lilydesignsystem.compose.SummaryList
 import io.github.lilydesignsystem.compose.SummaryListItem
 import io.github.lilydesignsystem.compose.Tag
 import io.github.lilydesignsystem.compose.themes.LocalLilyTokens
-import java.util.Locale
 import kotlinx.coroutines.launch
 import uk.nhs.wales.pas.mobile.core.Appointment
 import uk.nhs.wales.pas.mobile.core.AppointmentFormat
 import uk.nhs.wales.pas.mobile.core.AppointmentsModel
 import uk.nhs.wales.pas.mobile.core.LoadState
-import uk.nhs.wales.pas.mobile.core.Messages
 
 /** The patient's appointments (FR-227): upcoming first, then past, each as a Lily card with a summary list. */
 @Composable
@@ -101,9 +99,7 @@ private fun Section(heading: Int, items: List<Appointment>) {
 private fun Row(appointment: Appointment) {
     val styles = LocalLilyTextStyles.current
     val language = LocalConfiguration.current.locales[0].language
-    // Dates in the catalogue's language, so the words around a date and the date agree.
-    val locale = Locale.Builder().setLanguage(if (language in Messages.locales) language else "en").setRegion("GB").build()
-    val whenText = AppointmentFormat.`when`(appointment, locale)
+    val whenText = AppointmentFormat.`when`(appointment, AppointmentFormat.localeFor(language))
     val statusTerm = stringResource(R.string.mobile_status)
     val status = stringResource(stringFor(appointment.status.messageKey))
     LilyCard(modifier = Modifier.fillMaxWidth(), label = whenText) {

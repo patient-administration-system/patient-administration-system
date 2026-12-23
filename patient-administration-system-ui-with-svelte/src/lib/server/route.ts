@@ -59,10 +59,10 @@ export async function pasFailure<D extends Record<string, unknown>>(
 }
 
 /** `url` with `cursor` set, or without one: a link to another page of the same list. */
-function pageHref(url: URL, cursor: string | null): string {
+function pageHref(url: URL, cursor: string | null, param: string): string {
   const u = new URL(url);
-  if (cursor) u.searchParams.set("cursor", cursor);
-  else u.searchParams.delete("cursor");
+  if (cursor) u.searchParams.set(param, cursor);
+  else u.searchParams.delete(param);
   return u.pathname + u.search;
 }
 
@@ -70,28 +70,29 @@ function pageHref(url: URL, cursor: string | null): string {
 export type LinkedPage<T> = Page<T> & { nextHref: string | null; firstHref: string | null };
 
 /**
- * A page of a list from the PAS, for the `?cursor=` in this page's own URL. A cursor that is not the shape the
+ * A page of a list from the PAS, for the `?cursor=` (or the parameter `param` names) in this page's own URL. A cursor that is not the shape the
  * PAS writes is not sent. One the PAS refuses (`422`: from before a restart, or for another list) sends the
  * browser back to the first page rather than to an error. Any other failure is as {@link fromPas} has it.
  */
 export async function pageFromPas<T>(
   url: URL,
   load: (cursor: string | null) => Promise<Page<T>>,
-  opts: { notFound?: boolean } = {},
+  opts: { notFound?: boolean; param?: string } = {},
 ): Promise<LinkedPage<T>> {
-  const asked = url.searchParams.get("cursor");
+  const param = opts.param ?? "cursor";
+  const asked = url.searchParams.get(param);
   const cursor = isCursor(asked) ? asked : null;
   let page: Page<T>;
   try {
     page = await load(cursor);
   } catch (e) {
-    if (e instanceof PasError && cursor && e.status === 422) redirect(303, pageHref(url, null));
+    if (e instanceof PasError && cursor && e.status === 422) redirect(303, pageHref(url, null, param));
     if (e instanceof PasError) error(opts.notFound && e.status === 404 ? 404 : 502, e.message);
     throw e;
   }
   return {
     ...page,
-    nextHref: page.next ? pageHref(url, page.next) : null,
-    firstHref: cursor ? pageHref(url, null) : null,
+    nextHref: page.next ? pageHref(url, page.next, param) : null,
+    firstHref: cursor ? pageHref(url, null, param) : null,
   };
 }

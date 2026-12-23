@@ -71,7 +71,7 @@
     <h2>{t("myAppointments.past")}</h2>
     {@render rows(data.past)}
   {/if}
-  {#if data.olderCursor}
-    <p><a href="?older={encodeURIComponent(data.olderCursor)}">{t("myAppointments.older")}</a></p>
+  {#if data.olderHref}
+    <p><a href={data.olderHref}>{t("myAppointments.older")}</a></p>
   {/if}
 {/if}

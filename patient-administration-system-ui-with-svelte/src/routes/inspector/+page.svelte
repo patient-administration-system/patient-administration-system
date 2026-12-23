@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PageData } from "./$types";
+  import { groupLabel } from "#lib/code-labels.js";
   import { i18n, t } from "#lib/i18n.svelte.js";
 
   let { data }: { data: PageData } = $props();
@@ -86,7 +87,7 @@
       {#each data.rows as row, i (i)}
         <tr data-suppressed={row.suppressed}>
           {#each row.dims as v, j (j)}
-            <td>{v}</td>
+            <td>{groupLabel(t, i18n.locale, data.by[j] ?? "", v)}</td>
           {/each}
           {#if row.suppressed}
             <td colspan={data.columns.length}>{t("insp.withheld")}</td>

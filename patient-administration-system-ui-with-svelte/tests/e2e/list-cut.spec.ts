@@ -98,6 +98,16 @@ test("a cursor the PAS refuses goes back to the first page, and one of the wrong
   expect(seen).toEqual([]);
 });
 
+// FND-53: an "Older" link from before a restart.
+test("an old link in the patient's pages starts the list again", async ({ page }) => {
+  await keycloakLogin(page, "patient");
+  for (const path of ["/en-001/my/appointments", "/en-001/my/messages"]) {
+    const res = await page.goto(`${path}?older=stale-cursor`);
+    expect(res?.status(), path).toBe(200);
+    await expect(page, path).toHaveURL(new RegExp(`${path}$`));
+  }
+});
+
 test("the next-page link is translated in every locale", async ({ page, request }) => {
   await request.get(`${MOCK_URL}/__cut?on=true`);
   await keycloakLogin(page, "admin");

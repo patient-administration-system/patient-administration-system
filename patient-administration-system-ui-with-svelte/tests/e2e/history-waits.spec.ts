@@ -16,8 +16,9 @@ test("the history of an appointment is a table in order, and the page passes axe
   await expect(page.getByRole("table", { name: /oldest first/ })).toBeVisible();
   const rows = page.getByRole("row");
   await expect(rows).toHaveCount(4); // header and three events
-  await expect(page.getByText("reminder_ladder:t_minus_7")).toBeVisible();
-  await expect(page.getByText("patient_confirmed")).toBeVisible();
+  await expect(rows.nth(2)).toContainText("Second reminder");
+  await expect(rows.nth(3)).toContainText("The patient cancelled (Refused)");
+  await expect(rows.nth(3)).toContainText("Passed to staff");
   expect(serious(await axe(page))).toEqual([]);
 });
 
@@ -27,6 +28,40 @@ test("a patient's contact log, and a bad id is said plainly", async ({ page }) =
   await expect(page.getByRole("table", { name: /newest first/ })).toBeVisible();
   await page.goto("/en-001/history?appointment=not-an-id");
   await expect(page.getByRole("alert")).toHaveText("That is not a valid id.");
+});
+
+// FND-56: a code such as `no_show` or `returned_with_advice` is the PAS's own; a page says it in the reader's words.
+test("no page in Welsh shows a code of the PAS", async ({ page }) => {
+  const codes = async (path: string) => {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const text = await page.getByRole("main").innerText();
+    return text.match(/\b[a-z0-9]+(_[a-z0-9]+)+\b|\b(sent|treated|paused|cancelled|morning|unknown)\b/g) ?? [];
+  };
+  await keycloakLogin(page, "admin");
+  for (const path of [
+    "/cy-001/enquiry?patient=00000000-0000-0000-0000-000000000000",
+    "/cy-001/history?patient=00000000-0000-0000-0000-000000000000",
+    "/cy-001/history?appointment=44444444-4444-4444-4444-444444444444",
+    "/cy-001/appointments",
+    "/cy-001/schedule",
+  ]) {
+    expect(await codes(path), path).toEqual([]);
+  }
+  await page.goto("/cy-001/enquiry?patient=00000000-0000-0000-0000-000000000000");
+  await expect(page.getByText("Wedi'i ddychwelyd gyda chyngor")).toBeVisible();
+});
+
+test("no report in Welsh shows a code of the PAS", async ({ page }) => {
+  await keycloakLogin(page, "inspector");
+  for (const query of [
+    "report=outcomes&by=outcome&by=notice&by=time_of_day",
+    "report=refills&by=notice_band&by=release_class",
+  ]) {
+    await page.goto(`/cy-001/inspector?${query}`);
+    await expect(page.locator("tbody tr"), query).toHaveCount(3);
+    expect((await page.locator("table").innerText()).match(/[a-z0-9]_[a-z0-9]|morning|cancelled/g), query).toBeNull();
+  }
 });
 
 test("long waiters are listed and asking records that someone asked, as the signed-in person", async ({

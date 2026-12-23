@@ -152,4 +152,18 @@ class AppointmentsTest {
         assertNotEquals(english, welsh)
         assertTrue(welsh, welsh.contains("Gorffennaf"))
     }
+
+    /** FND-54: a screen in any of the catalogue's languages has its dates in that language, not in English. */
+    @Test
+    fun everyLanguageHasItsOwnDates() {
+        val july = appointment(9, Instant.parse("2026-07-15T08:30:00Z"))
+        val english = AppointmentFormat.`when`(july, AppointmentFormat.localeFor("en"))
+        for (language in Messages.locales - "en") {
+            val shown = AppointmentFormat.`when`(july, AppointmentFormat.localeFor(language))
+            assertNotEquals(language, english, shown)
+            assertFalse("$language: $shown", shown.contains("July") || shown.contains("Wednesday"))
+        }
+        assertEquals("Android's old name for Indonesian", "id", AppointmentFormat.localeFor("in").toLanguageTag().take(2))
+        assertEquals("en-GB", AppointmentFormat.localeFor("tlh").toLanguageTag())
+    }
 }

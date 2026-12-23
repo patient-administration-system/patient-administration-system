@@ -14,6 +14,15 @@ import java.util.Locale
 public object AppointmentFormat {
     public val clinicZone: ZoneId = ZoneId.of("Europe/London")
 
+    /**
+     * The locale of the dates on a screen in `language`: the catalogue's own language, so the words around a date and the
+     * date agree, or English for one with no catalogue. Older Java names Indonesian "in".
+     */
+    public fun localeFor(language: String): Locale {
+        val code = if (language == "in") "id" else language
+        return Locale.Builder().setLanguage(if (code in Messages.locales) code else "en").setRegion("GB").build()
+    }
+
     public fun `when`(appointment: Appointment, locale: Locale): String {
         val pattern = DateTimeFormatterBuilder.getLocalizedDateTimePattern(
             FormatStyle.FULL, FormatStyle.SHORT, IsoChronology.INSTANCE, locale,

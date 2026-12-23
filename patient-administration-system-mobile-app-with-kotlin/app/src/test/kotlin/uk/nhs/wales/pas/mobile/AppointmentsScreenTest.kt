@@ -67,6 +67,18 @@ class AppointmentsScreenTest {
         assertEquals(android.view.View.LAYOUT_DIRECTION_RTL, context.resources.configuration.layoutDirection)
     }
 
+    /** FND-111: Android looks for Indonesian under its old code, so its strings must be where Android looks. */
+    @Test
+    fun demoShowsIndonesian() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        for (tag in listOf("id", "in")) {
+            val chosen = android.content.res.Configuration(context.resources.configuration)
+            chosen.setLocales(android.os.LocaleList(java.util.Locale.forLanguageTag(tag)))
+            val words = context.createConfigurationContext(chosen).getString(R.string.myAppointments_title)
+            assertEquals("chosen as $tag", "Janji temu saya", words)
+        }
+    }
+
     /** FR-228: a failure shows the app's own words and a retry that loads again. */
     @Test
     fun failureShowsTheAppsWordsAndRetries() {

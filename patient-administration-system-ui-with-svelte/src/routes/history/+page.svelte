@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PageData } from "./$types";
   import { i18n, t } from "#lib/i18n.svelte.js";
+  import { historyWhat, historyWhy } from "#lib/code-labels.js";
   import ListCut from "#lib/ListCut.svelte";
 
   let { data }: { data: PageData } = $props();
@@ -8,7 +9,6 @@
     new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeStyle: "short", timeZone: data.timeZone }).format(
       new Date(iso),
     );
-  const what = (r: { kind: string | null; action: string | null }) => [r.kind, r.action].filter(Boolean).join(": ");
 </script>
 
 <svelte:head><title>{t("history.title")} – {t("app.name")}</title></svelte:head>
@@ -44,9 +44,9 @@
         {#each data.rows as r, i (i)}
           <tr>
             <td>{when(r.at)}</td>
-            <td>{what(r)}</td>
+            <td>{historyWhat(t, r)}</td>
             <td>{r.by ?? ""}</td>
-            <td>{r.reason_code ?? ""}</td>
+            <td>{historyWhy(t, r)}</td>
           </tr>
         {/each}
       </tbody>

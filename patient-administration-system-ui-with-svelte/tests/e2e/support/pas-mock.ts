@@ -462,7 +462,8 @@ http
                   channel: "portal",
                   status: "sent",
                   rendered_subject: "Your appointment letter",
-                  rendered_body: "Please bring your medication list.",
+                  rendered_body: "Dewch â'ch rhestr o feddyginiaethau.\n\nDiolch.",
+                  locale: "cy",
                   // Half past midnight on the 16th by the clinic's clock (FND-39).
                   created_at: "2026-07-15T23:30:00Z",
                   updated_at: "2026-07-15T23:30:00Z",
@@ -561,21 +562,21 @@ http
     if (url.pathname === `/api/appointments/44444444-4444-4444-4444-444444444444/history`) {
       return res.end(
         envelope<S["HistoryRow"][]>([
-          { at: at(-2, 9), kind: "audit", action: "created", by: "clerk", reason_code: null, context: null },
+          { at: at(-2, 9), kind: "audit", action: "book", by: "clerk", reason_code: null, context: null },
           {
             at: at(-1, 9),
             kind: "message",
-            action: "reminder_ladder:t_minus_7",
+            action: "message_sent",
             by: null,
-            reason_code: null,
+            reason_code: "reminder_ladder:second",
             context: null,
           },
           {
             at: at(-1, 10),
             kind: "reply",
-            action: "confirm",
-            by: "carrier:twilio",
-            reason_code: "patient_confirmed",
+            action: "reply_cancel_rejected",
+            by: null,
+            reason_code: "held_for_staff",
             context: null,
           },
         ]),
@@ -584,7 +585,24 @@ http
     if (url.pathname === `/api/patients/${PATIENT}/contact-log`) {
       return res.end(
         paged<S["HistoryRow"][]>(
-          [{ at: at(-1, 9), kind: "message", action: "reminder", by: null, reason_code: null, context: null }],
+          [
+            {
+              at: at(-1, 9),
+              kind: "text",
+              action: "text_needs_staff",
+              by: null,
+              reason_code: "reschedule",
+              context: null,
+            },
+            {
+              at: at(-2, 9),
+              kind: "message",
+              action: "message_sent",
+              by: null,
+              reason_code: "reminder",
+              context: null,
+            },
+          ],
           url,
         ),
       );
@@ -594,8 +612,15 @@ http
     if (url.pathname === "/api/analytics/appointment-outcomes" || url.pathname === "/api/analytics/refill-rates") {
       const by = (url.searchParams.get("group_by") ?? "").split(",").filter(Boolean);
       const SAMPLE: Record<string, string[]> = {
-        outcome: ["attended", "did_not_attend", "cancelled"],
-        notice_band: ["0-2_days", "3-13_days", "14+_days"],
+        // The groups `src/analytics/dims.rs` makes.
+        outcome: ["fulfilled", "no_show", "cancelled"],
+        notice: ["early_release", "late_release", "silent_miss"],
+        notice_band: ["0_days", "3_6_days", "7_plus_days"],
+        release_class: ["early_release", "late_release", "silent_miss"],
+        time_of_day: ["morning", "afternoon", "evening"],
+        language: ["en", "cy", "unknown"],
+        age_band: ["16-24", "65-74", "unknown"],
+        deprivation_quintile: ["1", "5", "unknown"],
         specialty: ["cardiology", "dermatology", "oncology"],
       };
       const dims = (i: number): [string, string][] => by.map((d) => [d, SAMPLE[d]?.[i] ?? `${d}_${i + 1}`]);
@@ -1043,10 +1068,61 @@ http
       return res.end(
         envelope<S["Enquiry"]>({
           person_id: url.pathname.split("/")[3] ?? PATIENT,
-          appointments: [],
-          waitlist_entries: [],
-          rtt_pathways: [],
-          referrals: [],
+          // One of each, in states whose codes are not words (FND-56).
+          appointments: [
+            {
+              ...appointment({
+                id: "44444444-4444-4444-4444-444444444444",
+                start_datetime: STAMP,
+                end_datetime: STAMP,
+                reason: null,
+                status: "no_show",
+              }),
+            },
+          ],
+          waitlist_entries: [
+            {
+              id: "66666666-6666-6666-6666-666666666666",
+              person_id: PATIENT,
+              target_service: "general",
+              priority: "urgent",
+              status: "treated",
+              created_at: STAMP,
+              updated_at: STAMP,
+            },
+          ],
+          rtt_pathways: [
+            {
+              id: "67676767-6767-4676-8676-676767676767",
+              person_id: PATIENT,
+              target_service: "general",
+              breach_weeks: 18,
+              status: "paused",
+              started_at: STAMP,
+              created_at: STAMP,
+              updated_at: STAMP,
+            },
+          ],
+          referrals: [
+            {
+              id: "68686868-6868-4686-8686-686868686868",
+              person_id: PATIENT,
+              referring_worker_id: null,
+              target_service: "general",
+              reason: null,
+              source: "gp",
+              external_ref: null,
+              status: "returned_with_advice",
+              appointment_id: null,
+              triaged_by: "a-consultant",
+              triaged_at: STAMP,
+              redirected_to_service: null,
+              redirected_referral_id: null,
+              received_at: STAMP,
+              created_at: STAMP,
+              updated_at: STAMP,
+            } as S["Referral"],
+          ],
           suspected_conditions: [],
           admissions: [],
           letters: [],

@@ -28,7 +28,7 @@ test("the inspector lands on the anonymous figures, and a small group shows as w
   await expect(summary).toContainText("groups withheld.");
   const rows = page.locator("tbody tr");
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toContainText("attended");
+  await expect(rows.nth(0)).toContainText("Completed");
   await expect(rows.nth(0)).toContainText("1,100");
   await expect(rows.nth(2)).toHaveAttribute("data-suppressed", "true");
   await expect(rows.nth(2)).toContainText("Withheld");

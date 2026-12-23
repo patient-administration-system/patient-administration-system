@@ -220,6 +220,14 @@ export function localeOfPath(pathname: string): Locale | null {
 const UNLOCALIZED =
   /^\/(api|_app|assets|\.well-known)(\/|$)|^\/(favicon\.svg|robots\.txt|sitemap\.xml|signout|_health)$|^\/signin\/oidc(\/callback)?$/;
 
+/** Pages that need no sign-in: a reply link, an offer link, the privacy page and signing in itself. */
+const OPEN_PAGES = /^\/(r|o)\/|^\/(privacy|signin)(\/|$)/;
+
+/** Whether the page at `pathname`, with or without a locale prefix, opens to someone who is not signed in. */
+export function opensToAnyone(pathname: string): boolean {
+  return OPEN_PAGES.test(splitPath(pathname).rest);
+}
+
 /** Whether `pathname` belongs outside the locale tree. */
 export function isUnlocalized(pathname: string): boolean {
   return UNLOCALIZED.test(pathname);

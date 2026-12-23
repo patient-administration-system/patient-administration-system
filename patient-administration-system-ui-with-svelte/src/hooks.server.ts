@@ -23,6 +23,7 @@ import {
   localeFromAcceptLanguage,
   localizePath,
   normalizeLocale,
+  opensToAnyone,
   splitPath,
 } from "#lib/locales.js";
 import { THEME_COOKIE, dataThemeFor, themeFrom } from "#lib/theme.js";
@@ -88,9 +89,9 @@ export const handle: Handle = async ({ event, resolve }) => {
       }
     }
   }
-  const isDocument =
-    event.request.headers.get("sec-fetch-dest") === "document" && !event.url.pathname.includes("/signin");
-  if (!event.locals.oidc && isDocument && (await sessions().endedIdle(cookie))) {
+  // A page that needs no sign-in opens as it is: a patient's reply link must never lead to one (FND-52).
+  const needsSignIn = event.request.headers.get("sec-fetch-dest") === "document" && !opensToAnyone(event.url.pathname);
+  if (!event.locals.oidc && needsSignIn && (await sessions().endedIdle(cookie))) {
     event.cookies.delete(OIDC_COOKIE, OIDC_COOKIE_OPTIONS);
     redirect(303, `${localizePath("/signin", negotiated)}?error=idle`);
   }

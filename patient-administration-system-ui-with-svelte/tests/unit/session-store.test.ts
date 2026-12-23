@@ -206,6 +206,55 @@ describe("sessions", () => {
     await expect(other.lockRefresh(s.id)).resolves.toBe(true);
   });
 
+  // Whatever goes wrong while another replica refreshes, the person gets an answer, and never someone's old session.
+  it("waits for another replica's refresh only so long, and notices a sign-out meanwhile", async () => {
+    const { clock, redis, store } = setup();
+    const s = await store.createSession({ ...NEW, refreshToken: "rt", expiresInSeconds: 0 });
+    const fetchFn = vi.fn() as unknown as typeof fetch;
+    const deps = {
+      fetchFn,
+      cfg: { issuer: "https://idp", clientId: "c", scopes: "openid" },
+      meta: {} as never,
+      now: () => clock.t,
+    };
+    await store.lockRefresh(s.id);
+    await expect(accessTokenFor(store, s, { ...deps, wait: async () => {} })).rejects.toMatchObject({
+      code: "token_endpoint",
+    });
+    await expect(store.get(s.id), "a fault does not end the session").resolves.not.toBeNull();
+    const signedOut = async () => {
+      await store.delete(s.id);
+      await store.unlockRefresh(s.id);
+    };
+    await expect(accessTokenFor(store, s, { ...deps, wait: signedOut })).resolves.toBeNull();
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect([...redis.data.keys()], "no lock and no session is left").toEqual([]);
+  });
+
+  it("end at their hard end even where Redis still has them", async () => {
+    const { clock, redis, store } = setup();
+    const s = await store.createSession(NEW);
+    redis.data.get(`pas:sess:${s.id}`)!.expiresAt = null;
+    clock.t += 3_600_000;
+    await expect(store.get(s.id)).resolves.toBeNull();
+    expect(redis.data.has(`pas:sess:${s.id}`)).toBe(false);
+  });
+
+  it("are never read, written, locked or removed under a name that is not one of ours", async () => {
+    const { redis, store } = setup();
+    const s = await store.createSession(NEW);
+    const command = vi.spyOn(redis, "command");
+    const bad = "../../etc";
+    await expect(store.read(bad)).resolves.toBeNull();
+    await expect(store.endedIdle(bad)).resolves.toBe(false);
+    await expect(store.lockRefresh(bad)).rejects.toThrow("not a session id");
+    await expect(store.save({ ...s, id: bad })).rejects.toThrow("not a session id");
+    await store.unlockRefresh(bad);
+    await store.delete(bad);
+    expect(command).not.toHaveBeenCalled();
+    await expect(store.read("y".repeat(32)), "one of ours that is not there").resolves.toBeNull();
+  });
+
   it("delete ends a session at once", async () => {
     const { store } = setup();
     const s = await store.createSession(NEW);
