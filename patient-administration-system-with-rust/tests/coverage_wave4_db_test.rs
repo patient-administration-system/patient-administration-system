@@ -3974,8 +3974,6 @@ async fn wave11_batch_dedupe_env_review_needs_review_and_tolerance_edge_cases() 
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn wave11_repos_payment_error_and_hl7_transfer_missing_bed_edge_cases() {
-    use patient_administration_system::models::appointment::AppointmentStatus;
-
     init_tracing();
     let base = common::build_state(&common::database_url().unwrap()).await;
     let stub = Arc::new(StubPersonClient::new());
@@ -4009,7 +4007,7 @@ async fn wave11_repos_payment_error_and_hl7_transfer_missing_bed_edge_cases() {
         .unwrap();
     assert_eq!(r_pay.status(), StatusCode::BAD_REQUEST);
 
-    // 2. AppointmentRepository: list_by_practitioner (121) + set_status_and_reason (149, 159 -> 100%).
+    // 2. AppointmentRepository: list_by_practitioner.
     let by_prac = AppointmentRepository::list_by_practitioner(
         &state.db,
         Uuid::new_v4(),
@@ -4019,34 +4017,6 @@ async fn wave11_repos_payment_error_and_hl7_transfer_missing_bed_edge_cases() {
     .await
     .unwrap();
     assert!(by_prac.is_empty());
-    assert!(
-        AppointmentRepository::set_status_and_reason(
-            &state.db,
-            Uuid::new_v4(),
-            AppointmentStatus::Cancelled,
-            None,
-        )
-        .await
-        .unwrap()
-        .is_none()
-    );
-    let sched = common::new_schedule_for(&state.db, &format!("w11-{tag}")).await;
-    let s1 = common::free_slot(&state.db, sched.id, 10).await;
-    let appt = state
-        .scheduling
-        .book_slot(s1.id, Uuid::new_v4(), &ctx)
-        .await
-        .unwrap();
-    let upd = AppointmentRepository::set_status_and_reason(
-        &state.db,
-        appt.id,
-        AppointmentStatus::Arrived,
-        None,
-    )
-    .await
-    .unwrap()
-    .expect("updated");
-    assert_eq!(upd.status, AppointmentStatus::Arrived);
 
     // 3. HL7 ADT^A02 (/api/hl7/v2/transfer) for admitted patient with unknown bed in PV1-3.3 -> adt.rs 175.
     let mrn = format!("TR11-{tag}");

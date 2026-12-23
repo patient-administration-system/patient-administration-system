@@ -128,6 +128,8 @@ async fn a_fhir_poll_walks_the_window_oldest_change_first_and_sees_a_deletion() 
         "/fhir/Appointment?_lastUpdated=lt2026-01-01",
         "/fhir/Appointment?_lastUpdated=ge2026-01-02&_lastUpdated=lt2026-01-01",
         "/fhir/Appointment?_lastUpdated=ge2026-01-01&_count=0",
+        // The last instant there is has none after it.
+        "/fhir/Appointment?_lastUpdated=gt9999-12-30T22:00:00.999999999Z",
         "/fhir/Appointment?_lastUpdated=ge2026-01-01&patient=Patient/x",
     ] {
         let (st, b) = get(&fhir, bad).await;

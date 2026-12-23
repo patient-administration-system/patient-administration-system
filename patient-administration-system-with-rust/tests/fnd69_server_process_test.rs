@@ -2,10 +2,14 @@
 //! deployment and `podman stop` ask of it. Needs PostgreSQL: `cargo test -- --ignored`.
 
 use crate::common;
+use patient_administration_system::api::rest::AppState;
+use patient_administration_system::db::repositories::audit::UserContext;
+use patient_administration_system::db::sql::{Conn, Param, Stmt};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
+use uuid::Uuid;
 
 /// The process, killed if the test ends before it does.
 struct Server(Child);
@@ -45,9 +49,8 @@ fn wait_for<T>(what: &str, seconds: u64, mut look: impl FnMut() -> Option<T>) ->
     }
 }
 
-#[test]
-#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
-fn the_server_starts_answers_and_ends_by_itself_when_asked_to_stop() {
+/// The server on a free port, with the jobs that are off unless asked for, once it answers. And its first answer.
+fn start() -> (Server, u16, String) {
     let port = TcpListener::bind("127.0.0.1:0")
         .and_then(|l| l.local_addr())
         .expect("a free port")
@@ -60,6 +63,7 @@ fn the_server_starts_answers_and_ends_by_itself_when_asked_to_stop() {
         // The jobs that are off unless asked for start and stop with the rest.
         .env("PAS_NOSHOW_SCORE", "true")
         .env("PAS_TRANSPORT_PROVIDER", "demo")
+        .env("PAS_BACKFILL_OFFERS", "true")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -71,8 +75,11 @@ fn the_server_starts_answers_and_ends_by_itself_when_asked_to_stop() {
         }
         get(port, "/api/health")
     });
-    assert!(health.starts_with("HTTP/1.1 200"), "{health}");
+    (server, port, health)
+}
 
+/// Ask it to stop, and wait until it has.
+fn stop(server: &mut Server) {
     let pid = server.0.id().to_string();
     let asked = std::process::Command::new("kill")
         .args(["-TERM", &pid])
@@ -84,8 +91,147 @@ fn the_server_starts_answers_and_ends_by_itself_when_asked_to_stop() {
         server.0.try_wait().expect("the server's state")
     });
     assert!(ended.success(), "{ended}");
+}
+
+#[test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+fn the_server_starts_answers_and_ends_by_itself_when_asked_to_stop() {
+    let (mut server, port, health) = start();
+    assert!(health.starts_with("HTTP/1.1 200"), "{health}");
+    stop(&mut server);
     assert!(
         get(port, "/api/health").is_none(),
         "nobody listens any more"
     );
+}
+
+/// Work that waited while no server ran, by what is to be true of it once it is done.
+async fn work_that_waited(s: &AppState) -> Vec<(&'static str, Stmt)> {
+    let (tag, sys) = (Uuid::new_v4().simple().to_string(), UserContext::system());
+    let key = format!("{tag}{tag}");
+    let (facility, ward, room, bed) = (
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+    );
+    let (call, offer) = (Uuid::new_v4(), Uuid::new_v4());
+    let run = async |sql: &str, params: Vec<Param>| {
+        s.db.run(Stmt::new(sql, params)).await.unwrap();
+    };
+    run(
+        "INSERT INTO facilities (id, name, code, address, active, created_at, updated_at) \
+         VALUES ($1,$2,$2,'{}'::jsonb,true,now(),now())",
+        vec![facility.into(), format!("F{tag}").into()],
+    )
+    .await;
+    run(
+        "INSERT INTO wards (id, facility_id, name, code, capacity, active, created_at, updated_at) \
+         VALUES ($1,$2,$3,$3,2,true,now(),now())",
+        vec![ward.into(), facility.into(), format!("W{tag}").into()],
+    )
+    .await;
+    run(
+        "INSERT INTO rooms (id, ward_id, name, code, active, created_at, updated_at) VALUES ($1,$2,$3,$3,true,now(),now())",
+        vec![room.into(), ward.into(), format!("R{tag}").into()],
+    )
+    .await;
+    run(
+        "INSERT INTO beds (id, room_id, name, code, created_at, updated_at) VALUES ($1,$2,$3,$3,now(),now())",
+        vec![bed.into(), room.into(), format!("B{tag}").into()],
+    )
+    .await;
+    s.adt
+        .pre_admit_held(Uuid::new_v4(), bed, None, Some(30), &sys)
+        .await
+        .unwrap();
+    run(
+        "UPDATE bed_reservations SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' \
+         WHERE bed_id = $1",
+        vec![bed.into()],
+    )
+    .await;
+    run(
+        "INSERT INTO hl7_inbound_messages (sending_app, sending_facility, control_id_sha256, state, received_at) \
+         VALUES ('T', 'T', $1, 'done', now() - interval '10 years')",
+        vec![key.clone().into()],
+    )
+    .await;
+    run(
+        "INSERT INTO idempotency_keys (caller, key_sha256, request_sha256, state, created_at) \
+         VALUES ('T', $1, $1, 'done', now() - interval '25 hours')",
+        vec![key.clone().into()],
+    )
+    .await;
+    run(
+        "INSERT INTO staff_call_tasks (id, appointment_id, person_id, reason, due_at) \
+         VALUES ($1, gen_random_uuid(), gen_random_uuid(), 'silent', now() + interval '1 hour')",
+        vec![call.into()],
+    )
+    .await;
+    run(
+        "INSERT INTO slot_offers (id, release_id, slot_id, standby_entry_id, person_id, token_hash, offered_at, expires_at) \
+         VALUES ($1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), $2, \
+           now() - interval '2 hours', now() - interval '1 hour')",
+        vec![offer.into(), key.clone().into()],
+    )
+    .await;
+    let one = |sql: &str, id: Uuid| Stmt::new(sql, [id.into()]);
+    let none = |sql: &str| Stmt::new(sql, [key.clone().into()]);
+    vec![
+        (
+            "a lapsed hold gives its bed back",
+            one(
+                "SELECT count(*) AS n FROM beds WHERE id = $1 AND status = 'available'",
+                bed,
+            ),
+        ),
+        (
+            "an old message's key is removed",
+            none(
+                "SELECT count(*) AS n FROM (SELECT 1) x WHERE NOT EXISTS (SELECT 1 FROM hl7_inbound_messages WHERE control_id_sha256 = $1)",
+            ),
+        ),
+        (
+            "an old request's key is removed",
+            none(
+                "SELECT count(*) AS n FROM (SELECT 1) x WHERE NOT EXISTS (SELECT 1 FROM idempotency_keys WHERE key_sha256 = $1)",
+            ),
+        ),
+        (
+            "a call to make is on the work queue",
+            one(
+                "SELECT count(*) AS n FROM work_items WHERE source_id = $1 AND status = 'open'",
+                call,
+            ),
+        ),
+        (
+            "an offer nobody answered has run out",
+            one(
+                "SELECT count(*) AS n FROM slot_offers WHERE id = $1 AND status = 'expired'",
+                offer,
+            ),
+        ),
+    ]
+}
+
+/// Each job is tested by itself elsewhere; this is that the server runs them, without anyone asking.
+#[test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+fn a_server_that_starts_does_the_work_that_waited_for_it() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let state = runtime.block_on(common::build_state(&common::database_url().unwrap()));
+    let waited = runtime.block_on(work_that_waited(&state));
+    for (what, done) in &waited {
+        let n = runtime.block_on(state.db.count(done.clone())).unwrap();
+        assert_eq!(n, 0, "{what}: it is still to do");
+    }
+    let (mut server, _, _) = start();
+    for (what, done) in &waited {
+        wait_for(what, 60, || {
+            let n = runtime.block_on(state.db.count(done.clone())).unwrap();
+            (n == 1).then_some(())
+        });
+    }
+    stop(&mut server);
 }

@@ -237,45 +237,11 @@ impl AppointmentRepository {
         rows.into_iter().map(from_model).collect()
     }
 
-    /// Appointments that overlap `[start, end)` for the given patient,
     /// Every appointment that belongs to a given recurring series, ordered
     /// by scheduled start. Soft-deleted rows are excluded.
     pub async fn list_by_series<C: Conn>(conn: &C, series_id: Uuid) -> Result<Vec<Appointment>> {
         let rows = conn.all_as::<appointment::Model>(Stmt::new("SELECT * FROM appointments WHERE series_id = $1 AND deleted_at IS NULL ORDER BY start_datetime", [series_id.into()])).await?;
         rows.into_iter().map(from_model).collect()
-    }
-
-    /// Update one appointment row's status + cancellation_reason. Used by
-    /// `SeriesService::cancel_series` to flip all future occurrences to
-    /// `Cancelled` in one transaction. Idempotent: missing id → `Ok(None)`.
-    pub async fn set_status_and_reason<C: Conn>(
-        conn: &C,
-        id: Uuid,
-        new_status: AppointmentStatus,
-        cancellation_reason: Option<CancellationReason>,
-    ) -> Result<Option<Appointment>> {
-        let m = match conn
-            .one_as::<appointment::Model>(Stmt::new(
-                "SELECT * FROM appointments WHERE id = $1 LIMIT 1",
-                [id.into()],
-            ))
-            .await?
-        {
-            Some(m) => m,
-            None => return Ok(None),
-        };
-        let now = jiff::Timestamp::now();
-        let mut am = m.patch();
-        am.set("status", appointment_status_to_str(new_status).to_string());
-        if let Some(reason) = cancellation_reason {
-            am.set(
-                "cancellation_reason",
-                Some(cancellation_reason_to_str(reason).to_string()),
-            );
-        }
-        am.set("updated_at", now);
-        let updated = am.update(conn).await?;
-        Ok(Some(from_model(updated)?))
     }
 
     /// Hold the patient's appointment times until the transaction ends (AUD-4). Every writer that checks for

@@ -697,3 +697,44 @@ async fn person_api_handles_bare_arrays_status_errors_404_and_bearer_token() {
         }
     }
 }
+
+/// FND-96: when no connection could be made nothing was sent, so the page says that nothing was done, and does not offer
+/// to ask again.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+#[serial]
+async fn a_form_says_nothing_was_done_only_when_the_pas_was_never_reached() {
+    let persons = peer().await;
+    let nobody = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+    let nobody = nobody.expect("a port").local_addr().expect("its address");
+    // SAFETY: serialized with the other tests that set it, and set before the service reads it.
+    unsafe {
+        std::env::set_var("PERSON_SERVICE_URL", &persons);
+        std::env::set_var("PAS_API_URL", format!("http://{nobody}"));
+    }
+    request::<App, _, _>(|request, _ctx| async move {
+        for (path, extra) in [
+            ("/admissions/new", ("bed_id", THING)),
+            ("/appointments/new", ("slot_id", THING)),
+            ("/letters/new", ("template_id", THING)),
+        ] {
+            let response = request
+                .post(path)
+                .add_header("cookie", "pas_csrf=the-token")
+                .form(&[
+                    ("person_id", SUCCEEDS),
+                    extra,
+                    ("channel", "post"),
+                    ("form_key", THING),
+                    ("csrf_token", "the-token"),
+                ])
+                .await;
+            response.assert_status_ok();
+            let body = response.text();
+            assert!(body.contains("nothing was done"), "{path}: {body}");
+            assert!(!body.contains("id=\"result-unknown\""), "{path}: {body}");
+            assert!(!body.contains(&nobody.to_string()), "{path}: {body}");
+        }
+    })
+    .await;
+}

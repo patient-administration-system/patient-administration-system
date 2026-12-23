@@ -444,6 +444,19 @@ mod tests {
 
     const ID: &str = "0b5a3c1e-2f4d-4a6b-8c7d-9e0f1a2b3c4d";
 
+    /// OFH-2: what cannot be read to say whom it is about is not shown, and one byte less is.
+    #[tokio::test]
+    async fn an_answer_too_long_to_look_into_is_refused() {
+        let of = |n: usize| Response::new(Body::from(vec![b' '; n]));
+        let (_, bytes) = with_body(of(MAX_COUNTED_BODY)).await.unwrap();
+        assert_eq!(bytes.len(), MAX_COUNTED_BODY);
+        let refused = with_body(of(MAX_COUNTED_BODY + 1)).await.unwrap_err();
+        assert!(refused.status().is_server_error());
+        let (_, said) = with_body(refused).await.unwrap();
+        let said = String::from_utf8(said.to_vec()).unwrap();
+        assert!(!said.contains("   "), "none of it is given out: {said}");
+    }
+
     #[test]
     fn a_get_under_one_patient_is_a_read_of_that_patient() {
         let t = |route: &str, id: &str| patient_read_target(&Method::GET, route, Some(id));
