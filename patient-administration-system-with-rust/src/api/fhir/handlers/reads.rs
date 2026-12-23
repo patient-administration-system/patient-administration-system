@@ -126,7 +126,7 @@ pub(crate) fn last_updated_window(
     params(
         ("_lastUpdated" = String, Query, description = "Changed in this window: `ge` or `gt` an instant (required), and optionally `lt` or `le` one; repeat the parameter for both"),
         ("_count" = Option<i64>, Query, description = "Entries per page, 1 to 500 (default 100); a `next` link gives the rest"),
-        ("_offset" = Option<i64>, Query, description = "Where the page starts; set by the `next` link"),
+        ("_after" = Option<Uuid>, Query, description = "Of what changed at exactly the lower bound, only what comes after this id; set by the `next` link"),
     ),
     responses(
         (status = 200, description = "FHIR resource, Bundle or OperationOutcome"),
@@ -145,15 +145,14 @@ pub async fn search_appointments(
     let page = ChangedPage::parse(&q, "Appointment").map_err(error_to_response)?;
     let mut rows = AppointmentRepository::list_changed(
         &state.db,
-        page.since,
-        page.before,
+        page.window,
         None,
         None,
-        crate::paging::Rows::window(page.fetch().map_err(error_to_response)?, page.offset),
+        page.rows().map_err(error_to_response)?,
     )
     .await
     .map_err(error_to_response)?;
-    let more = page.trim(&mut rows);
+    let next = page.trim(&mut rows, |r| (r.updated_at, r.id));
     let resources: Vec<Value> = rows
         .iter()
         .map(|a| {
@@ -170,7 +169,7 @@ pub async fn search_appointments(
             r
         })
         .collect();
-    Ok(Json(page.bundle(&headers, "Appointment", resources, more)))
+    Ok(Json(page.bundle(&headers, "Appointment", resources, next)))
 }
 
 #[utoipa::path(
@@ -181,7 +180,7 @@ pub async fn search_appointments(
     params(
         ("_lastUpdated" = String, Query, description = "Changed in this window: `ge` or `gt` an instant (required), and optionally `lt` or `le` one; repeat the parameter for both"),
         ("_count" = Option<i64>, Query, description = "Entries per page, 1 to 500 (default 100); a `next` link gives the rest"),
-        ("_offset" = Option<i64>, Query, description = "Where the page starts; set by the `next` link"),
+        ("_after" = Option<Uuid>, Query, description = "Of what changed at exactly the lower bound, only what comes after this id; set by the `next` link"),
     ),
     responses(
         (status = 200, description = "FHIR resource, Bundle or OperationOutcome"),
@@ -200,13 +199,12 @@ pub async fn search_encounters(
     let page = ChangedPage::parse(&q, "Encounter").map_err(error_to_response)?;
     let mut rows = crate::db::repositories::encounter::EncounterRepository::list_changed(
         &state.db,
-        page.since,
-        page.before,
-        crate::paging::Rows::window(page.fetch().map_err(error_to_response)?, page.offset),
+        page.window,
+        page.rows().map_err(error_to_response)?,
     )
     .await
     .map_err(error_to_response)?;
-    let more = page.trim(&mut rows);
+    let next = page.trim(&mut rows, |r| (r.updated_at, r.id));
     let resources: Vec<Value> = rows
         .iter()
         .map(|e| {
@@ -220,19 +218,18 @@ pub async fn search_encounters(
             r
         })
         .collect();
-    Ok(Json(page.bundle(&headers, "Encounter", resources, more)))
+    Ok(Json(page.bundle(&headers, "Encounter", resources, next)))
 }
 
-/// One page of a `_lastUpdated` search (TSC-6): the window, the page size and where it starts.
+/// One page of a `_lastUpdated` search (TSC-6): the window and the page size. The next page starts after the last
+/// resource of this one (FND-24).
 struct ChangedPage {
-    since: jiff::Timestamp,
-    before: Option<jiff::Timestamp>,
+    window: crate::paging::Window,
     count: i64,
-    offset: i64,
 }
 
 impl ChangedPage {
-    /// Reads `_lastUpdated`, `_count` and `_offset`, and refuses any other parameter.
+    /// Reads `_lastUpdated`, `_count` and `_after`, and refuses any other parameter.
     fn parse(q: &[(String, String)], resource: &str) -> Result<Self, Error> {
         let values = |name: &str| -> Vec<&str> {
             q.iter()
@@ -242,48 +239,72 @@ impl ChangedPage {
         };
         if let Some((k, _)) = q
             .iter()
-            .find(|(k, _)| !matches!(k.as_str(), "_lastUpdated" | "_count" | "_offset"))
+            .find(|(k, _)| !matches!(k.as_str(), "_lastUpdated" | "_count" | "_after"))
         {
             return Err(Error::validation(format!(
-                "{resource} search does not support {k}; it takes _lastUpdated, _count and _offset"
+                "{resource} search does not support {k}; it takes _lastUpdated, _count and _after"
             )));
         }
         let (since, before) = last_updated_window(&values("_lastUpdated"))?;
-        let number = |name: &str, default: i64, min: i64, max: i64| -> Result<i64, Error> {
-            match values(name).as_slice() {
-                [] => Ok(default),
-                [v] => v
-                    .parse::<i64>()
-                    .ok()
-                    .filter(|n| (min..=max).contains(n))
-                    .ok_or_else(|| {
-                        Error::validation(format!(
-                            "{name} must be a whole number from {min} to {max}"
-                        ))
-                    }),
-                _ => Err(Error::validation(format!("{name} is given once"))),
-            }
+        let once = |name: &str| match values(name).as_slice() {
+            [] => Ok(None),
+            [v] => Ok(Some(v.to_string())),
+            _ => Err(Error::validation(format!("{name} is given once"))),
         };
+        let count = match once("_count")? {
+            None => 100,
+            Some(v) => v
+                .parse::<i64>()
+                .ok()
+                .filter(|n| (1..=500).contains(n))
+                .ok_or_else(|| Error::validation("_count must be a whole number from 1 to 500"))?,
+        };
+        let after = once("_after")?
+            .map(|v| {
+                Uuid::parse_str(&v)
+                    .map_err(|_| Error::validation("_after is the id a next link gave"))
+            })
+            .transpose()?;
         Ok(Self {
-            since,
-            before,
-            count: number("_count", 100, 1, 500)?,
-            offset: number("_offset", 0, 0, i64::MAX)?,
+            window: crate::paging::Window {
+                since,
+                after,
+                before,
+            },
+            count,
         })
     }
 
     /// Rows to read: one more than the page, to learn whether there is a next one.
-    fn fetch(&self) -> Result<i64, Error> {
+    fn rows(&self) -> Result<crate::paging::Rows, Error> {
         self.count
             .checked_add(1)
+            .map(crate::paging::Rows::from)
             .ok_or_else(|| Error::validation("_count"))
     }
 
-    /// Cuts the extra row off; whether there was one.
-    fn trim<T>(&self, rows: &mut Vec<T>) -> bool {
+    /// Cuts the extra row off. The last row kept, when there was one more: the next page starts after it.
+    fn trim<T>(
+        &self,
+        rows: &mut Vec<T>,
+        of: impl Fn(&T) -> crate::paging::Changed,
+    ) -> Option<crate::paging::Changed> {
         let more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > self.count;
         rows.truncate(usize::try_from(self.count).unwrap_or(usize::MAX));
-        more
+        rows.last().filter(|_| more).map(of)
+    }
+
+    /// The query of the page that starts at `since`, after the row `after`.
+    fn query(&self, since: jiff::Timestamp, after: Option<Uuid>) -> String {
+        let mut query = format!("_lastUpdated=ge{since}");
+        if let Some(b) = self.window.before {
+            query.push_str(&format!("&_lastUpdated=lt{b}"));
+        }
+        query.push_str(&format!("&_count={}", self.count));
+        if let Some(id) = after {
+            query.push_str(&format!("&_after={id}"));
+        }
+        query.replace('+', "%2B")
     }
 
     /// The searchset, with a `next` link when there is more. The page's size is not the number of matches, so no
@@ -293,26 +314,20 @@ impl ChangedPage {
         headers: &HeaderMap,
         resource: &str,
         resources: Vec<Value>,
-        more: bool,
+        next: Option<crate::paging::Changed>,
     ) -> Value {
-        let mut query = format!("_lastUpdated=ge{}", self.since);
-        if let Some(b) = self.before {
-            query.push_str(&format!("&_lastUpdated=lt{b}"));
-        }
-        query.push_str(&format!("&_count={}", self.count));
         let base = crate::api::fhir::r5::base_url(headers);
-        let mut bundle = crate::api::fhir::r5::searchset(
-            &base,
-            &format!("/{resource}?{query}&_offset={}", self.offset).replace('+', "%2B"),
-            resources,
-        );
+        let own = self.query(self.window.since, self.window.after);
+        let mut bundle =
+            crate::api::fhir::r5::searchset(&base, &format!("/{resource}?{own}"), resources);
         if let Value::Object(m) = &mut bundle {
             m.remove("total");
-            if more && let Some(Value::Array(links)) = m.get_mut("link") {
-                let next = self.offset.checked_add(self.count).unwrap_or(i64::MAX);
+            if let Some((at, id)) = next
+                && let Some(Value::Array(links)) = m.get_mut("link")
+            {
                 links.push(serde_json::json!({
                     "relation": "next",
-                    "url": format!("{base}/{resource}?{query}&_offset={next}").replace('+', "%2B"),
+                    "url": format!("{base}/{resource}?{}", self.query(at, Some(id))),
                 }));
             }
         }
@@ -356,15 +371,14 @@ pub async fn search_coverages(
     let page = ChangedPage::parse(&pairs, "Coverage").map_err(error_to_response)?;
     let mut rows = CoverageRepository::changed(
         &state.db,
-        page.since,
-        page.before,
-        crate::paging::Rows::window(page.fetch().map_err(error_to_response)?, page.offset),
+        page.window,
+        page.rows().map_err(error_to_response)?,
     )
     .await
     .map_err(error_to_response)?;
-    let more = page.trim(&mut rows);
+    let next = page.trim(&mut rows, |r| (r.updated_at, r.id));
     let found: Vec<Value> = rows.iter().map(crate::api::fhir::r5::coverage).collect();
-    Ok(Json(page.bundle(&headers, "Coverage", found, more)))
+    Ok(Json(page.bundle(&headers, "Coverage", found, next)))
 }
 
 async fn get_coverage_by_id(state: &AppState, id: Uuid) -> FhirResult {
@@ -517,16 +531,12 @@ async fn changed_flags(
 ) -> FhirResult {
     let page = ChangedPage::parse(q, "Flag").map_err(error_to_response)?;
     let mut rows = crate::adjustments::AdjustmentService::new(state.db.clone())
-        .changed(
-            page.since,
-            page.before,
-            crate::paging::Rows::window(page.fetch().map_err(error_to_response)?, page.offset),
-        )
+        .changed(page.window, page.rows().map_err(error_to_response)?)
         .await
         .map_err(error_to_response)?;
-    let more = page.trim(&mut rows);
+    let next = page.trim(&mut rows, |r| (r.updated_at, r.id));
     let flags: Vec<Value> = rows.into_iter().map(|a| a.fhir).collect();
-    Ok(Json(page.bundle(headers, "Flag", flags, more)))
+    Ok(Json(page.bundle(headers, "Flag", flags, next)))
 }
 
 #[utoipa::path(
@@ -552,15 +562,12 @@ pub async fn search_observations(
     if pairs.iter().any(|(k, _)| k == "_lastUpdated") {
         let page = ChangedPage::parse(&pairs, "Observation").map_err(error_to_response)?;
         let mut rows = crate::triage::TriageService::new(state.db.clone())
-            .changed(
-                page.since,
-                page.before,
-                crate::paging::Rows::window(page.fetch().map_err(error_to_response)?, page.offset),
-            )
+            .changed(page.window, page.rows().map_err(error_to_response)?)
             .await
             .map_err(error_to_response)?;
-        let more = page.trim(&mut rows);
-        return Ok(Json(page.bundle(&headers, "Observation", rows, more)));
+        let next = page.trim(&mut rows, |(changed, _)| *changed);
+        let found: Vec<Value> = rows.into_iter().map(|(_, o)| o).collect();
+        return Ok(Json(page.bundle(&headers, "Observation", found, next)));
     }
     let q: std::collections::HashMap<String, String> = pairs.into_iter().collect();
     let encounter = q

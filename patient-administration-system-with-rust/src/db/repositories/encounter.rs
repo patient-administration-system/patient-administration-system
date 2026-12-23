@@ -41,19 +41,18 @@ impl EncounterRepository {
     /// (TSC-6).
     pub async fn list_changed<C: Conn>(
         conn: &C,
-        since: jiff::Timestamp,
-        before: Option<jiff::Timestamp>,
+        window: crate::paging::Window,
         rows: crate::paging::Rows,
     ) -> Result<Vec<Encounter>> {
         let found = conn
             .all_as::<encounter::Model>(Stmt::new(
-                "SELECT * FROM encounters WHERE deleted_at IS NULL AND updated_at >= $1 \
+                "SELECT * FROM encounters WHERE deleted_at IS NULL AND updated_at >= $1 AND ($5::uuid IS NULL OR (updated_at, id) > ($1, $5)) \
                  AND ($2::timestamptz IS NULL OR updated_at < $2) ORDER BY updated_at, id LIMIT $3 OFFSET $4",
                 [
-                    since.into(),
-                    before.into(),
+                    window.since.into(),
+                    window.before.into(),
                     rows.fetch()?.into(),
-                    rows.offset()?.into(),
+                    rows.offset()?.into(), window.after.into(),
                 ],
             ))
             .await?;

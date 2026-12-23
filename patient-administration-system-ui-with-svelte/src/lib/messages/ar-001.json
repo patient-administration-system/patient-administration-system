@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "لم يُعدّ أي مزوّد نقل",
   "home.transportStatus.unconfirmed": "لم يُرسل حجز سابق إلى أي مزوّد",
   "home.transportStatus.failed": "تعذّر على مزوّد النقل حجزها",
+  "home.transportStatus.requested": "طُلب من المزوّد ولم يردّ",
+  "home.transportStatus.not_asked": "لم تُطلب أي رحلة",
   "home.transportPatient": "فتح سجل المريض",
   "suspicions.title": "الحالات المشتبه بها",
   "suspicions.intro": "المرضى المحالون للاشتباه في حالة مرضية، الأطول انتظارًا أولًا. يُحسب الانتظار من لحظة الاشتباه ولا يتوقف أبدًا.",

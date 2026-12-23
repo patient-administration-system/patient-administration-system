@@ -58,14 +58,15 @@ A referral has six states. `received` is where every referral starts; `closed`, 
 |---|---|---|
 | `received` | `waitlisted` (waitlist), `booked` (book), `closed` (close), `returned_with_advice` or `redirected` (triage) | back to `received` |
 | `waitlisted` | `booked` (book), `closed` (close) | waitlisted again, triage, back to `received` |
-| `booked` | `closed` (close) | booked again, waitlisted, triage |
+| `booked` | `closed` (close); back to `waitlisted` or `received` when its appointment is cancelled or missed | booked again, waitlisted by request, triage |
 | `closed`, `returned_with_advice`, `redirected` | none | every move |
 
 Rules behind the table:
 
 - Triage happens once and only on a referral just received (NEW-11); a redirect creates the replacement referral in the same transaction, so the patient is never left without one.
-- A booked referral can still be closed. That is the one move out of `booked`, and it is not the same thing as a cancelled appointment: cancelling the appointment does not change the referral's status today.
-- **The guide's edge rules we do not have** (a decline after acceptance, a cancel request that loses to an outcome that arrived first, a no-show that rebooks or ends the referral, a deferred referral that resumes). They need states we do not hold, and a no-show or a cancelled appointment does not touch the referral today. Whether a service wants them is PCC-3, and it is asked of a referral-handling service, not decided from a draft guide.
+- A booked referral can still be closed. That is the one move out of `booked` that anybody asks for.
+- When its appointment is cancelled or missed and it has no other, the server puts a booked referral back: to `waitlisted` when it has a waiting-list entry (which is waiting again too), else to `received` (FR-108, FND-21). `is_legal_move` holds the moves that are asked for, so it does not list this one. Referrals whose appointment was cancelled before this rule stay `booked`, and waiting-list entries left waiting by an earlier booking are not closed.
+- **The guide's edge rules we do not have** (a decline after acceptance, a cancel request that loses to an outcome that arrived first, a no-show that rebooks or ends the referral, a deferred referral that resumes). They need states we do not hold. Whether a service wants them is PCC-3, and it is asked of a referral-handling service, not decided from a draft guide.
 
 The guide (PatientCareCoordination, a draft proof of concept) has twelve states: `requested`, `accepted`, `declined`, `information_requested`, `redirected`, `deferred`, `appointment_booked`, `no_show`, `interim_report`, `cancel_requested`, `cancelled`, `completed`. Mapping, as I read it and not checked against IHE 360X:
 

@@ -1,7 +1,10 @@
 //! Part of [`super`]: cancelling.
 
 use super::*;
+use crate::communication::ladder::CallReason;
+use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Stmt, Transact};
+use crate::models::appointment::Modality;
 
 impl SchedulingService {
     /// Cancel an appointment, free its slot, and record the facts of CAP-1.
@@ -33,6 +36,7 @@ impl SchedulingService {
             None => false,
         };
         // A cancelled booking puts the patient back on the waiting list. It never removes them.
+        Self::reopen_referral(txn, appt.id, ctx).await?;
         Self::sync_waitlist(txn, &appt, WaitlistStatus::Waiting, ctx).await?;
         if let Some(class) = appt.release_class.filter(|_| free_again) {
             crate::standby::record_release(txn, &appt, class).await?;
@@ -174,7 +178,136 @@ impl SchedulingService {
             [old.id.into(), booked.id.into()],
         ))
         .await?;
+        Self::mark_referral_booked(txn, booked.id, ctx).await?;
+        let booked = Self::keep_modality(txn, old, booked, ctx).await?;
         Ok((cancelled, booked))
+    }
+
+    /// A visit by phone or video stays one when it is moved, if a clinician has approved that for the service of the
+    /// new slot (FR-66, FR-67). Otherwise it is in person again, which the patient may not be able to come to, so a
+    /// person rings them.
+    async fn keep_modality(
+        txn: &crate::db::sql::Txn,
+        old: &Appointment,
+        mut booked: Appointment,
+        ctx: &UserContext,
+    ) -> Result<Appointment> {
+        if old.modality == Modality::InPerson {
+            return Ok(booked);
+        }
+        if !crate::virtual_visits::service_is_virtual_ok(txn, booked.slot_id).await? {
+            crate::follow_up::ask_for_call(
+                txn,
+                booked.id,
+                booked.person_id,
+                CallReason::InPersonAgain,
+                Timestamp::now(),
+            )
+            .await?;
+            return Ok(booked);
+        }
+        booked.modality = old.modality;
+        booked.conversion_state = old.conversion_state;
+        booked.conversion_barrier_code = old.conversion_barrier_code;
+        booked.converted_at = old.converted_at;
+        let booked = AppointmentRepository::update(txn, &booked).await?;
+        AuditLogRepository::log(
+            txn,
+            "appointment",
+            booked.id,
+            "modality_kept_on_move",
+            None,
+            Some(serde_json::json!({
+                "modality": booked.modality.as_str(),
+                "moved_from": old.id,
+            })),
+            ctx,
+        )
+        .await?;
+        Ok(booked)
+    }
+
+    /// The referral an appointment was booked from is booked, whether it was booked from the referral itself or from
+    /// its waiting-list entry. The appointment then names it.
+    pub(crate) async fn mark_referral_booked(
+        txn: &crate::db::sql::Txn,
+        appointment_id: Uuid,
+        ctx: &UserContext,
+    ) -> Result<()> {
+        let booked = txn
+            .one(Stmt::new(
+                "UPDATE referrals r SET status = 'booked', updated_at = now() \
+                 FROM appointments a LEFT JOIN waitlist_entries w ON w.id = a.from_waitlist_entry_id \
+                 WHERE a.id = $1 AND r.id = COALESCE(a.referral_id, w.referral_id) \
+                   AND r.status IN ('received', 'waitlisted') RETURNING r.id",
+                [appointment_id.into()],
+            ))
+            .await?;
+        let Some(referral) = booked else {
+            return Ok(());
+        };
+        let referral: Uuid = referral.col("id")?;
+        txn.run(Stmt::new(
+            "UPDATE appointments SET referral_id = $2 WHERE id = $1 AND referral_id IS NULL",
+            [appointment_id.into(), referral.into()],
+        ))
+        .await?;
+        Self::referral_changed(txn, referral, "booked", "booked", appointment_id, ctx).await
+    }
+
+    /// The appointment a referral was booked into is not going ahead, and it has no other: it waits again, on the
+    /// waiting list when it has an entry there. Called before [`Self::sync_waitlist`], so that the referral is
+    /// locked before its entry, as when a suspicion is recorded.
+    pub(crate) async fn reopen_referral(
+        txn: &crate::db::sql::Txn,
+        appointment_id: Uuid,
+        ctx: &UserContext,
+    ) -> Result<()> {
+        let reopened = txn
+            .one(Stmt::new(
+                "UPDATE referrals r SET updated_at = now(), status = CASE WHEN EXISTS \
+                   (SELECT 1 FROM waitlist_entries w WHERE w.referral_id = r.id AND w.status IN ('waiting', 'booked')) \
+                   THEN 'waitlisted' ELSE 'received' END \
+                 FROM appointments a WHERE a.id = $1 AND r.id = a.referral_id AND r.status = 'booked' \
+                   AND NOT EXISTS (SELECT 1 FROM appointments o WHERE o.referral_id = r.id AND o.id <> a.id \
+                     AND o.deleted_at IS NULL AND o.status NOT IN ('cancelled', 'no_show')) \
+                 RETURNING r.id, r.status",
+                [appointment_id.into()],
+            ))
+            .await?;
+        let Some(row) = reopened else {
+            return Ok(());
+        };
+        let status: String = row.col("status")?;
+        Self::referral_changed(
+            txn,
+            row.col("id")?,
+            "reopened",
+            &status,
+            appointment_id,
+            ctx,
+        )
+        .await
+    }
+
+    async fn referral_changed(
+        txn: &crate::db::sql::Txn,
+        referral: Uuid,
+        action: &str,
+        status: &str,
+        appointment_id: Uuid,
+        ctx: &UserContext,
+    ) -> Result<()> {
+        AuditLogRepository::log(
+            txn,
+            "referral",
+            referral,
+            action,
+            None,
+            Some(serde_json::json!({ "status": status, "appointment_id": appointment_id })),
+            ctx,
+        )
+        .await
     }
 
     /// Keep the waiting-list entry an appointment came from in step with it (CORE-2). It moves an
@@ -234,17 +367,10 @@ impl SchedulingService {
         reason: CancellationReason,
         ctx: &UserContext,
     ) -> Result<Appointment> {
-        let cancelled_by = match reason {
-            CancellationReason::ProviderRequest => CancelledBy::Provider,
-            CancellationReason::PatientRequest | CancellationReason::Rescheduled => {
-                CancelledBy::Patient
-            }
-            CancellationReason::NoShow | CancellationReason::Other => CancelledBy::System,
-        };
         self.cancel_with(
             appointment_id,
             CancelDetails {
-                cancelled_by,
+                cancelled_by: CancelledBy::of(reason),
                 barrier_code: None,
                 legacy_reason: Some(reason),
             },

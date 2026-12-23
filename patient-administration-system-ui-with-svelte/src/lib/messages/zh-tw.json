@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "尚未設定交通服務供應商",
   "home.transportStatus.unconfirmed": "先前的預訂從未傳送給供應商",
   "home.transportStatus.failed": "交通服務供應商無法完成預訂",
+  "home.transportStatus.requested": "已向供應商提出請求，尚未回覆",
+  "home.transportStatus.not_asked": "尚未請求接送",
   "home.transportPatient": "開啟病人紀錄",
   "suspicions.title": "疑似病症",
   "suspicions.intro": "因懷疑罹患某種病症而被轉介的病患，等候最久的排在最前。等候時間從產生懷疑之時起算，從不暫停。",

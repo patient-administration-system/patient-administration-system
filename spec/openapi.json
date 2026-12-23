@@ -9547,7 +9547,7 @@
         "properties": {
           "data": {
             "items": {
-              "description": "An upcoming appointment whose ride nobody booked (PA-01): no provider, a made-up booking, or a provider\nfailure. Staff arrange these by hand.",
+              "description": "An upcoming appointment whose ride nobody booked (PA-01). Staff arrange these by hand.",
               "properties": {
                 "appointment_id": {
                   "format": "uuid",
@@ -9558,15 +9558,19 @@
                   "type": "string"
                 },
                 "booking_id": {
+                  "description": "The booking that did not work out, if there was one.",
                   "format": "uuid",
-                  "type": "string"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "person_id": {
                   "format": "uuid",
                   "type": "string"
                 },
                 "status": {
-                  "$ref": "#/components/schemas/BookingStatus"
+                  "$ref": "#/components/schemas/NoRide"
                 }
               },
               "required": [
@@ -17593,8 +17597,19 @@
         ],
         "type": "object"
       },
+      "NoRide": {
+        "description": "Why an upcoming appointment has no booked ride.",
+        "enum": [
+          "no_provider",
+          "unconfirmed",
+          "failed",
+          "requested",
+          "not_asked"
+        ],
+        "type": "string"
+      },
       "NotBooked": {
-        "description": "An upcoming appointment whose ride nobody booked (PA-01): no provider, a made-up booking, or a provider\nfailure. Staff arrange these by hand.",
+        "description": "An upcoming appointment whose ride nobody booked (PA-01). Staff arrange these by hand.",
         "properties": {
           "appointment_id": {
             "format": "uuid",
@@ -17605,15 +17620,19 @@
             "type": "string"
           },
           "booking_id": {
+            "description": "The booking that did not work out, if there was one.",
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "person_id": {
             "format": "uuid",
             "type": "string"
           },
           "status": {
-            "$ref": "#/components/schemas/BookingStatus"
+            "$ref": "#/components/schemas/NoRide"
           }
         },
         "required": [
@@ -25650,28 +25669,32 @@
           },
           {
             "description": "Rows changed at or after this time (RFC 3339).",
-            "in": "path",
+            "in": "query",
             "name": "updated_since",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "Rows changed before this time (RFC 3339); only with `updated_since`.",
-            "in": "path",
+            "in": "query",
             "name": "updated_before",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
+            }
+          },
+          {
+            "description": "Of the rows changed at exactly `updated_since`, only those after this id. Set by `meta.next`.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
             }
           },
           {
@@ -32641,7 +32664,7 @@
             "bearer": []
           }
         ],
-        "summary": "`PUT /api/patients/{id}/interpreter-need`: what interpreting the patient needs, or none. A named person;\naudited. Every later booking for the patient raises an interpreter request.",
+        "summary": "`PUT /api/patients/{id}/interpreter-need`: what interpreting the patient needs, or none. A named person;\naudited. Each appointment still to come, and every later booking, has an interpreter request for it.",
         "tags": [
           "Patients"
         ]
@@ -35052,28 +35075,32 @@
           },
           {
             "description": "Rows changed at or after this time (RFC 3339).",
-            "in": "path",
+            "in": "query",
             "name": "updated_since",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "Rows changed before this time (RFC 3339); only with `updated_since`.",
-            "in": "path",
+            "in": "query",
             "name": "updated_before",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
+            }
+          },
+          {
+            "description": "Of the rows changed at exactly `updated_since`, only those after this id. Set by `meta.next`.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
             }
           }
         ],
@@ -36021,28 +36048,32 @@
         "parameters": [
           {
             "description": "Rows changed at or after this time (RFC 3339).",
-            "in": "path",
+            "in": "query",
             "name": "updated_since",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "Rows changed before this time (RFC 3339); only with `updated_since`.",
-            "in": "path",
+            "in": "query",
             "name": "updated_before",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
+            }
+          },
+          {
+            "description": "Of the rows changed at exactly `updated_since`, only those after this id. Set by `meta.next`.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
             }
           },
           {
@@ -39328,28 +39359,32 @@
           },
           {
             "description": "Rows changed at or after this time (RFC 3339).",
-            "in": "path",
+            "in": "query",
             "name": "updated_since",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "Rows changed before this time (RFC 3339); only with `updated_since`.",
-            "in": "path",
+            "in": "query",
             "name": "updated_before",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
+            }
+          },
+          {
+            "description": "Of the rows changed at exactly `updated_since`, only those after this id. Set by `meta.next`.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
             }
           },
           {
@@ -41090,13 +41125,13 @@
             }
           },
           {
-            "description": "Where the page starts; set by the `next` link",
+            "description": "Of what changed at exactly the lower bound, only what comes after this id; set by the `next` link",
             "in": "query",
-            "name": "_offset",
+            "name": "_after",
             "required": false,
             "schema": {
-              "format": "int64",
-              "type": "integer"
+              "format": "uuid",
+              "type": "string"
             }
           }
         ],
@@ -41257,13 +41292,13 @@
             }
           },
           {
-            "description": "Where the page starts; set by the `next` link",
+            "description": "Of what changed at exactly the lower bound, only what comes after this id; set by the `next` link",
             "in": "query",
-            "name": "_offset",
+            "name": "_after",
             "required": false,
             "schema": {
-              "format": "int64",
-              "type": "integer"
+              "format": "uuid",
+              "type": "string"
             }
           }
         ],

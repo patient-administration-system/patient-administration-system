@@ -81,21 +81,20 @@ impl WaitlistRepository {
     pub async fn list_changed<C: Conn>(
         conn: &C,
         service: Option<&str>,
-        since: jiff::Timestamp,
-        before: Option<jiff::Timestamp>,
+        window: crate::paging::Window,
         rows: crate::paging::Rows,
     ) -> Result<Vec<WaitlistEntry>> {
         let rows = conn
             .all_as::<waitlist_entry::Model>(Stmt::new(
                 "SELECT * FROM waitlist_entries WHERE ($1::text IS NULL OR target_service = $1) \
-                 AND updated_at >= $2 AND ($3::timestamptz IS NULL OR updated_at < $3) \
+                 AND updated_at >= $2 AND ($6::uuid IS NULL OR (updated_at, id) > ($2, $6)) AND ($3::timestamptz IS NULL OR updated_at < $3) \
                  ORDER BY updated_at, id LIMIT $4 OFFSET $5",
                 [
                     service.map(String::from).into(),
-                    since.into(),
-                    before.into(),
+                    window.since.into(),
+                    window.before.into(),
                     rows.fetch()?.into(),
-                    rows.offset()?.into(),
+                    rows.offset()?.into(), window.after.into(),
                 ],
             ))
             .await?;

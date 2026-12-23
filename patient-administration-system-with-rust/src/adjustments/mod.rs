@@ -359,22 +359,21 @@ impl AdjustmentService {
     /// system that polls (TSC-6). Ended ones are included: their `ended_at` says so.
     pub async fn changed(
         &self,
-        since: Timestamp,
-        before: Option<Timestamp>,
+        window: crate::paging::Window,
         rows: crate::paging::Rows,
     ) -> Result<Vec<Adjustment>> {
         let rows = self
             .db
             .all(Stmt::new(
                 format!(
-                    "SELECT {COLS} FROM reasonable_adjustments WHERE updated_at >= $1 \
+                    "SELECT {COLS} FROM reasonable_adjustments WHERE updated_at >= $1 AND ($5::uuid IS NULL OR (updated_at, id) > ($1, $5)) \
                      AND ($2::timestamptz IS NULL OR updated_at < $2) ORDER BY updated_at, id LIMIT $3 OFFSET $4"
                 ),
                 [
-                    since.into(),
-                    before.into(),
+                    window.since.into(),
+                    window.before.into(),
                     rows.fetch()?.into(),
-                    rows.offset()?.into(),
+                    rows.offset()?.into(), window.after.into(),
                 ],
             ))
             .await?;

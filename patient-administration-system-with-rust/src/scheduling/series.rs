@@ -10,9 +10,9 @@
 //! 1. **Create is atomic.** The series row, each occurrence row, the
 //!    audit log entry, and the outbox event all commit together; any
 //!    per-patient overlap rolls back the whole thing.
-//! 2. **Cancel only touches future / not-yet-fulfilled occurrences.**
-//!    Past appointments (already `Fulfilled` / `NoShow` / `Cancelled`)
-//!    are left exactly as the audit trail recorded them.
+//! 2. **Cancel only touches visits still to come.** Each is cancelled as a single appointment is
+//!    (`SchedulingService::cancel_tx`), so it has its notice, its audit row and its event, and its ride is
+//!    cancelled. A visit that has started, or was attended, missed or cancelled, is left as it is.
 
 use crate::db::sql::{Pool, Transact};
 use std::sync::Arc;
@@ -20,6 +20,7 @@ use std::sync::Arc;
 use jiff::Timestamp;
 use uuid::Uuid;
 
+use super::{CancelDetails, SchedulingService};
 use crate::db::repositories::{
     appointment::AppointmentRepository,
     appointment_series::AppointmentSeriesRepository,
@@ -27,7 +28,7 @@ use crate::db::repositories::{
     outbox::OutboxRepository,
 };
 use crate::error::LogErr;
-use crate::models::appointment::{Appointment, AppointmentStatus, CancellationReason};
+use crate::models::appointment::{Appointment, AppointmentStatus, CancellationReason, CancelledBy};
 use crate::models::appointment_series::{
     AppointmentSeries, RecurrenceRule, SeriesStatus, compute_occurrences,
 };
@@ -38,6 +39,8 @@ use crate::{Error, Result};
 pub struct SeriesService {
     db: Pool,
     publisher: Arc<dyn EventPublisher>,
+    /// Tells the others about each visit cancelled: the transport provider, and the standby list.
+    scheduling: Arc<SchedulingService>,
 }
 
 /// Input payload for [`SeriesService::preview`] and
@@ -82,7 +85,21 @@ pub struct SeriesWithOccurrences {
 
 impl SeriesService {
     pub fn new(db: Pool, publisher: Arc<dyn EventPublisher>) -> Self {
-        Self { db, publisher }
+        let scheduling = Arc::new(SchedulingService::new(db.clone(), publisher.clone()));
+        Self::with_scheduling(db, publisher, scheduling)
+    }
+
+    /// With the scheduling service the rest of the application uses, which knows the transport service.
+    pub fn with_scheduling(
+        db: Pool,
+        publisher: Arc<dyn EventPublisher>,
+        scheduling: Arc<SchedulingService>,
+    ) -> Self {
+        Self {
+            db,
+            publisher,
+            scheduling,
+        }
     }
 
     /// Pure dry-run: compute the recurrence's concrete datetimes and
@@ -232,16 +249,8 @@ impl SeriesService {
         Ok(res)
     }
 
-    /// Cancel the series and every "future" occurrence (`Proposed` or
-    /// `Booked`). `Arrived` / `Fulfilled` / `NoShow` / already-`Cancelled`
-    /// rows are left alone.
-    ///
-    /// Runs in one transaction: series row flipped, each occurrence
-    /// flipped, audit + outbox written.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "RCA-EXC-2: each counter here rises by one per item of a collection already in memory, or per event handled, so it cannot reach the maximum of its type"
-    )]
+    /// Cancel the series and every visit still to come (`Proposed` or `Booked`, and not started), each through the
+    /// ordinary cancellation. The rest are left alone. One transaction: all of it, or none.
     pub async fn cancel(
         &self,
         series_id: Uuid,
@@ -249,9 +258,9 @@ impl SeriesService {
         ctx: &UserContext,
     ) -> Result<SeriesWithOccurrences> {
         let ctx_clone = ctx.clone();
-        let res = self
+        let (res, cancelled) = self
             .db
-            .in_txn::<_, SeriesWithOccurrences>(|txn| {
+            .in_txn::<_, (SeriesWithOccurrences, Vec<Uuid>)>(|txn| {
                 Box::pin(async move {
                     let series = AppointmentSeriesRepository::find_by_id(txn, series_id)
                         .await?
@@ -260,34 +269,30 @@ impl SeriesService {
                         })?;
                     let occurrences =
                         AppointmentSeriesRepository::list_occurrences(txn, series_id).await?;
+                    let now = Timestamp::now();
                     let mut updated_occurrences = Vec::with_capacity(occurrences.len());
-                    let mut cancelled_count = 0usize;
+                    let mut cancelled = Vec::new();
                     for occ in occurrences {
                         // Lock the occurrence and decide from its state now, not from the list read above:
-                        // someone may have checked the patient in (or cancelled it) since (OFH-11). An
-                        // occurrence that is no longer proposed or booked is left exactly as it is.
+                        // someone may have checked the patient in (or cancelled it) since (OFH-11).
                         let occ = AppointmentRepository::lock_if_current(txn, occ.id, None).await?;
-                        if matches!(
+                        let open = matches!(
                             occ.status,
                             AppointmentStatus::Proposed | AppointmentStatus::Booked
-                        ) {
-                            if let Some(updated) = AppointmentRepository::set_status_and_reason(
-                                txn,
-                                occ.id,
-                                AppointmentStatus::Cancelled,
-                                Some(reason),
-                            )
-                            .await?
-                            {
-                                crate::interpreter::on_cancelled(txn, occ.id).await?;
-                                cancelled_count += 1;
-                                updated_occurrences.push(updated);
-                            } else {
-                                updated_occurrences.push(occ);
-                            }
-                        } else {
+                        );
+                        if !open || occ.start_datetime <= now {
                             updated_occurrences.push(occ);
+                            continue;
                         }
+                        let details = CancelDetails {
+                            cancelled_by: CancelledBy::of(reason),
+                            barrier_code: None,
+                            legacy_reason: Some(reason),
+                        };
+                        let occ =
+                            SchedulingService::cancel_tx(txn, occ.id, details, &ctx_clone).await?;
+                        cancelled.push(occ.id);
+                        updated_occurrences.push(occ);
                     }
                     let series_after =
                         AppointmentSeriesRepository::mark_cancelled(txn, series_id).await?;
@@ -299,7 +304,7 @@ impl SeriesService {
                         None,
                         Some(serde_json::json!({
                             "series_id": series_id,
-                            "cancelled_occurrences": cancelled_count,
+                            "cancelled_occurrences": cancelled.len(),
                         })),
                         &ctx_clone,
                     )
@@ -310,17 +315,24 @@ impl SeriesService {
                         &serde_json::json!({
                             "series_id": series_id,
                             "person_id": series.person_id,
-                            "cancelled_occurrences": cancelled_count,
+                            "cancelled_occurrences": cancelled.len(),
                         }),
                     )
                     .await?;
-                    Ok(SeriesWithOccurrences {
+                    let res = SeriesWithOccurrences {
                         series: series_after,
                         appointments: updated_occurrences,
-                    })
+                    };
+                    Ok((res, cancelled))
                 })
             })
             .await?;
+
+        for appt in &res.appointments {
+            if cancelled.contains(&appt.id) {
+                self.scheduling.publish_cancelled(appt).await;
+            }
+        }
 
         self.publisher
             .publish(DomainEvent::new(

@@ -114,19 +114,18 @@ impl CoverageRepository {
     /// change of status, so a poll sees it.
     pub async fn changed<C: Conn>(
         conn: &C,
-        since: jiff::Timestamp,
-        before: Option<jiff::Timestamp>,
+        window: crate::paging::Window,
         rows: crate::paging::Rows,
     ) -> Result<Vec<Coverage>> {
         let rows = conn
             .all_as::<coverage::Model>(Stmt::new(
-                "SELECT * FROM coverages WHERE updated_at >= $1 AND ($2::timestamptz IS NULL OR updated_at < $2) \
+                "SELECT * FROM coverages WHERE updated_at >= $1 AND ($5::uuid IS NULL OR (updated_at, id) > ($1, $5)) AND ($2::timestamptz IS NULL OR updated_at < $2) \
                  ORDER BY updated_at, id LIMIT $3 OFFSET $4",
                 [
-                    since.into(),
-                    before.into(),
+                    window.since.into(),
+                    window.before.into(),
                     rows.fetch()?.into(),
-                    rows.offset()?.into(),
+                    rows.offset()?.into(), window.after.into(),
                 ],
             ))
             .await?;

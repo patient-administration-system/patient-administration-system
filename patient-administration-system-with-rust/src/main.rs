@@ -336,6 +336,7 @@ fn spawn_jobs(
     spawn_backfill(jobs, state)?;
     spawn_work_queue(jobs, state);
     spawn_bed_holds(jobs, state);
+    spawn_transport(jobs, state);
     spawn_hl7_dedupe_purge(jobs, db);
     spawn_exports(jobs, db);
     spawn_reminders(jobs, db, state)
@@ -443,6 +444,22 @@ fn spawn_noshow(jobs: &mut Jobs, state: &AppState) -> Result<()> {
         });
     }
     Ok(())
+}
+
+fn spawn_transport(jobs: &mut Jobs, state: &AppState) {
+    // Rides (FND-85): every five minutes, finish what was cut off. It does nothing for a patient whom staff have not
+    // recorded as eligible.
+    let transport = state.transport.clone();
+    jobs.spawn("transport", std::time::Duration::from_secs(300), move || {
+        let transport = transport.clone();
+        async move {
+            let done = transport.settle().await?;
+            if done.asked > 0 || done.cancelled > 0 {
+                tracing::info!(target: "pas::transport", asked = done.asked, cancelled = done.cancelled, "rides settled");
+            }
+            Ok(())
+        }
+    });
 }
 
 fn spawn_bed_holds(jobs: &mut Jobs, state: &AppState) {

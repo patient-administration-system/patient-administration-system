@@ -361,6 +361,8 @@ pub(crate) async fn apply_person_merge(
                 let rows = move_refusals(txn, table, what, src, dst).await?;
                 audit_merge_rows(txn, table, src, dst, rows, &ctx).await?;
             }
+            // The two records may have asked for different interpreters, or one for none.
+            crate::interpreter::follow_need(txn, dst).await?;
 
             Ok(true)
         })

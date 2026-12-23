@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "nenhum fornecedor de transporte está configurado",
   "home.transportStatus.unconfirmed": "uma reserva anterior nunca foi enviada a um fornecedor",
   "home.transportStatus.failed": "o fornecedor de transporte não conseguiu fazer a reserva",
+  "home.transportStatus.requested": "o fornecedor foi contactado e não respondeu",
+  "home.transportStatus.not_asked": "não foi pedido nenhum transporte",
   "home.transportPatient": "Abrir o prontuário do paciente",
   "suspicions.title": "Suspeitas de doenças",
   "suspicions.intro": "Pacientes encaminhados por suspeita de uma doença, do que espera há mais tempo ao que espera há menos. A espera conta a partir do momento da suspeita e nunca é pausada.",

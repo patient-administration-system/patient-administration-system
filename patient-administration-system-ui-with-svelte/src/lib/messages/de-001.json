@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "kein Fahrdienst ist eingerichtet",
   "home.transportStatus.unconfirmed": "eine frühere Buchung wurde nie an einen Fahrdienst gesendet",
   "home.transportStatus.failed": "der Fahrdienst konnte die Fahrt nicht buchen",
+  "home.transportStatus.requested": "der Fahrdienst wurde angefragt und hat nicht geantwortet",
+  "home.transportStatus.not_asked": "es wurde keine Fahrt angefragt",
   "home.transportPatient": "Akte der Patientin oder des Patienten öffnen",
   "suspicions.title": "Verdachtsdiagnosen",
   "suspicions.intro": "Patientinnen und Patienten, die mit dem Verdacht auf eine Erkrankung überwiesen wurden, längste Wartezeit zuerst. Die Wartezeit zählt ab dem Zeitpunkt des Verdachts und wird nie unterbrochen.",

@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "non è configurato alcun fornitore di trasporto",
   "home.transportStatus.unconfirmed": "una prenotazione precedente non è mai stata inviata a un fornitore",
   "home.transportStatus.failed": "il fornitore di trasporto non ha potuto prenotarlo",
+  "home.transportStatus.requested": "il fornitore è stato contattato e non ha risposto",
+  "home.transportStatus.not_asked": "non è stato richiesto alcun trasporto",
   "home.transportPatient": "Apra la scheda del paziente",
   "suspicions.title": "Condizioni sospette",
   "suspicions.intro": "Pazienti inviati per sospetto di una condizione, dall'attesa più lunga. L'attesa si conta dal momento del sospetto e non si interrompe mai.",

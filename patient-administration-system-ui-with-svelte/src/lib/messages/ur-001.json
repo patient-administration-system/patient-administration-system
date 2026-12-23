@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "کوئی ٹرانسپورٹ فراہم کنندہ مقرر نہیں ہے",
   "home.transportStatus.unconfirmed": "پہلے کی ایک بکنگ کبھی کسی فراہم کنندہ کو نہیں بھیجی گئی",
   "home.transportStatus.failed": "ٹرانسپورٹ فراہم کنندہ اسے بک نہیں کر سکا",
+  "home.transportStatus.requested": "فراہم کنندہ سے درخواست کی گئی اور اس نے جواب نہیں دیا",
+  "home.transportStatus.not_asked": "کوئی سفر نہیں مانگا گیا",
   "home.transportPatient": "مریض کا ریکارڈ کھولیں",
   "suspicions.title": "مشتبہ امراض",
   "suspicions.intro": "وہ مریض جنہیں کسی مرض کے شبہ پر بھیجا گیا، سب سے طویل انتظار پہلے۔ انتظار شبہ کے لمحے سے گنا جاتا ہے اور کبھی نہیں رکتا۔",

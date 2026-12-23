@@ -126,24 +126,23 @@ impl AppointmentRepository {
     )]
     pub async fn list_changed<C: Conn>(
         conn: &C,
-        since: Timestamp,
-        before: Option<Timestamp>,
+        window: crate::paging::Window,
         from: Option<Timestamp>,
         to: Option<Timestamp>,
         rows: crate::paging::Rows,
     ) -> Result<Vec<Appointment>> {
         let rows = conn
             .all_as::<appointment::Model>(Stmt::new(
-                "SELECT * FROM appointments WHERE updated_at >= $1 AND ($2::timestamptz IS NULL OR updated_at < $2) \
+                "SELECT * FROM appointments WHERE updated_at >= $1 AND ($7::uuid IS NULL OR (updated_at, id) > ($1, $7)) AND ($2::timestamptz IS NULL OR updated_at < $2) \
                  AND ($3::timestamptz IS NULL OR start_datetime >= $3) AND ($4::timestamptz IS NULL OR start_datetime < $4) \
                  ORDER BY updated_at, id LIMIT $5 OFFSET $6",
                 [
-                    since.into(),
-                    before.into(),
+                    window.since.into(),
+                    window.before.into(),
                     from.into(),
                     to.into(),
                     rows.fetch()?.into(),
-                    rows.offset()?.into(),
+                    rows.offset()?.into(), window.after.into(),
                 ],
             ))
             .await?;

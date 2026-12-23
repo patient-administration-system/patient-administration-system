@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "er is geen vervoerder ingesteld",
   "home.transportStatus.unconfirmed": "een eerdere boeking is nooit naar een vervoerder gestuurd",
   "home.transportStatus.failed": "de vervoerder kon de rit niet boeken",
+  "home.transportStatus.requested": "de vervoerder is gevraagd en heeft niet geantwoord",
+  "home.transportStatus.not_asked": "er is geen rit aangevraagd",
   "home.transportPatient": "Open het dossier van de patiënt",
   "suspicions.title": "Vermoede aandoeningen",
   "suspicions.intro": "Patiënten die zijn verwezen op vermoeden van een aandoening, langste wachttijd eerst. De wachttijd telt vanaf het moment van het vermoeden en stopt nooit.",

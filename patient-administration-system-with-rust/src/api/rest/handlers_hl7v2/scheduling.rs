@@ -294,7 +294,7 @@ pub async fn schedule_reschedule(
     .await;
     match res {
         Ok(()) => {
-            state.scheduling.publish_moved(filler).await;
+            state.scheduling.cancel_ride(filler).await;
             aa(&r.inbound, Some(&format!("rescheduled filler={filler}")))
         }
         Err(S13Fail::Reject(msg)) => ae(&r.inbound, &msg),

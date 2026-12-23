@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "aucun prestataire de transport n'est configuré",
   "home.transportStatus.unconfirmed": "une réservation antérieure n'a jamais été envoyée à un prestataire",
   "home.transportStatus.failed": "le prestataire de transport n'a pas pu le réserver",
+  "home.transportStatus.requested": "le prestataire a été sollicité et n'a pas répondu",
+  "home.transportStatus.not_asked": "aucun trajet n'a été demandé",
   "home.transportPatient": "Ouvrir le dossier du patient",
   "suspicions.title": "Suspicions diagnostiques",
   "suspicions.intro": "Patients adressés sur suspicion d'une maladie, l'attente la plus longue en premier. L'attente compte à partir du moment de la suspicion et n'est jamais suspendue.",

@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "未设置交通服务提供方",
   "home.transportStatus.unconfirmed": "之前的预订从未发送给任何提供方",
   "home.transportStatus.failed": "交通服务提供方无法预订",
+  "home.transportStatus.requested": "已向提供方提出请求，尚未答复",
+  "home.transportStatus.not_asked": "未请求接送",
   "home.transportPatient": "打开患者记录",
   "suspicions.title": "疑似病症",
   "suspicions.intro": "因怀疑患有某种病症而被转诊的患者，等待时间最长的排在最前。等待时间从产生怀疑之时起计算，从不暂停。",

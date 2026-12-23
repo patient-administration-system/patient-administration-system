@@ -605,7 +605,9 @@ async fn a_ride_the_stand_in_made_up_is_unconfirmed_and_an_upcoming_one_gets_a_c
         .filter(|l| !l.starts_with("--"))
         .collect::<Vec<_>>()
         .join("\n");
-    for stmt in body.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+    // The reasons a call may have are left as they are: later migrations added to them.
+    let stmts = body.split(';').map(str::trim);
+    for stmt in stmts.filter(|s| !s.is_empty() && !s.starts_with("ALTER TABLE staff_call_tasks")) {
         w.s.db.run(Stmt::text(stmt.to_string())).await.unwrap();
     }
     for a in [upcoming.id, past.id] {

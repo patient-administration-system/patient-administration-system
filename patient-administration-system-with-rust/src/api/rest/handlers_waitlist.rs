@@ -160,7 +160,7 @@ pub async fn list_waitlist(
         Ok(w) => w,
         Err(e) => return error_to_response(e),
     };
-    if let Some((since, before)) = window {
+    if let Some(window) = window {
         let page = match crate::paging::Page::new(&uri, 100) {
             Ok(p) => p,
             Err(e) => return error_to_response(e),
@@ -168,13 +168,14 @@ pub async fn list_waitlist(
         return match crate::db::repositories::waitlist::WaitlistRepository::list_changed(
             &state.db,
             q.service.as_deref(),
-            since,
-            before,
+            window,
             page.rows(),
         )
         .await
         {
-            Ok(rows) => crate::api::rest::handlers::ok_cursor_page(&page, rows),
+            Ok(rows) => crate::api::rest::handlers::ok_changed_page(&uri, &page, rows, |e| {
+                (e.updated_at, e.id)
+            }),
             Err(e) => error_to_response(e),
         };
     }
@@ -252,7 +253,7 @@ pub async fn rtt_list_changed(
     axum::extract::OriginalUri(uri): axum::extract::OriginalUri,
     Query(changed): Query<crate::paging::ChangedQuery>,
 ) -> HandlerResult {
-    let (since, before) = match changed.window() {
+    let window = match changed.window() {
         Ok(Some(w)) => w,
         Ok(None) => {
             return error_to_response(crate::error::Error::validation(
@@ -265,15 +266,12 @@ pub async fn rtt_list_changed(
         Ok(p) => p,
         Err(e) => return error_to_response(e),
     };
-    match crate::db::repositories::rtt::RttRepository::list_changed(
-        &state.db,
-        since,
-        before,
-        page.rows(),
-    )
-    .await
+    match crate::db::repositories::rtt::RttRepository::list_changed(&state.db, window, page.rows())
+        .await
     {
-        Ok(rows) => crate::api::rest::handlers::ok_cursor_page(&page, rows),
+        Ok(rows) => {
+            crate::api::rest::handlers::ok_changed_page(&uri, &page, rows, |p| (p.updated_at, p.id))
+        }
         Err(e) => error_to_response(e),
     }
 }

@@ -21,8 +21,8 @@
       </strong>
     </p>
     <ul>
-      {#each data.rides as r (r.booking_id)}
-        <li data-booking={r.booking_id}>
+      {#each data.rides as r (r.appointment_id)}
+        <li data-appointment={r.appointment_id}>
           {when(r.appointment_start)}: {t(`home.transportStatus.${r.status}`)}
           <a href={localizePath(`/enquiry?patient=${encodeURIComponent(r.person_id)}`, i18n.locale)}>
             {t("home.transportPatient")}

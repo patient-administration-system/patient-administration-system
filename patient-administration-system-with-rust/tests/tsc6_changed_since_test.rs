@@ -178,19 +178,104 @@ async fn a_window_that_cannot_be_walked_is_refused_and_the_old_lists_are_unchang
         let (status, body) = get(&app, &uri).await;
         assert!(status.is_client_error(), "{uri}: {status} {body}");
     }
-    // A cursor holds its window: another window refuses it.
-    let (_, first) = get(
-        &app,
-        "/api/referrals?updated_since=2000-01-01T00:00:00Z&limit=1",
-    )
-    .await;
+    // The next page starts after a row, so its link names that row and when it changed. The row alone is refused,
+    // and so is the cursor of another kind of list.
+    let after = Uuid::new_v4();
+    for uri in [
+        format!("/api/referrals?after={after}&limit=1"),
+        format!("/api/waitlist?service=x&after={after}"),
+    ] {
+        let (status, body) = get(&app, &uri).await;
+        assert!(status.is_client_error(), "{uri}: {status} {body}");
+    }
+    let (_, first) = get(&app, "/api/referrals?limit=1").await;
     if let Some(next) = first["meta"]["next"].as_str() {
-        let moved = next.replace("2000-01-01", "1999-01-01");
-        let (status, _) = get(&app, &moved).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{moved}");
+        let mixed = format!("{next}&updated_since={since}");
+        let (status, _) = get(&app, &mixed).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{mixed}");
     }
     let (status, _) = get(&app, &format!("/api/appointments?from={since}&to={before}")).await;
     assert_eq!(status, StatusCode::OK, "a window of starts still works");
     let (status, _) = get(&app, "/api/waitlist?service=cardiology").await;
     assert_eq!(status, StatusCode::OK, "a service's list still works");
+}
+
+/// FND-24: a row of the first page changes again before the second page is read, so it leaves its place in the order.
+/// Every other row is still returned, on both surfaces, because the next page starts after the last row given and not
+/// at a count of rows.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_row_changed_between_two_pages_hides_no_other_row() {
+    let s = common::build_state(&common::database_url().unwrap()).await;
+    let app = patient_administration_system::api::rest::router(s.clone()).merge(
+        patient_administration_system::api::fhir::fhir_router(s.clone()),
+    );
+    for fhir in [false, true] {
+        let (since, before) = window();
+        let mut ids = Vec::new();
+        for n in 0..5_i64 {
+            let id = Uuid::new_v4();
+            s.db.run(Stmt::new(
+                "INSERT INTO appointments (id, person_id, start_datetime, end_datetime, status, created_at, updated_at) \
+                 VALUES ($1, $2, now(), now() + interval '30 minutes', 'booked', now(), now())",
+                [id.into(), Uuid::new_v4().into()],
+            ))
+            .await
+            .unwrap();
+            // Two share a moment, across the edge of the first page.
+            changed_at(
+                &s.db,
+                "appointments",
+                &since,
+                id,
+                [60, 120, 120, 180, 240][n as usize],
+            )
+            .await;
+            ids.push(id);
+        }
+        let first = if fhir {
+            format!("/fhir/Appointment?_lastUpdated=ge{since}&_lastUpdated=lt{before}&_count=2")
+        } else {
+            format!("/api/appointments?updated_since={since}&updated_before={before}&limit=2")
+        };
+        let read = async |uri: &str| {
+            let (status, b) = get(&app, uri).await;
+            assert_eq!(status, StatusCode::OK, "{uri}: {b}");
+            let (rows, next) = if fhir {
+                let links = b["link"].as_array().unwrap();
+                let next = links.iter().find(|l| l["relation"] == "next");
+                (
+                    b["entry"].as_array().cloned().unwrap_or_default(),
+                    next.map(|l| l["url"].as_str().unwrap().to_string()),
+                )
+            } else {
+                (
+                    b["data"].as_array().unwrap().clone(),
+                    b["meta"]["next"].as_str().map(String::from),
+                )
+            };
+            let id = |r: &serde_json::Value| {
+                let r = if fhir { &r["resource"] } else { r };
+                r["id"].as_str().unwrap().parse::<Uuid>().unwrap()
+            };
+            (rows.iter().map(id).collect::<Vec<_>>(), next)
+        };
+        let (mut seen, mut next) = read(&first).await;
+        assert_eq!(seen.len(), 2);
+        // Changed again, today: it is out of this window, and the next poll will have it.
+        s.db.run(Stmt::new(
+            "UPDATE appointments SET updated_at = now() WHERE id = $1",
+            [seen[0].into()],
+        ))
+        .await
+        .unwrap();
+        while let Some(uri) = next.take() {
+            let (more, after) = read(&uri).await;
+            seen.extend(more);
+            next = after;
+        }
+        seen.sort();
+        ids.sort();
+        assert_eq!(seen, ids, "each row once (fhir: {fhir})");
+    }
 }

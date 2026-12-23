@@ -85,19 +85,18 @@ impl RttRepository {
     /// (ties by id): `GET /api/rtt?updated_since=…` (TSC-6).
     pub async fn list_changed<C: Conn>(
         conn: &C,
-        since: jiff::Timestamp,
-        before: Option<jiff::Timestamp>,
+        window: crate::paging::Window,
         rows: crate::paging::Rows,
     ) -> Result<Vec<RTTPathway>> {
         let found = conn
             .all_as::<rtt_pathway::Model>(Stmt::new(
-                "SELECT * FROM rtt_pathways WHERE updated_at >= $1 AND ($2::timestamptz IS NULL OR updated_at < $2) \
+                "SELECT * FROM rtt_pathways WHERE updated_at >= $1 AND ($5::uuid IS NULL OR (updated_at, id) > ($1, $5)) AND ($2::timestamptz IS NULL OR updated_at < $2) \
                  ORDER BY updated_at, id LIMIT $3 OFFSET $4",
                 [
-                    since.into(),
-                    before.into(),
+                    window.since.into(),
+                    window.before.into(),
                     rows.fetch()?.into(),
-                    rows.offset()?.into(),
+                    rows.offset()?.into(), window.after.into(),
                 ],
             ))
             .await?;

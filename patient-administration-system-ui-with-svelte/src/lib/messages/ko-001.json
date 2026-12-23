@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "설정된 이송 업체가 없습니다",
   "home.transportStatus.unconfirmed": "이전 예약이 업체에 전송된 적이 없습니다",
   "home.transportStatus.failed": "이송 업체가 예약하지 못했습니다",
+  "home.transportStatus.requested": "업체에 요청했으나 응답이 없습니다",
+  "home.transportStatus.not_asked": "이동 수단을 요청하지 않았습니다",
   "home.transportPatient": "환자 기록 열기",
   "suspicions.title": "의심 질환",
   "suspicions.intro": "질환이 의심되어 의뢰된 환자이며, 대기 기간이 긴 순서로 표시됩니다. 대기 기간은 의심된 시점부터 계산되며 중단되지 않습니다.",

@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "কোনো পরিবহন সরবরাহকারী সেট করা নেই",
   "home.transportStatus.unconfirmed": "আগের একটি বুকিং কখনো কোনো সরবরাহকারীর কাছে পাঠানো হয়নি",
   "home.transportStatus.failed": "পরিবহন সরবরাহকারী এটি বুক করতে পারেনি",
+  "home.transportStatus.requested": "সরবরাহকারীকে অনুরোধ করা হয়েছে, এখনও উত্তর আসেনি",
+  "home.transportStatus.not_asked": "কোনো যাত্রার অনুরোধ করা হয়নি",
   "home.transportPatient": "রোগীর রেকর্ড খুলুন",
   "suspicions.title": "সন্দেহভাজন রোগ",
   "suspicions.intro": "কোনো রোগের সন্দেহে পাঠানো রোগীরা, দীর্ঘতম অপেক্ষা আগে। অপেক্ষা সন্দেহের মুহূর্ত থেকে গণনা হয় এবং কখনও থামে না।",

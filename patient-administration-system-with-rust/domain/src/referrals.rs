@@ -61,7 +61,8 @@ pub fn is_ended(status: ReferralStatus) -> bool {
 ///
 /// - `received` goes to `waitlisted`, `booked`, `closed`, `returned_with_advice` or `redirected`.
 /// - `waitlisted` goes to `booked` or `closed` (not back to `received`, not waitlisted twice, not triaged).
-/// - `booked` goes to `closed` only.
+/// - `booked` goes to `closed` only. Nobody asks for the other move out of it: when its appointment is cancelled or
+///   missed, the server puts it back to `waitlisted`, or to `received` when it has no waiting-list entry (FND-21).
 /// - `closed`, `returned_with_advice` and `redirected` are final.
 pub fn is_legal_move(from: ReferralStatus, to: ReferralStatus) -> bool {
     use ReferralStatus::*;

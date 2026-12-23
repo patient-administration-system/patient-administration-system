@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "ingen transportleverantör är inställd",
   "home.transportStatus.unconfirmed": "en tidigare bokning skickades aldrig till en leverantör",
   "home.transportStatus.failed": "transportleverantören kunde inte boka den",
+  "home.transportStatus.requested": "leverantören har tillfrågats och har inte svarat",
+  "home.transportStatus.not_asked": "ingen resa har begärts",
   "home.transportPatient": "Öppna patientens journal",
   "suspicions.title": "Misstänkta tillstånd",
   "suspicions.intro": "Patienter som remitterats vid misstanke om ett tillstånd, längst väntetid först. Väntetiden räknas från misstanken och pausas aldrig.",

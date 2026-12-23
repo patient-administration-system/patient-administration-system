@@ -107,6 +107,15 @@ pub enum CancelledBy {
 impl CancelledBy {
     pub const NAMES: &'static [&'static str] = &["patient", "provider", "system"];
 
+    /// Who a coarse reason says ended it.
+    pub fn of(reason: CancellationReason) -> Self {
+        match reason {
+            CancellationReason::ProviderRequest => Self::Provider,
+            CancellationReason::PatientRequest | CancellationReason::Rescheduled => Self::Patient,
+            CancellationReason::NoShow | CancellationReason::Other => Self::System,
+        }
+    }
+
     /// The coarse legacy reason this maps to.
     pub fn legacy_reason(self) -> CancellationReason {
         match self {

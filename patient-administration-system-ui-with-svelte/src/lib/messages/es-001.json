@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "no hay ningún proveedor de transporte configurado",
   "home.transportStatus.unconfirmed": "una reserva anterior nunca se envió a un proveedor",
   "home.transportStatus.failed": "el proveedor de transporte no pudo reservarlo",
+  "home.transportStatus.requested": "se pidió al proveedor y no ha respondido",
+  "home.transportStatus.not_asked": "no se pidió ningún traslado",
   "home.transportPatient": "Abrir el registro del paciente",
   "suspicions.title": "Sospechas diagnósticas",
   "suspicions.intro": "Pacientes derivados por sospecha de una enfermedad, primero la espera más larga. La espera cuenta desde el momento de la sospecha y nunca se detiene.",

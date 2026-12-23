@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "no transport provider is set up",
   "home.transportStatus.unconfirmed": "an earlier booking was never sent to a provider",
   "home.transportStatus.failed": "the transport provider could not book it",
+  "home.transportStatus.requested": "the provider was asked and has not answered",
+  "home.transportStatus.not_asked": "no ride was asked for",
   "home.transportPatient": "Open the patient's record",
   "suspicions.title": "Suspected conditions",
   "suspicions.intro": "Patients referred on suspicion of a condition, longest wait first. The wait counts from the point of suspicion and never pauses.",

@@ -29,13 +29,15 @@ test("the home page alerts staff to rides nobody booked, each linked to the pati
   await page.goto("/en-001/home");
   const alert = page.getByTestId("transport-alert");
   await expect(alert).toHaveAttribute("role", "alert");
-  await expect(alert).toContainText("Rides to arrange by hand: 1. No ride is booked for these upcoming appointments.");
-  const ride = alert.locator('li[data-booking="56565656-5656-4565-8565-565656565656"]');
+  await expect(alert).toContainText("Rides to arrange by hand: 2. No ride is booked for these upcoming appointments.");
+  const ride = alert.locator('li[data-appointment="57575757-5757-4575-8575-575757575757"]');
   await expect(ride).toContainText("no transport provider is set up");
   await expect(ride.getByRole("link", { name: "Open the patient's record" })).toHaveAttribute(
     "href",
     /\/en-001\/enquiry\?patient=/,
   );
+  const never = alert.locator('li[data-appointment="58585858-5858-4585-8585-585858585858"]');
+  await expect(never).toContainText("no ride was asked for");
   expect(serious(await axe(page))).toEqual([]);
 });
 

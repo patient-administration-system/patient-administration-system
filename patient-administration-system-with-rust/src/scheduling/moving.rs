@@ -9,7 +9,7 @@ impl SchedulingService {
     /// Move `old` to `[start, end)`, with its slot. The caller holds the appointment's lock and has checked the
     /// patient's other appointments. When the start changes, whatever was settled for the old time is undone: the
     /// confirmation, the round of reminders, the reply links and the interpreter. The ride is cancelled after the
-    /// commit ([`Self::publish_moved`]).
+    /// commit ([`Self::cancel_ride`]).
     pub(crate) async fn move_tx(
         txn: &Txn,
         old: &Appointment,

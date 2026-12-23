@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "der er ikke sat en transportleverandør op",
   "home.transportStatus.unconfirmed": "en tidligere bestilling blev aldrig sendt til en leverandør",
   "home.transportStatus.failed": "transportleverandøren kunne ikke bestille den",
+  "home.transportStatus.requested": "leverandøren er spurgt og har ikke svaret",
+  "home.transportStatus.not_asked": "der er ikke anmodet om kørsel",
   "home.transportPatient": "Åbn patientens journal",
   "suspicions.title": "Mistænkte tilstande",
   "suspicions.intro": "Patienter henvist med mistanke om en tilstand, længste ventetid først. Ventetiden regnes fra mistanken og standser aldrig.",

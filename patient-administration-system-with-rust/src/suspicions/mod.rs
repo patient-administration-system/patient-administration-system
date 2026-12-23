@@ -721,7 +721,8 @@ impl SuspicionService {
     }
 }
 
-/// Raise a referral's waiting entries to `to`, never lower, with an audit row for each (FR-220).
+/// Raise a referral's waiting-list entries to `to`, never lower, with an audit row for each (FR-220). A booked entry is
+/// raised too: it goes back on the list if the appointment is cancelled or missed (FND-23).
 pub async fn raise_waiting_entries<C: Conn>(
     conn: &C,
     referral_id: Uuid,
@@ -731,7 +732,7 @@ pub async fn raise_waiting_entries<C: Conn>(
 ) -> Result<()> {
     let rows = conn
         .all(Stmt::new(
-            "SELECT id, priority FROM waitlist_entries WHERE referral_id = $1 AND status = 'waiting' FOR UPDATE",
+            "SELECT id, priority FROM waitlist_entries WHERE referral_id = $1 AND status IN ('waiting', 'booked') FOR UPDATE",
             [referral_id.into()],
         ))
         .await?;

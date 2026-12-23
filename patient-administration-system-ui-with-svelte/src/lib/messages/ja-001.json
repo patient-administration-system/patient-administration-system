@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "送迎事業者が設定されていません",
   "home.transportStatus.unconfirmed": "以前の予約は事業者に送信されていません",
   "home.transportStatus.failed": "送迎事業者が予約できませんでした",
+  "home.transportStatus.requested": "事業者に依頼しましたが、回答がありません",
+  "home.transportStatus.not_asked": "送迎は依頼されていません",
   "home.transportPatient": "患者の記録を開く",
   "suspicions.title": "疑われる病状",
   "suspicions.intro": "病状の疑いで紹介された患者さまを、待機の長い順に表示します。待機期間は疑いが生じた時点から数え、中断されません。",

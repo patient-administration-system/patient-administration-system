@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "penyedia transportasi belum diatur",
   "home.transportStatus.unconfirmed": "pemesanan sebelumnya tidak pernah dikirim ke penyedia",
   "home.transportStatus.failed": "penyedia transportasi tidak dapat memesannya",
+  "home.transportStatus.requested": "penyedia sudah diminta dan belum menjawab",
+  "home.transportStatus.not_asked": "belum ada perjalanan yang diminta",
   "home.transportPatient": "Buka rekam pasien",
   "suspicions.title": "Kondisi yang dicurigai",
   "suspicions.intro": "Pasien yang dirujuk karena dugaan suatu kondisi, dari penantian terlama. Penantian dihitung sejak titik kecurigaan dan tidak pernah berhenti.",

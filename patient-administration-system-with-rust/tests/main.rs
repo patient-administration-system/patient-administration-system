@@ -60,6 +60,7 @@ mod fhir_bundle_write_test;
 mod fhir_r4_reads_test;
 mod fhir_samples_dump_test;
 mod fnd12_lost_updates_test;
+mod fnd15_links_kept_test;
 mod fnd1_stay_events_test;
 mod fnd27_character_sets_test;
 mod fnd28_audit_or_nothing_test;

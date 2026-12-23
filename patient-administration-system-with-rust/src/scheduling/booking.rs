@@ -148,6 +148,7 @@ impl SchedulingService {
             [slot.id.into(), person_id.into(), appt.id.into()],
         ))
         .await?;
+        Self::mark_referral_booked(txn, appt.id, ctx).await?;
         Self::sync_waitlist(txn, &appt, WaitlistStatus::Booked, ctx).await?;
         crate::standby::mark_refilled(txn, slot.id, &appt).await?;
         // A patient who needs an interpreter gets one requested with every booking (NEW-5).
@@ -201,6 +202,13 @@ impl SchedulingService {
             .db
             .in_txn::<_, Appointment>(|txn| {
                 Box::pin(async move {
+                    // Its referral first, the order in which a cancellation and a suspicion lock them.
+                    txn.one(Stmt::new(
+                        "SELECT id FROM referrals WHERE id = \
+                         (SELECT referral_id FROM waitlist_entries WHERE id = $1) FOR UPDATE",
+                        [entry_id.into()],
+                    ))
+                    .await?;
                     let entry =
                         WaitlistRepository::lock_entry_if_current(txn, entry_id, expected).await?;
                     Self::book_inner(

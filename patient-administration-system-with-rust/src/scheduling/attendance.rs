@@ -218,6 +218,7 @@ impl SchedulingService {
                         None => false,
                     };
                     // A miss returns the patient to the waiting list; it never removes them (CAP-7).
+                    Self::reopen_referral(txn, appt.id, &ctx_clone).await?;
                     Self::sync_waitlist(txn, &appt, WaitlistStatus::Waiting, &ctx_clone).await?;
                     if let Some(class) = appt.release_class.filter(|_| free_again) {
                         crate::standby::record_release(txn, &appt, class).await?;

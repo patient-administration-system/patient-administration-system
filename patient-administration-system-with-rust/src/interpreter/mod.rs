@@ -3,7 +3,8 @@
 //! A patient's communication profile can say what interpreting they need: a spoken language, British Sign
 //! Language, or deafblind interpreting. Booking that patient raises one interpreter request for the
 //! appointment, in the same transaction as the booking, wherever the booking comes from (staff, a reply
-//! link, standby, an offer, a rebook); cancelling the appointment cancels the request. A person books the
+//! link, standby, an offer, a rebook); cancelling the appointment cancels the request. A need recorded or
+//! changed later makes, changes or cancels the requests for the appointments still to come. A person books the
 //! interpreter (the Wales Interpretation and Translation Service takes bookings by portal, phone or email,
 //! and no API was found) and confirms the request here. Staff work from the list of appointments starting
 //! soon whose interpreter is not yet confirmed.
@@ -14,6 +15,7 @@ use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::db::repositories::appointment::AppointmentRepository;
 use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::models::appointment::Appointment;
 use crate::validation::named_person;
@@ -38,21 +40,24 @@ crate::string_enum! {
     }
 }
 
+/// The interpreter a patient needs, if any: the kind, and for a spoken language which.
+async fn need_of(txn: &Txn, person_id: Uuid) -> Result<Option<(String, Option<String>)>> {
+    txn.one(Stmt::new(
+        "SELECT interpreter_kind, interpreter_language FROM patient_communication_profiles \
+         WHERE person_id = $1 AND interpreter_kind IS NOT NULL",
+        [person_id.into()],
+    ))
+    .await?
+    .map(|r| Ok((r.col("interpreter_kind")?, r.col("interpreter_language")?)))
+    .transpose()
+}
+
 /// Raise the interpreter request for a just-booked appointment, if the patient needs one. Called from the
 /// one place every booking passes through, inside its transaction.
 pub async fn on_booked(txn: &Txn, appt: &Appointment) -> Result<()> {
-    let need = txn
-        .one(Stmt::new(
-            "SELECT interpreter_kind, interpreter_language FROM patient_communication_profiles \
-             WHERE person_id = $1 AND interpreter_kind IS NOT NULL",
-            [appt.person_id.into()],
-        ))
-        .await?;
-    let Some(need) = need else {
+    let Some((kind, language)) = need_of(txn, appt.person_id).await? else {
         return Ok(());
     };
-    let kind: String = need.col("interpreter_kind")?;
-    let language: Option<String> = need.col("interpreter_language")?;
     txn.run(Stmt::new(
         "INSERT INTO interpreter_requests (id, appointment_id, person_id, kind, language) \
          VALUES ($1, $2, $3, $4, $5) ON CONFLICT (appointment_id) DO NOTHING",
@@ -66,6 +71,56 @@ pub async fn on_booked(txn: &Txn, appt: &Appointment) -> Result<()> {
     ))
     .await?;
     Ok(())
+}
+
+/// The need was recorded or changed after the appointments were booked: every one still to come asks for this
+/// interpreter (FR-182). One already confirmed for another need is asked for again, and keeps its reference, so that
+/// the old booking can be found and changed. Returns how many requests changed.
+async fn ask_for_booked(
+    txn: &Txn,
+    person_id: Uuid,
+    kind: &str,
+    language: Option<&str>,
+) -> Result<u64> {
+    Ok(txn
+        .run(Stmt::new(
+            "INSERT INTO interpreter_requests AS i (id, appointment_id, person_id, kind, language) \
+             SELECT gen_random_uuid(), a.id, a.person_id, $2, $3 FROM appointments a \
+             WHERE a.person_id = $1 AND a.status IN ('proposed', 'booked') AND a.deleted_at IS NULL \
+               AND a.start_datetime > now() \
+             ON CONFLICT (appointment_id) DO UPDATE SET kind = EXCLUDED.kind, language = EXCLUDED.language, \
+               status = 'requested', confirmed_by = NULL, confirmed_at = NULL, updated_at = now() \
+             WHERE i.status = 'cancelled' \
+               OR (i.kind, i.language) IS DISTINCT FROM (EXCLUDED.kind, EXCLUDED.language)",
+            [
+                person_id.into(),
+                kind.into(),
+                language.map(String::from).into(),
+            ],
+        ))
+        .await?
+        .rows_affected())
+}
+
+/// Two records became one: the appointments still to come ask for the interpreter the merged profile names.
+pub(crate) async fn follow_need(txn: &Txn, person_id: Uuid) -> Result<()> {
+    if let Some((kind, language)) = need_of(txn, person_id).await? {
+        ask_for_booked(txn, person_id, &kind, language.as_deref()).await?;
+    }
+    Ok(())
+}
+
+/// The patient needs no interpreter any more: the requests for appointments still to come are cancelled.
+async fn cancel_booked(txn: &Txn, person_id: Uuid) -> Result<u64> {
+    Ok(txn
+        .run(Stmt::new(
+            "UPDATE interpreter_requests i SET status = 'cancelled', updated_at = now() FROM appointments a \
+             WHERE a.id = i.appointment_id AND a.person_id = $1 AND a.start_datetime > now() \
+               AND a.status IN ('proposed', 'booked') AND i.status <> 'cancelled'",
+            [person_id.into()],
+        ))
+        .await?
+        .rows_affected())
 }
 
 /// The appointment has a new time, so a confirmed interpreter is not confirmed for it: back on the list for a person
@@ -168,6 +223,8 @@ impl InterpreterService {
         }
         let kind = kind.map(InterpreterKind::as_str);
         let txn = self.db.begin_txn().await?;
+        // As a booking does, so that one made at this moment sees the need, or is seen here.
+        AppointmentRepository::lock_patient(&txn, person_id).await?;
         txn.run(Stmt::new("INSERT INTO patient_communication_profiles (person_id, interpreter_kind, interpreter_language, updated_by) \
              VALUES ($1, $2, $3, $4) \
              ON CONFLICT (person_id) DO UPDATE SET interpreter_kind = $2, interpreter_language = $3, \
@@ -175,13 +232,21 @@ impl InterpreterService {
             [person_id.into(), kind.into(), language.into(), by.into()],
         ))
 .await?;
+        let changed = match kind {
+            Some(kind) => ask_for_booked(&txn, person_id, kind, language).await?,
+            None => cancel_booked(&txn, person_id).await?,
+        };
         AuditLogRepository::log(
             &txn,
             "communication_profile",
             person_id,
             "set_interpreter_need",
             None,
-            Some(serde_json::json!({ "interpreter_kind": kind, "interpreter_language": language })),
+            Some(serde_json::json!({
+                "interpreter_kind": kind,
+                "interpreter_language": language,
+                "requests_changed": changed,
+            })),
             ctx,
         )
         .await?;

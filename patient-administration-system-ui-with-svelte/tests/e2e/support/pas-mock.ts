@@ -953,6 +953,14 @@ http
           appointment_start: "2026-12-01T09:30:00Z",
           status: "no_provider",
         },
+        {
+          // FND-85: a confirmed appointment for which no ride was ever asked.
+          booking_id: null,
+          appointment_id: "58585858-5858-4585-8585-585858585858",
+          person_id: PATIENT,
+          appointment_start: "2026-12-02T09:30:00Z",
+          status: "not_asked",
+        },
       ];
       return res.end(paged<S["NotBooked"][]>(rides, url));
     }

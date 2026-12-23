@@ -9,8 +9,12 @@
 //! - **The address is not stored.** It is read from person-service when the ride is requested and sent to
 //!   the provider with the appointment times and a booking reference, and nothing else: no name, no
 //!   service, no clinical detail (see [`TransportRequest`]).
+//! - **A ride is for a visit in person.** None is requested for one by phone or video, and turning the visit into one
+//!   cancels the ride. If a clinician then refuses the change, the background run asks for a ride again (FND-108).
 //! - **A ride is requested only after confirmation.** Cancelling (or rebooking, which cancels the old
 //!   appointment) cancels the ride; the new appointment gets its own ride when it is confirmed.
+//! - **A request that is cut off is not lost.** [`TransportService::settle`] runs every few minutes, and asks again,
+//!   asks for what was never asked, and cancels what should have been cancelled (FND-85).
 //! - **A provider failure never undoes the appointment.** The booking is marked `failed` and the patient goes
 //!   on the staff call list.
 //! - **No provider, no ride (PA-01).** With no provider configured (the default: `PAS_TRANSPORT_PROVIDER`
@@ -36,7 +40,7 @@ use crate::config::env;
 use crate::db::repositories::appointment::AppointmentRepository;
 use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::error::LogErr;
-use crate::models::appointment::AppointmentStatus;
+use crate::models::appointment::{Appointment, AppointmentStatus, Modality};
 use crate::upstream::{PersonClient, UserContext as UpstreamUserContext};
 use crate::{Error, Result};
 
@@ -58,6 +62,9 @@ pub struct TransportConfirmation {
     pub window_end: Timestamp,
 }
 
+/// A provider's interface. A request can be cut off before its answer is recorded, and is then sent again with the same
+/// `reference`: the provider must answer with the ride it already has for it, and never send two (FND-85). Cancelling a
+/// ride that is already cancelled succeeds.
 #[async_trait]
 pub trait TransportClient: Send + Sync {
     async fn book(&self, req: &TransportRequest) -> Result<TransportConfirmation>;
@@ -138,16 +145,46 @@ impl BookingStatus {
     }
 }
 
-/// An upcoming appointment whose ride nobody booked (PA-01): no provider, a made-up booking, or a provider
-/// failure. Staff arrange these by hand.
+crate::string_enum! {
+    /// Why an upcoming appointment has no booked ride.
+    pub enum NoRide {
+        NoProvider = "no_provider",
+        Unconfirmed = "unconfirmed",
+        Failed = "failed",
+        /// Asked for some time ago, with no answer recorded.
+        Requested = "requested",
+        /// The patient is eligible and has confirmed, and no ride was asked for.
+        NotAsked = "not_asked",
+    }
+}
+
+/// An upcoming appointment whose ride nobody booked (PA-01). Staff arrange these by hand.
 #[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct NotBooked {
-    pub booking_id: Uuid,
+    /// The booking that did not work out, if there was one.
+    #[schema(required = true)]
+    pub booking_id: Option<Uuid>,
     pub appointment_id: Uuid,
     pub person_id: Uuid,
     pub appointment_start: Timestamp,
-    pub status: BookingStatus,
+    pub status: NoRide,
 }
+
+/// What a run of [`TransportService::settle`] did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Settled {
+    /// Rides asked for, or asked for again.
+    pub asked: usize,
+    /// Rides cancelled whose appointment was cancelled or moved.
+    pub cancelled: usize,
+}
+
+/// How long a request may wait for its answer before it counts as cut off: longer than any call to a provider or to
+/// person-service takes.
+const CUT_OFF_MINUTES: i32 = 10;
+
+/// The most bookings one run settles of each kind. The rest wait for the next run.
+const SETTLE_AT_ONCE: i64 = 100;
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct Booking {
@@ -445,7 +482,16 @@ impl TransportService {
             .await?;
         if res.rows_affected() > 0 {
             self.call_task(appointment_id, person_id).await;
+            return Ok(());
         }
+        // Cancelled meanwhile. The answer is known, so nobody has to ring about it.
+        self.db
+            .run(Stmt::new(
+                "UPDATE transport_bookings SET last_error = $2 \
+                 WHERE id = $1 AND status = 'cancelled' AND provider_ref IS NULL",
+                [id.into(), error.into()],
+            ))
+            .await?;
         Ok(())
     }
 
@@ -591,7 +637,10 @@ impl TransportService {
         let Some(appt) = AppointmentRepository::find_by_id(&self.db, appointment_id).await? else {
             return Ok(());
         };
-        if appt.status != AppointmentStatus::Booked || appt.confirmed_at.is_none() {
+        if appt.status != AppointmentStatus::Booked
+            || appt.confirmed_at.is_none()
+            || appt.modality != Modality::InPerson
+        {
             return Ok(());
         }
         if !self.exists("transport_eligibility", appt.person_id).await?
@@ -613,6 +662,18 @@ impl TransportService {
         let Some(id) = self.claim_requested(appointment_id, appt.person_id).await? else {
             return Ok(());
         };
+        self.ask(id, &appt, client.as_ref(), people.as_ref()).await
+    }
+
+    /// Ask the provider for the ride `id`, which is `requested`, and record the answer.
+    async fn ask(
+        &self,
+        id: Uuid,
+        appt: &Appointment,
+        client: &dyn TransportClient,
+        people: &dyn PersonClient,
+    ) -> Result<()> {
+        let appointment_id = appt.id;
         let ctx = UpstreamUserContext {
             user_id: Some("system".into()),
             user_ip: None,
@@ -662,14 +723,8 @@ impl TransportService {
             .await?;
         match client.book(&req).await {
             Ok(c) => {
-                self.complete_booked_or_cancel(
-                    id,
-                    appointment_id,
-                    appt.person_id,
-                    c,
-                    client.as_ref(),
-                )
-                .await
+                self.complete_booked_or_cancel(id, appointment_id, appt.person_id, c, client)
+                    .await
             }
             Err(e) => {
                 // The provider's error text could echo the request; keep only a fixed description.
@@ -683,6 +738,130 @@ impl TransportService {
                 .await
             }
         }
+    }
+
+    /// The background run (FND-85): finish what a crash or a restart cut off. Confirming and cancelling ask the provider
+    /// after their own transaction, so neither can be lost for good. Several copies of the server may run it at once.
+    pub async fn settle(&self) -> Result<Settled> {
+        let mut done = Settled::default();
+        for id in self.rides_to_cancel().await? {
+            self.on_cancelled(id).await?;
+            done.cancelled = crate::arith::add("rides cancelled", done.cancelled, 1)?;
+        }
+        self.tell_staff_of_unknown_rides().await?;
+        for (id, appointment_id) in self.take_cut_off().await? {
+            self.ask_again(id, appointment_id).await?;
+            done.asked = crate::arith::add("rides asked for", done.asked, 1)?;
+        }
+        for id in self.never_asked().await? {
+            self.on_confirmed(id).await?;
+            done.asked = crate::arith::add("rides asked for", done.asked, 1)?;
+        }
+        Ok(done)
+    }
+
+    /// Appointments with a ride that were cancelled, moved after the ride was booked, or turned into a phone or video
+    /// visit (FND-108).
+    async fn rides_to_cancel(&self) -> Result<Vec<Uuid>> {
+        self.db
+            .all(Stmt::new(
+                "SELECT b.appointment_id FROM transport_bookings b JOIN appointments a ON a.id = b.appointment_id \
+                 WHERE b.status IN ('requested','booked','no_provider','unconfirmed') \
+                   AND b.updated_at < now() - make_interval(mins => $1::int) \
+                   AND a.start_datetime > now() \
+                   AND (a.status = 'cancelled' OR a.deleted_at IS NOT NULL OR a.moved_at > b.created_at \
+                     OR a.modality <> 'in_person') \
+                 ORDER BY a.start_datetime, b.id LIMIT $2",
+                [CUT_OFF_MINUTES.into(), SETTLE_AT_ONCE.into()],
+            ))
+            .await?
+            .iter()
+            .map(|r| r.col("appointment_id"))
+            .collect()
+    }
+
+    /// A ride asked for, whose appointment was cancelled before the answer was recorded: the provider may have it, and
+    /// only its reference could cancel it. A person is asked to ring.
+    async fn tell_staff_of_unknown_rides(&self) -> Result<()> {
+        let rows = self
+            .db
+            .all(Stmt::new(
+                "UPDATE transport_bookings SET status = 'failed', updated_at = now(), \
+                   last_error = 'cancelled before the provider answered: it may still have the ride' \
+                 WHERE id IN (SELECT b.id FROM transport_bookings b JOIN appointments a ON a.id = b.appointment_id \
+                   WHERE b.status = 'cancelled' AND b.asked_at IS NOT NULL AND b.provider_ref IS NULL \
+                     AND b.last_error IS NULL \
+                     AND b.updated_at < now() - make_interval(mins => $1::int) AND a.start_datetime > now() \
+                   ORDER BY a.start_datetime, b.id LIMIT $2) \
+                   AND status = 'cancelled' RETURNING appointment_id, person_id",
+                [CUT_OFF_MINUTES.into(), SETTLE_AT_ONCE.into()],
+            ))
+            .await?;
+        for r in &rows {
+            self.call_task(r.col("appointment_id")?, r.col("person_id")?)
+                .await;
+        }
+        Ok(())
+    }
+
+    /// Requests with no answer, for an appointment still booked. Taking one gives it a new time, so that no other copy
+    /// of the server takes it too.
+    async fn take_cut_off(&self) -> Result<Vec<(Uuid, Uuid)>> {
+        self.db
+            .all(Stmt::new(
+                "UPDATE transport_bookings SET updated_at = now() \
+                 WHERE id IN (SELECT b.id FROM transport_bookings b JOIN appointments a ON a.id = b.appointment_id \
+                   WHERE b.status = 'requested' AND b.updated_at < now() - make_interval(mins => $1::int) \
+                     AND a.status = 'booked' AND a.deleted_at IS NULL AND a.start_datetime > now() \
+                     AND a.modality = 'in_person' \
+                   ORDER BY a.start_datetime, b.id LIMIT $2 FOR UPDATE OF b SKIP LOCKED) \
+                 RETURNING id, appointment_id",
+                [CUT_OFF_MINUTES.into(), SETTLE_AT_ONCE.into()],
+            ))
+            .await?
+            .iter()
+            .map(|r| Ok((r.col("id")?, r.col("appointment_id")?)))
+            .collect()
+    }
+
+    /// Ask again for a ride whose answer was never recorded, unless the patient has withdrawn since.
+    async fn ask_again(&self, id: Uuid, appointment_id: Uuid) -> Result<()> {
+        let Some(appt) = AppointmentRepository::find_by_id(&self.db, appointment_id).await? else {
+            return Ok(());
+        };
+        let person = appt.person_id;
+        let agreed = self.exists("transport_eligibility", person).await?
+            && self.exists("transport_consents", person).await?;
+        match (&self.client, &self.person_client) {
+            (Some(client), Some(people)) if agreed => {
+                self.ask(id, &appt, client.as_ref(), people.as_ref()).await
+            }
+            _ => {
+                let why = "the request was cut off, and can no longer be sent again";
+                self.fail_if_still_requested(id, appointment_id, person, why)
+                    .await
+            }
+        }
+    }
+
+    /// Confirmed appointments of eligible patients who have consented, for which no ride was ever asked.
+    async fn never_asked(&self) -> Result<Vec<Uuid>> {
+        self.db
+            .all(Stmt::new(
+                "SELECT a.id FROM appointments a \
+                 JOIN transport_eligibility e ON e.person_id = a.person_id \
+                 JOIN transport_consents c ON c.person_id = a.person_id \
+                 WHERE a.status = 'booked' AND a.confirmed_at IS NOT NULL AND a.deleted_at IS NULL \
+                   AND a.start_datetime > now() AND a.modality = 'in_person' \
+                   AND NOT EXISTS (SELECT 1 FROM transport_bookings b WHERE b.appointment_id = a.id \
+                                   AND b.status <> 'cancelled') \
+                 ORDER BY a.start_datetime, a.id LIMIT $1",
+                [SETTLE_AT_ONCE.into()],
+            ))
+            .await?
+            .iter()
+            .map(|r| r.col("id"))
+            .collect()
     }
 
     /// No provider is configured: record that the ride was not booked, once, reading no address.
@@ -740,18 +919,27 @@ impl TransportService {
         self.client.is_some()
     }
 
-    /// Upcoming appointments, still booked, whose ride nobody booked (PA-01), soonest first.
+    /// Upcoming appointments, still booked, whose ride nobody booked (PA-01), soonest first: no provider, a failure, a
+    /// request with no answer, or, for a patient who is eligible and has confirmed, no request at all (FND-85). That
+    /// last one includes a patient who has not consented to share an address, whose ride only a person can arrange.
     pub async fn not_booked(&self, rows: crate::paging::Rows) -> Result<Vec<NotBooked>> {
         self.db
             .all(Stmt::new(
-                "SELECT b.id, b.appointment_id, b.person_id, a.start_datetime, b.status \
-                 FROM transport_bookings b JOIN appointments a ON a.id = b.appointment_id \
-                 WHERE b.status IN ('no_provider','unconfirmed','failed') AND a.status = 'booked' \
-                   AND a.deleted_at IS NULL AND a.start_datetime > now() \
-                   AND NOT EXISTS (SELECT 1 FROM transport_bookings o WHERE o.appointment_id = b.appointment_id \
-                                   AND o.status IN ('requested','booked')) \
-                 ORDER BY a.start_datetime, b.id LIMIT $1 OFFSET $2",
-                [rows.fetch()?.into(), rows.offset()?.into()],
+                "SELECT b.id, a.id AS appointment_id, a.person_id, a.start_datetime, \
+                   CASE WHEN b.id IS NULL OR b.status = 'cancelled' THEN 'not_asked' ELSE b.status END AS status \
+                 FROM appointments a LEFT JOIN LATERAL (SELECT t.id, t.status, t.updated_at FROM transport_bookings t \
+                   WHERE t.appointment_id = a.id ORDER BY t.created_at DESC, t.id LIMIT 1) b ON true \
+                 WHERE a.status = 'booked' AND a.deleted_at IS NULL AND a.start_datetime > now() \
+                   AND a.modality = 'in_person' AND (b.status IN ('no_provider','unconfirmed','failed') \
+                     OR (b.status = 'requested' AND b.updated_at < now() - make_interval(mins => $3::int)) \
+                     OR ((b.id IS NULL OR b.status = 'cancelled') AND a.confirmed_at IS NOT NULL \
+                       AND EXISTS (SELECT 1 FROM transport_eligibility e WHERE e.person_id = a.person_id))) \
+                 ORDER BY a.start_datetime, a.id LIMIT $1 OFFSET $2",
+                [
+                    rows.fetch()?.into(),
+                    rows.offset()?.into(),
+                    CUT_OFF_MINUTES.into(),
+                ],
             ))
             .await?
             .iter()

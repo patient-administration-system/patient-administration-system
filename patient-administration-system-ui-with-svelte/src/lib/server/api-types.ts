@@ -3341,7 +3341,7 @@ export interface paths {
     get?: never;
     /**
      * `PUT /api/patients/{id}/interpreter-need`: what interpreting the patient needs, or none. A named person;
-     *     audited. Every later booking for the patient raises an interpreter request.
+     *     audited. Each appointment still to come, and every later booking, has an interpreter request for it.
      */
     put: operations["put_api_patients__id__interpreter_need"];
     post?: never;
@@ -9933,11 +9933,14 @@ export interface components {
         appointment_id: string;
         /** Format: date-time */
         appointment_start: string;
-        /** Format: uuid */
-        booking_id: string;
+        /**
+         * Format: uuid
+         * @description The booking that did not work out, if there was one.
+         */
+        booking_id: string | null;
         /** Format: uuid */
         person_id: string;
-        status: components["schemas"]["BookingStatus"];
+        status: components["schemas"]["NoRide"];
       }[];
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -12765,19 +12768,24 @@ export interface components {
       queue?: string | null;
     };
     /**
-     * @description An upcoming appointment whose ride nobody booked (PA-01): no provider, a made-up booking, or a provider
-     *     failure. Staff arrange these by hand.
+     * @description Why an upcoming appointment has no booked ride.
+     * @enum {string}
      */
+    NoRide: "no_provider" | "unconfirmed" | "failed" | "requested" | "not_asked";
+    /** @description An upcoming appointment whose ride nobody booked (PA-01). Staff arrange these by hand. */
     NotBooked: {
       /** Format: uuid */
       appointment_id: string;
       /** Format: date-time */
       appointment_start: string;
-      /** Format: uuid */
-      booking_id: string;
+      /**
+       * Format: uuid
+       * @description The booking that did not work out, if there was one.
+       */
+      booking_id: string | null;
       /** Format: uuid */
       person_id: string;
-      status: components["schemas"]["BookingStatus"];
+      status: components["schemas"]["NoRide"];
     };
     /**
      * @description The `data` of a success that has nothing to return: it serializes to `null`.
@@ -16421,6 +16429,12 @@ export interface operations {
   get_api_appointments: {
     parameters: {
       query?: {
+        /** @description Rows changed at or after this time (RFC 3339). */
+        updated_since?: string;
+        /** @description Rows changed before this time (RFC 3339); only with `updated_since`. */
+        updated_before?: string;
+        /** @description Of the rows changed at exactly `updated_since`, only those after this id. Set by `meta.next`. */
+        after?: string;
         /** @description Rows to return, 1 to 500. Each list has its own default. */
         limit?: number;
         /**
@@ -16434,10 +16448,6 @@ export interface operations {
         /** @description Start of the window of appointment starts. Required, with `to`, unless `updated_since` is given. */
         from: string | null;
         to: string | null;
-        /** @description Rows changed at or after this time (RFC 3339). */
-        updated_since: string | null;
-        /** @description Rows changed before this time (RFC 3339); only with `updated_since`. */
-        updated_before: string | null;
       };
       cookie?: never;
     };
@@ -24304,15 +24314,17 @@ export interface operations {
          *     list and its filters.
          */
         cursor?: string;
+        /** @description Rows changed at or after this time (RFC 3339). */
+        updated_since?: string;
+        /** @description Rows changed before this time (RFC 3339); only with `updated_since`. */
+        updated_before?: string;
+        /** @description Of the rows changed at exactly `updated_since`, only those after this id. Set by `meta.next`. */
+        after?: string;
       };
       header?: never;
       path: {
         status: string | null;
         service: string | null;
-        /** @description Rows changed at or after this time (RFC 3339). */
-        updated_since: string | null;
-        /** @description Rows changed before this time (RFC 3339); only with `updated_since`. */
-        updated_before: string | null;
       };
       cookie?: never;
     };
@@ -25049,6 +25061,12 @@ export interface operations {
   get_api_rtt: {
     parameters: {
       query?: {
+        /** @description Rows changed at or after this time (RFC 3339). */
+        updated_since?: string;
+        /** @description Rows changed before this time (RFC 3339); only with `updated_since`. */
+        updated_before?: string;
+        /** @description Of the rows changed at exactly `updated_since`, only those after this id. Set by `meta.next`. */
+        after?: string;
         /** @description Rows to return, 1 to 500. Each list has its own default. */
         limit?: number;
         /**
@@ -25058,12 +25076,7 @@ export interface operations {
         cursor?: string;
       };
       header?: never;
-      path: {
-        /** @description Rows changed at or after this time (RFC 3339). */
-        updated_since: string | null;
-        /** @description Rows changed before this time (RFC 3339); only with `updated_since`. */
-        updated_before: string | null;
-      };
+      path?: never;
       cookie?: never;
     };
     requestBody?: never;
@@ -27593,6 +27606,12 @@ export interface operations {
   get_api_waitlist: {
     parameters: {
       query?: {
+        /** @description Rows changed at or after this time (RFC 3339). */
+        updated_since?: string;
+        /** @description Rows changed before this time (RFC 3339); only with `updated_since`. */
+        updated_before?: string;
+        /** @description Of the rows changed at exactly `updated_since`, only those after this id. Set by `meta.next`. */
+        after?: string;
         /** @description Rows to return, 1 to 500. Each list has its own default. */
         limit?: number;
         /**
@@ -27605,10 +27624,6 @@ export interface operations {
       path: {
         /** @description The service. Required unless `updated_since` is given. */
         service: string | null;
-        /** @description Rows changed at or after this time (RFC 3339). */
-        updated_since: string | null;
-        /** @description Rows changed before this time (RFC 3339); only with `updated_since`. */
-        updated_before: string | null;
       };
       cookie?: never;
     };
@@ -29025,8 +29040,8 @@ export interface operations {
         _lastUpdated: string;
         /** @description Entries per page, 1 to 500 (default 100); a `next` link gives the rest */
         _count?: number;
-        /** @description Where the page starts; set by the `next` link */
-        _offset?: number;
+        /** @description Of what changed at exactly the lower bound, only what comes after this id; set by the `next` link */
+        _after?: string;
       };
       header?: never;
       path?: never;
@@ -29169,8 +29184,8 @@ export interface operations {
         _lastUpdated: string;
         /** @description Entries per page, 1 to 500 (default 100); a `next` link gives the rest */
         _count?: number;
-        /** @description Where the page starts; set by the `next` link */
-        _offset?: number;
+        /** @description Of what changed at exactly the lower bound, only what comes after this id; set by the `next` link */
+        _after?: string;
       };
       header?: never;
       path?: never;

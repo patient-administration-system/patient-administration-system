@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "hakuna mtoa huduma wa usafiri aliyewekwa",
   "home.transportStatus.unconfirmed": "ombi la awali halikutumwa kamwe kwa mtoa huduma",
   "home.transportStatus.failed": "mtoa huduma wa usafiri hakuweza kuiweka",
+  "home.transportStatus.requested": "mtoa huduma aliombwa na hajajibu",
+  "home.transportStatus.not_asked": "hakuna safari iliyoombwa",
   "home.transportPatient": "Fungua rekodi ya mgonjwa",
   "suspicions.title": "Hali zinazodhaniwa",
   "suspicions.intro": "Wagonjwa waliopelekwa kwa kudhaniwa kuwa na hali fulani, aliyesubiri zaidi kwanza. Kusubiri kunahesabiwa tangu wakati wa kudhania na hakusimami kamwe.",

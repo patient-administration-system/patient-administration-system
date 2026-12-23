@@ -21,7 +21,7 @@ use crate::db::repositories::appointment::AppointmentRepository;
 use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::models::appointment::Appointment;
 use crate::models::waitlist::{Priority, WaitlistEntry};
-use crate::scheduling::SchedulingService;
+use crate::scheduling::{EntryLink, SchedulingService};
 use crate::waitlist::WaitlistService;
 use crate::{Error, Result};
 
@@ -120,18 +120,14 @@ impl ReferralService {
         &self,
         status: Option<&str>,
         service: Option<&str>,
-        changed: Option<(jiff::Timestamp, Option<jiff::Timestamp>)>,
+        changed: Option<crate::paging::Window>,
         rows: impl Into<crate::paging::Rows>,
     ) -> Result<Vec<Referral>> {
         let rows = rows.into();
         if let Some(s) = status {
             s.parse::<ReferralStatus>()?;
         }
-        let (since, before) = match changed {
-            Some((since, before)) => (Some(since), before),
-            None => (None, None),
-        };
-        let order = if since.is_some() {
+        let order = if changed.is_some() {
             "r.updated_at, r.id"
         } else {
             "r.received_at, r.id"
@@ -142,14 +138,16 @@ impl ReferralService {
                     "SELECT {COLS} FROM referrals r WHERE ($1::text IS NULL OR r.status = $1) \
                      AND ($2::text IS NULL OR r.target_service = $2) \
                      AND ($5::timestamptz IS NULL OR r.updated_at >= $5) AND ($6::timestamptz IS NULL OR r.updated_at < $6) \
+                     AND ($7::uuid IS NULL OR (r.updated_at, r.id) > ($5, $7)) \
                      ORDER BY {order} LIMIT $3 OFFSET $4"
                 ),
                 [
                     status.map(String::from).into(),
                     service.map(String::from).into(),
                     rows.fetch()?.into(), rows.offset()?.into(),
-                    since.into(),
-                    before.into(),
+                    changed.map(|w| w.since).into(),
+                    changed.and_then(|w| w.before).into(),
+                    changed.and_then(|w| w.after).into(),
                 ],
             ))
 .await?;
@@ -288,11 +286,23 @@ impl ReferralService {
                             [service.clone().into(), CANDIDATES.into(), person.into()],
                         ))
                         .await?;
+                    // On the waiting list: the booking is of that entry, which leaves the list (FND-21).
+                    let entry = txn
+                        .one(Stmt::new(
+                            "SELECT id FROM waitlist_entries WHERE referral_id = $1 AND status = 'waiting' \
+                             ORDER BY created_at, id LIMIT 1 FOR UPDATE",
+                            [id.into()],
+                        ))
+                        .await?;
+                    let link = match entry {
+                        Some(e) => EntryLink::Explicit(e.col("id")?),
+                        None => EntryLink::None,
+                    };
                     for row in slots {
                         let slot_id: Uuid = row.col("id")?;
                         // A slot that cannot be booked for this patient (they have a clash, or someone just
                         // took it) is skipped; the next earliest is tried.
-                        match SchedulingService::book_tx(txn, slot_id, person, &ctx).await {
+                        match SchedulingService::book_inner(txn, slot_id, person, link, &ctx).await {
                             Ok(appt) => {
                                 txn.run(Stmt::new("UPDATE appointments SET referral_id = $2, updated_at = now() WHERE id = $1",
                                     [appt.id.into(), id.into()],

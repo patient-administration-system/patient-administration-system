@@ -37,7 +37,7 @@ pub struct NeedBody {
 }
 
 /// `PUT /api/patients/{id}/interpreter-need`: what interpreting the patient needs, or none. A named person;
-/// audited. Every later booking for the patient raises an interpreter request.
+/// audited. Each appointment still to come, and every later booking, has an interpreter request for it.
 #[utoipa::path(
     put,
     path = "/api/patients/{id}/interpreter-need",

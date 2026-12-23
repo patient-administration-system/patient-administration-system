@@ -156,6 +156,8 @@ struct PostCommit {
     cancelled: Option<Appointment>,
     booked: Option<Appointment>,
     confirmed: Option<Uuid>,
+    /// Now by phone or video, so nobody is to be fetched (FND-108).
+    converted: Option<Uuid>,
 }
 
 impl WriteBackService {
@@ -330,6 +332,9 @@ impl WriteBackService {
         if let Some(a) = &post.booked {
             self.scheduling.publish_booked(a).await;
         }
+        if let Some(id) = post.converted {
+            self.scheduling.cancel_ride(id).await;
+        }
         if let Some(id) = post.confirmed {
             self.scheduling.after_confirmed(id).await;
             self.scheduling
@@ -422,7 +427,7 @@ impl WriteBackService {
         match req.action {
             ReplyAction::Confirm => Self::act_confirm(txn, req, appt, ctx, post).await,
             ReplyAction::Cancel => Self::act_cancel(txn, req, appt, ctx, post).await,
-            ReplyAction::Convert => Self::act_convert(txn, req, appt, ctx).await,
+            ReplyAction::Convert => Self::act_convert(txn, req, appt, ctx, post).await,
             ReplyAction::Rebook => Self::act_rebook(txn, req, appt, ctx, post).await,
         }
     }
@@ -536,6 +541,7 @@ impl WriteBackService {
         req: &ReplyRequest,
         appt: Appointment,
         ctx: &UserContext,
+        post: &mut PostCommit,
     ) -> Result<Decision> {
         let modality = req
             .modality
@@ -576,6 +582,7 @@ impl WriteBackService {
         a.updated_at = now;
         let a = AppointmentRepository::update(txn, &a).await?;
         Self::audit(txn, &a, "convert", req, ctx).await?;
+        post.converted = Some(a.id);
         OutboxRepository::publish(
             txn,
             "AppointmentConverted",

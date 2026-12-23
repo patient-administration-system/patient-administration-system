@@ -94,6 +94,29 @@ pub fn ok_cursor_page<T: serde::Serialize>(
     with_next_link(ok_json_page(rows, meta.clone()), &meta, page)
 }
 
+/// A page of a list of changes (TSC-6), whose next page starts after its last row.
+pub fn ok_changed_page<T: serde::Serialize>(
+    uri: &axum::http::Uri,
+    page: &crate::paging::Page,
+    rows: Vec<T>,
+    of: impl Fn(&T) -> crate::paging::Changed,
+) -> HandlerResult {
+    let (rows, meta) = match page.cut_changed(uri, rows, of) {
+        Ok(cut) => cut,
+        Err(e) => return error_to_response(e),
+    };
+    let mut response = ok_json_page(rows, meta.clone());
+    if let Some(next) = &meta.next
+        && response.status().is_success()
+        && let Ok(link) = axum::http::HeaderValue::from_str(&format!("<{next}>; rel=\"next\""))
+    {
+        response
+            .headers_mut()
+            .insert(axum::http::header::LINK, link);
+    }
+    response
+}
+
 /// Add `Link: rel="next"` to a page's response when `meta` says there is a next page.
 pub fn with_next_link(
     mut response: HandlerResult,

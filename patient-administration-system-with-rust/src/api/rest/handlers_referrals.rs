@@ -117,6 +117,9 @@ pub async fn list(
         )
         .await
     {
+        Ok(v) if window.is_some() => {
+            crate::api::rest::handlers::ok_changed_page(&uri, &page, v, |r| (r.updated_at, r.id))
+        }
         Ok(v) => crate::api::rest::handlers::ok_cursor_page(&page, v),
         Err(e) => error_to_response(e),
     }

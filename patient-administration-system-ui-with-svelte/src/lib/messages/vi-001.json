@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "chưa thiết lập nhà cung cấp vận chuyển",
   "home.transportStatus.unconfirmed": "một lượt đặt trước đó chưa bao giờ được gửi đến nhà cung cấp",
   "home.transportStatus.failed": "nhà cung cấp vận chuyển không đặt được",
+  "home.transportStatus.requested": "đã yêu cầu nhà cung cấp nhưng chưa có trả lời",
+  "home.transportStatus.not_asked": "chưa yêu cầu chuyến xe nào",
   "home.transportPatient": "Mở hồ sơ bệnh nhân",
   "suspicions.title": "Bệnh nghi ngờ",
   "suspicions.intro": "Bệnh nhân được chuyển tuyến vì nghi ngờ mắc một bệnh, chờ lâu nhất trước. Thời gian chờ tính từ thời điểm nghi ngờ và không bao giờ tạm dừng.",

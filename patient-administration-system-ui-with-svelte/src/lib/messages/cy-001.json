@@ -311,6 +311,8 @@
   "home.transportStatus.no_provider": "does dim darparwr cludiant wedi'i osod",
   "home.transportStatus.unconfirmed": "ni anfonwyd archeb gynharach at ddarparwr erioed",
   "home.transportStatus.failed": "ni allai'r darparwr cludiant ei harchebu",
+  "home.transportStatus.requested": "gofynnwyd i'r darparwr ac nid yw wedi ateb",
+  "home.transportStatus.not_asked": "ni ofynnwyd am gludiant",
   "home.transportPatient": "Agor cofnod y claf",
   "suspicions.title": "Cyflyrau a amheuir",
   "suspicions.intro": "Cleifion a atgyfeiriwyd ar amheuaeth o gyflwr, yr aros hiraf yn gyntaf. Mae'r aros yn cyfrif o'r pwynt amheuaeth ac nid yw byth yn oedi.",

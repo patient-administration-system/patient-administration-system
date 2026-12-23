@@ -28,9 +28,9 @@ impl SchedulingService {
             .log_warn("in-process event");
     }
 
-    /// After an appointment was moved in place: its ride was for the old time (FR-86). The patient gets a new one when
-    /// they confirm the new time.
-    pub(crate) async fn publish_moved(&self, appointment_id: Uuid) {
+    /// After an appointment was moved in place, its ride was for the old time (FR-86), and the patient gets a new one when
+    /// they confirm the new time. After it became a phone or video visit it needs none (FND-108).
+    pub(crate) async fn cancel_ride(&self, appointment_id: Uuid) {
         if let Some(t) = self.transport()
             && let Err(e) = t.on_cancelled(appointment_id).await
         {

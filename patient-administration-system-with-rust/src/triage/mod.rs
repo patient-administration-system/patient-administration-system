@@ -187,10 +187,9 @@ impl TriageService {
     /// `meta.lastUpdated`. A deleted encounter's Observations are left out, as the search by encounter does.
     pub async fn changed(
         &self,
-        since: Timestamp,
-        before: Option<Timestamp>,
+        window: crate::paging::Window,
         rows: crate::paging::Rows,
-    ) -> Result<Vec<serde_json::Value>> {
+    ) -> Result<Vec<(crate::paging::Changed, serde_json::Value)>> {
         let rows = self
             .db
             .all(Stmt::new(
@@ -199,13 +198,13 @@ impl TriageService {
                    GREATEST(t.created_at, e.updated_at) AS last_updated \
                    FROM triage_assessments t JOIN encounters e ON e.id = t.encounter_id \
                    WHERE e.deleted_at IS NULL) c \
-                 WHERE last_updated >= $1 AND ($2::timestamptz IS NULL OR last_updated < $2) \
+                 WHERE last_updated >= $1 AND ($5::uuid IS NULL OR (last_updated, id) > ($1, $5)) AND ($2::timestamptz IS NULL OR last_updated < $2) \
                  ORDER BY last_updated, id LIMIT $3 OFFSET $4",
                 [
-                    since.into(),
-                    before.into(),
+                    window.since.into(),
+                    window.before.into(),
                     rows.fetch()?.into(),
-                    rows.offset()?.into(),
+                    rows.offset()?.into(), window.after.into(),
                 ],
             ))
             .await?;
@@ -220,7 +219,7 @@ impl TriageService {
                         meta.insert("lastUpdated".into(), at.to_string().into());
                     }
                 }
-                Ok(o)
+                Ok(((at, r.col("id")?), o))
             })
             .collect()
     }

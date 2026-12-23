@@ -70,6 +70,8 @@ crate::string_enum! {
         HighRisk = "high_risk",
         VideoFailed = "video_failed",
         TransportUnconfirmed = "transport_unconfirmed",
+        /// A phone or video visit was moved to a clinic that only sees people in person (FND-89).
+        InPersonAgain = "in_person_again",
     }
 }
 
