@@ -239,7 +239,7 @@ What the repository says today:
 
 | Act | Today | Against what was read |
 |---|---|---|
-| Write | Appointments, waits and admissions are recorded as the work needs. A patient can opt out of text and email messages, and not of being recorded | The duty to write was read for care records. For administrative records it is likely and **not established** here |
+| Write | Appointments, waits and admissions are recorded as the work needs. A patient can opt out of text and email messages, and not of being recorded. A refusal to share the record stops no write by staff: every write route is tested for a patient who has refused (FR-278) | The duty to write was read for care records. For administrative records it is likely and **not established** here |
 | Send | HL7 v2 and webhook events go to the systems a deployment connects, and FHIR and the API answer those it allows. No setting was found for a patient who refuses that | If a receiver is a shared record, the place's rule on refusing applies to it, and somebody has to hold the patient's choice. An appointment can give away what the patient hid elsewhere |
 | Look | Reads are audited. Who may see a patient's log is an open question ([question 28](../../spec/16-open-questions.md)) | Showing patients who looked is common in the places read |
 | Correct | Who the patient is belongs to `person-service`, so a correction of name or address is made there | Someone has to tell the patient which organisation to ask |

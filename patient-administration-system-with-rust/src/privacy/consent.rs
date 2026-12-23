@@ -6,6 +6,10 @@
 //! marketing message ([`crate::communication::CommunicationService`] refuses one without a
 //! `marketing` consent). Any future research or sharing endpoint MUST call this before it reads or sends
 //! anything about an identifiable patient; `governance/messaging-rules.md` says the same.
+//!
+//! **Never call it before a write to the provider's own record** (FR-278). Staff record the care they give and the
+//! work around it whatever the patient has refused: a refusal limits who the record is sent or shown to, not
+//! whether it is kept.
 
 use crate::db::sql::Conn;
 use jiff::Timestamp;

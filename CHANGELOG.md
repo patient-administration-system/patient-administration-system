@@ -14,6 +14,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Staff can always write in the provider's own record, whatever the patient has refused** (FR-278). This was already so; it is now a stated rule with a test that calls every write route for patients who have refused disclosure and every other consent. **It does not stop the PAS sending** what was written to the systems a deployment connects: that is not built, and open question 32 says who must decide it.
 - **A page on the duties and rights of patients and providers over a health record** ([`docs/duties-and-rights/`](docs/duties-and-rights/index.md)): 71 countries and territories, with sources by region, copied from the sibling Electronic Patient Record project, and a section on what it means for a patient administration system. New open question 32. No code changes. **Not legal advice:** read in one day by automated readers, with machine-made translations; no lawyer, privacy officer or patient has read it, and some places are thin.
 - **`pas-migrate fresh` works again** (FND-69, NFR-48). It had failed since migration 82, because it left the database's functions behind.
 - **The web UI's container ends by itself when it is asked to stop** (NFR-51), after the requests under way. It ignored `SIGTERM`, so each stop took until the container runtime killed it.

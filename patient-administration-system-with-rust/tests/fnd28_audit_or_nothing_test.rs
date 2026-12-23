@@ -3,6 +3,9 @@
 //! and leave no row changed in any table; the second must succeed, which shows that the first was refused for the audit row
 //! alone. A route that is not called is in [`NOT_CALLED`] with the reason, so a new route cannot be left out by accident.
 //!
+//! FR-278: the same calls are made again for patients who have refused every kind of consent, disclosure among them, and
+//! each must still work: a refusal to share the record does not stop staff writing in it.
+//!
 //! It runs in a database of its own, where a trigger on every table notes each change.
 //! Needs PostgreSQL: `cargo test -- --ignored`.
 
@@ -87,7 +90,26 @@ DO $$ DECLARE t text; BEGIN
     AND tablename NOT IN ('test_changes', 'test_audit_off', '_sqlx_migrations') LOOP
     EXECUTE format('CREATE TRIGGER test_note AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION test_note()', t);
   END LOOP; END $$;
-CREATE TRIGGER test_refuse BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION test_refuse();";
+CREATE TRIGGER test_refuse BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION test_refuse();
+CREATE FUNCTION test_all_refuse(named uuid[]) RETURNS void AS $$ DECLARE t text; everyone uuid[] := named; more uuid[]; BEGIN
+  FOR t IN SELECT c.table_name FROM information_schema.columns c JOIN pg_tables p ON p.tablename = c.table_name
+    WHERE c.table_schema = 'public' AND p.schemaname = 'public' AND c.column_name = 'person_id' AND c.udt_name = 'uuid' LOOP
+    EXECUTE format('SELECT array_agg(DISTINCT person_id) FROM %I WHERE person_id IS NOT NULL', t) INTO more;
+    everyone := everyone || more;
+  END LOOP;
+  INSERT INTO consents (id, person_id, consent_type, status, granted_date, revoked_date, created_at, updated_at)
+    SELECT gen_random_uuid(), p, k, 'revoked', current_date - 1, current_date, now(), now()
+    FROM (SELECT DISTINCT unnest(everyone) AS p) people,
+      unnest(ARRAY['data_processing', 'data_sharing', 'marketing', 'research', 'emergency_access']) k
+    WHERE NOT EXISTS (SELECT 1 FROM consents c WHERE c.person_id = p AND c.consent_type = k AND c.status = 'revoked');
+  UPDATE consents SET status = 'revoked', revoked_date = current_date WHERE status = 'active'; END $$ LANGUAGE plpgsql;";
+
+/// Every identifier in a request, any of which may be a patient's.
+fn ids_in(text: &str) -> Vec<Uuid> {
+    text.split(|c: char| !c.is_ascii_hexdigit() && c != '-')
+        .filter_map(|w| Uuid::parse_str(w).ok())
+        .collect()
+}
 
 fn at(hours: i64) -> Timestamp {
     Timestamp::now() + SignedDuration::from_hours(hours)
@@ -133,6 +155,8 @@ struct Run {
     problems: std::sync::Mutex<Vec<String>>,
     /// Slots made so far: each starts after the last, so that no two overlap for a patient.
     slots: std::sync::atomic::AtomicI64,
+    /// Every patient has refused every consent before each call (FR-278).
+    all_refuse: bool,
 }
 
 impl Run {
@@ -154,6 +178,30 @@ impl Run {
             .map(|r| r.col::<String>("tbl").unwrap())
             .filter(|t| !NOT_RECORDS.iter().any(|n| t.starts_with(n)))
             .collect()
+    }
+
+    /// Before a call: everybody the PAS or person-service knows, or the call names, has refused every consent.
+    async fn patients_refuse(&self, uri: &str, body: &str) {
+        if !self.all_refuse {
+            return;
+        }
+        let ctx = patient_administration_system::upstream::UserContext::default();
+        let known = self
+            .state
+            .person_client
+            .as_ref()
+            .unwrap()
+            .search("", 1000, &ctx)
+            .await;
+        let mut people = ids_in(uri);
+        people.extend(ids_in(body));
+        people.extend(known.unwrap().iter().map(|p| p.id));
+        let list: Vec<String> = people.iter().map(Uuid::to_string).collect();
+        self.sql(
+            "SELECT test_all_refuse($1::text::uuid[])",
+            vec![format!("{{{}}}", list.join(",")).into()],
+        )
+        .await;
     }
 
     async fn sql(&self, sql: &str, values: Vec<Param>) {
@@ -236,6 +284,7 @@ impl Run {
     ) -> bool {
         let route = self.route(method, uri);
         self.called.insert(route.clone());
+        self.patients_refuse(uri, body).await;
         self.sql("DELETE FROM test_changes", vec![]).await;
         self.sql("UPDATE test_audit_off SET off = true", vec![])
             .await;
@@ -260,6 +309,7 @@ impl Run {
         accepted: bool,
     ) -> Value {
         let route = self.route(method, uri);
+        self.patients_refuse(uri, body).await;
         self.sql("DELETE FROM test_changes", vec![]).await;
         let (status, text) = self.send(method, uri, kind, body).await;
         if !worked(status, &text) {
@@ -1590,6 +1640,30 @@ impl Run {
 }
 
 impl Run {
+    /// That the walk was about patients who had refused, and was not passed by a refusal that never took hold.
+    async fn the_refusals_held(&self, person: Uuid) {
+        use patient_administration_system::models::consent::ConsentType;
+        use patient_administration_system::privacy::consent::has_consent;
+        for kind in [ConsentType::DataSharing, ConsentType::DataProcessing] {
+            if has_consent(&self.db, person, kind).await.unwrap() {
+                self.problem(format!("{person} still has a {kind:?} consent"));
+            }
+        }
+        let without = self
+            .db
+            .count(Stmt::text(
+                "SELECT count(DISTINCT person_id) AS n FROM appointments a WHERE NOT EXISTS \
+                 (SELECT 1 FROM consents c WHERE c.person_id = a.person_id AND c.consent_type = 'data_sharing' AND c.status = 'revoked')",
+            ))
+            .await
+            .unwrap();
+        if without > 0 {
+            self.problem(format!(
+                "{without} patients with a visit had refused nothing"
+            ));
+        }
+    }
+
     async fn merges_and_jobs(&mut self, person: Uuid) {
         self.step("POST", "/api/noshow/recalculate", Value::Null)
             .await;
@@ -1616,7 +1690,7 @@ impl Run {
     }
 }
 
-async fn run(url: &str) -> Vec<String> {
+async fn run(url: &str, all_refuse: bool) -> Vec<String> {
     let db = connect(url).await.unwrap();
     migration::up(&db).await.unwrap();
     let (person, proxy) = (Uuid::new_v4(), Uuid::new_v4());
@@ -1658,6 +1732,7 @@ async fn run(url: &str) -> Vec<String> {
         changed: BTreeSet::new(),
         problems: std::sync::Mutex::default(),
         slots: 0.into(),
+        all_refuse,
     };
     r.places_and_admissions(person).await;
     r.encounters_and_money(person).await;
@@ -1673,6 +1748,9 @@ async fn run(url: &str) -> Vec<String> {
     r.hl7_messages().await;
     r.fhir(person).await;
     r.merges_and_jobs(person).await;
+    if all_refuse {
+        r.the_refusals_held(person).await;
+    }
     let skipped: BTreeSet<String> = NOT_CALLED
         .iter()
         .map(|(route, _)| route.to_string())
@@ -1708,6 +1786,18 @@ async fn run(url: &str) -> Vec<String> {
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn no_route_keeps_a_change_whose_audit_row_is_refused() {
+    walk(false).await;
+}
+
+/// FR-278. A patient's refusal to have the record disclosed, or of any other consent, stops no write by staff.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn every_write_works_for_a_patient_who_has_refused_disclosure() {
+    walk(true).await;
+}
+
+/// Call every route in a database of its own, and fail with whatever was wrong.
+async fn walk(all_refuse: bool) {
     let secret = std::str::from_utf8(SECRET).unwrap();
     let _env = [
         ("PERSON_SERVICE_WEBHOOK_SECRET", secret),
@@ -1728,7 +1818,7 @@ async fn no_route_keeps_a_change_whose_audit_row_is_refused() {
         .await
         .unwrap();
     let own = common::with_database(&url, &name);
-    let problems = tokio::spawn(async move { run(&own).await }).await;
+    let problems = tokio::spawn(async move { run(&own, all_refuse).await }).await;
     admin
         .batch(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
         .await
