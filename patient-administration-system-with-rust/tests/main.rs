@@ -70,6 +70,7 @@ mod fnd2_local_time_test;
 mod fnd3_beds_test;
 mod fnd42_scale_test;
 mod fnd7_moves_test;
+mod fnd94_reported_reads_test;
 mod fr247_audit_actor_test;
 mod fr248_messaging_pause_test;
 mod fr249_template_names_test;

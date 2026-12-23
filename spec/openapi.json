@@ -7343,6 +7343,30 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Value": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {},
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Vec_Adjustment": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -20814,6 +20838,36 @@
         ],
         "type": "object"
       },
+      "ShownBody": {
+        "description": "What another of our services showed to someone.",
+        "properties": {
+          "page": {
+            "description": "The page, as a route: `/wards/{id}`. Never an address with an id, a name or a query in it.",
+            "type": "string"
+          },
+          "person_id": {
+            "description": "The one patient it was about.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "returned": {
+            "description": "How many patients it listed, when it was not about one.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "type": "object"
+      },
       "Skipped": {
         "description": "What skipping a dead letter released.",
         "properties": {
@@ -26969,6 +27023,48 @@
           }
         ],
         "summary": "`GET /api/audit/export?from=…&to=…`: every audit row in a closed window of at most 24 hours, oldest first,\none JSON object a line, then a last line with the window, the number of rows and the SHA-256 of the lines\nbefore it (FR-252). A deployment copies each day's export to storage that cannot be changed; exporting the\nsame window again later and comparing the digest shows whether any row in it was changed, added or removed\nsince. The export is itself audited (in a later window, never its own).",
+        "tags": [
+          "Audit"
+        ]
+      }
+    },
+    "/api/audit/reads": {
+      "post": {
+        "operationId": "post_api_audit_reads",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShownBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": "Recorded; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`POST /api/audit/reads`: a service that shows patients on a page of its own, from data it did not get through this\nAPI, records who was shown them (FR-277). It writes the row the read of FR-190 (one patient) or FR-196 (a list)\nwould have written, marked `reported`, because it is the caller's word. The caller shows nothing when this fails.",
         "tags": [
           "Audit"
         ]

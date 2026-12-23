@@ -11,12 +11,13 @@ use axum_extra::extract::cookie::CookieJar;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::ask_again::AskAgain;
 use crate::csrf;
 use crate::models::{
     bed::{count_available, list_available},
     patient::{PICKER_PATIENTS, list_active_patients},
 };
-use crate::services::pas_api::{AdmitRequest, PasApiError, admit};
+use crate::services::pas_api::{AdmitRequest, PasApiError, admit, once};
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -33,10 +34,29 @@ pub async fn new_form(
     jar: CookieJar,
 ) -> Result<(CookieJar, Response)> {
     let (csrf_token, jar) = csrf::ensure_token(jar, &ctx.environment);
-    let patients = list_active_patients(PICKER_PATIENTS).await;
+    let resp = render_form(&v, &ctx, &csrf_token, Outcome::default()).await?;
+    Ok((jar, resp))
+}
+
+/// What came of a submitted form.
+#[derive(Default)]
+struct Outcome {
+    error: Option<String>,
+    result: Option<serde_json::Value>,
+    /// Set when the PAS did not say whether it admitted the patient (FND-96).
+    ask_again: Option<AskAgain>,
+}
+
+async fn render_form(
+    v: &Views,
+    ctx: &AppContext,
+    csrf_token: &str,
+    outcome: Outcome,
+) -> Result<Response> {
+    let patients = list_active_patients(PICKER_PATIENTS, "/admissions/new").await;
     let beds = list_available(&ctx.db).await.map_err(Error::wrap)?;
     let total_beds = count_available(&ctx.db).await.map_err(Error::wrap)?;
-    let resp = v.render(
+    v.render(
         "admissions/new.html",
         json!({
             "version": env!("CARGO_PKG_VERSION"),
@@ -47,17 +67,20 @@ pub async fn new_form(
             "total_beds": total_beds,
             "beds": beds,
             "csrf_token": csrf_token,
-            "error": serde_json::Value::Null,
-            "result": serde_json::Value::Null,
+            // A new form is a new request.
+            "form_key": Uuid::new_v4(),
+            "ask_again": outcome.ask_again,
+            "error": outcome.error,
+            "result": outcome.result,
         }),
-    )?;
-    Ok((jar, resp))
+    )
 }
 
 #[derive(Debug, Deserialize)]
 pub struct AdmitForm {
     pub person_id: Uuid,
     pub bed_id: Uuid,
+    pub form_key: Uuid,
     pub csrf_token: String,
 }
 
@@ -75,39 +98,34 @@ pub async fn submit(
         person_id: form.person_id,
         bed_id: form.bed_id,
     };
-    let (error, result) = match admit(&req).await {
-        Ok(out) => (
-            serde_json::Value::Null,
-            serde_json::json!({
+    let (person, bed) = (form.person_id.to_string(), form.bed_id.to_string());
+    let outcome = match admit(&req, &once(form.form_key, &[&person, &bed])).await {
+        Ok(out) => Outcome {
+            result: Some(serde_json::json!({
                 "admission_id": out.admission.id,
                 "encounter_id": out.encounter.id,
                 "person_id": out.encounter.person_id,
                 "bed_id": out.admission.bed_id,
-            }),
-        ),
-        Err(e) => (
-            serde_json::Value::String(format_err(e)),
-            serde_json::Value::Null,
-        ),
+            })),
+            ..Outcome::default()
+        },
+        Err(e) if e.may_have_been_done() => {
+            tracing::warn!(error = %e, "the PAS did not say whether it admitted the patient");
+            Outcome {
+                ask_again: Some(AskAgain {
+                    action: "/admissions/new",
+                    form_key: form.form_key,
+                    fields: vec![("person_id", person), ("bed_id", bed)],
+                }),
+                ..Outcome::default()
+            }
+        }
+        Err(e) => Outcome {
+            error: Some(format_err(e)),
+            ..Outcome::default()
+        },
     };
-    let patients = list_active_patients(PICKER_PATIENTS).await;
-    let beds = list_available(&ctx.db).await.map_err(Error::wrap)?;
-    let total_beds = count_available(&ctx.db).await.map_err(Error::wrap)?;
-    let resp = v.render(
-        "admissions/new.html",
-        json!({
-            "version": env!("CARGO_PKG_VERSION"),
-            "patients_unreachable": patients.is_none(),
-            // RCA-DECL-1: a list that could not be read is shown as such, by `patients_unreachable`.
-            "patients": patients.unwrap_or(Vec::new()),
-            "patients_limit": PICKER_PATIENTS,
-            "total_beds": total_beds,
-            "beds": beds,
-            "csrf_token": csrf_token,
-            "error": error,
-            "result": result,
-        }),
-    )?;
+    let resp = render_form(&v, &ctx, &csrf_token, outcome).await?;
     Ok((jar, resp))
 }
 
@@ -128,7 +146,8 @@ fn format_err(e: PasApiError) -> String {
             "The PAS API could not complete the admission right now.".to_string()
         }
         PasApiError::Http(_) | PasApiError::MalformedResponse => {
-            "The PAS API could not be reached right now.".to_string()
+            "The PAS API could not be reached, so nothing was done. Try again in a few minutes."
+                .to_string()
         }
     }
 }

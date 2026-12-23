@@ -48,6 +48,7 @@ Ground truth for any claim about behavior:
 ## Working rules
 
 - **Never write directly to the shared PAS PostgreSQL database.** Every state-changing flow proxies through the PAS Axum REST API via `src/services/pas_api.rs`. This preserves the audit + outbox invariants of the workflow service.
+- **Never show a person without recording it.** A page that shows anyone calls `record_shown` (through `list_active_patients`, `find_patient_by_id` or `names_for`) before it renders, and shows nobody when that fails (FR-277).
 - **(v0.2 target) Never read patient or practitioner data from the database.** Those reads go through `src/services/person_api.rs` HTTP calls against `person-service`. The PAS Axum back end is the system of record for everything *except* identity + workforce; identity + workforce live upstream.
 - `db reset`, `db down` and `db truncate` **refuse**, and the service never migrates on boot (FR-205). Do not change that: this database is the system of record, and this crate only shares it.
 - This crate does **not** declare its own migrations. The migration crate (`patient-administration-system-migrations`) is shared by path and owned by the with-rust project; apply migrations once via `pas-migrate up` from the with-rust project.

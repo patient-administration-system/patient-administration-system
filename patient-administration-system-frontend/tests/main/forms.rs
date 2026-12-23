@@ -23,6 +23,12 @@ const THING: &str = "00000000-0000-0000-0000-0000000000aa";
 
 fn answer(request: &str) -> (u16, String) {
     let path = request.lines().next().unwrap_or_default();
+    if path.contains("/api/audit/reads") {
+        return (
+            200,
+            r#"{"success":true,"data":{"recorded":true}}"#.to_string(),
+        );
+    }
     if request.contains(REFUSED) {
         return (
             422,
@@ -169,6 +175,7 @@ async fn each_form_shows_what_the_pas_answered() {
                         ("person_id", person),
                         extra,
                         ("channel", "post"),
+                        ("form_key", THING),
                         ("csrf_token", "the-token"),
                     ])
                     .await;
@@ -183,7 +190,9 @@ async fn each_form_shows_what_the_pas_answered() {
                         );
                     }
                     NO_DATA => {
-                        assert!(body.contains("data-status=\"error\""), "{path}: {body}");
+                        // Half an answer: it may have been done (FND-96).
+                        assert!(body.contains("id=\"result-unknown\""), "{path}: {body}");
+                        assert!(!body.contains("data-status=\"error\""), "{path}: {body}");
                         assert!(
                             !body.contains("malformed"),
                             "raw PAS error text must not reach the page: {path}: {body}"
@@ -230,15 +239,17 @@ async fn each_form_maps_403_404_409_500_bearer_and_unknown_patient_404() {
                         ("person_id", person),
                         extra,
                         ("channel", "post"),
+                        ("form_key", THING),
                         ("csrf_token", "the-token"),
                     ])
                     .await;
                 response.assert_status_ok();
                 let body = response.text();
-                assert!(
-                    body.contains("data-status=\"error\""),
-                    "{path}/{person}: {body}"
-                );
+                let said = match person {
+                    SERVER_ERR => "id=\"result-unknown\"",
+                    _ => "data-status=\"error\"",
+                };
+                assert!(body.contains(said), "{path}/{person}: {body}");
             }
         }
         // Unknown patient detail returns 404 (controllers/patients.rs line 47).
@@ -471,6 +482,7 @@ async fn the_booking_form_offers_times_on_the_clinics_clock() {
     // SAFETY: serialized with the other tests that set it, and set before the service reads it.
     unsafe {
         std::env::set_var("PERSON_SERVICE_URL", &url);
+        std::env::set_var("PAS_API_URL", &url);
         std::env::set_var("PAS_TIMEZONE", "Asia/Kolkata");
     }
     request::<App, _, _>(|request, ctx| async move {

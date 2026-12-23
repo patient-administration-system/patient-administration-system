@@ -6,6 +6,7 @@
 <div class="panel" role="region" aria-label="New admission">
   <h2>New admission</h2>
 
+  {% include "layouts/_ask_again.html" %}
   {% if error %}
     <div class="alert s-result-error" role="alert" data-status="error">
       <strong>Couldn't admit:</strong> {{ error }}
@@ -28,6 +29,7 @@
   {% else %}
     <form class="form s-form-grid" method="post" action="/admissions/new">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="form_key" value="{{ form_key }}">
 
       <div class="field">
         <label class="label s-field-label" for="person_id">Patient</label>

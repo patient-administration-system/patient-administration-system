@@ -6,7 +6,7 @@ use axum::{
     http::{Request, StatusCode},
 };
 use patient_administration_system::api::rest::AppState;
-use patient_administration_system::db::sql::{Conn, Stmt};
+use patient_administration_system::db::sql::{Conn, Stmt, Transact};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -219,4 +219,45 @@ async fn a_caller_header_that_cannot_be_read_is_refused_not_merged_into_the_anon
         .unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
     assert_eq!(bookings(&s, slot.id).await, 0);
+}
+
+/// FND-96: a caller that stops waiting (a timeout, a closed page) does not stop the work half way, nor leave its key
+/// "still running" for a day: the same request sent again gets the first one's answer.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_caller_who_stops_waiting_gets_the_answer_by_asking_again() {
+    let s = common::build_state(&common::database_url().unwrap()).await;
+    let schedule = common::new_schedule(&s.db).await;
+    let slot = common::free_slot(&s.db, schedule.id, 405).await;
+    let path = format!("/api/slots/{}/book", slot.id);
+    let body = format!(r#"{{"person_id":"{}"}}"#, Uuid::new_v4());
+    let key = Uuid::new_v4().to_string();
+
+    // Someone else holds the slot's row, so the booking waits; meanwhile the caller gives up.
+    let held = s.db.begin_txn().await.unwrap();
+    held.run(Stmt::new(
+        "SELECT id FROM slots WHERE id = $1 FOR UPDATE",
+        [slot.id.into()],
+    ))
+    .await
+    .unwrap();
+    let gave_up = tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        post(&s, &path, "hub8-gone", Some(&key), &body),
+    )
+    .await;
+    assert!(gave_up.is_err(), "the booking waited: {gave_up:?}");
+    held.commit().await.unwrap();
+
+    let mut again = post(&s, &path, "hub8-gone", Some(&key), &body).await;
+    for _ in 0..50 {
+        if again.0 != StatusCode::CONFLICT {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        again = post(&s, &path, "hub8-gone", Some(&key), &body).await;
+    }
+    assert!(again.0.is_success(), "{again:?}");
+    assert!(again.1, "the first one's answer");
+    assert_eq!(bookings(&s, slot.id).await, 1);
 }

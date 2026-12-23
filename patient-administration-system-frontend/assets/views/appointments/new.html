@@ -6,6 +6,7 @@
 <div class="panel" role="region" aria-label="Book appointment">
   <h2>Book appointment</h2>
 
+  {% include "layouts/_ask_again.html" %}
   {% if error %}
     <div class="alert s-result-error" role="alert" data-status="error">
       <strong>Couldn't book:</strong> {{ error }}
@@ -28,6 +29,7 @@
   {% else %}
     <form class="form s-form-grid" method="post" action="/appointments/new">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="form_key" value="{{ form_key }}">
 
       <div class="field">
         <label class="label s-field-label" for="slot_id">Slot</label>

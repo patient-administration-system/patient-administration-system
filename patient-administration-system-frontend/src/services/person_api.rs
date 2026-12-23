@@ -58,6 +58,9 @@ pub enum PersonApiError {
     Status { status: u16 },
     #[error("person-service response missing expected `data` field")]
     MalformedResponse,
+    /// The PAS could not record who was about to be shown the person, so nobody is shown (FND-94).
+    #[error("the read could not be recorded: {0}")]
+    NotRecorded(#[from] super::pas_api::PasApiError),
 }
 
 #[derive(Debug, Deserialize)]

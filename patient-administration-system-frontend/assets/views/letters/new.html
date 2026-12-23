@@ -6,6 +6,7 @@
 <div class="panel" role="region" aria-label="Compose letter">
   <h2>Compose letter</h2>
 
+  {% include "layouts/_ask_again.html" %}
   {% if error %}
     <div class="alert s-result-error" role="alert" data-status="error">
       <strong>Couldn't generate letter:</strong> {{ error }}
@@ -37,6 +38,7 @@
   {% else %}
     <form class="form s-form-grid" method="post" action="/letters/new">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="form_key" value="{{ form_key }}">
 
       <div class="field">
         <label class="label s-field-label" for="template_id">Template</label>

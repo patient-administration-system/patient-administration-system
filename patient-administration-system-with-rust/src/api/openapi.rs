@@ -434,6 +434,7 @@ impl utoipa::Modify for Credentials {
         crate::api::rest::handlers_waitlist::rtt_is_breaching,
         crate::api::rest::handlers_audit::list_recent,
         crate::api::rest::handlers_audit::list_for_entity,
+        crate::api::rest::handlers_audit::record_shown,
         crate::api::rest::handlers_audit::list_for_actor,
         crate::api::rest::handlers_audit::export_balp,
         crate::api::rest::handlers_audit::export_ndjson,

@@ -14,7 +14,9 @@ use std::sync::Arc;
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
+use crate::services::pas_api::record_shown;
 use crate::services::person_api::{self, PersonApiError, UpstreamPerson};
+use patient_administration_system_domain::communication::{contact_points, postal};
 
 #[derive(Serialize, Debug)]
 pub struct PatientCard {
@@ -36,10 +38,20 @@ pub struct PatientDetail {
     pub active: bool,
     pub deceased: bool,
     pub marital_status: Option<String>,
+    /// The hospital's own number, only when the record says that it is one (FND-98).
     pub mrn: Option<String>,
+    /// Every other number, each with the name its record gives it.
+    pub other_identifiers: Vec<Identifier>,
     pub primary_phone: Option<String>,
     pub primary_email: Option<String>,
     pub primary_address: Option<String>,
+}
+
+/// A number that names the person, and what kind the record says it is.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct Identifier {
+    pub kind: Option<String>,
+    pub value: String,
 }
 
 /// The most patients a form's picker offers, and the most the patient list shows. `person-service` gives no total,
@@ -49,12 +61,19 @@ pub const LISTED_PATIENTS: u32 = 100;
 
 /// List active patients (capped at `limit`) from `person-service`.
 /// `None`, and a warning, when it cannot be read: the page must say so, since a page that says "No patients yet"
-/// invites staff to register someone who is registered already (FND-93).
-pub async fn list_active_patients(limit: u32) -> Option<Vec<PatientCard>> {
-    match person_api::list_persons(limit).await {
+/// invites staff to register someone who is registered already (FND-93). Nor when the PAS cannot record that `page`
+/// showed them (FND-94).
+pub async fn list_active_patients(limit: u32, page: &str) -> Option<Vec<PatientCard>> {
+    let read = async {
+        let persons = person_api::list_persons(limit).await?;
+        let ids: Vec<Uuid> = persons.iter().map(|p| p.id).collect();
+        record_shown(page, &ids).await?;
+        Ok::<_, PersonApiError>(persons)
+    };
+    match read.await {
         Ok(persons) => Some(persons.into_iter().map(person_to_card).collect()),
         Err(e) => {
-            tracing::warn!(error = %e, "the patient list could not be read from person-service");
+            tracing::warn!(error = %e, "the patient list could not be read, or the read not recorded");
             None
         }
     }
@@ -69,10 +88,18 @@ const NAMES_FOR_CONCURRENCY: usize = 8;
 /// `person-service` (the local `patients` table no longer exists).
 /// A person the service cannot answer for is left out of the map, so a
 /// caller shows "unknown" rather than failing the whole page.
-pub async fn names_for(ids: &[Uuid]) -> HashMap<Uuid, (String, String)> {
+///
+/// # Errors
+///
+/// Fails when the PAS cannot record that `page` showed these people (FND-94): the page is then not shown.
+pub async fn names_for(ids: &[Uuid], page: &str) -> axa::Result<HashMap<Uuid, (String, String)>> {
     let mut unique: Vec<Uuid> = ids.to_vec();
     unique.sort();
     unique.dedup();
+    record_shown(page, &unique).await.map_err(|e| {
+        tracing::warn!(error = %e, page, "a read could not be recorded, so the page is not shown");
+        not_recorded()
+    })?;
     unique.truncate(NAMES_FOR_LIMIT);
     let sem = Arc::new(Semaphore::new(NAMES_FOR_CONCURRENCY));
     // `axa::tracing::spawn`, so that each lookup keeps the request's id (AXA-6).
@@ -99,15 +126,27 @@ pub async fn names_for(ids: &[Uuid]) -> HashMap<Uuid, (String, String)> {
             Err(e) => tracing::warn!(error = %e, "names_for: lookup task failed"),
         }
     }
-    out
+    Ok(out)
+}
+
+/// The answer when who looked cannot be recorded: nothing is shown.
+pub fn not_recorded() -> axa::Error {
+    axa::Error::with_detail(
+        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+        "This page shows patients, and who looked at it cannot be recorded just now. Try again in a few minutes.",
+    )
 }
 
 /// Fetch one patient by id. Maps:
 /// - `Ok(Some(_))` → `Ok(Some(detail))`
 /// - `Ok(None)` (upstream 404) → `Ok(None)`
-/// - transport / status error → `Err`
+/// - transport / status error, or a read that the PAS cannot record → `Err`
 pub async fn find_patient_by_id(id: Uuid) -> Result<Option<PatientDetail>, PersonApiError> {
-    Ok(person_api::get_person(id).await?.map(person_to_detail))
+    let Some(person) = person_api::get_person(id).await? else {
+        return Ok(None);
+    };
+    record_shown("/patients/{id}", &[id]).await?;
+    Ok(Some(person_to_detail(person, contact_points::today())))
 }
 
 fn person_to_card(p: UpstreamPerson) -> PatientCard {
@@ -122,12 +161,20 @@ fn person_to_card(p: UpstreamPerson) -> PatientCard {
     }
 }
 
-fn person_to_detail(p: UpstreamPerson) -> PatientDetail {
+/// The telephone number, the email address and the address are the ones a message or a letter would use on `today`: never one
+/// the record marks old or outside its period (FR-250, FND-98).
+fn person_to_detail(p: UpstreamPerson, today: jiff::civil::Date) -> PatientDetail {
     let (family, given) = name_parts(p.name.as_ref().or(p.names.as_ref()));
-    let mrn = first_identifier_value(p.identifiers.as_ref());
-    let primary_phone = first_telecom_value(p.telecom.as_ref(), "phone");
-    let primary_email = first_telecom_value(p.telecom.as_ref(), "email");
-    let primary_address = first_address_line(p.addresses.as_ref());
+    let (mrn, other_identifiers) = identifiers(p.identifiers.as_ref(), today);
+    let points = serde_json::json!({ "telecom": p.telecom });
+    let primary_phone = contact_points::choose(&points, contact_points::Kind::Phone, today);
+    let primary_email = contact_points::choose(&points, contact_points::Kind::Email, today);
+    let primary_address = p
+        .addresses
+        .as_ref()
+        .and_then(|a| postal::choose(a, today))
+        .map(|a| a.one_line())
+        .filter(|a| !a.is_empty());
     PatientDetail {
         id: p.id,
         family,
@@ -138,6 +185,7 @@ fn person_to_detail(p: UpstreamPerson) -> PatientDetail {
         deceased: p.deceased.unwrap_or(false),
         marital_status: p.marital_status,
         mrn,
+        other_identifiers,
         primary_phone,
         primary_email,
         primary_address,
@@ -175,40 +223,36 @@ fn name_parts(v: Option<&serde_json::Value>) -> (String, String) {
     (family, given)
 }
 
-fn first_identifier_value(v: Option<&serde_json::Value>) -> Option<String> {
-    v?.as_array()?
-        .first()
-        .and_then(|i| i.get("value")?.as_str().map(String::from))
-}
-
-fn first_telecom_value(v: Option<&serde_json::Value>, system: &str) -> Option<String> {
-    v?.as_array()?.iter().find_map(|c| {
-        if c.get("system")?.as_str()? == system {
-            c.get("value")?.as_str().map(String::from)
+/// The hospital's number and the others, as the record has them on `today`. A number is the hospital's (`MR`, or
+/// person-service's `MRN`) only when the record says so, by its `type` or a `system` that is a type.
+fn identifiers(
+    v: Option<&serde_json::Value>,
+    today: jiff::civil::Date,
+) -> (Option<String>, Vec<Identifier>) {
+    let text = |i: &serde_json::Value, key: &str| {
+        i.get(key)
+            .and_then(|x| x.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+    };
+    let mut mrn = None;
+    let mut others = Vec::new();
+    for i in v.and_then(|v| v.as_array()).into_iter().flatten() {
+        let Some(value) = text(i, "value").filter(|_| contact_points::usable(i, today)) else {
+            continue;
+        };
+        let kind = text(i, "type").or_else(|| text(i, "system"));
+        let hospitals = kind
+            .as_deref()
+            .is_some_and(|k| k.eq_ignore_ascii_case("MR") || k.eq_ignore_ascii_case("MRN"));
+        if hospitals && mrn.is_none() {
+            mrn = Some(value);
         } else {
-            None
+            others.push(Identifier { kind, value });
         }
-    })
-}
-
-fn first_address_line(v: Option<&serde_json::Value>) -> Option<String> {
-    let addr = v?.as_array()?.first()?;
-    let line = addr
-        .get("line")
-        .and_then(|x| x.as_array())
-        .and_then(|arr| arr.first())
-        .and_then(|x| x.as_str())
-        .or_else(|| addr.get("line1").and_then(|x| x.as_str()))?;
-    let city = addr
-        .get("city")
-        .and_then(|x| x.as_str())
-        // RCA-DECL-1: an absent city is blank, and the address is then the line alone.
-        .unwrap_or("");
-    if city.is_empty() {
-        Some(line.to_string())
-    } else {
-        Some(format!("{line}, {city}"))
     }
+    (mrn, others)
 }
 
 #[cfg(test)]
@@ -246,10 +290,10 @@ mod tests {
     fn person_to_detail_finds_mrn_and_phone() {
         let p = make_person(json!({
             "name": { "family": "Doe", "given": ["Jane"] },
-            "identifiers": [{ "value": "MRN-99" }],
+            "identifiers": [{ "type": "MRN", "value": "MRN-99" }],
             "telecom": [{ "system": "phone", "value": "(555)555-0100" }]
         }));
-        let d = person_to_detail(p);
+        let d = person_to_detail(p, jiff::civil::date(2026, 12, 23));
         assert_eq!(d.mrn.as_deref(), Some("MRN-99"));
         assert_eq!(d.primary_phone.as_deref(), Some("(555)555-0100"));
     }
@@ -259,7 +303,7 @@ mod tests {
         let p = make_person(json!({
             "addresses": [{ "line": ["123 Elm"], "city": "Springfield" }]
         }));
-        let d = person_to_detail(p);
+        let d = person_to_detail(p, jiff::civil::date(2026, 12, 23));
         assert_eq!(d.primary_address.as_deref(), Some("123 Elm, Springfield"));
     }
 
@@ -268,8 +312,36 @@ mod tests {
         let p = make_person(json!({
             "addresses": [{ "line1": "Old Field" }]
         }));
-        let d = person_to_detail(p);
+        let d = person_to_detail(p, jiff::civil::date(2026, 12, 23));
         assert_eq!(d.primary_address.as_deref(), Some("Old Field"));
+    }
+
+    /// FND-98: a number is the hospital's only when the record says so, and one no longer in use is not shown.
+    #[test]
+    fn a_number_is_named_by_its_type_and_never_by_its_place() {
+        let d = person_to_detail(
+            make_person(json!({
+                "identifiers": [
+                    { "type": "NH", "value": "999" },
+                    { "value": "unnamed" },
+                    { "system": "mr", "value": " H-1 " },
+                    { "type": "MRN", "value": "H-2" },
+                    { "type": "MRN", "value": "H-0", "period": { "end": "2020" } },
+                    { "type": "PPN", "value": " " },
+                ]
+            })),
+            jiff::civil::date(2026, 12, 23),
+        );
+        assert_eq!(d.mrn.as_deref(), Some("H-1"));
+        let others: Vec<(Option<&str>, &str)> = d
+            .other_identifiers
+            .iter()
+            .map(|i| (i.kind.as_deref(), i.value.as_str()))
+            .collect();
+        assert_eq!(
+            others,
+            [(Some("NH"), "999"), (None, "unnamed"), (Some("MRN"), "H-2")]
+        );
     }
 
     #[test]
@@ -291,7 +363,7 @@ mod tests {
             "deceased": true,
             "marital_status": "M"
         }));
-        let d = person_to_detail(p);
+        let d = person_to_detail(p, jiff::civil::date(2026, 12, 23));
         assert_eq!(d.family, "Evans");
         assert_eq!(d.given, "Sian");
         assert!(d.primary_phone.is_none());

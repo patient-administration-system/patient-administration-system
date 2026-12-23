@@ -1009,6 +1009,12 @@ impl Run {
             .await;
         self.step("POST", "/api/tolerances/evaluate", Value::Null)
             .await;
+        self.step(
+            "POST",
+            "/api/audit/reads",
+            json!({ "page": "/rtt", "returned": 3 }),
+        )
+        .await;
         let _ = person;
     }
 }

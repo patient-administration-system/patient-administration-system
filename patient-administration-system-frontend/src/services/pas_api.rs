@@ -3,7 +3,8 @@
 //! Used for *write* flows where patient-administration-system-frontend can't (or shouldn't) bypass
 //! the PAS service layer — e.g. letter generation, which must write an
 //! audit row, persist the generated letter, and emit a `LetterGenerated`
-//! outbox event.
+//! outbox event. And for one thing about reads: [`record_shown`] tells the PAS whose data a page
+//! is about to show, and to whom (FND-94).
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -78,6 +79,42 @@ pub enum PasApiError {
     MalformedResponse,
 }
 
+impl PasApiError {
+    /// Whether the PAS may have done what was asked: no answer, half an answer, a failure on its side or in between, or
+    /// the first request with this key still running. The page then says that it does not know (FND-96).
+    pub fn may_have_been_done(&self) -> bool {
+        match self {
+            Self::Http(e) => !e.is_connect() && !e.is_builder(),
+            Self::MalformedResponse => true,
+            Self::Status { status, message } => {
+                *status >= 500 || (*status == 409 && message.contains("Idempotency-Key"))
+            }
+        }
+    }
+}
+
+/// The key that makes a form's request safe to send again (FND-96): the PAS does a request with the same key once. It holds
+/// what was chosen, so that a different choice from the same page is a different request.
+pub fn once(form_key: Uuid, chosen: &[&str]) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    chosen.hash(&mut h);
+    format!("{form_key}-{:016x}", h.finish())
+}
+
+/// Tell the PAS that `page` is about to show the people in `ids`, so that its audit log says who looked (FR-277). Nobody
+/// is shown before this has succeeded. A page that shows nobody records nothing.
+pub async fn record_shown(page: &str, ids: &[Uuid]) -> Result<(), PasApiError> {
+    let body = match ids {
+        [] => return Ok(()),
+        [one] => serde_json::json!({ "page": page, "person_id": one }),
+        several => serde_json::json!({ "page": page, "returned": several.len() }),
+    };
+    post_envelope("/api/audit/reads", &body, None)
+        .await
+        .map(|_| ())
+}
+
 /// The text of a refusal: the PAS answers one as an RFC 9457 problem (FR-206).
 fn problem_detail(body: serde_json::Value) -> String {
     serde_json::from_value::<axa::problem::Problem>(body)
@@ -92,9 +129,16 @@ fn problem_detail(body: serde_json::Value) -> String {
 async fn post_envelope<B: Serialize>(
     path: &str,
     body: &B,
+    key: Option<&str>,
 ) -> Result<serde_json::Value, PasApiError> {
     let url = format!("{}{path}", base_url());
-    let mut req = client()?.post(&url).headers(super::request_id());
+    let mut req = client()?
+        .post(&url)
+        .headers(super::request_id())
+        .headers(super::acting::on_behalf_of());
+    if let Some(key) = key {
+        req = req.header("idempotency-key", key);
+    }
     if let Some(token) = bearer_token() {
         req = req.bearer_auth(token);
     }
@@ -142,8 +186,8 @@ pub struct EncounterStub {
 }
 
 /// `POST /api/admissions` on the PAS Axum binary.
-pub async fn admit(req: &AdmitRequest) -> Result<AdmissionResult, PasApiError> {
-    let data = post_envelope("/api/admissions", req).await?;
+pub async fn admit(req: &AdmitRequest, key: &str) -> Result<AdmissionResult, PasApiError> {
+    let data = post_envelope("/api/admissions", req, Some(key)).await?;
     serde_json::from_value(data).map_err(|_| PasApiError::MalformedResponse)
 }
 
@@ -166,14 +210,18 @@ pub struct BookSlotResult {
 pub async fn book_slot(
     slot_id: Uuid,
     req: &BookSlotRequest,
+    key: &str,
 ) -> Result<BookSlotResult, PasApiError> {
-    let data = post_envelope(&format!("/api/slots/{slot_id}/book"), req).await?;
+    let data = post_envelope(&format!("/api/slots/{slot_id}/book"), req, Some(key)).await?;
     serde_json::from_value(data).map_err(|_| PasApiError::MalformedResponse)
 }
 
 /// `POST /api/letters/generate` on the PAS Axum binary.
-pub async fn generate_letter(req: &GenerateLetterRequest) -> Result<GeneratedLetter, PasApiError> {
-    let data = post_envelope("/api/letters/generate", req).await?;
+pub async fn generate_letter(
+    req: &GenerateLetterRequest,
+    key: &str,
+) -> Result<GeneratedLetter, PasApiError> {
+    let data = post_envelope("/api/letters/generate", req, Some(key)).await?;
     serde_json::from_value(data).map_err(|_| PasApiError::MalformedResponse)
 }
 

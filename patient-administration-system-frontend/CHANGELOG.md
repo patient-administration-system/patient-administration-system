@@ -6,8 +6,14 @@ crate follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Each page that shows a person records who looked in the PAS's audit log, and shows nobody when that fails (FR-277, FND-94). `PAS_DASHBOARD_USER_HEADER` says which header the sign-in proxy names the person in. **Deploy changes first:** the pages now need the PAS API for reading too, with a token that may write.
+
 ### Fixed
 
+- When the PAS does not answer a form in time, the page says that it does not know whether it was done, and asking again does it once (FR-277, FND-96). It said "could not be reached", and pressing again could book twice.
+- The patient page shows as MRN only a number that its record says is the hospital's, names every other number by its kind, and shows no number or address marked old or out of its period (FR-277, FND-98).
 - The booking form offers and confirms slots on the clinic's clock (`PAS_TIMEZONE`) and names it, as do the audit panel and the footer (FR-275, FND-92). They were in UTC, and only the footer said so. **Set `PAS_TIMEZONE` to the API's value.** A name that is not a time zone stops the server at start.
 - When person-service does not answer, the patient list and the three forms say that the list cannot be read (FR-275, FND-93). They said "No patients yet" and invited staff to register someone.
 - A list that stops short says so (FR-256, TST-11): the bed picker, the RTT cockpit, the patient pickers and the patient list. The cockpit shows the true number of pathways, not 500, and no longer says "all within threshold" when it has not shown them all.

@@ -1,7 +1,7 @@
 //! REST handlers for audit query.
 
 use crate::db::sql::Conn;
-use axa::extract::{Path, Query};
+use axa::extract::{Json, Path, Query};
 use axum::extract::State;
 use patient_administration_system_domain::arith::in_range;
 use serde::Deserialize;
@@ -45,6 +45,85 @@ pub async fn list_recent(
     let fetch = page.rows();
     match AuditLogRepository::list_recent(&state.db, fetch).await {
         Ok(rows) => crate::api::rest::handlers::ok_cursor_page(&page, rows),
+        Err(e) => error_to_response(e),
+    }
+}
+
+/// What another of our services showed to someone.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct ShownBody {
+    /// The page, as a route: `/wards/{id}`. Never an address with an id, a name or a query in it.
+    pub page: String,
+    /// The one patient it was about.
+    #[serde(default)]
+    pub person_id: Option<Uuid>,
+    /// How many patients it listed, when it was not about one.
+    #[serde(default)]
+    pub returned: Option<u32>,
+}
+
+/// `POST /api/audit/reads`: a service that shows patients on a page of its own, from data it did not get through this
+/// API, records who was shown them (FR-277). It writes the row the read of FR-190 (one patient) or FR-196 (a list)
+/// would have written, marked `reported`, because it is the caller's word. The caller shows nothing when this fails.
+#[utoipa::path(
+    post,
+    path = "/api/audit/reads",
+    tag = "Audit",
+    request_body = ShownBody,
+    responses(
+        (status = 200, description = "Recorded; the `ApiResponse` envelope", body = crate::api::ApiResponse<serde_json::Value>),
+        (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
+        (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
+    )
+)]
+pub async fn record_shown(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Json(b): Json<ShownBody>,
+) -> HandlerResult {
+    let page = b.page.as_str();
+    let is_route = page.starts_with('/')
+        && page.len() <= 200
+        && page.bytes().all(|c| c.is_ascii_graphic())
+        && !page.contains(['?', '#'])
+        && page.split('/').all(|part| Uuid::parse_str(part).is_err());
+    if !is_route {
+        return error_to_response(crate::Error::validation(
+            "page is a route such as /wards/{id}, with no id and no query in it",
+        ));
+    }
+    let (entity_type, entity_id, context) = match (b.person_id, b.returned) {
+        (Some(patient), None) => (
+            "patient",
+            patient,
+            serde_json::json!({ "route": page, "reported": true }),
+        ),
+        (None, Some(n)) if n > 0 => (
+            "patient_search",
+            Uuid::nil(),
+            serde_json::json!({ "route": page, "reported": true, "returned": n }),
+        ),
+        _ => {
+            return error_to_response(crate::Error::validation(
+                "say either person_id, for a page about one patient, or returned, at least 1, for a list",
+            ));
+        }
+    };
+    let ctx = crate::api::rest::handlers::request_audit_ctx(&headers);
+    let logged = AuditLogRepository::log_with(
+        &state.db,
+        entity_type,
+        entity_id,
+        "read",
+        None,
+        None,
+        None,
+        Some(context),
+        &ctx,
+    )
+    .await;
+    match logged {
+        Ok(_) => crate::api::rest::handlers::ok_json(serde_json::json!({ "recorded": true })),
         Err(e) => error_to_response(e),
     }
 }

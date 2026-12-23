@@ -228,6 +228,12 @@ async fn rtt_cockpit_renders_lily_markup() {
         eprintln!("DB_URL not set; skipping rtt_cockpit_renders_lily_markup");
         return;
     }
+    let url = stub_person_service().await;
+    // SAFETY: #[serial] keeps every other test in this binary from running now.
+    unsafe {
+        std::env::set_var("PERSON_SERVICE_URL", &url);
+        std::env::set_var("PAS_API_URL", &url);
+    };
     request::<App, _, _>(|request, _ctx| async move {
         let resp = request.get("/rtt").await;
         resp.assert_status_ok();
@@ -316,6 +322,7 @@ async fn admission_post_with_bad_csrf_returns_400() {
             .form(&[
                 ("person_id", "00000000-0000-0000-0000-000000000000"),
                 ("bed_id", "00000000-0000-0000-0000-000000000000"),
+                ("form_key", "00000000-0000-0000-0000-000000000000"),
                 ("csrf_token", "not-the-real-token"),
             ])
             .await;
@@ -338,6 +345,7 @@ async fn appointment_post_with_bad_csrf_returns_400() {
             .form(&[
                 ("slot_id", "00000000-0000-0000-0000-000000000000"),
                 ("person_id", "00000000-0000-0000-0000-000000000000"),
+                ("form_key", "00000000-0000-0000-0000-000000000000"),
                 ("csrf_token", "not-the-real-token"),
             ])
             .await;
@@ -361,6 +369,7 @@ async fn letter_post_with_bad_csrf_returns_400() {
                 ("template_id", "00000000-0000-0000-0000-000000000000"),
                 ("person_id", "00000000-0000-0000-0000-000000000000"),
                 ("channel", "print"),
+                ("form_key", "00000000-0000-0000-0000-000000000000"),
                 ("csrf_token", "not-the-real-token"),
             ])
             .await;
@@ -494,6 +503,7 @@ async fn a_refusal_is_a_problem() {
             .form(&[
                 ("person_id", "00000000-0000-0000-0000-000000000000"),
                 ("bed_id", "00000000-0000-0000-0000-000000000000"),
+                ("form_key", "00000000-0000-0000-0000-000000000000"),
                 ("csrf_token", "not-the-real-token"),
             ])
             .await;
@@ -652,7 +662,10 @@ async fn ward_and_rtt_pages_render_with_an_occupied_bed_and_an_active_pathway() 
     use sqlx::AssertSqlSafe;
     let url = stub_person_service().await;
     // SAFETY: #[serial] keeps every other test in this binary from running now.
-    unsafe { std::env::set_var("PERSON_SERVICE_URL", &url) };
+    unsafe {
+        std::env::set_var("PERSON_SERVICE_URL", &url);
+        std::env::set_var("PAS_API_URL", &url);
+    };
     request::<App, _, _>(|request, ctx| async move {
         let ids: Vec<uuid::Uuid> = (0..8).map(|_| uuid::Uuid::new_v4()).collect();
         let [facility, ward, room, bed, encounter, assignment, person, pathway] =
@@ -753,7 +766,10 @@ async fn every_read_returns_the_rows_seeded_for_it() {
 
     let url = stub_person_service().await;
     // SAFETY: #[serial] keeps every other test in this binary from running now.
-    unsafe { std::env::set_var("PERSON_SERVICE_URL", &url) };
+    unsafe {
+        std::env::set_var("PERSON_SERVICE_URL", &url);
+        std::env::set_var("PAS_API_URL", &url);
+    };
     request::<App, _, _>(|_request, ctx| async move {
         let ids: Vec<uuid::Uuid> = (0..14).map(|_| uuid::Uuid::new_v4()).collect();
         let [

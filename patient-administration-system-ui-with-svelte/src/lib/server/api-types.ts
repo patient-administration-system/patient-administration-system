@@ -1107,6 +1107,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/audit/reads": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * `POST /api/audit/reads`: a service that shows patients on a page of its own, from data it did not get through this
+     *     API, records who was shown them (FR-277). It writes the row the read of FR-190 (one patient) or FR-196 (a list)
+     *     would have written, marked `reported`, because it is the caller's word. The caller shows nothing when this fails.
+     */
+    post: operations["post_api_audit_reads"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/audit/recent": {
     parameters: {
       query?: never;
@@ -9232,6 +9253,15 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_Value: {
+      data?: unknown;
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_Vec_Adjustment: {
       data?: {
         category: string;
@@ -13966,6 +13996,21 @@ export interface components {
       active: boolean;
       items: components["schemas"]["Shown"][];
     };
+    /** @description What another of our services showed to someone. */
+    ShownBody: {
+      /** @description The page, as a route: `/wards/{id}`. Never an address with an id, a name or a query in it. */
+      page: string;
+      /**
+       * Format: uuid
+       * @description The one patient it was about.
+       */
+      person_id?: string | null;
+      /**
+       * Format: int32
+       * @description How many patients it listed, when it was not about one.
+       */
+      returned?: number | null;
+    };
     /** @description What skipping a dead letter released. */
     Skipped: {
       /** Format: uuid */
@@ -17333,6 +17378,44 @@ export interface operations {
         };
         content: {
           "application/x-ndjson": string;
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  post_api_audit_reads: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ShownBody"];
+      };
+    };
+    responses: {
+      /** @description Recorded; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Value"];
         };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */

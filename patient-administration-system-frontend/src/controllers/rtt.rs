@@ -17,7 +17,7 @@ pub async fn index(
     Extension(v): Extension<Views>,
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
-    let pathways = list_active_pathways(&ctx.db).await.map_err(Error::wrap)?;
+    let pathways = list_active_pathways(&ctx.db).await?;
     let total = count_active_pathways(&ctx.db).await.map_err(Error::wrap)?;
     let breach_count = pathways.iter().filter(|p| p.is_breaching).count();
     v.render(

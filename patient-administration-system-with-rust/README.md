@@ -172,6 +172,7 @@ The table lists the main routes. [`spec/openapi.json`](../spec/openapi.json) has
 | | GET | `/api/audit/recent` |
 | | GET | `/api/audit/entity?entity_type=…&entity_id=…` |
 | | GET | `/api/audit/actor?user_id=…` or `?user_ip=…` (what one account or address did) |
+| | POST | `/api/audit/reads` (another of our services showed patients on a page of its own) |
 | | GET, PUT, DELETE | `/api/admin/messaging/pause` (stop and restart every outgoing message to patients) |
 | Ops | GET | `/api/admin/outbox/unpublished` |
 | | GET | `/api/admin/outbox/dead-letters` (v0.5) |

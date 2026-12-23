@@ -82,6 +82,10 @@ DB_URL=postgres://pas:pas_dev_password@localhost:5432/pas \
 
 All write flows (POST endpoints) go through the PAS Axum API so audit + outbox events land in the system of record. patient-administration-system-frontend never writes directly.
 
+**Who looked (FR-277).** Each page that shows a person tells the PAS first (`POST /api/audit/reads`), and shows nobody when that cannot be recorded. So the pages need `PAS_API_URL` to read, not only to write. The audit log names the signed-in person when `PAS_DASHBOARD_USER_HEADER` says which header the sign-in proxy puts them in; without it, it says that nobody was named.
+
+**Asking twice (FR-277).** Each form carries a key, so that a request sent again is done once. When the PAS does not answer in time, the page says that it does not know whether it was done, and offers to ask again.
+
 ## Environment variables
 
 | Var | Default | Purpose |
@@ -92,7 +96,10 @@ All write flows (POST endpoints) go through the PAS Axum API so audit + outbox e
 | `PORT` | `1241` | The port to listen on |
 | `BINDING` | `localhost`; `0.0.0.0` in production | The address to listen on |
 | `PAS_DASHBOARD_BEHIND_SIGN_IN` | unset | These pages have no sign-in. In production, `start` refuses an address other than loopback unless this is `true`: set it only when a sign-in proxy, or a network only operators reach, stands in front (DASH-1) |
-| `PAS_API_URL` | `http://localhost:8080` | Base URL for the PAS Axum API — every write flow routes through it |
+| `PAS_DASHBOARD_USER_HEADER` | unset | The header in which the sign-in proxy names the person, for example `X-Forwarded-User`. The PAS's audit log then says who looked and who changed something. Set, a page asked for without it is refused (`403`), because it did not come through the proxy. The proxy must remove what a browser sends in that header |
+| `PAS_API_URL` | `http://localhost:8080` | Base URL for the PAS Axum API: every write flow, and the record of each page that shows a person |
+| `PAS_API_TOKEN`, `PAS_API_TOKEN_FILE` | unset | The bearer token for the PAS API; the file is read again for each call |
+| `PERSON_SERVICE_URL`, `PERSON_SERVICE_TOKEN`, `PERSON_SERVICE_TOKEN_FILE` | `http://localhost:5180`, unset, unset | Where names come from, and the token for it |
 | `PAS_TIMEZONE` | unset: UTC, named on the page | The clinic's IANA time zone, the same as the PAS API's. Times on the pages are on this clock. A name that is not a time zone stops the server at start |
 | `PAS_COOKIE_SECURE` | follows the environment | The `pas_csrf` cookie carries the `Secure` flag (HTTPS-only) everywhere production-like, and not in development or test, so plaintext-HTTP localhost works. `1` / `true` / `yes` turns it on and `0` / `false` / `no` turns it off, whatever the environment. |
 

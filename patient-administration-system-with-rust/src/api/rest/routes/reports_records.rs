@@ -126,6 +126,7 @@ pub(super) fn reporting() -> Router<AppState> {
         // Audit query.
         .route("/api/audit/recent", get(handlers_audit::list_recent))
         .route("/api/audit/entity", get(handlers_audit::list_for_entity))
+        .route("/api/audit/reads", post(handlers_audit::record_shown))
         .route("/api/audit/actor", get(handlers_audit::list_for_actor))
         .route("/api/admin/metrics", get(handlers_admin::metrics))
         .route("/api/admin/jobs", get(handlers_admin::jobs))

@@ -20,6 +20,12 @@
         <th class="data-table-th" scope="row">MRN</th>
         <td class="data-table-td">{% if patient.mrn %}<code class="code">{{ patient.mrn }}</code>{% else %}—{% endif %}</td>
       </tr>
+      {% for i in patient.other_identifiers %}
+      <tr class="data-table-row">
+        <th class="data-table-th" scope="row">Identifier{% if i.kind %} ({{ i.kind }}){% endif %}</th>
+        <td class="data-table-td"><code class="code">{{ i.value }}</code></td>
+      </tr>
+      {% endfor %}
       <tr class="data-table-row">
         <th class="data-table-th" scope="row">Gender</th>
         <td class="data-table-td">{{ patient.gender }}</td>

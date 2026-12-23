@@ -18,13 +18,14 @@ use axum_extra::extract::cookie::CookieJar;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::ask_again::AskAgain;
 use crate::clinic_time::Clock;
 use crate::csrf;
 use crate::models::{
     patient::{PICKER_PATIENTS, list_active_patients},
     schedule::{list_active_schedules, list_free_slots},
 };
-use crate::services::pas_api::{BookSlotRequest, PasApiError, book_slot};
+use crate::services::pas_api::{BookSlotRequest, PasApiError, book_slot, once};
 
 const SLOT_HORIZON_DAYS: i64 = 14;
 
@@ -47,7 +48,7 @@ pub async fn new_form(
     jar: CookieJar,
 ) -> Result<(CookieJar, Response)> {
     let (csrf_token, jar) = csrf::ensure_token(jar, &ctx.environment);
-    let resp = render_form(&v, &ctx, &csrf_token, None, None).await?;
+    let resp = render_form(&v, &ctx, &csrf_token, None, None, None).await?;
     Ok((jar, resp))
 }
 
@@ -55,6 +56,7 @@ pub async fn new_form(
 pub struct BookForm {
     pub slot_id: Uuid,
     pub person_id: Uuid,
+    pub form_key: Uuid,
     pub csrf_token: String,
 }
 
@@ -70,7 +72,9 @@ pub async fn submit(
     let req = BookSlotRequest {
         person_id: form.person_id,
     };
-    let (error, result) = match book_slot(form.slot_id, &req).await {
+    let (slot, person) = (form.slot_id.to_string(), form.person_id.to_string());
+    let key = once(form.form_key, &[&slot, &person]);
+    let (error, result, ask_again) = match book_slot(form.slot_id, &req, &key).await {
         Ok(out) => (
             None,
             Some(serde_json::json!({
@@ -79,10 +83,20 @@ pub async fn submit(
                 "when": Clock::of_the_clinic().span(out.start_datetime, out.end_datetime),
                 "status": out.status,
             })),
+            None,
         ),
-        Err(e) => (Some(format_err(e)), None),
+        Err(e) if e.may_have_been_done() => {
+            tracing::warn!(error = %e, "the PAS did not say whether it booked the slot");
+            let ask_again = AskAgain {
+                action: "/appointments/new",
+                form_key: form.form_key,
+                fields: vec![("slot_id", slot), ("person_id", person)],
+            };
+            (None, None, Some(ask_again))
+        }
+        Err(e) => (Some(format_err(e)), None, None),
     };
-    let resp = render_form(&v, &ctx, &csrf_token, error, result).await?;
+    let resp = render_form(&v, &ctx, &csrf_token, error, result, ask_again).await?;
     Ok((jar, resp))
 }
 
@@ -92,6 +106,7 @@ async fn render_form(
     csrf_token: &str,
     error: Option<String>,
     result: Option<serde_json::Value>,
+    ask_again: Option<AskAgain>,
 ) -> Result<Response> {
     let schedules = list_active_schedules(&ctx.db).await.map_err(Error::wrap)?;
     let clock = Clock::of_the_clinic();
@@ -107,7 +122,7 @@ async fn render_form(
             });
         }
     }
-    let patients = list_active_patients(PICKER_PATIENTS).await;
+    let patients = list_active_patients(PICKER_PATIENTS, "/appointments/new").await;
     v.render(
         "appointments/new.html",
         json!({
@@ -120,6 +135,9 @@ async fn render_form(
             "patients_limit": PICKER_PATIENTS,
             "horizon_days": SLOT_HORIZON_DAYS,
             "csrf_token": csrf_token,
+            // A new form is a new request.
+            "form_key": Uuid::new_v4(),
+            "ask_again": ask_again,
             "error": error,
             "result": result,
         }),
@@ -142,7 +160,8 @@ fn format_err(e: PasApiError) -> String {
             "The PAS API could not complete the booking right now.".to_string()
         }
         PasApiError::Http(_) | PasApiError::MalformedResponse => {
-            "The PAS API could not be reached right now.".to_string()
+            "The PAS API could not be reached, so nothing was done. Try again in a few minutes."
+                .to_string()
         }
     }
 }

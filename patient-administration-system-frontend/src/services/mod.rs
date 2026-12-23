@@ -14,6 +14,7 @@ pub fn ensure_tls_provider() {
     });
 }
 
+pub mod acting;
 pub mod pas_api;
 pub mod person_api;
 

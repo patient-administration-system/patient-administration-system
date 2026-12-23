@@ -14,7 +14,7 @@ use axa::{
 use axum::{Extension, Router, middleware::from_fn};
 use tower_http::services::ServeDir;
 
-use crate::{clinic_time, controllers, views::Views};
+use crate::{clinic_time, controllers, services::acting, views::Views};
 
 /// Served at `/static`. Files may be absent: a service with no static files still boots.
 const STATIC_FOLDER: &str = "assets/static";
@@ -140,16 +140,22 @@ impl App {
     ///
     /// # Errors
     ///
-    /// Fails when a template does not load, a CORS origin is invalid, or `PAS_TIMEZONE` is not a time zone.
+    /// Fails when a template does not load, a CORS origin is invalid, `PAS_TIMEZONE` is not a time zone, or
+    /// `PAS_DASHBOARD_USER_HEADER` is not the name of a header.
     pub fn router(ctx: &AppContext) -> Result<Router> {
         let zone = std::env::var(clinic_time::SETTING).ok();
         clinic_time::Clock::named(zone.as_deref()).map_err(|e| Error::string(&e))?;
+        let named = std::env::var(acting::USER_HEADER).ok();
+        let user_header = acting::user_header(named.as_deref()).map_err(|e| Error::string(&e))?;
         // `into_app_with` puts these layers inside axa's middleware, which has already cleaned the request id or made
         // one (AXA-6), and gives the static files its headers.
         Self::routes().into_app_with(ctx.clone(), |router| {
             Ok(router
                 .nest_service("/static", ServeDir::new(STATIC_FOLDER).precompressed_gzip())
                 .layer(Extension(Views::load()?))
+                .layer(from_fn(move |request, next| {
+                    acting::track(user_header.clone(), request, next)
+                }))
                 .layer(from_fn(axa::tracing::track)))
         })
     }

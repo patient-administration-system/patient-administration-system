@@ -50,9 +50,7 @@ pub async fn show(
         .await
         .map_err(Error::wrap)?;
     let bed_ids: Vec<Uuid> = beds.iter().map(|b| b.id).collect();
-    let occupants = current_occupants_for_beds(&ctx.db, &bed_ids)
-        .await
-        .map_err(Error::wrap)?;
+    let occupants = current_occupants_for_beds(&ctx.db, &bed_ids).await?;
 
     let mut total = 0usize;
     let mut occupied = 0usize;

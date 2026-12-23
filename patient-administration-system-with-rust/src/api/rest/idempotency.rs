@@ -15,6 +15,8 @@
 //! then purged; only hashes of the key and the request are stored, but the answer is kept as it was, so it is
 //! listed in the personal-data inventory. A POST without the header is untouched. An answer over 1 MiB, or one that is
 //! not UTF-8 text, is not kept (the request is still done once; a retry runs again).
+//!
+//! A request with a key goes on when its caller stops waiting, so that asking again finds the answer (FND-96).
 
 use axum::{
     body::{Body, to_bytes},
@@ -24,6 +26,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use sha2::{Digest, Sha256};
+use tracing::Instrument;
 
 use crate::api::rest::AppState;
 use crate::db::row::RowExt;
@@ -138,9 +141,43 @@ pub async fn idempotency_middleware(
         }
         Err(e) => return crate::api::rest::handlers::error_to_response(e),
     }
-    let resp = next
-        .run(Request::from_parts(parts, Body::from(bytes)))
-        .await;
+    // In a task of its own: a caller who stops waiting (a timeout, a closed page) must not stop the work half way and
+    // leave its key "still running" for a day. The answer is kept, and the same request sent again gets it (FND-96).
+    let work = tokio::spawn(
+        run_and_keep(
+            state.db.clone(),
+            caller.clone(),
+            key_hash.clone(),
+            next,
+            Request::from_parts(parts, Body::from(bytes)),
+        )
+        .instrument(tracing::Span::current()),
+    );
+    match work.await {
+        Ok(answer) => answer,
+        Err(e) => {
+            tracing::error!(target: "pas::idempotency", "the request did not finish: {e}");
+            if let Err(e) = release(db, &caller, &key_hash).await {
+                tracing::error!(target: "pas::idempotency", "could not release the key: {e}");
+            }
+            problem(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "the request did not finish",
+            )
+        }
+    }
+}
+
+/// Run the request, and keep its answer for the key, or let the key go when the answer is not one to keep.
+async fn run_and_keep(
+    db: Pool,
+    caller: String,
+    key_hash: String,
+    next: Next,
+    request: Request,
+) -> Response {
+    let db = &db;
+    let resp = next.run(request).await;
     let status = resp.status();
     let (resp_parts, resp_body) = resp.into_parts();
     let Ok(body) = to_bytes(resp_body, MAX_BODY).await else {

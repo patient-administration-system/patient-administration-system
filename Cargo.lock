@@ -2847,6 +2847,7 @@ dependencies = [
  "clap",
  "jiff 1.1.1",
  "jiff-sqlx",
+ "patient-administration-system-domain",
  "patient-administration-system-migrations",
  "reqwest",
  "rustls",

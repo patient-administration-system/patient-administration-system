@@ -83,7 +83,9 @@ struct Names;
 impl TestApp for Names {
     async fn boot_test() -> Result<BootResult> {
         async fn names() -> &'static str {
-            names_for(&[Uuid::new_v4(), Uuid::new_v4()]).await;
+            names_for(&[Uuid::new_v4(), Uuid::new_v4()], "/names")
+                .await
+                .expect("recorded");
             "done"
         }
         Ok(BootResult {
@@ -123,6 +125,7 @@ async fn every_call_to_a_peer_carries_the_id_of_its_request() {
                 ("slot_id", thing.as_str()),
                 ("template_id", thing.as_str()),
                 ("channel", "post"),
+                ("form_key", thing.as_str()),
                 ("csrf_token", "the-token"),
             ];
 
@@ -199,7 +202,9 @@ async fn every_call_to_a_peer_carries_the_id_of_its_request() {
                 .await
                 .assert_status_ok();
             let seen = taken(&calls);
-            assert_eq!(seen.len(), 2, "{seen:?}");
+            // One record of who looked, then the two names.
+            assert_eq!(seen.len(), 3, "{seen:?}");
+            assert_eq!(seen[0].0, "POST /api/audit/reads");
             assert!(
                 seen.iter()
                     .all(|(_, sent)| sent.as_deref() == Some("the-names")),

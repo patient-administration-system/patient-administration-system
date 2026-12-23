@@ -57,13 +57,14 @@ pub async fn count_active_pathways(db: &PgPool) -> Result<i64, sqlx::Error> {
     clippy::arithmetic_side_effects,
     reason = "RCA-EXC-2: the sort compares the difference of two u32 values widened to i64, which always fits"
 )]
-pub async fn list_active_pathways(db: &PgPool) -> Result<Vec<PathwayRow>, sqlx::Error> {
+pub async fn list_active_pathways(db: &PgPool) -> axa::Result<Vec<PathwayRow>> {
     let pathways: Vec<PathwayRecord> = sqlx::query_as(
         "SELECT id, person_id, target_service, breach_weeks, status FROM rtt_pathways \
          WHERE status <> 'stopped' ORDER BY started_at ASC LIMIT 500",
     )
     .fetch_all(db)
-    .await?;
+    .await
+    .map_err(axa::Error::wrap)?;
     if pathways.is_empty() {
         return Ok(Vec::new());
     }
@@ -71,14 +72,15 @@ pub async fn list_active_pathways(db: &PgPool) -> Result<Vec<PathwayRow>, sqlx::
     // Patient name lookup table and one batched clock-event query (avoiding an N+1 loop).
     let person_ids: Vec<Uuid> = pathways.iter().map(|p| p.person_id).collect();
     let pathway_ids: Vec<Uuid> = pathways.iter().map(|p| p.id).collect();
-    let names = names_for(&person_ids).await;
+    let names = names_for(&person_ids, "/rtt").await?;
     let all_events: Vec<EventRecord> = sqlx::query_as(
         "SELECT pathway_id, kind, event_at FROM rtt_clock_events \
          WHERE pathway_id = ANY($1) ORDER BY pathway_id, event_at",
     )
     .bind(&pathway_ids)
     .fetch_all(db)
-    .await?;
+    .await
+    .map_err(axa::Error::wrap)?;
     let mut events_by_pathway: std::collections::HashMap<Uuid, Vec<EventRecord>> =
         std::collections::HashMap::with_capacity(pathways.len());
     for ev in all_events {

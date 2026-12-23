@@ -27,7 +27,7 @@ pub struct Occupant {
 pub async fn current_occupants_for_beds(
     db: &PgPool,
     bed_ids: &[Uuid],
-) -> Result<HashMap<Uuid, Occupant>, sqlx::Error> {
+) -> axa::Result<HashMap<Uuid, Occupant>> {
     if bed_ids.is_empty() {
         return Ok(HashMap::new());
     }
@@ -39,7 +39,8 @@ pub async fn current_occupants_for_beds(
     )
     .bind(bed_ids)
     .fetch_all(db)
-    .await?;
+    .await
+    .map_err(axa::Error::wrap)?;
     if assignments.is_empty() {
         return Ok(HashMap::new());
     }
@@ -50,7 +51,8 @@ pub async fn current_occupants_for_beds(
         sqlx::query_as("SELECT id, person_id FROM encounters WHERE id = ANY($1)")
             .bind(encounter_ids)
             .fetch_all(db)
-            .await?
+            .await
+            .map_err(axa::Error::wrap)?
             .into_iter()
             .collect();
 
@@ -59,7 +61,7 @@ pub async fn current_occupants_for_beds(
     if person_ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let names = names_for(&person_ids).await;
+    let names = names_for(&person_ids, "/wards/{id}").await?;
 
     // 4. Stitch: bed_id → encounter → patient.
     let mut out: HashMap<Uuid, Occupant> = HashMap::with_capacity(assignments.len());

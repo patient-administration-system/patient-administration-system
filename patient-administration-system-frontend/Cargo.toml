@@ -31,6 +31,9 @@ sqlx = { version = "0.9", default-features = false, features = ["postgres", "der
 # binary apply identical schemas via `pas-migrate up`.
 migration = { path = "../patient-administration-system-with-rust/migrations", version = "0.5.0", package = "patient-administration-system-migrations" }
 
+# The PAS's own rules for which of a person's numbers and addresses is in use (FR-250, FND-98).
+patient-administration-system-domain = { path = "../patient-administration-system-with-rust/domain", version = "0.53.0" }
+
 # Serialization.
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

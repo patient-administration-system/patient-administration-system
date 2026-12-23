@@ -1,0 +1,11 @@
+{% if ask_again %}
+<div class="alert s-result-error" role="alert" data-status="warn" id="result-unknown">
+  <strong>We do not know whether this was done.</strong> The PAS did not answer in time. Ask again with the button below. It is safe: the same request is done once, however often it is sent.
+  <form class="form" method="post" action="{{ ask_again.action }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="form_key" value="{{ ask_again.form_key }}">
+    {% for f in ask_again.fields %}<input type="hidden" name="{{ f[0] }}" value="{{ f[1] }}">
+    {% endfor %}<button class="submit-input button s-button" type="submit">Ask again</button>
+  </form>
+</div>
+{% endif %}
