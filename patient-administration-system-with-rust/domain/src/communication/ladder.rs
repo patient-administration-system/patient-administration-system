@@ -227,6 +227,16 @@ mod tests {
     }
 
     #[test]
+    fn the_built_in_ladder_is_the_one_its_text_says() {
+        assert_eq!(default_steps(), parse_steps(DEFAULT_STEPS).unwrap());
+        // The longest a step may be before the appointment.
+        assert_eq!(
+            parse_steps("main=60d").unwrap()[0].before,
+            crate::time::days(60)
+        );
+    }
+
+    #[test]
     fn test_bad_step_lists_are_refused() {
         for bad in [
             "",

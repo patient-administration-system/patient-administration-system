@@ -218,6 +218,7 @@ fn parse_weekday(s: &str) -> Result<Weekday> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::env::tests::with_var;
 
     fn d(y: i16, m: i8, day: i8) -> Date {
         jiff::civil::date(y, m, day)
@@ -322,6 +323,52 @@ mod tests {
     }
 
     #[test]
+    fn each_day_of_the_week_can_be_the_day_off() {
+        // 2026-11-16 is a Monday.
+        for (i, name) in ["mon", "Tuesday", "wed", "THU", "fri", "sat", "sun"]
+            .iter()
+            .enumerate()
+        {
+            let c = WorkingCalendar::parse(Some(name), None).unwrap();
+            for j in 0..7 {
+                let day = d(2026, 11, 16)
+                    .checked_add(jiff::Span::new().days(i64::try_from(j).unwrap()))
+                    .unwrap();
+                assert_eq!(c.is_working_day(day), i != j, "{name} on {day}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_two_settings_are_read_from_the_environment() {
+        let c = with_var(NON_WORKING_DAYS, Some("fri"), WorkingCalendar::from_env).unwrap();
+        assert!(!c.is_working_day(d(2026, 11, 20)));
+        assert!(c.is_working_day(d(2026, 11, 21)));
+        let c = with_var(HOLIDAYS, Some("2026-11-18"), WorkingCalendar::from_env).unwrap();
+        assert!(!c.is_working_day(d(2026, 11, 18)));
+        assert!(with_var(HOLIDAYS, Some("soon"), WorkingCalendar::from_env).is_err());
+    }
+
+    #[test]
+    fn a_walk_may_take_1830_steps_and_no_more() {
+        let start = d(2026, 1, 5);
+        let after = |n: i32| start.checked_add(jiff::Span::new().days(n)).unwrap();
+        let every_day = WorkingCalendar::new([], []).unwrap();
+        assert_eq!(
+            every_day.add_working_days(start, 1830).unwrap(),
+            after(1830)
+        );
+        assert!(every_day.add_working_days(start, 1831).is_err());
+        // The same limit while looking for the first working day.
+        let closed_for = |n: i32| WorkingCalendar::new([], (0..n).map(after)).unwrap();
+        assert_eq!(
+            closed_for(1830).add_working_days(start, 0).unwrap(),
+            after(1830)
+        );
+        assert!(closed_for(1831).add_working_days(start, 0).is_err());
+    }
+
+    #[test]
     fn a_calendar_that_never_works_cannot_be_built_so_the_walk_ends() {
         // Six days off and the seventh a holiday every week for a long run would still end: the walk is bounded.
         let holidays =
@@ -356,7 +403,6 @@ mod tests {
             )
             .is_err()
         );
-        assert!(WorkingCalendar::from_env().is_ok());
 
         // Walking past MAX_STEPS during the `left > 0` loop also returns an out-of-range error.
         let mon_only = WorkingCalendar::new(

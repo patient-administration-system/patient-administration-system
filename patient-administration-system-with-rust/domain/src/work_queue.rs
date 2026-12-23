@@ -208,13 +208,17 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_has_a_queue_a_title_and_a_priority_in_range() {
+    fn every_kind_has_a_queue_and_a_title_of_its_own() {
         for k in WorkKind::ALL {
             assert!(check_queue(k.queue()).is_ok(), "{k}");
-            assert!(!k.title().is_empty());
-            assert!((HIGH..=LOW).contains(&k.priority()), "{k}");
-            assert!(k.working_days() >= 1);
         }
+        let titles: std::collections::BTreeSet<_> =
+            WorkKind::ALL.iter().map(|k| k.title()).collect();
+        assert_eq!(
+            titles.len(),
+            WorkKind::ALL.len(),
+            "each kind has its own title"
+        );
         assert_eq!(
             WorkKind::queues(),
             ["booking", "communication", "operations", "validation"]
@@ -223,8 +227,32 @@ mod tests {
     }
 
     #[test]
+    fn each_kind_has_the_priority_and_the_working_days_written_here() {
+        for (kind, priority, days) in [
+            (WorkKind::ToleranceAlert, HIGH, 1),
+            (WorkKind::AbsenceRebook, HIGH, 1),
+            (WorkKind::OverlappingVisits, HIGH, 1),
+            (WorkKind::Call, NORMAL, 1),
+            (WorkKind::FollowUp, NORMAL, 1),
+            (WorkKind::NoOutcome, NORMAL, 1),
+            (WorkKind::FollowUpOverdue, NORMAL, 1),
+            (WorkKind::Unreached, NORMAL, 2),
+            (WorkKind::Validation, LOW, 10),
+            (WorkKind::NeedsReview, LOW, 10),
+        ] {
+            assert_eq!(
+                (kind.priority(), kind.working_days()),
+                (priority, days),
+                "{kind}"
+            );
+        }
+        assert_eq!(WorkKind::ALL.len(), 10, "a new kind needs a row above");
+    }
+
+    #[test]
     fn an_urgent_pathway_call_is_high_and_the_others_normal() {
         assert_eq!(call_priority("urgent_pathway"), HIGH);
+        assert_eq!(call_priority("transport_unconfirmed"), HIGH);
         assert_eq!(call_priority("silent"), NORMAL);
         assert_eq!(call_priority("reschedule_request"), NORMAL);
     }

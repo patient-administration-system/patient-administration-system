@@ -274,7 +274,7 @@ pub fn problem(v: &Var, raw: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -352,9 +352,13 @@ mod tests {
         }
     }
 
-    /// Sets one variable for the closure and restores it after. Each test below owns its variable (no other
-    /// domain code reads it), so parallel tests do not see each other's values.
-    fn with_var<T>(name: &str, value: Option<&str>, f: impl FnOnce() -> T) -> T {
+    /// Sets one variable for the closure and restores it after. One test at a time, so tests that run in threads of one
+    /// process do not see each other's values. Do not call it inside itself.
+    pub fn with_var<T>(name: &str, value: Option<&str>, f: impl FnOnce() -> T) -> T {
+        static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _turn = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let before = std::env::var(name).ok();
         // SAFETY: test-only, and the variable is private to the calling test.
         unsafe {

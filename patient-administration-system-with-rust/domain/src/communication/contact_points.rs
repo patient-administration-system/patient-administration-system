@@ -119,7 +119,7 @@ pub fn today() -> Date {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, choose};
+    use super::{Kind, choose, today};
     use jiff::civil::date;
     use serde_json::json;
 
@@ -129,6 +129,16 @@ mod tests {
             Kind::Phone,
             date(2026, 12, 11),
         )
+    }
+
+    #[test]
+    fn today_is_the_date_in_utc() {
+        let clock = || crate::time::utc_date(jiff::Timestamp::now());
+        let (before, answer, after) = (clock(), today(), clock());
+        assert!(
+            before <= answer && answer <= after,
+            "{before} {answer} {after}"
+        );
     }
 
     #[test]
@@ -160,6 +170,7 @@ mod tests {
             (json!({ "end": "2026-12-11" }), Some("111")),
             (json!({ "end": "2026-12-10T23:59:59Z" }), None),
             (json!({ "start": "2026-12-12" }), None),
+            (json!({ "start": "2026-12-11" }), Some("111")),
             (
                 json!({ "start": "2020-01-01", "end": "2030-01-01" }),
                 Some("111"),

@@ -81,10 +81,50 @@ mod tests {
                 );
             }
         });
-        assert!(
-            received() > at || received() < at,
+        assert_ne!(
+            received(),
+            to_microsecond(at),
             "the clock again outside a request"
         );
+        // A request inside another puts the outer one's instant back.
+        let inner = Timestamp::UNIX_EPOCH;
+        with_received(at, || {
+            assert_eq!(with_received(inner, received), inner);
+            assert_eq!(received(), to_microsecond(at));
+        });
+    }
+
+    #[test]
+    fn a_field_is_read_from_its_text_or_refused() {
+        #[derive(Deserialize)]
+        struct Entry {
+            #[serde(deserialize_with = "required")]
+            must: Timestamp,
+            #[serde(default, deserialize_with = "optional")]
+            may: Option<Timestamp>,
+        }
+        let read = |body: serde_json::Value| serde_json::from_value::<Entry>(body);
+        let at: Timestamp = "2026-11-03T09:30:00Z".parse().unwrap();
+        let both = with_received(at, || {
+            read(serde_json::json!({ "must": "2026-11-03T10:00:00Z", "may": "now" }))
+        })
+        .unwrap();
+        assert_eq!(both.must.to_string(), "2026-11-03T10:00:00Z");
+        assert_eq!(both.may, Some(at));
+        for none in [
+            serde_json::json!({ "must": "now" }),
+            serde_json::json!({ "must": "now", "may": null }),
+        ] {
+            assert_eq!(read(none).unwrap().may, None);
+        }
+        for bad in [
+            serde_json::json!({}),
+            serde_json::json!({ "must": null }),
+            serde_json::json!({ "must": "later" }),
+            serde_json::json!({ "must": "now", "may": "later" }),
+        ] {
+            assert!(read(bad.clone()).is_err(), "{bad}");
+        }
     }
 
     #[test]

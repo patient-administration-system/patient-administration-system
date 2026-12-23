@@ -75,3 +75,51 @@ pub fn for_templates(person: &Value) -> Value {
     record.insert("name".into(), Value::Object(name));
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::for_templates;
+    use serde_json::json;
+
+    #[test]
+    fn a_name_has_one_shape_however_the_record_holds_it() {
+        for (name, given, all, family, text) in [
+            (
+                json!({ "given": ["Jane", " ", "Q"], "family": "Doe" }),
+                "Jane",
+                json!(["Jane", "Q"]),
+                "Doe",
+                "Jane Q Doe",
+            ),
+            (
+                json!([{ "given": " Jane ", "family": "Doe", "text": "Dr Jane Doe" }]),
+                "Jane",
+                json!(["Jane"]),
+                "Doe",
+                "Dr Jane Doe",
+            ),
+            // One name only: the patient is greeted by it.
+            (
+                json!({ "text": "Suharto" }),
+                "Suharto",
+                json!([]),
+                "",
+                "Suharto",
+            ),
+            (json!("Suharto"), "Suharto", json!([]), "", "Suharto"),
+            (json!({ "family": "Doe" }), "", json!([]), "Doe", "Doe"),
+            (json!({ "given": " " }), "", json!([]), "", ""),
+            (json!(null), "", json!([]), "", ""),
+        ] {
+            let out = for_templates(&json!({ "name": name, "id": 7 }));
+            assert_eq!(out["id"], 7, "the rest of the record is kept");
+            assert_eq!(
+                (&out["name"]["given"], &out["name"]["family"]),
+                (&json!(given), &json!(family)),
+                "{name}"
+            );
+            assert_eq!(out["name"]["given_names"], all, "{name}");
+            assert_eq!(out["name"]["text"], text, "{name}");
+        }
+    }
+}

@@ -87,6 +87,7 @@ mod tests {
         );
         assert_eq!(optional_text(Some("  "), "v").unwrap(), None);
         assert_eq!(optional_text(None, "v").unwrap(), None);
+        assert!(optional_text(Some(&"é".repeat(100)), "v").is_ok());
         assert!(optional_text(Some(&"x".repeat(101)), "v").is_err());
         assert!(optional_text(Some("a\nb"), "v").is_err());
     }

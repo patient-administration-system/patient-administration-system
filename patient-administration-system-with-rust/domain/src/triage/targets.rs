@@ -182,6 +182,14 @@ mod tests {
         ] {
             assert!(Targets::from_json(bad).is_err(), "{bad}");
         }
-        assert!(Targets::from_env().is_ok());
+        let read = |value| {
+            crate::config::env::tests::with_var("PAS_TRIAGE_TARGETS", value, Targets::from_env)
+        };
+        assert_eq!(read(None).unwrap(), Targets::default());
+        assert_eq!(
+            read(Some(r#"{"urgent": 61}"#)).unwrap().minutes("urgent"),
+            Some(61)
+        );
+        assert!(read(Some("nope")).is_err());
     }
 }

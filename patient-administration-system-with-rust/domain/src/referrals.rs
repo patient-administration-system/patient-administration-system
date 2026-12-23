@@ -168,5 +168,6 @@ mod lifecycle_tests {
     #[test]
     fn a_booked_referral_is_ended_for_booking_but_can_still_be_closed() {
         assert!(is_ended(Booked) && is_legal_move(Booked, Closed));
+        assert!(!is_ended(Received) && !is_ended(Waitlisted));
     }
 }
