@@ -55,7 +55,12 @@
         {
           "title": "Tasks",
           "path": "tasks.md",
-          "description": "The live work queue: what is done, with its evidence, and what is not"
+          "description": "The live work queue: what is not done"
+        },
+        {
+          "title": "Finished tasks",
+          "path": "tasks-done.md",
+          "description": "What is done, with the check that showed it"
         },
         {
           "title": "Plan",

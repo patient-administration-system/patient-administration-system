@@ -29,6 +29,19 @@ fn cell(r: &DelayReport, booked: bool, band: &str) -> Option<i64> {
         .and_then(|c| c.count)
 }
 
+/// The open entries with a target. Counted here and not read from the report, which withholds a total under 10.
+async fn with_a_target(db: &patient_administration_system::db::sql::Pool) -> i64 {
+    db.one(Stmt::text(
+        "SELECT count(*)::bigint AS n FROM waitlist_entries \
+         WHERE follow_up_target IS NOT NULL AND status IN ('waiting','booked')",
+    ))
+    .await
+    .unwrap()
+    .unwrap()
+    .col("n")
+    .unwrap()
+}
+
 /// A waiting-list entry added `days_ago` days ago, waiting or booked.
 async fn entry(
     db: &patient_administration_system::db::sql::Pool,
@@ -57,60 +70,42 @@ async fn overdue_and_on_time_follow_ups_are_counted_apart_booked_and_not() {
     let svc = FollowUpDelayService::new(state.db.clone());
     let tz = patient_administration_system::inbound::messages::timezone().unwrap();
     let today = Timestamp::now().to_zoned_datetime(tz.clone()).date();
-    // Counted here and not read from the report, which withholds a total under 10.
-    let before: i64 = state
-        .db
-        .one(Stmt::text(
-            "SELECT count(*)::bigint AS n FROM waitlist_entries \
-             WHERE follow_up_target IS NOT NULL AND status IN ('waiting','booked')",
-        ))
-        .await
-        .unwrap()
-        .unwrap()
-        .col("n")
-        .unwrap();
+    let before = with_a_target(&state.db).await;
 
-    // Ten waited eight weeks against a four-week target: 100% delayed, not booked.
-    for _ in 0..10 {
-        let id = entry(&state.db, 56, false).await;
-        svc.set_target(
-            id,
-            today - patient_administration_system::time::days(28),
-            "Clinic coordinator",
-            &UserContext::system(),
-        )
-        .await
-        .unwrap();
-    }
-    // Ten booked and not yet due.
-    for _ in 0..10 {
-        let id = entry(&state.db, 0, true).await;
-        svc.set_target(
-            id,
-            today + patient_administration_system::time::days(28),
-            "Clinic coordinator",
-            &UserContext::system(),
-        )
-        .await
-        .unwrap();
+    // Ten in every cell, waiting and booked: added so many days ago, with a target so many days from today. A cell with
+    // fewer, left by another test, would have one of these withheld beside it.
+    for (days_ago, target) in [(56, -28), (56, -21), (56, -14), (0, 28)] {
+        for booked in [false, true] {
+            for _ in 0..10 {
+                let id = entry(&state.db, days_ago, booked).await;
+                svc.set_target(
+                    id,
+                    today + patient_administration_system::time::days(target),
+                    "Clinic coordinator",
+                    &UserContext::system(),
+                )
+                .await
+                .unwrap();
+            }
+        }
     }
 
     let after = svc.report(today, 10).await.unwrap();
-    assert_eq!(
-        after.total,
-        Some(before + 20),
-        "every entry with a target is counted once"
-    );
+    // Another test may add one meanwhile.
+    let (total, now) = (after.total.unwrap(), with_a_target(&state.db).await);
     assert!(
-        cell(&after, false, "100_or_more").is_some_and(|n| n >= 10),
-        "{:?}",
-        after.cells
+        before + 80 <= total && total <= now,
+        "every entry with a target is counted once: {before} + 80, {total}, {now}"
     );
-    assert!(
-        cell(&after, true, "on_time").is_some_and(|n| n >= 10),
-        "{:?}",
-        after.cells
-    );
+    for band in ["on_time", "under_50", "50_to_99", "100_or_more"] {
+        for booked in [false, true] {
+            assert!(
+                cell(&after, booked, band).is_some_and(|n| n >= 10),
+                "{band} {booked}: {:?}",
+                after.cells
+            );
+        }
+    }
     // No identifier in the report.
     let text = serde_json::to_string(&after).unwrap();
     assert!(

@@ -41,6 +41,8 @@ export default defineConfig({
     }),
     svelteTesting(),
   ],
+  // Only to measure what the browser tests run (`just e2e-coverage`): a release build carries no source maps.
+  build: { sourcemap: process.env.PAS_UI_SOURCEMAP === "1" },
   server: { port: 5173, strictPort: false },
   test: {
     include: ["tests/unit/**/*.{test,spec}.{ts,js}"],

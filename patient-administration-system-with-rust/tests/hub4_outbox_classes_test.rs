@@ -243,7 +243,7 @@ async fn a_dead_letter_holds_its_person_until_a_person_skips_it() {
         .await
         .unwrap();
     assert!(held >= 1);
-    // The health check's single statement (PERF-2) reports the same counts as the separate queries.
+    // The health check's single statement (PERF-4) reports the same counts as the separate queries.
     let (oldest, held_h, dead_h) =
         patient_administration_system::db::repositories::outbox::OutboxRepository::health_counts(
             &w.db,

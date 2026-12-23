@@ -814,6 +814,11 @@ mod tests {
     fn config() -> Config {
         static SET: std::sync::Once = std::sync::Once::new();
         SET.call_once(|| {
+            // The values of a log line are worked out only when someone listens.
+            let _ = tracing_subscriber::fmt()
+                .with_env_filter("patient_administration_system=trace,pas=trace")
+                .with_writer(std::io::sink)
+                .try_init();
             if std::env::var_os("DATABASE_URL").is_none() {
                 // SAFETY: test-only, and set once before any test reads it.
                 unsafe { std::env::set_var("DATABASE_URL", "postgres://u:p@localhost/db") };

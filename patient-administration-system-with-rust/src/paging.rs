@@ -133,17 +133,6 @@ pub struct Window {
     pub before: Option<jiff::Timestamp>,
 }
 
-impl Window {
-    /// The first page of a window.
-    pub fn new(since: jiff::Timestamp, before: Option<jiff::Timestamp>) -> Self {
-        Self {
-            since,
-            after: None,
-            before,
-        }
-    }
-}
-
 /// When a row last changed, and its id: where the page after it starts.
 pub type Changed = (jiff::Timestamp, uuid::Uuid);
 
@@ -419,6 +408,21 @@ mod tests {
 
     fn uri(s: &str) -> Uri {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn a_list_of_changes_takes_no_cursor() {
+        let plain = uri("/api/x?limit=1");
+        let changed = |n: &i64| (jiff::Timestamp::from_second(*n).unwrap(), uuid::Uuid::nil());
+        let page = Page::new(&plain, 100).unwrap();
+        let (_, meta) = page.cut(vec![1_i64, 2]);
+        assert!(meta.truncated);
+        let second = uri(&meta.next.unwrap());
+        let refused = Page::new(&second, 100)
+            .unwrap()
+            .cut_changed(&second, vec![2_i64], changed);
+        assert!(matches!(refused, Err(Error::Unprocessable(_))));
+        assert!(page.cut_changed(&plain, vec![1_i64], changed).is_ok());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 // FND-41: a role taken away at the identity provider is gone at the next refresh, not at the next sign-in. Against the
 // real Keycloak: its realm gives access tokens that need renewing at once, and its administration API takes the role.
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "./support/test";
 import { keycloakLogin } from "./support/login";
 
 const KEYCLOAK = process.env.KEYCLOAK_URL ?? "http://localhost:8180";

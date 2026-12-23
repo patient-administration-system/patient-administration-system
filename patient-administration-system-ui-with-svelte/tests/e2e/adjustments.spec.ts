@@ -1,6 +1,6 @@
 // NEW-6: the front desk sees a patient's reasonable adjustments beside the appointment, in words, and only on
 // the appointment whose patient has any. It is information for staff: nothing else on the page changes.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import AxeBuilder from "@axe-core/playwright";
 import { keycloakLogin } from "./support/login";
 

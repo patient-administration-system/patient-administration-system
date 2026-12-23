@@ -805,7 +805,7 @@ async fn every_read_returns_the_rows_seeded_for_it() {
              INSERT INTO rtt_clock_events (id,pathway_id,kind,event_at,created_at) VALUES ('{event}','{pathway}','started',now() - interval '21 days 1 hour',now());
              INSERT INTO schedules (id,owner_kind,owner_id,service_type,created_at,updated_at) VALUES ('{schedule_id}','practitioner','{person}','Sqlx {tag}',now(),now());
              INSERT INTO slots (id,schedule_id,start_datetime,end_datetime,created_at,updated_at) VALUES ('{slot}','{schedule_id}',now() + interval '1 day',now() + interval '1 day 30 minutes',now(),now());
-             INSERT INTO letter_templates (id,name,subject,body_tera,channels,created_at,updated_at) VALUES ('{template}','Sqlx {tag}','Subject','Body','[\"post\",\"email\"]',now(),now());
+             INSERT INTO letter_templates (id,name,subject,body_tera,channels,created_at,updated_at) VALUES ('{template}','Sqlx {tag}','Subject','Body','[\"print\",\"email\"]',now(),now());
              INSERT INTO outbox_events (id,event_type,payload) VALUES ('{audit_id}','sqlx.test','{{}}');
              INSERT INTO audit_log (id,entity_type,entity_id,action,at) VALUES ('{audit_id}','sqlx-{tag}','{ward_id}','read',now() + interval '1 hour');"
         );
@@ -882,7 +882,7 @@ async fn every_read_returns_the_rows_seeded_for_it() {
         assert_eq!(slots[0].id, slot);
         let templates = templates.expect("templates");
         let template_row = templates.iter().find(|t| t.id == template).expect("the template");
-        assert_eq!(template_row.channels, ["post", "email"]);
+        assert_eq!(template_row.channels, ["print", "email"]);
         let pathways = pathways.expect("pathways");
         let row = pathways.iter().find(|p| p.pathway_id == pathway).expect("the pathway");
         // Started 21 days and an hour ago: the hour keeps the count off a week boundary, where a database

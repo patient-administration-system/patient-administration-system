@@ -5,7 +5,7 @@
 //  - a link works once;
 //  - it is readable in any language and leaks nothing onward.
 import { randomBytes } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { MOCK_URL } from "./support/ports";
 
 const token = () => randomBytes(32).toString("hex");

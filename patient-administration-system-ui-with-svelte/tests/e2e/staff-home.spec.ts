@@ -1,7 +1,7 @@
 // WPAS-5 (FR-219): the staff home page shows a tile for each area the role may use, with the suspected
 // conditions past their target counted, and patients cannot reach it. WPAS-1, WPAS-3 and WPAS-4: the
 // suspected-conditions list, patient enquiry and the ward overview, each passing axe.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import AxeBuilder from "@axe-core/playwright";
 import { keycloakLogin } from "./support/login";
 

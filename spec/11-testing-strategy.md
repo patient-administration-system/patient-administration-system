@@ -46,7 +46,13 @@ During run 1, at most 3 connections to the test database were open at any moment
 
 ## Coverage and what a test must show (audit of 2026-12-22)
 
-**Goal: 99% of lines, in every Rust crate and in the UI. Not met.** On 2026-12-22 Rust was at 97.6% (domain 99.4, load generator 98.1, HL7 v2 codec 97.8, operator front-end 97.8, server 97.4, migrations 91.7), counting test code inside source files. The UI's `src/lib/server/` was at 97.3% and CI requires 95%; the rest of the UI is run by browser tests that are not measured. CI reports the Rust figure and enforces no floor. FND-69 adds the floor, which may only rise, leaves test code out of the count and measures the browser tests.
+**Goal: 99% of lines, in every Rust crate and in the UI. Not met.** On 2026-12-22 Rust was at 97.6% (domain 99.4, load generator 98.1, HL7 v2 codec 97.8, operator front-end 97.8, server 97.4, migrations 91.7), counting test code inside source files. The UI's `src/lib/server/` was at 97.3% and CI requires 95%.
+
+**Measured on 2026-12-23: Rust 98.6%**, test code left out (domain 99.4, migrations 98.9, load generator 98.5, server 98.5, operator front-end 97.9, HL7 v2 codec 96.9). CI fails below `coverage_floor` in the justfile, now 98.5, which may only rise (FND-69). `just coverage-missing` lists the lines no test runs. Most are the answer to something that cannot happen in a sound database (a stored value that does not read back, a count that gives no row) or to a race lost at one exact moment; they stay in the count. Two kinds of line are left out of it: test code, and the inside of a log call, which LLVM counts as not run even when it ran, because the `log` feature writes the arguments out twice.
+
+**The web UI, run by the browser tests with a stand-in API: 88.1% of lines** (pages 95.9, shared code and components 95.8, server library 72.0). `just e2e-coverage` measures it and CI prints it; no floor yet. The server library's gap is the Redis session store, which its unit tests cover. The tests against the real API are not measured.
+
+On a Rust from Homebrew, which has no `llvm-profdata`, set `LLVM_COV` and `LLVM_PROFDATA` to those of a Homebrew LLVM of the same major version.
 
 Coverage says a line ran, not that it is right: tests already ran 822 of the 837 Rust lines that the audit's findings cite. So:
 

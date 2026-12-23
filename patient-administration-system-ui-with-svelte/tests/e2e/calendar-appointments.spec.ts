@@ -1,6 +1,6 @@
 // FR-10: staff see appointments on the calendar in the view it opens in, not only in the agenda. The Lily calendar draws no
 // events in its month, four-week and week grids unless the page draws them.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import AxeBuilder from "@axe-core/playwright";
 import { keycloakLogin } from "./support/login";
 

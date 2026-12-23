@@ -2,7 +2,7 @@
 // This is only the automated part. Automated checks find roughly a third of accessibility
 // problems; a keyboard and screen-reader pass, and a published statement, are still owed (DTAC-12).
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./support/test";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {

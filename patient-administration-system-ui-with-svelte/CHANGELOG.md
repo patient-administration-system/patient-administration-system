@@ -15,6 +15,7 @@
 - A dark theme for staff and patients (NFR-30, UI-4). With no choice made, the page follows the browser's light or dark setting, from the first paint and when it changes. A theme menu on every page offers Follow this device, Light and Dark; the choice is kept in a `theme` cookie for a year, outlives signing out, and works with no script. Every route passes the axe audit in both. The four strings are first drafts in every locale but English.
 
 ### Fixed
+- The container ends by itself when it is asked to stop (NFR-51), after the requests under way. It did nothing at `SIGTERM`, so each stop waited for the container runtime to kill it, and cut off whatever it was doing.
 - The enquiry, history and anonymous-figures pages show statuses, actions, reasons and groups in words, not as the PAS's codes (FR-276, FND-56). The 86 strings are first drafts in every language but English.
 - A reply link or an offer link opens with an expired session cookie (FND-52). An "Older" link in the patient's pages whose cursor is refused starts the list again (FND-53). A message in the portal carries its own language and keeps its line breaks (FND-55).
 - The schedule and the calendar say in words that a visit was cancelled, missed or completed (FND-36), and a patient search that stops short says so (FND-38).

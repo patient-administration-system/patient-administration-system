@@ -95,9 +95,21 @@ rust-db-fresh:
 rust-db-coverage: migrate
     DB_URL="${DB_URL:-$DATABASE_URL}" cargo llvm-cov --workspace --lcov --output-path lcov.info --ignore-filename-regex 'patient-administration-system-with-rust/fuzz/' -- --include-ignored --test-threads=1
 
+# The share of Rust lines, test code left out, that the tests must run (FND-69). Raise it when the figure has risen;
+# never lower it to let a change through.
+coverage_floor := "98.5"
+
 # The line coverage of the last `rust-db-coverage`, per crate, from lcov.info.
 coverage-summary:
     @python3 scripts/coverage-summary.py lcov.info
+
+# The same, failing below the floor.
+coverage-floor:
+    @python3 scripts/coverage-summary.py lcov.info --floor {{ coverage_floor }}
+
+# The lines no test ran in the last `rust-db-coverage`, per file, the file with the most of them first.
+coverage-missing:
+    @python3 scripts/coverage-summary.py lcov.info --missing
 
 # Criterion benchmarks that need no database; reports in target/criterion (PERF-1).
 bench:
@@ -203,6 +215,20 @@ e2e-ui-build:
 e2e-suite:
     pnpm exec playwright test --project=chromium --project=mobile
 
+# How much of the web UI the mocked browser suite runs (FND-69): a build with source maps, the suite, and a table.
+# Needs what `e2e` needs.
+[working-directory("patient-administration-system-ui-with-svelte")]
+e2e-coverage:
+    rm -rf test-results/coverage
+    PAS_UI_SOURCEMAP=1 pnpm run build
+    PAS_UI_PREBUILT=1 E2E_COVERAGE=1 just e2e-suite
+    @just e2e-coverage-summary
+
+# The table of the last `e2e-coverage`; `just e2e-coverage-summary --missing` lists the files with lines not run.
+[working-directory("patient-administration-system-ui-with-svelte")]
+e2e-coverage-summary *args:
+    @node scripts/e2e-coverage.mjs {{ args }}
+
 [private]
 [working-directory("patient-administration-system-ui-with-svelte")]
 e2e-real-api:
@@ -223,7 +249,7 @@ docs: docs-scripts script-tests
       echo "lychee is not installed: the offline link check was NOT run (CI runs it)" >&2
     fi
 
-# OPS-1: the example alert rules' own tests, with promtool from the Prometheus image (podman or docker).
+# OPS-9: the example alert rules' own tests, with promtool from the Prometheus image (podman or docker).
 alert-rules:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -239,6 +265,7 @@ conformance-release:
 docs-scripts:
     python3 scripts/check-links.py
     scripts/generate-status.sh --check
+    python3 scripts/archive-tasks.py --check
     python3 scripts/generate-llms.py --check
     python3 scripts/generate-schema-map.py --check
     python3 scripts/check-hazard-log.py
@@ -261,6 +288,7 @@ script-tests:
     python3 scripts/check-ci-entry-points.py --self-test
     python3 scripts/criterion-summary.py --self-test
     python3 scripts/coverage-summary.py --self-test
+    python3 scripts/archive-tasks.py --self-test
     python3 scripts/check-crypto-inventory.py --self-test
     python3 scripts/release-gate.py --self-test
     python3 scripts/check-realm.py --self-test

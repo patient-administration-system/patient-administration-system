@@ -376,6 +376,25 @@ pub async fn shutdown_signal() {
 mod tests {
     use super::*;
 
+    /// SIGTERM, which a container runtime sends, starts an orderly stop instead of ending the process.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_terminate_signal_asks_for_a_stop() {
+        let mut stop = std::pin::pin!(shutdown_signal());
+        // The first poll installs the handler; before that the signal would end this test run.
+        let early = tokio::time::timeout(Duration::from_millis(200), &mut stop).await;
+        assert!(early.is_err(), "nobody asked yet");
+        let me = std::process::id().to_string();
+        let sent = std::process::Command::new("kill")
+            .args(["-TERM", &me])
+            .status()
+            .expect("kill runs");
+        assert!(sent.success());
+        tokio::time::timeout(Duration::from_secs(5), stop)
+            .await
+            .expect("the signal is seen");
+    }
+
     /// FND-67: the grace is for all jobs together, not for each in turn.
     #[tokio::test]
     async fn stopping_waits_once_for_all_the_jobs() {

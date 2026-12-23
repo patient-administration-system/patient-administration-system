@@ -1,7 +1,7 @@
 // NFR-30, UI-4: the browser's light or dark setting picks the theme until the person chooses one with the
 // Lily theme picker in the header (Follow this device, Light, Dark). The picker keeps the choice in the
 // `theme` cookie, which the server reads for the first paint, and in localStorage (`pas-theme`).
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "./support/test";
 import { keycloakLogin } from "./support/login";
 
 /** The colour scheme the page is painted in, and the `data-theme` on <html>. */

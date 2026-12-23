@@ -4,7 +4,7 @@
 // so do the pages. A random mode picks a fault per request from a seed (`CHAOS_SEED`, default 1) so a failing run
 // can be repeated.
 import { randomBytes } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { keycloakLogin } from "./support/login";
 import { MOCK_URL } from "./support/ports";
 

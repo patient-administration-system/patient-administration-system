@@ -1,5 +1,5 @@
 // The staff work queue (TSC-1): reminders before an item is due, one list, take, give back, take the next.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import AxeBuilder from "@axe-core/playwright";
 import { keycloakLogin } from "./support/login";
 

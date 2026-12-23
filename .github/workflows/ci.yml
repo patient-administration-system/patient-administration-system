@@ -68,13 +68,15 @@ jobs:
       - name: Coverage report
         run: |
           {
-            echo '### Rust line coverage (unit and database tests, cargo-llvm-cov)'
+            echo '### Rust line coverage without test code (unit and database tests, cargo-llvm-cov)'
             just coverage-summary
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-coverage
           path: lcov.info
+      # Last, so that a run that fails here has given its report. The floor is in the justfile (FND-69).
+      - run: just coverage-floor
 
   fhir-validation:
     name: FHIR R4 responses (HL7 validator, IHE BALP and Scheduling)
@@ -172,7 +174,10 @@ jobs:
         with:
           tool: just
       - run: just ui-install
+      # With source maps, so that what the browser suite runs can be traced to source lines (FND-69).
       - run: just e2e-ui-build
+        env:
+          PAS_UI_SOURCEMAP: "1"
       # The browser suite runs the real token issuer (a Rust binary) next to the UI.
       - run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal && rustup default "$RUST_TOOLCHAIN"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -195,10 +200,17 @@ jobs:
       - run: just e2e-browser-install
       - run: just e2e-suite
         env:
+          E2E_COVERAGE: "1"
           KEYCLOAK_URL: http://localhost:8180
           PAS_UI_PREBUILT: "1"
           PAS_TOKEN_ISSUER: target/debug/pas-token-issuer
           CI: "true"
+      - name: Browser coverage report
+        run: |
+          {
+            echo '### Web UI lines that the browser tests run (mocked API)'
+            just e2e-coverage-summary
+          } >> "$GITHUB_STEP_SUMMARY"
       # FR-10 against the real PAS API on the compose database, not the mock (QUAL-20).
       - run: just e2e-real-api
         env:
@@ -239,7 +251,7 @@ jobs:
         with:
           tool: just
       - run: just docs-scripts script-tests
-      # OPS-1: the example alert rules parse, and each alert fires and stays quiet as its tests say.
+      # OPS-9: the example alert rules parse, and each alert fires and stays quiet as its tests say.
       - name: Alert rules (promtool)
         run: just alert-rules
       # SAFE-2 and SAFE-6, against the commit before this one (a pull request's base, or

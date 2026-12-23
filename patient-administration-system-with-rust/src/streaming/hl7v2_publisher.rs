@@ -303,6 +303,23 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn publisher(peer: String) -> Hl7v2MllpPublisher {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        Hl7v2MllpPublisher::new(pool, peer, "PAS", "EMR")
+    }
+
+    /// An event with no message of its own is done at once: nothing is sent, and nobody is named as told.
+    #[tokio::test]
+    async fn an_event_without_a_message_is_finished_and_names_no_receiver() {
+        let p = publisher("192.0.2.1:9".into());
+        let event = DomainEvent::new("SlotReleased", json!({}));
+        p.publish(event).await.expect("nothing to send");
+        assert!(p.recipients("SlotReleased").is_empty());
+        assert_eq!(p.recipients("AppointmentBooked"), ["hl7v2 192.0.2.1:9"]);
+    }
+
     #[test]
     fn only_an_event_with_a_wire_message_reaches_the_peer() {
         assert_eq!(wire_trigger("AppointmentBooked"), Some(Wire::Siu("S12")));

@@ -289,3 +289,235 @@ async fn an_expired_export_is_gone_and_a_cancelled_one_is_never_built() {
     );
     assert_eq!(audit(db, second_id, "cancel").await, 1);
 }
+
+/// The files of a finished export, by number, each read through the route a client uses.
+async fn lines_of(s: &Setup, status_url: &str) -> Vec<(String, Vec<Value>)> {
+    let (st, _, body) = send(&s.app, "GET", status_url, &s.user, false).await;
+    assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let manifest: Value = serde_json::from_slice(&body).unwrap();
+    let mut files = Vec::new();
+    for o in manifest["output"].as_array().unwrap() {
+        let url = path_of(o["url"].as_str().unwrap());
+        let (st, _, body) = send(&s.app, "GET", &url, &s.user, false).await;
+        assert_eq!(st, StatusCode::OK);
+        let text = String::from_utf8(body).unwrap();
+        assert!(!text.contains("SECRET"), "free text left the PAS");
+        let lines: Vec<Value> = text
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(lines.len() as i64, o["count"].as_i64().unwrap());
+        files.push((o["type"].as_str().unwrap().to_string(), lines));
+    }
+    files
+}
+
+/// FND-69: stays and slots were exported by code that no test ran.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn stays_and_slots_are_exported_with_no_patient_and_no_free_text() {
+    use patient_administration_system::db::repositories::encounter::EncounterRepository;
+    use patient_administration_system::models::encounter::{Encounter, EncounterClass};
+    let s = setup().await;
+    let mut kept = Encounter::new(Uuid::new_v4(), EncounterClass::Outpatient);
+    kept.reason = Some("SECRET-REASON chest pain".to_string());
+    let removed = Encounter::new(Uuid::new_v4(), EncounterClass::Outpatient);
+    for e in [&kept, &removed] {
+        EncounterRepository::create(&s.db, e).await.unwrap();
+    }
+    let schedule = common::new_schedule(&s.db).await;
+    let slot = common::free_slot(&s.db, schedule.id, 9).await;
+    // Before the cut-off by the database's clock, as in the test above.
+    for (sql, id) in [
+        (
+            "UPDATE encounters SET updated_at = now() - interval '1 second' WHERE id = $1",
+            kept.id,
+        ),
+        (
+            "UPDATE encounters SET updated_at = now() - interval '1 second', deleted_at = now() WHERE id = $1",
+            removed.id,
+        ),
+        (
+            "UPDATE slots SET updated_at = now() - interval '1 second' WHERE id = $1",
+            slot.id,
+        ),
+    ] {
+        s.db.run(Stmt::new(sql, [id.into()])).await.unwrap();
+    }
+    let (status_url, _) = kick_off(&s, "Slot,Encounter").await;
+    while exports::run_next(&s.db, &s.keys).await.unwrap() {}
+    let files = lines_of(&s, &status_url).await;
+    let find = |ty: &str, id: Uuid| {
+        files
+            .iter()
+            .filter(|(t, _)| t == ty)
+            .flat_map(|(_, lines)| lines)
+            .find(|r| r["id"] == id.to_string())
+            .cloned()
+    };
+    let stay = find("Encounter", kept.id).expect("the stay is in the export");
+    let pseudonym = s.keys.pseudonym(kept.person_id).unwrap();
+    assert_eq!(stay["subject"]["reference"], format!("Patient/{pseudonym}"));
+    assert_eq!(stay["reason"], Value::Null);
+    assert_eq!(find("Encounter", removed.id), None, "a stay removed since");
+    let out = find("Slot", slot.id).expect("the slot is in the export");
+    assert_eq!(out["resourceType"], "Slot");
+    assert_eq!(
+        out["schedule"]["reference"],
+        format!("Schedule/{}", schedule.id)
+    );
+}
+
+/// A type with more records than one file holds, and more than one read of the database gives.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_large_export_is_split_into_files_and_repeats_nothing() {
+    let s = setup().await;
+    let full = exports::fhir_bulk::FILE_MAX;
+    let service = format!("oemr7-{}", Uuid::new_v4().simple());
+    s.db.run(Stmt::new(
+        "INSERT INTO schedules (id, owner_kind, owner_id, service_type, active, created_at, updated_at) \
+         SELECT gen_random_uuid(), 'practitioner', gen_random_uuid(), $1, true, now(), now() - interval '1 second' \
+         FROM generate_series(1, $2::int)",
+        [service.clone().into(), i32::try_from(full + 1).unwrap().into()],
+    ))
+    .await
+    .unwrap();
+    let (status_url, job) = kick_off(&s, "Schedule").await;
+    let made = exports::run_next(&s.db, &s.keys).await;
+    let files = lines_of(&s, &status_url).await;
+    s.db.run(Stmt::new(
+        "DELETE FROM schedules WHERE service_type = $1",
+        [service.into()],
+    ))
+    .await
+    .unwrap();
+    assert!(made.unwrap());
+    assert!(files.len() >= 2, "{} file(s)", files.len());
+    assert_eq!(files[0].1.len(), full, "the first file is full");
+    let ids: std::collections::BTreeSet<String> = files
+        .iter()
+        .flat_map(|(_, lines)| lines)
+        .map(|r| r["id"].as_str().unwrap().to_string())
+        .collect();
+    let rows: usize = files.iter().flat_map(|(_, lines)| lines).count();
+    assert_eq!(ids.len(), rows, "a record is in the export twice");
+    assert!(rows > full);
+    assert_eq!(
+        count(
+            &s.db,
+            "SELECT progress AS n FROM export_jobs WHERE id = $1",
+            job
+        )
+        .await,
+        rows as i64
+    );
+}
+
+/// An export that cannot be built says so, with no detail, and leaves no file; so does one altered in the database.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn an_export_that_fails_or_was_altered_is_not_given_out() {
+    let s = setup().await;
+    let (db, app, user) = (&s.db, &s.app, s.user.as_str());
+    while exports::run_next(db, &s.keys).await.unwrap() {}
+    for spoil in [
+        "UPDATE export_jobs SET params = '{}' WHERE id = $1",
+        "UPDATE export_jobs SET params = '{\"types\":[\"Slot\"],\"since\":\"soon\"}' WHERE id = $1",
+        "UPDATE export_jobs SET params = '{\"types\":[\"Patient\"]}' WHERE id = $1",
+    ] {
+        let (status_url, job) = kick_off(&s, "Schedule").await;
+        db.run(Stmt::new(spoil, [job.into()])).await.unwrap();
+        assert!(exports::run_next(db, &s.keys).await.unwrap(), "{spoil}");
+        let (st, _, body) = send(app, "GET", &status_url, user, false).await;
+        assert_eq!(st, StatusCode::INTERNAL_SERVER_ERROR, "{spoil}");
+        let text = String::from_utf8(body).unwrap();
+        assert!(text.contains("the export failed; ask again"), "{text}");
+        let (st, ..) = send(app, "DELETE", &status_url, user, false).await;
+        assert_eq!(st, StatusCode::NOT_FOUND, "there is nothing to cancel");
+    }
+
+    common::new_schedule(db).await;
+    let (status_url, job) = kick_off(&s, "Schedule").await;
+    while exports::run_next(db, &s.keys).await.unwrap() {}
+    let file = format!("{}/1", status_url.replace("$export-status", "$export-file"));
+    db.run(Stmt::new(
+        "UPDATE export_files SET sha256 = repeat('0', 64) WHERE job_id = $1",
+        [job.into()],
+    ))
+    .await
+    .unwrap();
+    let (st, _, body) = send(app, "GET", &file, user, false).await;
+    assert_eq!(st, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!String::from_utf8(body).unwrap().contains("Schedule"));
+    assert_eq!(audit(db, job, "export").await, 1, "it was not downloaded");
+    // Cancelled by someone while it is being built: the builder may add nothing more to it.
+    assert_eq!(
+        send(app, "DELETE", &status_url, user, false).await.0,
+        StatusCode::ACCEPTED
+    );
+    let late = exports::add_file(db, &s.keys, job, 2, "Schedule", 1, b"{}\n").await;
+    assert!(
+        matches!(late, Err(patient_administration_system::Error::Conflict(_))),
+        "{late:?}"
+    );
+}
+
+/// The background job builds what is queued when there is a key, and leaves it queued when there is none. A key that
+/// cannot be used is a fault of the deployment, which the kick-off says.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn the_job_builds_with_a_key_only_and_a_bad_request_queues_nothing() {
+    let _env = common::RestoreEnv::new("PAS_EXPORT_KEY");
+    let s = setup().await;
+    common::new_schedule(&s.db).await;
+    let (status_url, _) = kick_off(&s, "Schedule").await;
+    let key = |value: Option<&str>| {
+        // SAFETY: as in `setup`.
+        unsafe {
+            match value {
+                Some(v) => std::env::set_var("PAS_EXPORT_KEY", v),
+                None => std::env::remove_var("PAS_EXPORT_KEY"),
+            }
+        }
+    };
+    let asked = |uri: &'static str| send(&s.app, "GET", uri, &s.user, true);
+    for unusable in [None, Some("not base64!"), Some("c2hvcnQ=")] {
+        key(unusable);
+        let (st, _, body) = asked("/fhir/$export").await;
+        assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE, "{unusable:?}");
+        assert!(String::from_utf8(body).unwrap().contains("PAS_EXPORT_KEY"));
+        exports::tick(&s.db).await.unwrap();
+        assert_eq!(
+            send(&s.app, "GET", &status_url, &s.user, false).await.0,
+            StatusCode::ACCEPTED,
+            "still waiting"
+        );
+    }
+    key(Some(KEY));
+    exports::tick(&s.db).await.unwrap();
+    assert!(!lines_of(&s, &status_url).await.is_empty());
+    for bad in [
+        "/fhir/$export?_type=Patient",
+        "/fhir/$export?_since=yesterday",
+        "/fhir/$export?_since=2999-01-01T00:00:00Z",
+        "/fhir/$export?_outputFormat=text/csv",
+        "/fhir/$export?patient=1",
+    ] {
+        assert_eq!(asked(bad).await.0, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let unreadable = Request::get("/fhir/$export")
+        .header(
+            "prefer",
+            axum::http::HeaderValue::from_bytes(b"\xff").unwrap(),
+        )
+        .body(Body::empty())
+        .unwrap();
+    let res = s.app.clone().oneshot(unreadable).await.unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        format!("{:?}", s.keys),
+        "Keys(..)",
+        "a key is never printed"
+    );
+}

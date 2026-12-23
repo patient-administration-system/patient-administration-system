@@ -66,6 +66,46 @@ pub async fn down(pool: &PgPool, steps: u32) -> Result<(), MigrateError> {
     axa_postgres_sqlx::revert(pool, &MIGRATOR, steps).await
 }
 
+/// Everything of ours in the schema: tables, functions and types, but not what an extension made. One statement, so it
+/// empties the schema or changes nothing.
+const EMPTY: &str = r"
+DO $$
+DECLARE
+    item record;
+BEGIN
+    FOR item IN
+        SELECT format('DROP TABLE IF EXISTS public.%I CASCADE', c.relname) AS remove, 1 AS turn
+        FROM pg_class c
+        WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+          AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')
+        UNION ALL
+        SELECT format('DROP ROUTINE IF EXISTS %s CASCADE', p.oid::regprocedure), 2
+        FROM pg_proc p
+        WHERE p.pronamespace = 'public'::regnamespace
+          AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+        UNION ALL
+        SELECT format('DROP TYPE IF EXISTS public.%I CASCADE', t.typname), 3
+        FROM pg_type t
+        WHERE t.typnamespace = 'public'::regnamespace AND t.typtype IN ('d', 'e')
+          AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = t.oid AND d.deptype = 'e')
+        ORDER BY turn, remove
+    LOOP
+        EXECUTE item.remove;
+    END LOOP;
+END
+$$";
+
+/// Empty the schema and apply every migration. **This destroys all data.** `axa_postgres_sqlx::dangerously_recreate`
+/// leaves functions behind, and the migrations that make one then fail (FND-69).
+///
+/// # Errors
+///
+/// As [`up`].
+pub async fn fresh(pool: &PgPool) -> Result<(), MigrateError> {
+    sqlx::raw_sql(EMPTY).execute(pool).await?;
+    up(pool).await
+}
+
 /// The rules that rows stored before them do not keep, as `table: rule` (FND-106). New and changed rows keep them. Once
 /// the old rows are put right, `ALTER TABLE … VALIDATE CONSTRAINT …` settles it.
 ///

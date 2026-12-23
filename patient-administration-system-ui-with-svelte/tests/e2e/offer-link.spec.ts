@@ -1,7 +1,7 @@
 // PILOT-8: the page behind a link in an "an appointment has become free" message. Public, and the properties
 // that matter are about what a *visit* does: opening it changes nothing, only a tap accepts, it works once.
 import { randomBytes } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { MOCK_URL } from "./support/ports";
 
 const token = (prefix = "") => prefix + randomBytes(32).toString("hex").slice(prefix.length);

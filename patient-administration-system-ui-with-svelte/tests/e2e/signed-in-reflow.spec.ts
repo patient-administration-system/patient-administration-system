@@ -2,7 +2,7 @@
 // 320 CSS pixels wide (what 400% zoom of a 1280-pixel window gives, WCAG 1.4.10 Reflow) and WCAG 1.4.12 text
 // spacing. `accessibility-walkthrough.spec.ts` does the same for the pages a patient reaches from a message.
 // A screen-reader pass and testing with disabled people still need people.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./support/test";
 import { INSPECTOR_ROUTES, PATIENT_ROUTES, STAFF_AND_ADMIN_ROUTES } from "./support/a11y-routes";
 import { keycloakLogin } from "./support/login";
 

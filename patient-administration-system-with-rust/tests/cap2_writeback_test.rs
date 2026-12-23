@@ -689,3 +689,25 @@ async fn distinct_concurrent_confirms_set_confirmed_at_and_publish_once() {
         .unwrap();
     assert_eq!(outbox_confirmed, 1);
 }
+
+/// FND-69: a reply that lacks what its action needs, and a batch over the limit, are refused and change nothing.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_reply_without_what_its_action_needs_and_a_batch_that_is_too_large_are_refused() {
+    use patient_administration_system::Error;
+    let w = world(6).await;
+    let ctx = UserContext::system();
+    for action in [ReplyAction::Rebook, ReplyAction::Convert] {
+        let r = w
+            .state
+            .writeback
+            .apply(reply(&w, "bare", action), &ctx)
+            .await;
+        assert!(matches!(r, Err(Error::Validation(_))), "{r:?}");
+    }
+    let one = reply(&w, "many", ReplyAction::Cancel);
+    let many = vec![one; patient_administration_system::writeback::MAX_BATCH + 1];
+    let r = w.state.writeback.apply_batch(many, &ctx).await;
+    assert!(matches!(r, Err(Error::Validation(_))), "{:?}", r.is_ok());
+    assert_eq!(slot_status(&w, w.slot).await, SlotStatus::Busy);
+}

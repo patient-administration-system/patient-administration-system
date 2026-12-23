@@ -32,7 +32,7 @@ Identity (`Patient`) and workforce (`Practitioner`) are **delegated over HTTP** 
 ├── patient-administration-system-mobile-app-with-kotlin/  Android patient app (Kotlin, Compose, demo data; NFR-35)
 ├── patient-administration-system-frontend/    an Axum and axa server-rendered dashboard, parallel to the UI
 ├── spec/            the specification: functional (FR) and non-functional (NFR) requirements, architecture, status
-├── tasks.md, plan.md   the work queue and the research behind it
+├── tasks.md, plan.md   the work queue and the research behind it; tasks-done.md is what is finished
 ├── governance/      clinical safety, DPIA, data inventory, model cards, evaluation design, data routes
 ├── operations/      deployment, runbook (every switch), backup and restore
 ├── podman/          PostgreSQL 19, Keycloak 26.8 and Redis 8 for development

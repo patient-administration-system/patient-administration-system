@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { keycloakLogin } from "./support/login";
 import { ADMIN_TOTP_SECRET, totp } from "./support/totp";
 import { MOCK_URL } from "./support/ports";

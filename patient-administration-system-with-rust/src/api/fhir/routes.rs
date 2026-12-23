@@ -209,3 +209,44 @@ pub fn router(state: AppState) -> Router {
         .layer(axum::middleware::from_fn(fhir_media_type))
         .with_state(state)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The outcome made of a refusal with `status`: its content type, its code and its text.
+    async fn outcome(status: StatusCode, r4: bool) -> (String, String, String) {
+        let refusal = (status, "Failed to parse `Slot` at line 1").into_response();
+        let made = as_outcome(refusal, r4).await;
+        assert_eq!(made.status(), status);
+        let kind = made.headers()[CONTENT_TYPE].to_str().unwrap().to_string();
+        let body = axum::body::to_bytes(made.into_body(), MAX_REFUSAL)
+            .await
+            .unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let issue = &body["issue"][0];
+        let code = issue["code"].as_str().unwrap().to_string();
+        (kind, code, body.to_string())
+    }
+
+    #[tokio::test]
+    async fn each_refusal_has_its_fhir_code_and_never_the_text_of_the_program() {
+        for (status, code) in [
+            (404, "not-found"),
+            (405, "not-supported"),
+            (413, "too-long"),
+            (415, "invalid"),
+            (409, "conflict"),
+            (429, "throttled"),
+            (503, "exception"),
+            (400, "invalid"),
+        ] {
+            let status = StatusCode::from_u16(status).unwrap();
+            for (r4, kind) in [(true, R4_CONTENT_TYPE), (false, R5_CONTENT_TYPE)] {
+                let (got_kind, got, body) = outcome(status, r4).await;
+                assert_eq!((got_kind.as_str(), got.as_str()), (kind, code), "{status}");
+                assert!(!body.contains("Slot"), "{status}: {body}");
+            }
+        }
+    }
+}

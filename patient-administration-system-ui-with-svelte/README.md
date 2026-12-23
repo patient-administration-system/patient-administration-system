@@ -42,6 +42,8 @@ pnpm test               # Vitest
 KEYCLOAK_URL=http://localhost:8180 pnpm exec playwright test   # real Keycloak, mock PAS API
 ```
 
+`just e2e-coverage` runs the same suite and prints how much of the UI's source it runs, in the browser and on the server; `just e2e-coverage-summary --missing` then lists the files with lines it does not.
+
 The Playwright suite builds the app and starts a small mock of the PAS API (`tests/e2e/support/pas-mock.ts`), so no Rust service is needed. It requires Keycloak from step 1.
 
 ## Container

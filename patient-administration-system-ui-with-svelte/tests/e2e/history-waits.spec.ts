@@ -1,6 +1,6 @@
 // CAP-6 and CAP-8: the staff views of an appointment's history and of long waiters, read only except for
 // recording that someone asked a patient. Both pass axe, and patients cannot reach them.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import AxeBuilder from "@axe-core/playwright";
 import { keycloakLogin } from "./support/login";
 import { MOCK_URL } from "./support/ports";

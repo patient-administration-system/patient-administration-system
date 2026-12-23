@@ -1,7 +1,7 @@
 // NFR-6, NFR-30: at 390x844 every route passes axe in the light and dark themes and does not scroll sideways.
 // Run by the `mobile` project.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./support/test";
 import {
   AXE_TAGS,
   INSPECTOR_ROUTES,

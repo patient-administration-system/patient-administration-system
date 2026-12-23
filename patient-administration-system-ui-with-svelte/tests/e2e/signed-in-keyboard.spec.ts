@@ -4,7 +4,7 @@
 // page is reached; each one shows where the focus is; and the focus leaves the page again at the end.
 // `accessibility-walkthrough.spec.ts` does the patient's reply and offer links by hand-written steps. Whether
 // the order makes sense to a person, and a screen reader, still need people.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./support/test";
 import { INSPECTOR_ROUTES, PATIENT_ROUTES, STAFF_AND_ADMIN_ROUTES } from "./support/a11y-routes";
 import { keycloakLogin } from "./support/login";
 

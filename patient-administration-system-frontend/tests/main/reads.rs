@@ -165,7 +165,7 @@ async fn seed(db: &sqlx::PgPool, person: Uuid) -> (Uuid, Uuid) {
          INSERT INTO rtt_clock_events (id,pathway_id,kind,event_at,created_at) VALUES ('{event}','{pathway}','started',now(),now());
          INSERT INTO schedules (id,owner_kind,owner_id,service_type,created_at,updated_at) VALUES ('{schedule}','practitioner','{person}','fnd94',now(),now());
          INSERT INTO slots (id,schedule_id,start_datetime,end_datetime,created_at,updated_at) VALUES ('{slot}','{schedule}',now() + interval '1 day',now() + interval '1 day 30 minutes',now(),now());
-         INSERT INTO letter_templates (id,name,subject,body_tera,channels,created_at,updated_at) VALUES ('{schedule}','fnd94 {tag}','S','B','[\"post\"]',now(),now());"
+         INSERT INTO letter_templates (id,name,subject,body_tera,channels,created_at,updated_at) VALUES ('{schedule}','fnd94 {tag}','S','B','[\"print\"]',now(),now());"
     )))
     .execute(db)
     .await

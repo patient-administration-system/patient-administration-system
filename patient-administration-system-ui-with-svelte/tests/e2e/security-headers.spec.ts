@@ -1,6 +1,6 @@
 // NFR-7 in a browser: every response carries the header set and a Content-Security-Policy, and
 // rendering a page (Lily widgets included) raises no CSP violation, in several languages.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { keycloakLogin } from "./support/login";
 
 const EXPECTED = [

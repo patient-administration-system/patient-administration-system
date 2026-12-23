@@ -2,7 +2,7 @@
 // (the WAI-ARIA grid pattern the Lily components implement). The Tab walk in `signed-in-keyboard.spec.ts` stops
 // on each grid once; these tests show the keys inside it do what a keyboard user expects, in both directions
 // of text. Dates are worked out from the cell that has the focus, so the tests do not depend on today's date.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./support/test";
 import { keycloakLogin } from "./support/login";
 
 /** `YYYY-MM-DD` plus `days`, as the calendar's `data-date` writes it. */

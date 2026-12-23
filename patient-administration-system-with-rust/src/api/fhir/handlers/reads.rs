@@ -663,6 +663,34 @@ mod last_updated_tests {
     use super::last_updated_window;
 
     #[test]
+    fn a_change_search_takes_each_parameter_once_and_no_other() {
+        let parse = |given: &[(&str, &str)]| {
+            let since = [("_lastUpdated", "ge2026-11-01")];
+            let q: Vec<(String, String)> = since
+                .iter()
+                .chain(given)
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect();
+            super::ChangedPage::parse(&q, "Slot")
+        };
+        assert_eq!(parse(&[]).unwrap().count, 100);
+        assert_eq!(parse(&[("_count", "500")]).unwrap().count, 500);
+        let id = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+        let after = parse(&[("_after", id)]).unwrap().window.after;
+        assert_eq!(after.unwrap().to_string(), id);
+        for bad in [
+            &[("_count", "501")][..],
+            &[("_count", "0")],
+            &[("_count", "5"), ("_count", "6")],
+            &[("_after", "7")],
+            &[("_after", id), ("_after", id)],
+            &[("status", "free")],
+        ] {
+            assert!(parse(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
     fn the_window_is_half_open_and_needs_a_lower_bound() {
         let (s, b) = last_updated_window(&["ge2026-11-01T00:00:00Z", "lt2026-11-02"]).unwrap();
         assert_eq!(s.to_string(), "2026-11-01T00:00:00Z");

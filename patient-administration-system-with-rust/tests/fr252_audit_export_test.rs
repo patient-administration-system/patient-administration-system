@@ -180,3 +180,49 @@ async fn a_window_that_is_still_open_or_longer_than_a_day_is_refused() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert!(body.contains("24 hours"), "{body}");
 }
+
+/// FND-69: an export reads a thousand rows at a time. Rows written in the same instant lie on both sides of the cut,
+/// so none may be lost or given twice there.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_day_with_more_rows_than_one_read_is_exported_whole() {
+    let url = common::database_url().unwrap();
+    let pool = PgPool::connect(&url).await.unwrap();
+    let app = patient_administration_system::api::rest::router(common::build_state(&url).await);
+    // An hour in 1990 of this run's own.
+    let hour = i32::try_from(Uuid::new_v4().as_u128() % 8000).unwrap();
+    let (start, end): (String, String) = sqlx::query_as(
+        "SELECT to_char(t, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), to_char(t + interval '1 hour', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') \
+         FROM (SELECT timestamptz '1990-01-01 00:00:00+00' + make_interval(hours => $1::int) AS t) w",
+    )
+    .bind(hour)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // 2 300 rows, 700 to an instant.
+    sqlx::query(
+        "INSERT INTO audit_log (id, entity_type, entity_id, action, at) \
+         SELECT gen_random_uuid(), 'appointment', gen_random_uuid(), 'book', $1::timestamptz + make_interval(mins => n / 700) \
+         FROM generate_series(0, 2299) n",
+    )
+    .bind(&start)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (stored,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM audit_log WHERE at >= $1::timestamptz AND at < $2::timestamptz",
+    )
+    .bind(&start)
+    .bind(&end)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, _, body) = export(&app, &start, &end).await;
+    assert_eq!(status, StatusCode::OK);
+    let (lines, trailer) = split(&body);
+    let ids: std::collections::BTreeSet<&str> = lines.iter().copied().collect();
+    assert_eq!(lines.len() as i64, stored);
+    assert_eq!(ids.len(), lines.len(), "a row is in the export twice");
+    assert_eq!(trailer["rows"], stored);
+    assert_eq!(trailer["sha256"], digest(&lines).as_str());
+}

@@ -4,7 +4,6 @@
 use crate::common;
 
 use patient_administration_system::db::repositories::bed::BedRepository;
-use std::process::Command;
 
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
@@ -43,8 +42,7 @@ async fn a_second_run_changes_nothing_and_the_ward_has_its_three_beds() {
 fn the_binary_runs_twice_and_says_it_seeds_no_people() {
     let url = common::database_url().unwrap();
     for _ in 0..2 {
-        let out = Command::new(env!("CARGO_BIN_EXE_pas-seed"))
-            .env_clear()
+        let out = common::bare_command(env!("CARGO_BIN_EXE_pas-seed"))
             .env("DATABASE_URL", &url)
             .output()
             .expect("run pas-seed");
@@ -58,10 +56,20 @@ fn the_binary_runs_twice_and_says_it_seeds_no_people() {
 
 #[test]
 fn without_a_database_url_it_stops_with_a_message() {
-    let out = Command::new(env!("CARGO_BIN_EXE_pas-seed"))
-        .env_clear()
+    let out = common::bare_command(env!("CARGO_BIN_EXE_pas-seed"))
         .output()
         .expect("run pas-seed");
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("DATABASE_URL is required"));
+}
+
+#[test]
+fn with_no_database_to_reach_it_stops_with_a_message() {
+    let out = common::bare_command(env!("CARGO_BIN_EXE_pas-seed"))
+        .env("DATABASE_URL", "postgres://nobody:nothing@127.0.0.1:1/none")
+        .output()
+        .expect("run pas-seed");
+    assert_eq!(out.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("cannot connect to the database"), "{said}");
 }

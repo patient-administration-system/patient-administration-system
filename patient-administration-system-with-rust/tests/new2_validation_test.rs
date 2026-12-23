@@ -829,6 +829,9 @@ async fn a_patient_nobody_asked_is_sent_no_letter_without_a_reason() {
         let e = v.letter_sent(c, item, "Ms V", reason, &sys()).await;
         assert!(e.unwrap_err().to_string().contains("nobody has asked"));
     }
+    let long = "x".repeat(501);
+    let e = v.letter_sent(c, item, "Ms V", Some(&long), &sys()).await;
+    assert!(e.unwrap_err().to_string().contains("at most 500"));
     // With a reason it is sent, and the reason is kept.
     let reason = Some("no telephone number");
     v.letter_sent(c, item, "Ms V", reason, &sys())

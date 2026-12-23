@@ -25,7 +25,7 @@ Current state is generated, not written: [`spec/14-implementation-status.md`](sp
 | `patient-administration-system-mobile-app-with-kotlin/` | The Android patient app: Kotlin, Jetpack Compose, Lily for Kotlin. A JVM `core` module and an Android `app` (`./gradlew test`). Demo data only until NFR-35 holds |
 | `patient-administration-system-frontend/` | An Axum and axa server-rendered ops dashboard that runs in parallel to the SvelteKit UI. Has its own `AGENTS.md` |
 | `spec/` | The specification (numbered chapters plus `licenses/`, `rust-checked-arithmetic/`, `mobile-apps/`). **Single source of truth** for behaviour. FRs are in `06`, NFRs in `07` |
-| `tasks.md`, `plan.md` | Work queue and research. `tasks.md` is current; update it with every change |
+| `tasks.md`, `tasks-done.md`, `plan.md` | Work queue, what is finished, and research. `tasks.md` is current; update it with every change. `python3 scripts/archive-tasks.py` moves what is ticked to `tasks-done.md` |
 | `governance/` | Clinical safety, DPIA, data inventory (`personal-data-inventory.csv`), model cards, chaos testing, data routes |
 | `operations/` | Deployment, runbook, backup. Every switch an operator must know is in `runbook.md` |
 | `podman/` | Postgres 19, Keycloak 26.8, Redis 8 for development; realm in `podman/keycloak/pas-realm.json` |

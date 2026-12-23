@@ -1,6 +1,6 @@
 // FR-244: the aggregates-only role (auditing, reporting, regulatory and legal returns) sees one page, the
 // anonymous figures, and nothing else; the BFF tells the PAS to hold its calls to that role.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import AxeBuilder from "@axe-core/playwright";
 import { keycloakLogin } from "./support/login";
 import { MOCK_URL } from "./support/ports";

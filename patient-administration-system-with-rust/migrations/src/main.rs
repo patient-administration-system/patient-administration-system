@@ -116,9 +116,7 @@ async fn run(
     match asked.command {
         Command::Up => migration::up(&pool).await?,
         Command::Down(steps) => migration::down(&pool, steps).await?,
-        Command::Fresh => {
-            axa_postgres_sqlx::dangerously_recreate(&pool, &migration::MIGRATOR).await?;
-        }
+        Command::Fresh => migration::fresh(&pool).await?,
         Command::Status => {
             for m in migration::status(&pool).await? {
                 println!("{}", status_line(m.applied, m.version, &m.description));

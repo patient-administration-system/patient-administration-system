@@ -40,7 +40,7 @@
 
 ### (f) Assessing whether the measures work
 
-- **Project:** each requirement names its test; `scripts/check-nfr-tests.py` fails when a non-functional requirement has none; a local gate record is kept per commit; the weekly fuzz, mutation and load runs report in CI. Two weekly runs that had failed unnoticed for three weeks were found and fixed on 2026-12-12 (QUAL-18, PERF-2), which was itself a finding: nobody was told when a scheduled run failed. Since then the local gate ends by listing the last scheduled run of each workflow and warning when one failed (`scripts/check-scheduled-runs.sh`, `just scheduled`); that reaches whoever runs the gate, not an on-call person.
+- **Project:** each requirement names its test; `scripts/check-nfr-tests.py` fails when a non-functional requirement has none; a local gate record is kept per commit; the weekly fuzz, mutation and load runs report in CI. Two weekly runs that had failed unnoticed for three weeks were found and fixed on 2026-12-12 (QUAL-18, PERF-4), which was itself a finding: nobody was told when a scheduled run failed. Since then the local gate ends by listing the last scheduled run of each workflow and warning when one failed (`scripts/check-scheduled-runs.sh`, `just scheduled`); that reaches whoever runs the gate, not an on-call person.
 - **Deployer:** its own audits, and Article 32 and 33 supervision by the competent authority.
 - **Missing:** an outside assessment of any kind; an alert on a failed scheduled run that reaches someone who is not running the gate.
 

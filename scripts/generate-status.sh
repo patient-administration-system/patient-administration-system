@@ -23,7 +23,8 @@ ui_pages=$(files $UI/src/routes -name '+page.svelte')
 ui_unit=$(files $UI/tests/unit -name '*.test.ts')
 ui_e2e=$(files $UI/tests/e2e -name '*.spec.ts')
 locales=$(ls $UI/src/lib/messages 2>/dev/null | grep -c "\.json\$" || true)
-tasks_done=$(grep -cE '^- \[x\]' tasks.md || true)
+# Finished tasks move from tasks.md to tasks-done.md (scripts/archive-tasks.py); one just ticked is still in the first.
+tasks_done=$(cat tasks.md tasks-done.md | grep -cE '^- \[x\]' || true)
 tasks_open=$(grep -cE '^- \[ \]' tasks.md || true)
 frs=$(grep -cE '^\| FR-[0-9]+ ' spec/06-functional-requirements.md || true)
 nfrs=$(grep -cE '^\| NFR-[0-9]+ ' spec/07-non-functional-requirements.md || true)
@@ -33,7 +34,7 @@ untested=$(cat spec/06-functional-requirements.md spec/07-non-functional-require
 # if every task it cites is ticked, the row is stale (QUAL-5).
 python3 - <<'PY' || exit 1
 import re, sys
-tasks = open("tasks.md", encoding="utf-8").read()
+tasks = "\n".join(open(f, encoding="utf-8").read() for f in ("tasks.md", "tasks-done.md"))
 ticked = set(re.findall(r"^- \[x\] \*\*([A-Z]+-\d+)", tasks, re.M))
 opened = set(re.findall(r"^- \[ \] \*\*([A-Z]+-\d+)", tasks, re.M))
 bad = []

@@ -1,5 +1,5 @@
 // A page's calls to the PAS API carry its request id, so a failing page can be followed into the API's logs.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { keycloakLogin } from "./support/login";
 import { MOCK_URL } from "./support/ports";
 

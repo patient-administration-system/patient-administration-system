@@ -3,7 +3,6 @@
 
 use patient_administration_system::config::env::{Kind, VARS};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).expect("read_dir") {
@@ -103,9 +102,8 @@ fn every_accessor_name_is_registered_with_the_right_kind() {
 }
 
 fn start(env: &[(&str, &str)]) -> (bool, String) {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_patient-administration-system"));
-    cmd.env_clear()
-        .env("DATABASE_URL", "postgres://nobody:nothing@127.0.0.1:1/none");
+    let mut cmd = crate::common::bare_command(env!("CARGO_BIN_EXE_patient-administration-system"));
+    cmd.env("DATABASE_URL", "postgres://nobody:nothing@127.0.0.1:1/none");
     for (k, v) in env {
         cmd.env(k, v);
     }

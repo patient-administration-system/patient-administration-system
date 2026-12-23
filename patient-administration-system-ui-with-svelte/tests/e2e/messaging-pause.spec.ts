@@ -1,7 +1,7 @@
 // FR-248, SEC-9: an administrator pauses every outgoing message to patients from the reminders page, with a
 // reason, sees who paused them and when, and resumes them. Against the mock API, which keeps the pause as the
 // real one does; the server's own behaviour is tested in `tests/fr248_messaging_pause_test.rs`.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { keycloakLogin } from "./support/login";
 
 test.describe.configure({ mode: "serial" });

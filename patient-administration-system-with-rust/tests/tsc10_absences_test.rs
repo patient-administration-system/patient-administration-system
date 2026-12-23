@@ -519,3 +519,41 @@ async fn a_slot_freed_while_an_absence_is_recorded_is_closed_too() {
         assert_eq!(status(&db, s).await, "blocked_out", "round {round}");
     }
 }
+
+/// FND-69: one absence by its id, as a link to it opens.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn an_absence_is_read_by_its_id_and_an_unknown_one_is_not_found() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let start = day();
+    let made = AbsenceService::new(state.db.clone())
+        .record(
+            NewAbsence {
+                owner_kind: AbsentKind::Practitioner,
+                owner_id: Uuid::new_v4(),
+                starts_at: start,
+                ends_at: start + SignedDuration::from_hours(4),
+            },
+            "rota",
+            &ctx(),
+        )
+        .await
+        .unwrap();
+    let app = patient_administration_system::api::rest::router(state);
+    let read = async |id: Uuid| {
+        let req = Request::get(format!("/api/absences/{id}"))
+            .header("x-user-id", "rota")
+            .body(Body::empty())
+            .unwrap();
+        let r = app.clone().oneshot(req).await.unwrap();
+        let status = r.status();
+        let bytes = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        (status, body)
+    };
+    let (status, body) = read(made.id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["id"], made.id.to_string());
+    let (status, body) = read(Uuid::new_v4()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}

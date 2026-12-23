@@ -592,3 +592,43 @@ async fn a_discharge_records_the_end_and_cancelling_it_clears_the_end() {
     s.adt.cancel_discharge(adm, &clerk()).await.unwrap();
     assert_eq!(encounter_of(&s, adm).await.period_end, None);
 }
+
+/// FND-69: the state of a bed is changed only by someone who has seen it as it is, also while a patient is in it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_stale_change_to_an_occupied_bed_and_a_change_to_an_unknown_one_are_refused() {
+    let s = state().await;
+    let b = any_bed(&s).await;
+    let before = bed(&s, b).await.updated_at;
+    s.adt.admit(Uuid::new_v4(), b, &clerk()).await.unwrap();
+    let closed = BedStatus::OutOfService;
+    let stale = s
+        .resources
+        .set_bed_status_if_unchanged(b, closed, Some(before), &clerk())
+        .await;
+    assert!(
+        matches!(stale, Err(Error::PreconditionFailed(_))),
+        "{stale:?}"
+    );
+    assert!(!bed(&s, b).await.closure_pending);
+    let unknown = s
+        .resources
+        .set_bed_status_if_unchanged(Uuid::new_v4(), closed, None, &clerk())
+        .await;
+    assert!(matches!(unknown, Err(Error::NotFound(_))), "{unknown:?}");
+}
+
+/// A transfer for someone who is not admitted is refused, and says so without naming them.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_transfer_message_for_someone_not_admitted_is_refused() {
+    let s = state().await;
+    let tag = Uuid::new_v4().simple().to_string();
+    let p = place(&s.db, &tag[..8]).await;
+    let to = format!("{}^{}^{}", p.ward, p.room, &tag[..8]);
+    let ack = hl7(&s, "transfer", "ADT^A02", &tag, &to).await;
+    assert!(ack.contains("MSA|AE"), "{ack}");
+    assert!(ack.contains("no open admission for person"), "{ack}");
+    assert!(!ack.contains("Lovelace"), "{ack}");
+    assert_eq!(bed(&s, p.bed).await.status, BedStatus::Available);
+}

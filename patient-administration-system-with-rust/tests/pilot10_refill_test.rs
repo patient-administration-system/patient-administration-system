@@ -354,9 +354,9 @@ async fn the_http_endpoint_works_and_refuses_unknown_dimensions() {
     for r in &rs {
         refill(&s, r).await;
     }
-    // Two small cells of our own, so that suppression never has to hide a cell of ours as a second cell
-    // whatever else is in the database.
-    for n in [3, 2] {
+    // Two small cells of our own, together over k, so that suppression never has to hide the large one beside
+    // them, whatever else is in the database, and also when nothing else is.
+    for n in [9, 9] {
         for r in releases(&s, &format!("t{}", short()), n, 5).await {
             refill(&s, &r).await;
         }

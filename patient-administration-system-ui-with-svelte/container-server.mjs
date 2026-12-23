@@ -12,7 +12,7 @@ const host = process.env.HOST ?? "0.0.0.0";
 const port = Number(process.env.PORT ?? 3000);
 const fallback = (process.env.UI_PROTOCOL ?? "http").toLowerCase();
 
-http
+const server = http
   .createServer((req, res) => {
     if (!req.headers["x-forwarded-proto"]) req.headers["x-forwarded-proto"] = fallback;
     handler(req, res, () => {
@@ -21,3 +21,15 @@ http
     });
   })
   .listen(port, host, () => console.log(`Listening on http://${host}:${port}`));
+
+// In a container this is process 1, for which the kernel does nothing at a signal that is not handled: without this
+// every stop waited for the runtime to lose patience and kill it, mid-request. Finish what is under way, then end; a
+// request that takes longer than STOP_SECONDS is cut off (a container runtime usually allows 10).
+const STOP_SECONDS = 8;
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.once(signal, () => {
+    server.close(() => process.exit(0));
+    server.closeIdleConnections();
+    setTimeout(() => process.exit(0), STOP_SECONDS * 1000).unref();
+  });
+}

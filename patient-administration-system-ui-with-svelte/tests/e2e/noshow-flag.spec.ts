@@ -1,7 +1,7 @@
 // CAP-12: the front desk sees a support flag and the reasons for it beside an appointment, in words and with a
 // shape (never colour alone), and only on the appointment that has one. It is support: nothing else on the
 // page changes because of it.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import AxeBuilder from "@axe-core/playwright";
 import { keycloakLogin } from "./support/login";
 

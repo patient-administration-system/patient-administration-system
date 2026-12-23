@@ -229,6 +229,37 @@ mod tests {
     }
 
     #[test]
+    fn a_count_from_an_earlier_window_does_not_carry_over() {
+        let key = [9u8; 32];
+        let start = Instant::now();
+        let window = Duration::from_secs(60);
+        for _ in 0..3 {
+            record(key, window, start);
+        }
+        // Two changes that were let through together at the end of one window are both recorded in the next.
+        let later = start + Duration::from_secs(61);
+        record(key, window, later);
+        assert!(refused(key, 2, window, later).is_none(), "one so far");
+        record(key, window, later);
+        assert!(refused(key, 2, window, later).is_some(), "two");
+    }
+
+    #[test]
+    fn old_entries_are_dropped_when_there_are_many() {
+        let window = Duration::from_secs(60);
+        let start = Instant::now();
+        for n in 0..=u32::try_from(PRUNE_AT).unwrap() {
+            let mut key = [0xAA; 32];
+            key[..4].copy_from_slice(&n.to_be_bytes());
+            record(key, window, start);
+        }
+        assert!(counts().lock().unwrap().len() > PRUNE_AT);
+        let _ = refused([0xBB; 32], 1, window, start + Duration::from_secs(61));
+        let left = counts().lock().unwrap().len();
+        assert!(left < 100, "{left} left");
+    }
+
+    #[test]
     fn a_log_line_names_the_route_not_the_record() {
         assert_eq!(
             route_of(

@@ -1,6 +1,6 @@
 // NFR-4 / NFR-5 in a browser: the URL decides the language, the document says so, and Arabic
 // reads right to left.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 
 test("a bare URL gains the language the browser asks for", async ({ browser }) => {
   const context = await browser.newContext({ locale: "cy-GB", extraHTTPHeaders: { "accept-language": "cy" } });

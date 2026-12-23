@@ -1,6 +1,6 @@
 // CAL-1: the calendar names this month in the server's HTML, so it does not flash January 2000 on load and is right
 // for anyone without JavaScript. `page.request` shares the signed-in cookies and runs none of the page's script.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { keycloakLogin } from "./support/login";
 
 const thisMonth = new Intl.DateTimeFormat("en-001", { month: "long", year: "numeric", timeZone: "UTC" }).format(

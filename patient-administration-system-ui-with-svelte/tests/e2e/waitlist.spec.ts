@@ -3,7 +3,7 @@
 // which WCAG 2.5.3 (label in name) needs. 0.8.0 set an aria-label from the title alone, which hid the
 // subtitle and badge from a screen reader. This pins the fixed behaviour, so a downgrade or a
 // regression is caught here and not only by the axe audit.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { keycloakLogin } from "./support/login";
 
 test("each waitlist card is named by its title, subtitle and priority", async ({ page }) => {

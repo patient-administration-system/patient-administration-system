@@ -298,6 +298,33 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// The disclosure log names whom an event went to (OEMR-3): nobody twice, and nobody when it went nowhere.
+    #[test]
+    fn a_fan_out_names_each_receiver_once_and_a_discarded_event_has_none() {
+        let memory = || Arc::new(InMemoryEventPublisher::default()) as Arc<dyn EventPublisher>;
+        let both = CompositePublisher::new(vec![memory(), Arc::new(DiscardingPublisher), memory()]);
+        assert_eq!(
+            both.recipients("PatientCreated"),
+            ["in-memory test publisher"]
+        );
+        assert!(DiscardingPublisher.recipients("PatientCreated").is_empty());
+    }
+
+    /// The record of deliveries has a limit: the oldest is forgotten, and may then be sent again.
+    #[test]
+    fn the_record_of_deliveries_forgets_the_oldest() {
+        let mut d = Delivered::default();
+        let first = (uuid::Uuid::new_v4(), 0);
+        d.add(first);
+        d.add(first);
+        for _ in 0..DELIVERED_CAP {
+            assert!(d.has(first));
+            d.add((uuid::Uuid::new_v4(), 0));
+        }
+        assert!(!d.has(first));
+        assert_eq!((d.set.len(), d.order.len()), (DELIVERED_CAP, DELIVERED_CAP));
+    }
+
     #[tokio::test]
     async fn test_in_memory_publish_records_event() {
         let publisher = InMemoryEventPublisher::new();

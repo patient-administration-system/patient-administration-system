@@ -2,7 +2,7 @@
 // message: the keyboard alone, 320 CSS pixels wide (what 400% zoom of a 1280-pixel window gives, WCAG 1.4.10),
 // and WCAG 1.4.12 text spacing. A screen-reader pass and testing with disabled patients still need people.
 import { randomBytes } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./support/test";
 import { MOCK_URL } from "./support/ports";
 
 const token = (prefix = "") => prefix + randomBytes(32).toString("hex").slice(prefix.length);

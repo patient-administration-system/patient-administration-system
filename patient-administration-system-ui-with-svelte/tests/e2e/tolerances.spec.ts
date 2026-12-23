@@ -1,5 +1,5 @@
 // Tolerances: each measure in red, amber or green, with a mark and a word as well as a colour.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import AxeBuilder from "@axe-core/playwright";
 import { keycloakLogin } from "./support/login";
 import { MOCK_URL } from "./support/ports";

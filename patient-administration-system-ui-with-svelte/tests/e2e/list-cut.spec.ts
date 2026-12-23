@@ -1,5 +1,5 @@
 // NFR-23: a page says when the list it shows is not the whole list, in every locale.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { LOCALES } from "../../src/lib/locales";
 import { keycloakLogin } from "./support/login";
 import { MOCK_URL } from "./support/ports";

@@ -203,7 +203,7 @@ pub async fn health(State(state): State<AppState>) -> HandlerResult {
         .check(state.person_client.as_ref(), state.worker_client.as_ref())
         .await;
     // The outbox and the job records are read at the same time, each in one statement, so under load the
-    // check waits for a pooled connection twice (the ping, then these), not five times in turn (PERF-2).
+    // check waits for a pooled connection twice (the ping, then these), not five times in turn (PERF-4).
     let (outbox, stale_jobs) =
         tokio::join!(outbox_health(&state, db_ok), stale_jobs(&state, db_ok));
     let mllp = crate::hl7v2::listener::listener_state();

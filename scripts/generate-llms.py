@@ -41,7 +41,8 @@ SECTIONS = [
         ("Documentation map", "docs/index.md", "Where to read, by what you came to do"),
         ("Duties and rights", "docs/duties-and-rights/index.md", "Who may write, share, see and remove a health record, patient or provider, in 71 countries and territories, with sources by region; not legal advice, unreviewed."),
         ("Decision records", "docs/decisions/index.md", "Why it is built this way: seven short records"),
-        ("Tasks", "tasks.md", "The live work queue: what is done, with its evidence, and what is not"),
+        ("Tasks", "tasks.md", "The live work queue: what is not done"),
+        ("Finished tasks", "tasks-done.md", "What is done, with the check that showed it"),
         ("Plan", "plan.md", "Research and reasoning behind the tasks"),
     ]),
     ("Specification", [

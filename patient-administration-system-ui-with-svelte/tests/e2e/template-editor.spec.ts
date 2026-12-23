@@ -1,7 +1,7 @@
 // FR-6: an administrator edits a message template in Lily's record editor. Against the mock API, which keeps the
 // template and refuses a save with an old version (412), as the real one does (OFH-11).
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./support/test";
 import { keycloakLogin } from "./support/login";
 import { AXE_TAGS } from "./support/a11y-routes";
 import { MOCK_URL } from "./support/ports";

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Did the last scheduled run of each workflow pass? (QUAL-18, PERF-2, EU-5 (f))
+# Did the last scheduled run of each workflow pass? (QUAL-18, PERF-4, EU-5 (f))
 #
 # The weekly fuzz, mutation and load runs report only on GitHub, and nobody is told when one fails: from 21 November
 # to 6 December 2026 the mutation and load runs failed every week and nobody noticed. This prints the latest scheduled
