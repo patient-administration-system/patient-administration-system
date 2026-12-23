@@ -9,8 +9,6 @@
 //! nowhere else: that is the list a held patient is never on.
 
 use jiff::Timestamp;
-use jiff::civil::Date;
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -21,68 +19,7 @@ use crate::error::{Error, Result};
 use crate::paging::Rows;
 use crate::validation::named_person;
 
-/// The longest reason that is kept.
-pub const MAX_REASON_CHARS: usize = 500;
-
-crate::string_enum! {
-    /// A class of records in the retention schedule that a person can decide about. The audit log is not one: it is
-    /// append-only (NFR-46).
-    pub enum RecordClass {
-        Record = "record",
-        Billing = "billing",
-        Message = "message",
-    }
-}
-
-crate::string_enum! {
-    /// What was decided.
-    pub enum Decision {
-        Keep = "keep",
-        Dispose = "dispose",
-    }
-}
-
-/// A hold on one patient's records. Live until `released_at` is set.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RecordHold {
-    pub id: Uuid,
-    pub person_id: Uuid,
-    pub reason: String,
-    pub placed_by: String,
-    #[schema(value_type = String, format = DateTime)]
-    pub placed_at: Timestamp,
-    #[schema(required = true)]
-    pub released_by: Option<String>,
-    #[schema(required = true, value_type = Option<String>, format = DateTime)]
-    pub released_at: Option<Timestamp>,
-    #[schema(required = true)]
-    pub release_reason: Option<String>,
-}
-
-/// A decision about one class of a patient's records, as it was made.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct Disposition {
-    pub id: Uuid,
-    pub person_id: Uuid,
-    pub record_class: RecordClass,
-    pub decision: Decision,
-    /// The decision covers records up to and including this date.
-    #[schema(value_type = String, format = Date)]
-    pub cutoff: Date,
-    pub reason: String,
-    pub decided_by: String,
-    #[schema(value_type = String, format = DateTime)]
-    pub decided_at: Timestamp,
-}
-
-/// What a person decides.
-#[derive(Debug, Clone)]
-pub struct NewDisposition {
-    pub record_class: RecordClass,
-    pub decision: Decision,
-    pub cutoff: Date,
-    pub reason: String,
-}
+pub use patient_administration_system_domain::retention::*;
 
 const HOLD_COLS: &str =
     "id, person_id, reason, placed_by, placed_at, released_by, released_at, release_reason";
@@ -113,17 +50,6 @@ fn disposition_of(r: &Row) -> Result<Disposition> {
         decided_by: r.col("decided_by")?,
         decided_at: r.col("decided_at")?,
     })
-}
-
-/// A reason, trimmed: 1 to [`MAX_REASON_CHARS`] characters.
-fn reason_of(text: &str) -> Result<String> {
-    let text = text.trim();
-    if text.is_empty() || text.chars().count() > MAX_REASON_CHARS {
-        return Err(Error::validation(format!(
-            "reason must be 1 to {MAX_REASON_CHARS} characters"
-        )));
-    }
-    Ok(text.to_string())
 }
 
 /// The signed-in person a change is recorded under. A caller with no identity is refused.
@@ -274,9 +200,7 @@ pub async fn decide(
     ctx: &UserContext,
 ) -> Result<Disposition> {
     let (by, reason) = (actor(ctx)?, reason_of(&new.reason)?);
-    if new.cutoff > at.to_zoned_datetime(jiff::tz::TimeZone::UTC).date() {
-        return Err(Error::validation("cutoff may not be in the future"));
-    }
+    check_cutoff(new.cutoff, at)?;
     let txn = db.begin_txn().await?;
     lock(&txn, person).await?;
     if new.decision == Decision::Dispose && held(&txn, person).await? {
@@ -366,16 +290,6 @@ pub async fn cleared<C: Conn>(db: &C, rows: Rows) -> Result<Vec<Disposition>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_reason_is_trimmed_and_checked_at_each_limit() {
-        assert_eq!(reason_of("  inquiry ").unwrap(), "inquiry");
-        assert!(reason_of(&"é".repeat(MAX_REASON_CHARS)).is_ok());
-        for bad in ["", " \n ", &"x".repeat(MAX_REASON_CHARS + 1)] {
-            let e = reason_of(bad).unwrap_err().to_string();
-            assert!(e.contains("1 to 500 characters"), "{e}");
-        }
-    }
 
     #[test]
     fn a_caller_with_no_identity_is_refused() {

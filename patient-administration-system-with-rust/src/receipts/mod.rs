@@ -13,56 +13,14 @@
 
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Pool, Stmt, Transact};
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use patient_administration_system_domain::arith::in_range;
-use serde::Serialize;
 use uuid::Uuid;
 
 use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::{Error, Result};
 
-crate::string_enum! {
-    /// What a carrier said about a message, as `message_receipts.event` stores it (QUAL-28).
-    pub enum ReceiptEvent {
-        Delivered = "delivered",
-        Bounced = "bounced",
-        Replied = "replied",
-    }
-}
-
-/// The carrier name a returned paper letter is recorded under (TSC-8).
-pub const POST_CARRIER: &str = "post";
-
-/// How long to wait after `failed_attempts` failed attempts before trying again: 5 minutes, then 15, an hour,
-/// four hours, twelve; longer than that is "give up" (see `reminders::MAX_FAILED_ATTEMPTS`).
-pub fn retry_delay(failed_attempts: i64) -> SignedDuration {
-    match failed_attempts {
-        i64::MIN..=0 => SignedDuration::ZERO,
-        1 => SignedDuration::from_mins(5),
-        2 => SignedDuration::from_mins(15),
-        3 => SignedDuration::from_hours(1),
-        4 => SignedDuration::from_hours(4),
-        _ => SignedDuration::from_hours(12),
-    }
-}
-
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct Receipt {
-    pub letter_id: Uuid,
-    pub event: ReceiptEvent,
-    /// True when this receipt had been stored before and nothing changed.
-    pub duplicate: bool,
-}
-
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct ContactProblem {
-    pub person_id: Uuid,
-    pub bounces: i64,
-    pub last_bounce_at: Timestamp,
-    pub last_channel: String,
-    #[schema(required = true)]
-    pub last_reason: Option<String>,
-}
+pub use patient_administration_system_domain::receipts::*;
 
 pub struct ReceiptService {
     db: Pool,
@@ -128,17 +86,7 @@ impl ReceiptService {
         let event: ReceiptEvent = event
             .parse()
             .map_err(|_| Error::validation("event must be delivered, bounced or replied"))?;
-        let (carrier, receipt_id) = (carrier.trim(), receipt_id.trim());
-        if carrier.is_empty() || receipt_id.is_empty() || receipt_id.chars().count() > 200 {
-            return Err(Error::validation(
-                "carrier and a receipt_id of at most 200 characters are required",
-            ));
-        }
-        if detail.is_some_and(|d| d.chars().count() > 200 || d.chars().any(char::is_control)) {
-            return Err(Error::validation(
-                "detail is a short reason code of at most 200 characters",
-            ));
-        }
+        let (carrier, receipt_id) = check_report(carrier, receipt_id, detail)?;
         // The receipt, the letter's change and the audit row are one transaction (audit PA-07): if any of them
         // fails nothing is kept, so the carrier's retry of the same receipt finds no row and applies it again.
         // The letter row is locked first, so two copies of one report arriving together are applied once.
@@ -246,9 +194,7 @@ impl ReceiptService {
             resolved_by,
             "a contact problem is resolved by a named person (resolved_by)",
         )?;
-        if note.is_some_and(|n| n.chars().count() > 200) {
-            return Err(Error::validation("note must be at most 200 characters"));
-        }
+        check_note(note)?;
         // The resolution and its audit row together: a resolution nobody can account for is not kept, and the
         // patient stays on the list (audit PA-07).
         let txn = self.db.begin_txn().await?;
@@ -297,29 +243,9 @@ impl ReceiptService {
     }
 }
 
-/// One thing the carrier said about a letter or message, oldest first (`GET /api/letters/{id}/receipts`).
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct LetterReceipt {
-    pub event: ReceiptEvent,
-    pub carrier: String,
-    #[schema(required = true)]
-    pub detail: Option<String>,
-    pub occurred_at: Timestamp,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_the_retry_delay_grows_and_levels_off() {
-        let secs: Vec<i64> = (0..=7).map(|n| retry_delay(n).as_secs()).collect();
-        assert_eq!(secs, vec![0, 300, 900, 3600, 14400, 43200, 43200, 43200]);
-        assert!(
-            secs.windows(2).all(|w| w[0] <= w[1]),
-            "never shorter than before"
-        );
-    }
 
     #[tokio::test]
     async fn record_rejects_control_characters_in_detail_before_db() {

@@ -45,14 +45,14 @@ A change under one of these paths (relative to `patient-administration-system-wi
 |---|---|
 | H-01 | `src/communication/templates.rs`, `src/communication/reminders.rs`, `domain/src/communication/templates.rs`, `domain/src/communication/reminders.rs`, `domain/src/communication/reminders/wording.rs`, `src/scheduling/` |
 | H-02 | `src/communication/reminders.rs`, `src/communication/ladder.rs`, `domain/src/communication/reminders.rs`, `domain/src/communication/ladder.rs`, `domain/src/communication/consent.rs` |
-| H-03 | `src/communication/reminders.rs`, `src/communication/sender.rs`, `domain/src/communication/contact_points.rs`, `src/receipts/` |
-| H-04 | `src/contact/`, `src/communication/sender.rs` |
+| H-03 | `src/communication/reminders.rs`, `src/communication/sender.rs`, `domain/src/communication/contact_points.rs`, `src/receipts/` and `domain/src/receipts.rs` |
+| H-04 | `src/contact/` and `domain/src/contact.rs`, `src/communication/sender.rs` |
 | H-05 | `src/follow_up/` |
 | H-06 | `src/follow_up/`, `src/waitlist/`, `src/waits/` |
 | H-07 | `src/adt/`, `src/resources/`, `src/db/repositories/bed.rs`, `src/api/rest/concurrency.rs` |
 | H-08 | `src/writeback/`, `src/inbound/` and `domain/src/inbound/`, `src/reply_links/` |
 | H-09 | `src/api/rest/upstream_proxy/webhooks.rs`, `src/upstream/` |
-| H-10 | `src/noshow/` and `domain/src/noshow/`, `src/standby/` and `domain/src/standby.rs`, `src/rebooking/` |
+| H-10 | `src/noshow/` and `domain/src/noshow/`, `src/standby/` and `domain/src/standby.rs`, `src/rebooking/` and `domain/src/rebooking.rs` |
 | H-13 | `src/noshow/` and `domain/src/noshow/` (the model) |
 | H-11 | `src/streaming/`, `src/db/repositories/outbox.rs` |
 | H-12 | `src/identity/`, `src/proxy/`, `src/writeback/`, `src/virtual_visits/` |

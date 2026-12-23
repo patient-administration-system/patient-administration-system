@@ -30,6 +30,8 @@
     )
 )]
 
+pub mod absences;
+pub mod adjustments;
 pub mod analytics;
 pub mod arith;
 pub mod calendar;
@@ -48,9 +50,15 @@ pub mod jsonx;
 pub mod list_validation;
 pub mod models;
 pub mod noshow;
+pub mod pifu;
 pub mod privacy;
+pub mod rebooking;
+pub mod receipts;
 pub mod referrals;
+pub mod reports;
+pub mod retention;
 pub mod standby;
+pub mod support;
 pub mod suspicions;
 pub mod time;
 pub mod tolerance;

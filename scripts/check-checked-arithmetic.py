@@ -26,9 +26,11 @@ ENF5_CHECKED = re.compile(
 )
 # RCA-ENF-2: `unwrap_or_default` is banned; a declared fallback is `unwrap_or(<value>)` with an RCA-DECL-1 comment.
 ENF2 = re.compile(r"\.unwrap_or_default\b")
+# Up to the end of the statement, and never past the end of an item (a brace at the start of a line).
+WITHIN = r"(?:(?!\n\})[^;])*?"
 ENF7 = [
-    re.compile(r"\.parse(::<[^>]+>)?\(\)[^;]*?\.(ok\(\)|unwrap_or|unwrap_or_default|unwrap_or_else)\b", re.S),
-    re.compile(r"(env::var|var_os|get|get_param|query)\([^;]*?\.ok\(\)[^;]*?\.(unwrap_or|unwrap_or_default|unwrap_or_else)\b", re.S),
+    re.compile(r"\.parse(::<[^>]+>)?\(\)" + WITHIN + r"\.(ok\(\)|unwrap_or|unwrap_or_default|unwrap_or_else)\b", re.S),
+    re.compile(r"(env::var|var_os|get|get_param|query)\(" + WITHIN + r"\.ok\(\)" + WITHIN + r"\.(unwrap_or|unwrap_or_default|unwrap_or_else)\b", re.S),
 ]
 ANNOTATION = "RCA-IN-3: absent only"
 
