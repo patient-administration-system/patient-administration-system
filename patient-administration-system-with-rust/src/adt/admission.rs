@@ -85,12 +85,7 @@ impl AdtService {
         OutboxRepository::publish(
             txn,
             "EncounterAdmitted",
-            &serde_json::json!({
-                "encounter_id": enc.id,
-                "person_id": person_id,
-                "bed_id": bed_id,
-                "admission_id": adm.id,
-            }),
+            &Self::stay_event(&enc, adm.id, Some(bed_id)),
         )
         .await?;
 
@@ -373,7 +368,7 @@ impl AdtService {
                     // Move the encounter to Cancelled. This goes through the
                     // regular state machine — Planned/Arrived/InProgress/
                     // OnLeave all permit a transition to Cancelled.
-                    EncounterRepository::set_status(
+                    let enc = EncounterRepository::set_status(
                         txn,
                         adm.encounter_id,
                         EncounterStatus::Cancelled,
@@ -390,11 +385,7 @@ impl AdtService {
                         &ctx_clone,
                     )
                     .await?;
-                    let mut payload = serde_json::json!({
-                        "admission_id": admission_id,
-                        "encounter_id": adm.encounter_id,
-                        "bed_id": freed_bed_id,
-                    });
+                    let mut payload = Self::stay_event(&enc, admission_id, freed_bed_id);
                     if let Some(r) = reason_for_txn.as_deref() {
                         json_set(
                             &mut payload,

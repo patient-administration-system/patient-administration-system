@@ -113,7 +113,7 @@ fn or<'a>(value: &'a str, fallback: &'a str) -> &'a str {
 
 /// The ACK for `inbound`, with `code` and an optional reason in MSA-3.
 pub fn ack_to(inbound: &Inbound, code: AckCode, text: Option<&str>) -> String {
-    let now = Timestamp::now().strftime("%Y%m%d%H%M%S").to_string();
+    let now = Timestamp::now().strftime("%Y%m%d%H%M%S+0000").to_string();
     let message_type = if inbound.event.is_empty() {
         "ACK".to_string()
     } else {

@@ -296,37 +296,13 @@ async fn a_discharge_is_cancelled_only_into_a_free_bed_and_only_when_there_is_on
     let bed = a_bed(&state.db).await;
     let first = state.adt.admit(Uuid::new_v4(), bed, &ctx).await.unwrap();
 
-    // Still in the bed: there is no discharge, and the bed is taken.
-    let e = state
-        .adt
-        .cancel_discharge(first.admission.id, &ctx)
-        .await
-        .unwrap_err();
-    assert!(e.to_string().contains("cannot reinstate"), "{e}");
-
-    // The bed is free but the admission was never discharged.
-    state
-        .db
-        .run(Stmt::new(
-            "UPDATE beds SET status = 'available' WHERE id = $1",
-            [bed.into()],
-        ))
-        .await
-        .unwrap();
+    // Still in the bed: there is no discharge to cancel.
     let e = state
         .adt
         .cancel_discharge(first.admission.id, &ctx)
         .await
         .unwrap_err();
     assert!(e.to_string().contains("no discharge to cancel"), "{e}");
-    state
-        .db
-        .run(Stmt::new(
-            "UPDATE beds SET status = 'occupied' WHERE id = $1",
-            [bed.into()],
-        ))
-        .await
-        .unwrap();
 
     // Discharged, and someone else now has the bed.
     state.adt.discharge(first.admission.id, &ctx).await.unwrap();
@@ -339,10 +315,13 @@ async fn a_discharge_is_cancelled_only_into_a_free_bed_and_only_when_there_is_on
         .await
         .unwrap();
     state.adt.admit(Uuid::new_v4(), bed, &ctx).await.unwrap();
-    let e = state
-        .adt
-        .cancel_discharge(first.admission.id, &ctx)
-        .await
-        .unwrap_err();
-    assert!(e.to_string().contains("cannot reinstate"), "{e}");
+    // Twice: the first refusal leaves the discharge as it was.
+    for _ in 0..2 {
+        let e = state
+            .adt
+            .cancel_discharge(first.admission.id, &ctx)
+            .await
+            .unwrap_err();
+        assert!(e.to_string().contains("cannot reinstate"), "{e}");
+    }
 }

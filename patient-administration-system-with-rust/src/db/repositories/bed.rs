@@ -3,6 +3,7 @@
 //! Owns the `beds` table. Provides `select_for_update` for the ADT service
 //! to lock a bed inside an admit/transfer transaction.
 
+use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Stmt, Table};
 use uuid::Uuid;
 
@@ -64,6 +65,28 @@ impl BedRepository {
             ));
         }
         found.pop().map(from_model).transpose()
+    }
+
+    /// Where a bed is, as an outbound message names it (PV1-3).
+    pub async fn location_of<C: Conn>(conn: &C, id: Uuid) -> Result<Option<BedLocation>> {
+        let row = conn
+            .one(Stmt::new(
+                "SELECT b.code AS bed, r.code AS room, w.code AS ward, f.code AS facility FROM beds b \
+                 LEFT JOIN rooms r ON r.id = b.room_id \
+                 LEFT JOIN wards w ON w.id = r.ward_id \
+                 LEFT JOIN facilities f ON f.id = w.facility_id WHERE b.id = $1",
+                [id.into()],
+            ))
+            .await?;
+        row.map(|row| {
+            Ok(BedLocation {
+                ward: row.col("ward")?,
+                room: row.col("room")?,
+                bed: row.col("bed")?,
+                facility: row.col("facility")?,
+            })
+        })
+        .transpose()
     }
 
     /// Whether a patient is in this bed now.

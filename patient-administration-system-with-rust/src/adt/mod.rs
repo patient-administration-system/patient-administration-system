@@ -77,6 +77,32 @@ impl AdtService {
         Ok(())
     }
 
+    /// The payload of an event about a stay in a bed. All of them name the same patient, so the outbox delivers one
+    /// stay's events in order (NFR-32), and all name the encounter, which the HL7 v2 publisher needs. `bed_id` is where
+    /// the patient is after the event, or was last when it ends the stay.
+    pub(super) fn stay_event(
+        enc: &Encounter,
+        admission_id: Uuid,
+        bed_id: Option<Uuid>,
+    ) -> serde_json::Value {
+        serde_json::json!({
+            "encounter_id": enc.id,
+            "person_id": enc.person_id,
+            "admission_id": admission_id,
+            "bed_id": bed_id,
+        })
+    }
+
+    /// The encounter of an admission.
+    pub(super) async fn encounter_of(
+        txn: &crate::db::sql::Txn,
+        adm: &Admission,
+    ) -> Result<Encounter> {
+        EncounterRepository::find_by_id(txn, adm.encounter_id)
+            .await?
+            .ok_or_else(|| Error::not_found(format!("encounter {}", adm.encounter_id)))
+    }
+
     /// The patient has left `bed_id`: free it for cleaning, or close it if it was waiting to close (FR-266), which is
     /// audited and announced as any other closure.
     pub(super) async fn vacate_bed(

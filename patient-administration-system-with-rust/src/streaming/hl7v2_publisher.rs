@@ -34,7 +34,7 @@ use tokio::time::timeout;
 use uuid::Uuid;
 
 use crate::db::repositories::appointment::AppointmentRepository;
-use crate::db::repositories::bed::BedRepository;
+use crate::db::repositories::bed::{BedLocation, BedRepository};
 use crate::db::repositories::encounter::EncounterRepository;
 use crate::hl7v2::encode::{EncodeContext, ReferralRef, encode_adt, encode_siu_for_referral};
 use crate::hl7v2::mllp;
@@ -167,9 +167,11 @@ impl Hl7v2MllpPublisher {
         let enc = EncounterRepository::find_by_id(&self.db, encounter_id)
             .await?
             .ok_or_else(|| Error::Streaming(format!("encounter {encounter_id} not found")))?;
-        let bed = match extract_uuid(&event.payload, "bed_id") {
-            Some(bid) => BedRepository::find_by_id(&self.db, bid).await?,
-            None => None,
+        let at = self.location(event, "bed_id").await?;
+        // Where a transferred patient came from (PV1-6).
+        let before = match trigger {
+            "A02" => self.location(event, "from_bed_id").await?,
+            _ => None,
         };
         let person = pc.get(enc.person_id, ctx).await?;
         let enc_ctx = EncodeContext {
@@ -179,7 +181,21 @@ impl Hl7v2MllpPublisher {
             control_id,
             now,
         };
-        Ok(Some(encode_adt(enc_ctx, &person, &enc, bed.as_ref())))
+        Ok(Some(encode_adt(
+            enc_ctx,
+            &person,
+            &enc,
+            at.as_ref(),
+            before.as_ref(),
+        )))
+    }
+
+    /// The location of the bed the event names under `key`, if it names one.
+    async fn location(&self, event: &DomainEvent, key: &str) -> Result<Option<BedLocation>> {
+        match extract_uuid(&event.payload, key) {
+            Some(id) => BedRepository::location_of(&self.db, id).await,
+            None => Ok(None),
+        }
     }
 
     async fn siu(

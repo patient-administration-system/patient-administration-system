@@ -122,10 +122,8 @@ impl AdtService {
                         &ctx_clone,
                     )
                     .await?;
-                    let mut payload = serde_json::json!({
-                        "admission_id": admission_id,
-                        "encounter_id": enc.id,
-                    });
+                    let bed = AdmissionRepository::find_active_by_encounter(txn, enc.id).await?;
+                    let mut payload = Self::stay_event(&enc, admission_id, bed.map(|ba| ba.bed_id));
                     if let Some(s) = source_for_txn.as_deref() {
                         json_set(
                             &mut payload,

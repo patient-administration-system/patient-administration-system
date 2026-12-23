@@ -19,6 +19,7 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::{Segment, encode_message, message, segment};
+use crate::db::repositories::bed::BedLocation;
 use crate::models::appointment::AppointmentStatus;
 use crate::models::encounter::{Encounter, EncounterClass, EncounterStatus};
 use crate::models::facility::Bed;
@@ -28,9 +29,19 @@ const PROCESSING_ID: &str = "P";
 const VERSION_ID: &str = "2.5";
 const DEFAULT_FAC: &str = "FAC";
 
-/// Format a timestamp as HL7 `YYYYMMDDHHMMSS` in UTC.
+/// Format a timestamp as HL7 `YYYYMMDDHHMMSS±HHMM`: local time in `PAS_TIMEZONE`, with its offset so that no receiver
+/// has to guess (FR-264). In UTC, `+0000`, while no zone is set.
 pub fn fmt_ts(t: Timestamp) -> String {
-    t.strftime("%Y%m%d%H%M%S").to_string()
+    fmt_ts_in(
+        t,
+        crate::inbound::messages::timezone().unwrap_or(jiff::tz::TimeZone::UTC),
+    )
+}
+
+fn fmt_ts_in(t: Timestamp, zone: jiff::tz::TimeZone) -> String {
+    t.to_zoned_datetime(zone)
+        .strftime("%Y%m%d%H%M%S%z")
+        .to_string()
 }
 
 /// Build MSH for an outbound message. `msg_type` is the family
@@ -185,26 +196,37 @@ pub fn build_pid(person: &crate::upstream::Person) -> Segment {
     )
 }
 
+/// A bed as an HL7 v2 `PL`. A part that is not known is left empty.
+fn encode_location(at: &BedLocation) -> String {
+    let part = |p: &Option<String>| p.as_deref().map(esc).unwrap_or(String::new());
+    let mut text = format!("{}^{}^{}", part(&at.ward), part(&at.room), esc(&at.bed));
+    if at.facility.is_some() {
+        text = format!("{text}^{}", part(&at.facility));
+    }
+    text
+}
+
 /// Build PV1 for an encounter + optional bed assignment.
 /// PV1-2 is the patient class (I/O/E/P). PV1-3 is the assigned
-/// location coded as `WARD^ROOM^BED` (only `BED` is reliable here
-/// because the PAS schema only knows the bed code; ward + room
-/// are blank and EMRs are expected to resolve them via bed lookup).
+/// location, `WARD^ROOM^BED^FACILITY`: a bed code alone is not unique (FR-263).
+/// PV1-6 is the location before it, for a transfer.
 /// PV1-19 is the visit id, set to the encounter id stringified.
 /// PV1-44 is when the stay began, PV1-45 when it ended (only once it has).
-pub fn build_pv1(enc: &Encounter, bed: Option<&Bed>) -> Segment {
+pub fn build_pv1(
+    enc: &Encounter,
+    at: Option<&BedLocation>,
+    before: Option<&BedLocation>,
+) -> Segment {
     let class = class_to_pv1_2(enc.class);
     // RCA-DECL-1: no bed is written as no location (PV1-3).
-    let location = bed
-        .map(|b| format!("^^{}", esc(&b.code)))
-        .unwrap_or(String::new());
+    let location = |at: Option<&BedLocation>| at.map(encode_location).unwrap_or(String::new());
     let mut fields = vec![
         "1".into(),
         class.into(),
-        location,
+        location(at),
         String::new(),
         String::new(),
-        String::new(),
+        location(before),
         String::new(),
         String::new(),
         String::new(),
@@ -240,7 +262,7 @@ pub fn build_pv1(enc: &Encounter, bed: Option<&Bed>) -> Segment {
 
 /// SCH segment for an appointment. Populates SCH-1 (placer appt id),
 /// SCH-2 (filler appt id, also the appointment uuid), SCH-7 (reason),
-/// SCH-11 (appointment timing range), SCH-25 (status).
+/// SCH-9 and SCH-10 (length), SCH-11 (start and end), SCH-25 (status).
 pub fn build_sch(appt: &crate::models::appointment::Appointment) -> Segment {
     build_sch_for_referral(appt, None)
 }
@@ -265,12 +287,16 @@ pub fn build_sch_for_referral(
     let appt_id = appt.id.to_string();
     // RCA-DECL-1: no reason is written blank.
     let reason = appt.reason.as_deref().map(esc).unwrap_or(String::new());
+    // A `TQ`: the start is its fourth component and the end its fifth (FND-116).
     let timing = format!(
-        "{}^{}^^{}",
+        "^^^{}^{}",
         fmt_ts(appt.start_datetime),
         fmt_ts(appt.end_datetime),
-        appt_status_to_str(appt.status),
     );
+    let minutes = appt
+        .end_datetime
+        .duration_since(appt.start_datetime)
+        .as_mins();
     let status = appt_status_to_str(appt.status).to_string();
     segment(
         "SCH",
@@ -283,8 +309,8 @@ pub fn build_sch_for_referral(
             String::new(),
             reason,
             String::new(),
-            String::new(),
-            String::new(),
+            minutes.to_string(),
+            "min".into(),
             timing,
             String::new(),
             String::new(),
@@ -357,7 +383,8 @@ pub fn encode_adt(
     ctx: EncodeContext<'_>,
     person: &crate::upstream::Person,
     enc: &Encounter,
-    bed: Option<&Bed>,
+    at: Option<&BedLocation>,
+    before: Option<&BedLocation>,
 ) -> String {
     let msh = build_msh(
         ctx.sender,
@@ -369,7 +396,7 @@ pub fn encode_adt(
     );
     let evn = build_evn(ctx.trigger, ctx.now);
     let pid = build_pid(person);
-    let pv1 = build_pv1(enc, bed);
+    let pv1 = build_pv1(enc, at, before);
     encode_message(&message(vec![msh, evn, pid, pv1]))
 }
 
@@ -593,9 +620,40 @@ mod tests {
     }
 
     #[test]
-    fn test_fmt_ts_pads_to_14_chars() {
-        let t = at(2026, 1, 2, 3, 4, 5);
-        assert_eq!(fmt_ts(t), "20260102030405");
+    fn an_outbound_time_is_local_and_carries_its_offset() {
+        let zone = |name: &str| jiff::tz::TimeZone::get(name).unwrap();
+        let (winter, summer) = (at(2026, 1, 2, 3, 4, 5), at(2026, 7, 1, 8, 30, 0));
+        for (t, name, want) in [
+            (winter, "Europe/London", "20260102030405+0000"),
+            (summer, "Europe/London", "20260701093000+0100"),
+            (summer, "America/New_York", "20260701043000-0400"),
+            (summer, "Asia/Kolkata", "20260701140000+0530"),
+        ] {
+            assert_eq!(fmt_ts_in(t, zone(name)), want);
+        }
+        // The zone the tests run in (`.cargo/config.toml`).
+        assert_eq!(
+            fmt_ts(summer),
+            fmt_ts_in(summer, crate::inbound::messages::timezone().unwrap())
+        );
+    }
+
+    /// FND-116: SCH-11 is a `TQ`, whose fourth component is the start. What we send, we can read.
+    #[test]
+    fn an_outbound_appointment_time_is_where_a_receiver_looks_for_it() {
+        let appt = crate::models::appointment::Appointment::new(
+            Uuid::new_v4(),
+            at(2026, 7, 1, 8, 30, 0),
+            at(2026, 7, 1, 9, 15, 0),
+        );
+        let wire = encode_message(&message(vec![build_sch(&appt)]));
+        let msg = crate::hl7v2::parse_message(&format!(
+            "MSH|^~\\&|PAS|F|EMR|F|20260701||SIU^S12|X|P|2.5\r{wire}"
+        ))
+        .unwrap();
+        let read = crate::hl7v2::pid_translation::parse_sch(msg.segment("SCH").unwrap());
+        assert_eq!(read.start, Some(appt.start_datetime));
+        assert_eq!(read.duration_minutes, Some(45));
     }
 
     #[test]
@@ -610,7 +668,9 @@ mod tests {
         );
         let wire = encode_message(&message(vec![s]));
         assert!(
-            wire.starts_with("MSH|^~\\&|PAS|FAC|EMR|FAC|20260531120000||ADT^A01|OUT-1|P|2.5\r")
+            wire.starts_with(
+                "MSH|^~\\&|PAS|FAC|EMR|FAC|20260531130000+0100||ADT^A01|OUT-1|P|2.5\r"
+            )
         );
     }
 
@@ -633,7 +693,7 @@ mod tests {
     fn test_build_evn_shape() {
         let s = build_evn("A01", at(2026, 5, 31, 12, 0, 0));
         let wire = encode_message(&message(vec![s]));
-        assert!(wire.starts_with("EVN|A01|20260531120000"));
+        assert!(wire.starts_with("EVN|A01|20260531130000+0100"));
     }
 
     #[test]
@@ -679,10 +739,22 @@ mod tests {
     #[test]
     fn test_build_pv1_includes_bed_code_and_class() {
         let enc = Encounter::new(Uuid::new_v4(), EncounterClass::Inpatient);
-        let bed = Bed::new(Uuid::new_v4(), "Bed 1".into(), "B-101".into());
-        let s = build_pv1(&enc, Some(&bed));
+        let at = |ward: Option<&str>, facility: Option<&str>, bed: &str| BedLocation {
+            ward: ward.map(str::to_string),
+            room: ward.map(|_| "R&1".to_string()),
+            bed: bed.into(),
+            facility: facility.map(str::to_string),
+        };
+        let s = build_pv1(&enc, Some(&at(None, None, "B-101")), None);
         let wire = encode_message(&message(vec![s]));
         assert!(wire.starts_with("PV1|1|I|^^B-101|"));
+        // Every part known, and where the patient was before.
+        let (now, before) = (at(Some("W1"), Some("F"), "2"), at(Some("W1"), None, "1"));
+        let wire = encode_message(&message(vec![build_pv1(&enc, Some(&now), Some(&before))]));
+        assert!(
+            wire.starts_with("PV1|1|I|W1^R\\T\\1^2^F|||W1^R\\T\\1^1|"),
+            "{wire}"
+        );
     }
 
     fn ctx<'a>(trigger: &'a str, control_id: &'a str, now: Timestamp) -> EncodeContext<'a> {
@@ -699,15 +771,21 @@ mod tests {
     fn test_encode_adt_a01_round_trip() {
         let person = sample_person();
         let enc = Encounter::new(Uuid::new_v4(), EncounterClass::Inpatient);
-        let bed = Bed::new(Uuid::new_v4(), "Bed".into(), "B-1".into());
+        let bed = BedLocation {
+            ward: None,
+            room: None,
+            bed: "B-1".into(),
+            facility: None,
+        };
         let wire = encode_adt(
             ctx("A01", "OUT-42", at(2026, 5, 31, 12, 0, 0)),
             &person,
             &enc,
             Some(&bed),
+            None,
         );
         assert!(wire.contains("|ADT^A01|OUT-42|P|2.5\r"));
-        assert!(wire.contains("EVN|A01|20260531120000"));
+        assert!(wire.contains("EVN|A01|20260531130000+0100"));
         assert!(wire.contains("PID|1|"));
         assert!(wire.contains("PV1|1|I|^^B-1|"));
     }
@@ -723,12 +801,13 @@ mod tests {
             &person,
             &enc,
             None,
+            None,
         );
         assert!(wire.contains("|ADT^A03|OUT-7|P|2.5\r"));
         assert!(wire.contains("\rPV1|1|I||"));
         assert_eq!(
             pv1_times(&wire),
-            (fmt_ts(enc.period_start), "20260531180000".into())
+            (fmt_ts(enc.period_start), "20260531190000+0100".into())
         );
     }
 
@@ -755,10 +834,11 @@ mod tests {
                 &sample_person(),
                 &enc,
                 None,
+                None,
             );
             assert_eq!(
                 pv1_times(&wire),
-                ("20260531090000".into(), String::new()),
+                ("20260531100000+0100".into(), String::new()),
                 "{status:?}"
             );
         }

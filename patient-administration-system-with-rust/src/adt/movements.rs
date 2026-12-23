@@ -79,16 +79,11 @@ impl AdtService {
                         &ctx_clone,
                     )
                     .await?;
-                    OutboxRepository::publish(
-                        txn,
-                        "EncounterTransferred",
-                        &serde_json::json!({
-                            "admission_id": admission_id,
-                            "from_bed_id": old_bed_id,
-                            "to_bed_id": new_bed_id,
-                        }),
-                    )
-                    .await?;
+                    let enc = Self::encounter_of(txn, &adm).await?;
+                    let mut payload = Self::stay_event(&enc, admission_id, Some(new_bed_id));
+                    json_set(&mut payload, "from_bed_id", serde_json::json!(old_bed_id));
+                    json_set(&mut payload, "to_bed_id", serde_json::json!(new_bed_id));
+                    OutboxRepository::publish(txn, "EncounterTransferred", &payload).await?;
 
                     Ok(t)
                 })
@@ -462,12 +457,10 @@ impl AdtService {
                         &ctx_clone,
                     )
                     .await?;
-                    let mut payload = serde_json::json!({
-                        "admission_id": admission_id,
-                        "encounter_id": adm.encounter_id,
-                        "from_bed_id": from_bed_id,
-                        "to_bed_id": to_bed_id,
-                    });
+                    let enc = Self::encounter_of(txn, &adm).await?;
+                    let mut payload = Self::stay_event(&enc, admission_id, Some(from_bed_id));
+                    json_set(&mut payload, "from_bed_id", serde_json::json!(from_bed_id));
+                    json_set(&mut payload, "to_bed_id", serde_json::json!(to_bed_id));
                     if let Some(s) = source_for_txn.as_deref() {
                         json_set(&mut payload, "source", serde_json::Value::String(s.to_string()));
                     }

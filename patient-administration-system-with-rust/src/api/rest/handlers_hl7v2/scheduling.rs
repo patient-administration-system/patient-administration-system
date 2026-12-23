@@ -5,6 +5,10 @@ use crate::db::repositories::appointment::AppointmentRepository;
 use crate::db::repositories::placer_id::{MAX_ISSUER, MAX_VALUE, PlacerId, PlacerIdRepository};
 use crate::db::sql::Transact;
 
+/// The AE for a message with no usable start (FR-264).
+const NO_START: &str =
+    "SCH-11 (start datetime) is required, as a time that exists on the day the clocks change";
+
 /// The sender's own id for the appointment (SCH-1), with its issuer: the OID or the name in the field, or the
 /// sending application and facility when it names neither (FR-259).
 fn placer_of(r: &ResolvedHeader) -> Result<Option<PlacerId>, crate::Error> {
@@ -84,7 +88,7 @@ pub async fn schedule_book(
         None => return ae(&r.inbound, "SCH segment missing"),
     };
     let Some(start) = sch.start else {
-        return ae(&r.inbound, "SCH-11 (start datetime) is required");
+        return ae(&r.inbound, NO_START);
     };
     let duration = sch.duration_minutes.unwrap_or(30);
     let Ok(end) = crate::time::plus(start, jiff::SignedDuration::from_mins(i64::from(duration)))
@@ -183,7 +187,7 @@ pub async fn schedule_reschedule(
         Err(e) => return ae(&r.inbound, &client_text(&e)),
     };
     let Some(start) = sch.start else {
-        return ae(&r.inbound, "SCH-11 (start datetime) is required");
+        return ae(&r.inbound, NO_START);
     };
     let duration = sch.duration_minutes.unwrap_or(30);
     let Ok(end) = crate::time::plus(start, jiff::SignedDuration::from_mins(i64::from(duration)))

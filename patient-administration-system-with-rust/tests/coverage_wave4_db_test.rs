@@ -1179,7 +1179,7 @@ async fn adt_movements_mismatched_bed_no_ba_and_hl7_adt_errors_edge_cases() {
             .is_err()
     );
 
-    // HL7 ADT A21 twice -> 2nd fails (adt_changes.rs 404); A07 with OutOfService bed -> fails (188); A11 with OutOfService bed -> fails (269).
+    // HL7 ADT A21 twice -> 2nd fails (adt_changes.rs 404); A07 with an OutOfService bed is taken, because a bed's state never stops a patient leaving (FR-266); A11 after it fails, because the patient is no longer an inpatient.
     let up_ctx = UpstreamUserContext {
         user_id: Some("test".into()),
         user_ip: None,
@@ -1217,16 +1217,21 @@ async fn adt_movements_mismatched_bed_no_ba_and_hl7_adt_errors_edge_cases() {
     BedRepository::set_status_unchecked(&state.db, b4.id, BedStatus::OutOfService)
         .await
         .unwrap();
-    for (ctrl, kind, path) in [
-        ("A07E", "ADT^A07", "/api/hl7/v2/change-to-outpatient"),
-        ("A11E", "ADT^A11", "/api/hl7/v2/cancel-admit"),
+    for (ctrl, kind, path, code) in [
+        (
+            "A07E",
+            "ADT^A07",
+            "/api/hl7/v2/change-to-outpatient",
+            "MSA|AA|",
+        ),
+        ("A11E", "ADT^A11", "/api/hl7/v2/cancel-admit", "MSA|AE|"),
     ] {
         let msg = format!(
             "MSH|^~\\&|SYS|FAC|PAS|FAC|20270501120100||{kind}|{ctrl}-{tag}|P|2.5\r\
              PID|1||{mrn}^^^HOSP||Hill^Sam||19850505|M\r"
         );
         let (_, ack) = call_hl7(&app, path, &msg).await;
-        assert!(ack.contains("MSA|AE|"), "{ctrl}: {ack}");
+        assert!(ack.contains(code), "{ctrl}: {ack}");
     }
 }
 

@@ -308,16 +308,24 @@ pub fn parse_ft1(ft1: &Segment) -> crate::Result<Ft1> {
     })
 }
 
-/// Parse `YYYYMMDDHHMMSS[±HHMM]` (or shorter `YYYYMMDDHHMM[±HHMM]` / `YYYYMMDD`) into
-/// a UTC [`jiff::Timestamp`]. Honours explicit HL7 timezone offsets instead of stripping them,
-/// and returns `None` on malformed date, time, or offset values.
+/// Read `YYYYMMDDHHMMSS[.S…][±HHMM]`, or the shorter `YYYYMMDDHHMM[±HHMM]` and `YYYYMMDD`. With no offset it is local
+/// time, in `PAS_TIMEZONE` (FR-264). `None` for what cannot be read, and for a local time that does not exist because
+/// the clocks go forward over it; one that the clocks repeat is the earlier.
 pub fn parse_hl7_datetime(raw: &str) -> Option<jiff::Timestamp> {
-    use jiff::civil::{Date, DateTime, Time};
     let raw = raw.trim();
     // NFR-42: "now" is the instant the message was received.
     if crate::entry_time::is_now(raw) {
         return Some(crate::entry_time::received());
     }
+    parse_datetime_in(raw, || crate::inbound::messages::timezone().ok())
+}
+
+/// [`parse_hl7_datetime`] with the zone of a time that has no offset.
+fn parse_datetime_in(
+    raw: &str,
+    local: impl FnOnce() -> Option<jiff::tz::TimeZone>,
+) -> Option<jiff::Timestamp> {
+    use jiff::civil::{Date, DateTime, Time};
     if raw.is_empty() || !raw.is_ascii() {
         return None;
     }
@@ -342,10 +350,25 @@ pub fn parse_hl7_datetime(raw: &str) -> Option<jiff::Timestamp> {
                 .checked_mul(3600)?
                 .checked_add(mins.checked_mul(60)?)?
                 .checked_mul(sign)?;
-            (base, jiff::tz::Offset::from_seconds(secs).ok()?)
+            (base, Some(jiff::tz::Offset::from_seconds(secs).ok()?))
         }
-        None => (raw, jiff::tz::Offset::UTC),
+        None => (raw, None),
     };
+    // Tenths to ten-thousandths of a second may follow the seconds.
+    let (s, nanos) = match s.split_once('.') {
+        None => (s, 0),
+        Some((whole, part))
+            if whole.len() == 14
+                && (1..=4).contains(&part.len())
+                && part.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            (whole, format!("{part:0<9}").parse::<i32>().ok()?)
+        }
+        Some(_) => return None,
+    };
+    if !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
     let num = |a: usize, b: usize| s.get(a..b)?.parse::<i16>().ok();
     let small = |a: usize, b: usize| i8::try_from(num(a, b)?).ok();
     let (hour, minute, second) = match s.len() {
@@ -355,8 +378,17 @@ pub fn parse_hl7_datetime(raw: &str) -> Option<jiff::Timestamp> {
         _ => return None,
     };
     let date = Date::new(num(0, 4)?, small(4, 6)?, small(6, 8)?).ok()?;
-    let time = Time::new(hour, minute, second, 0).ok()?;
-    offset.to_timestamp(DateTime::from_parts(date, time)).ok()
+    let time = Time::new(hour, minute, second, nanos).ok()?;
+    let at = DateTime::from_parts(date, time);
+    if let Some(offset) = offset {
+        return offset.to_timestamp(at).ok();
+    }
+    let found = local()?.to_ambiguous_timestamp(at);
+    // A date alone is the start of that day, which some zones' clocks skip (Beirut, Cairo).
+    if s.len() != 8 && matches!(found.offset(), jiff::tz::AmbiguousOffset::Gap { .. }) {
+        return None;
+    }
+    found.compatible().ok()
 }
 
 /// Parsed SCH (Schedule Activity Information) segment fields the PAS
@@ -811,6 +843,45 @@ mod tests {
         assert_eq!(extract_bed_code_from_pv1(&pv1).as_deref(), Some("BED1"));
     }
 
+    /// FR-264, on both days the clocks change in Great Britain in 2027 (28 March and 31 October).
+    #[test]
+    fn a_time_with_no_offset_is_local_and_the_clock_changes_are_decided() {
+        let london = || jiff::tz::TimeZone::get("Europe/London").ok();
+        let read = |raw: &str| parse_datetime_in(raw, london).map(|t| t.to_string());
+        for (raw, utc) in [
+            ("202707010930", "2027-07-01T08:30:00Z"),
+            ("20270701093000", "2027-07-01T08:30:00Z"),
+            ("202712010930", "2027-12-01T09:30:00Z"),
+            ("20270701", "2027-06-30T23:00:00Z"),
+            // Its own offset wins.
+            ("202707010930+0000", "2027-07-01T09:30:00Z"),
+            ("202707010930-0500", "2027-07-01T14:30:00Z"),
+            // Fractions of a second.
+            ("20270701093000.5", "2027-07-01T08:30:00.5Z"),
+            ("20270701093000.1234+0100", "2027-07-01T08:30:00.1234Z"),
+            // Either side of the hour that does not exist, and the hour that comes twice: the first.
+            ("202703280059", "2027-03-28T00:59:00Z"),
+            ("202703280200", "2027-03-28T01:00:00Z"),
+            ("202710310130", "2027-10-31T00:30:00Z"),
+            ("202710310200", "2027-10-31T02:00:00Z"),
+        ] {
+            assert_eq!(read(raw).as_deref(), Some(utc), "{raw}");
+        }
+        for raw in [
+            "202703280100",
+            "20270328013000",
+            "20270701093000.",
+            "20270701093000.12345",
+            "202707010930.5",
+            "20270701093000.5x",
+        ] {
+            assert_eq!(read(raw), None, "{raw}");
+        }
+        // With no zone, a time with no offset is not guessed.
+        assert!(parse_datetime_in("202707010930", || None).is_none());
+        assert!(parse_datetime_in("202707010930+0100", || None).is_some());
+    }
+
     #[test]
     fn every_part_of_pv1_3_is_read_and_a_missing_part_is_none() {
         let read = |field: &str| extract_bed_location_from_pv1(&seg("PV1", &["1", "I", field]));
@@ -891,6 +962,7 @@ mod tests {
         );
         assert!(parse_hl7_datetime("20260701100000+9900").is_none());
         assert!(parse_hl7_datetime("20260701100000+01").is_none());
+        assert!(parse_hl7_datetime("2026070110:000+0100").is_none());
         let pid = seg(
             "PID",
             &["1", "", "MRN1", "", "Name^Given", "", "💥🔥ñ💥🔥ñ"],
