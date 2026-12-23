@@ -1,8 +1,8 @@
 #
 # Multi-stage production build for the PAS server.
 #
-# Stage 1 (builder): compiles the `patient-administration-system` and `pas-token-issuer` binaries in
-# release mode. The build context is the WORKSPACE ROOT, so the image is built from the root `Cargo.lock`
+# Stage 1 (builder): compiles the `patient-administration-system`, `pas-token-issuer` and `pas-migrate` binaries
+# in release mode. The build context is the WORKSPACE ROOT, so the image is built from the root `Cargo.lock`
 # (the one CI tests) with `--locked`, and from the toolchain pinned in `rust-toolchain.toml` (QUAL-3):
 #
 #   podman build --format docker -f patient-administration-system-with-rust/Containerfile -t pas-server .
@@ -36,10 +36,10 @@ COPY patient-administration-system-with-rust ./patient-administration-system-wit
 COPY patient-administration-system-frontend ./patient-administration-system-frontend
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/app/target \
-    cargo build --release --locked -p patient-administration-system \
-        --bin patient-administration-system --bin pas-token-issuer \
+    cargo build --release --locked -p patient-administration-system -p patient-administration-system-migrations \
+        --bin patient-administration-system --bin pas-token-issuer --bin pas-migrate \
     && mkdir -p /out \
-    && cp target/release/patient-administration-system target/release/pas-token-issuer /out/
+    && cp target/release/patient-administration-system target/release/pas-token-issuer target/release/pas-migrate /out/
 
 FROM docker.io/library/debian:trixie-slim AS runtime
 # Provenance labels. The release workflow passes the version it verified against the tag, the server crate's
@@ -65,6 +65,8 @@ WORKDIR /app
 COPY --from=builder /out/patient-administration-system /usr/local/bin/pas
 # The token issuer ships in the same image so one image can run both roles (see operations/deployment.md).
 COPY --from=builder /out/pas-token-issuer /usr/local/bin/pas-token-issuer
+# The migrations of this very version: `--entrypoint pas-migrate <image> up` (FND-65).
+COPY --from=builder /out/pas-migrate /usr/local/bin/pas-migrate
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD curl -fsS http://localhost:8080/api/health || exit 1

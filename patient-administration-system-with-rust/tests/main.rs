@@ -67,6 +67,7 @@ mod fnd27_character_sets_test;
 mod fnd28_audit_or_nothing_test;
 mod fnd2_local_time_test;
 mod fnd3_beds_test;
+mod fnd42_scale_test;
 mod fnd7_moves_test;
 mod fr247_audit_actor_test;
 mod fr248_messaging_pause_test;

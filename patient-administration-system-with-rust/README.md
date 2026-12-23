@@ -564,8 +564,9 @@ Migrations live as a nested crate at `migrations/` with a thin CLI binary `pas-m
 # All subcommands honour DATABASE_URL from .env or the environment.
 (cd migrations && cargo run --bin pas-migrate -- up)        # apply pending
 (cd migrations && cargo run --bin pas-migrate -- status)    # show state
+(cd migrations && cargo run --bin pas-migrate -- down)      # revert the newest; `down 3` three, `down all` all
 (cd migrations && cargo run --bin pas-migrate -- fresh)     # drop + re-apply
-(cd migrations && cargo run --bin pas-migrate -- down)      # revert all
+# Outside development, `down` and `fresh` are refused without `--database NAME`.
 ```
 
 Migrations are SQL files in `migrations/sql/`, an `.up.sql` and a `.down.sql` each (a single `.sql` when forward-only); the count is in [`spec/14-implementation-status.md`](../spec/14-implementation-status.md). Repeated child collections are stored inline as `JSONB` columns rather than as separate tables.

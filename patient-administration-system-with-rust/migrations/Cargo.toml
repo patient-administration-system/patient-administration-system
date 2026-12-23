@@ -20,6 +20,8 @@ name = "pas-migrate"
 path = "src/main.rs"
 
 [dependencies]
+# The same order of lookup as the server (`APP_ENV`), so the guard on `down` and `fresh` cannot drift from it (FND-43).
+axa-environment = "0.2.1"
 axa-postgres-sqlx = "0.2.2"
 sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-aws-lc-rs", "migrate", "macros"] }
 # Not named in the code: sqlx builds its own TLS from this crate's default provider, and prefer-post-quantum puts

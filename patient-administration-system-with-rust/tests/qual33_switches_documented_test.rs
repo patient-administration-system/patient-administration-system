@@ -1,6 +1,7 @@
-//! QUAL-33: every `PAS_*` switch the server reads is documented for operators. No database needed.
+//! QUAL-33, FND-64: every setting the server reads is documented for operators. No database needed.
 //!
-//! The switches are the `"PAS_…"` string literals in `src/` outside unit tests; the operator documents are
+//! The settings are the string literals in `src/`, outside unit tests, that are written like one: capitals with an
+//! underscore (`"PAS_…"`, `"PERSON_SERVICE_WEBHOOK_SECRET"`); the operator documents are
 //! `operations/deployment.md` and `operations/runbook.md`. A new switch fails this test until it is
 //! written down there.
 
@@ -22,23 +23,32 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Every `"PAS_NAME"` literal: a quote, `PAS_`, upper-case letters, digits or underscores, a quote.
+/// Written like a setting, and not one: Cargo sets it while the server is built.
+const NOT_SETTINGS: [&str; 1] = ["CARGO_PKG_VERSION"];
+
+/// Every `"SOME_NAME"` literal: a quote, a capital, capitals, digits or underscores with at least one underscore, a
+/// quote.
 fn switches(text: &str) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
-    for (i, _) in text.match_indices("\"PAS_") {
+    for (i, _) in text.match_indices('"') {
         let rest = &text[i + 1..];
         let end = rest
             .find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
             .unwrap_or(rest.len());
-        if rest[end..].starts_with('"') {
-            found.insert(rest[..end].to_string());
+        let name = &rest[..end];
+        if rest[end..].starts_with('"')
+            && name.starts_with(|c: char| c.is_ascii_uppercase())
+            && name.contains('_')
+            && !NOT_SETTINGS.contains(&name)
+        {
+            found.insert(name.to_string());
         }
     }
     found
 }
 
 #[test]
-fn every_pas_switch_in_the_server_is_in_the_operations_documents() {
+fn every_setting_the_server_reads_is_in_the_operations_documents() {
     let mut files = Vec::new();
     rust_files(&crate_dir().join("src"), &mut files);
     rust_files(&crate_dir().join("domain/src"), &mut files);
@@ -61,7 +71,20 @@ fn every_pas_switch_in_the_server_is_in_the_operations_documents() {
         .iter()
         .map(|d| std::fs::read_to_string(ops.join(d)).unwrap())
         .collect::<String>();
-    let missing: Vec<_> = used.iter().filter(|s| !docs.contains(s.as_str())).collect();
+    // The names the identity services need, so that a change to the scanner cannot lose them unseen (FND-64).
+    for name in ["PERSON_SERVICE_WEBHOOK_SECRET", "WORKER_SERVICE_TOKEN"] {
+        assert!(used.contains(name), "{name} was not found in the code");
+    }
+    // In backticks, whole: `PAS_HOLD` is not documented by `PAS_HOLD_MINUTES`. `=` begins a value, and `<` the rest of
+    // a name that the operator chooses.
+    let missing: Vec<_> = used
+        .iter()
+        .filter(|s| {
+            !docs.contains(&format!("`{s}`"))
+                && !docs.contains(&format!("`{s}="))
+                && !docs.contains(&format!("`{s}<"))
+        })
+        .collect();
     assert!(
         missing.is_empty(),
         "undocumented switches (add them to operations/deployment.md): {missing:?}"
@@ -70,6 +93,10 @@ fn every_pas_switch_in_the_server_is_in_the_operations_documents() {
 
 #[test]
 fn the_scanner_takes_whole_quoted_names_only() {
-    let found = switches(r#"env("PAS_A_1") "PAS_B" PAS_C "PAS_lower" "PAS_D.x""#);
-    assert_eq!(found.into_iter().collect::<Vec<_>>(), ["PAS_A_1", "PAS_B"]);
+    let found =
+        switches(r#"env("PAS_A_1") "PAS_B" PAS_C "PAS_lower" "PAS_D.x" "OTHER_NAME" "GET" "_X""#);
+    assert_eq!(
+        found.into_iter().collect::<Vec<_>>(),
+        ["OTHER_NAME", "PAS_A_1", "PAS_B"]
+    );
 }

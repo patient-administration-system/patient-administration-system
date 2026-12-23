@@ -92,6 +92,8 @@ def jobs_of(workflow: str) -> dict[str, dict]:
             "needs": [n.strip() for n in needs.group(1).split(",")] if needs else [],
             "writes": any(w in block for w in WRITES),
             "gated": "release-gate.py" in block,
+            "waits": bool(re.search(r"release-gate\.py --sha [^\n]*--wait [1-9]", block)),
+            "asks_itself": "check-runs" in block or "/status" in block,
         }
     return jobs
 
@@ -124,6 +126,12 @@ def graph_problems(workflow: str) -> list[str]:
     for name in gates:
         if jobs[name]["writes"]:
             problems.append(f"the gate job {name} must only read")
+        if not jobs[name]["waits"]:
+            problems.append(f"the gate job {name} does not wait for a run that has not ended")
+    # A second check that asks once fails a release whose CI is still running (FND-66).
+    for name, job in jobs.items():
+        if job["asks_itself"]:
+            problems.append(f"{name} looks up the checks itself: leave that to release-gate.py, which waits")
     return problems
 
 
@@ -177,6 +185,10 @@ def self_test() -> int:
          real.replace("needs: [verify, deny, sbom, gate]", "needs: [verify, deny, sbom]"), False),
         ("a publisher that skips the SBOMs is caught",
          real.replace("needs: [verify, deny, sbom, gate]", "needs: [verify, deny, gate]"), False),
+        ("a gate that does not wait is caught", real.replace(" --wait 3600", ""), False),
+        ("a job that asks for the checks itself, once, is caught",
+         real.replace('          git fetch origin main\n',
+                      '          git fetch origin main\n          gh api "repos/$REPO/commits/$SHA/check-runs"\n'), False),
     ]:
         problems = graph_problems(text)
         ok = (not problems) == want_ok and text != (None if want_ok else real)

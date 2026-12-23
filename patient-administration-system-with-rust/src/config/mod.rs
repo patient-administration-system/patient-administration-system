@@ -203,7 +203,7 @@ impl Config {
                     .filter(|x| !x.is_empty())
                     .collect::<Vec<_>>()
             })
-            // RCA-DECL-1: unset CORS_ORIGINS allows no origin.
+            // RCA-DECL-1: unset names no origin, and the server then allows any, with a warning (`cors_layer` in `main`).
             .unwrap_or(Vec::new());
         let hl7v2_mllp_bind = env::text("HL7V2_MLLP_BIND");
         let hl7v2_outbound_peer = env::text("HL7V2_OUTBOUND_PEER");

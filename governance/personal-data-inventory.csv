@@ -739,6 +739,7 @@ subscriptions,status,none,"Not personal data (structure, status, timestamps, pla
 subscriptions,created_by,staff-identifier,Attribute work to a staff member held by worker-service,record
 subscriptions,created_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 subscriptions,ended_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+subscriptions,queued_to,none,"Not personal data (structure, status, timestamps, places, templates)",record
 subscription_deliveries,id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 subscription_deliveries,subscription_id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 subscription_deliveries,outbox_event_id,none,"Not personal data (structure, status, timestamps, places, templates)",record

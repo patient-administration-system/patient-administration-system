@@ -42,7 +42,7 @@ while IFS= read -r path; do
     patient-administration-system-*/CHANGELOG.md)
       l_docs=true ;;
     # Scripts that exercise the Rust server/FHIR/load suite.
-    scripts/validate-fhir.sh | scripts/load-test.sh | scripts/demo-test.sh)
+    scripts/validate-fhir.sh | scripts/load-test.sh | scripts/demo-test.sh | scripts/container-test.sh)
       rust=true
       l_rust=true
       l_docs=true
@@ -68,7 +68,7 @@ while IFS= read -r path; do
     governance/personal-data-inventory.csv | governance/retention-schedule.md | \
     governance/national-assumptions-baseline.csv | governance/cryptography-inventory.md | \
     governance/crypto-inventory.csv | spec/locales.md | \
-    operations/deployment.md | operations/runbook.md | operations/alerts/* | \
+    operations/* | \
     LICENSE.md | LICENSES/* | SECURITY.md)
       rust=true
       l_rust=true
@@ -132,7 +132,7 @@ while IFS= read -r path; do
       kotlin=true
       l_kotlin=true ;;
     # Documents and config that no build or project test reads: docs checks them.
-    *.md | spec/* | agents/* | docs/* | governance/* | operations/* | podman/* | examples/* | \
+    *.md | spec/* | agents/* | docs/* | governance/* | podman/* | examples/* | \
     llms.txt | llms.json | CITATION.cff | CODEOWNERS | .markdownlint* | lychee.toml)
       l_docs=true ;;
     # justfile, workflows, or any unknown path sets everything.

@@ -2,6 +2,9 @@
 {% if breaches | length == 0 %}
   <div class="alert" role="status">No active pathways exceeding their breach threshold.</div>
 {% else %}
+  {% if total > breaches | length %}
+  <p>The {{ breaches | length }} longest of {{ total }} pathways past their breach threshold.</p>
+  {% endif %}
   <table class="data-table" aria-label="RTT breaches">
     <thead class="data-table-head">
       <tr class="data-table-row">

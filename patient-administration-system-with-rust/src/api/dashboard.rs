@@ -5,7 +5,7 @@
 //! panel live:
 //!
 //! - `GET /dashboard/wards`    → ward occupancy table
-//! - `GET /dashboard/breaches` → RTT breach table
+//! - `GET /dashboard/breaches` → RTT breach table (the longest, and how many there are)
 //! - `GET /dashboard/outbox`   → unpublished-event count
 //! - `GET /dashboard/audit`    → last 10 audit rows
 //!
@@ -50,7 +50,7 @@ struct WardRow {
     other: usize,
 }
 
-#[derive(serde::Serialize)]
+#[derive(Clone, serde::Serialize)]
 struct BreachRow {
     target_service: String,
     /// First 8 chars of the patient UUID — enough for an operator to spot a
@@ -73,7 +73,7 @@ struct AuditRow {
 /// on a poll).
 pub async fn dashboard_page(State(state): State<AppState>) -> Html<String> {
     let wards = collect_wards(&state).await;
-    let breaches = collect_breaches(&state).await;
+    let breaches = current_breaches(&state).await;
     let unpublished = collect_unpublished(&state).await;
     let audit = collect_audit(&state).await;
 
@@ -107,7 +107,7 @@ pub async fn dashboard_wards(State(state): State<AppState>) -> Html<String> {
 
 /// `GET /dashboard/breaches` — HTMX fragment: RTT breach panel body only.
 pub async fn dashboard_breaches(State(state): State<AppState>) -> Html<String> {
-    let breaches = collect_breaches(&state).await;
+    let breaches = current_breaches(&state).await;
     Html(render_or_error(TEMPLATE_BREACHES, &breaches_ctx(&breaches)))
 }
 
@@ -165,7 +165,36 @@ async fn collect_wards(state: &AppState) -> Vec<WardRow> {
     rows
 }
 
-async fn collect_breaches(state: &AppState) -> Vec<BreachRow> {
+/// How many of the longest breaches the panel lists, under the number of them all.
+const BREACHES_SHOWN: usize = 20;
+
+/// The pathways past their threshold: how many, and the longest of them.
+#[derive(Clone, Default)]
+struct Breaches {
+    total: usize,
+    worst: Vec<BreachRow>,
+}
+
+/// The last figures and when they were read. Every open browser asks every [`REFRESH_SECONDS`]; they share one read of
+/// the waiting list in that time (FND-44).
+#[derive(Default)]
+pub struct BreachCache(tokio::sync::Mutex<Option<(tokio::time::Instant, Breaches)>>);
+
+/// The breaches, at most [`REFRESH_SECONDS`] old. Those who ask while they are being read wait for that read.
+async fn current_breaches(state: &AppState) -> Breaches {
+    let mut last = state.breach_cache.0.lock().await;
+    if let Some((read, breaches)) = last.as_ref()
+        && read.elapsed().as_secs() < u64::from(REFRESH_SECONDS)
+    {
+        return breaches.clone();
+    }
+    let breaches = collect_breaches(state).await;
+    *last = Some((tokio::time::Instant::now(), breaches.clone()));
+    breaches
+}
+
+/// Two reads, however long the waiting list is: the open pathways, and all their events (QUAL-31).
+async fn collect_breaches(state: &AppState) -> Breaches {
     use crate::db::entities::rtt_pathway;
     use crate::db::repositories::rtt::RttRepository;
 
@@ -180,17 +209,21 @@ async fn collect_breaches(state: &AppState) -> Vec<BreachRow> {
             tracing::error!(error = %e, "dashboard: RTT pathways could not be read");
             Vec::new()
         });
+    let ids: Vec<Uuid> = pathways.iter().map(|p| p.id).collect();
+    let all_events = RttRepository::events_for_pathways(&state.db, &ids)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::error!(error = %e, "dashboard: RTT events could not be read");
+            std::collections::HashMap::new()
+        });
     let now = jiff::Timestamp::now();
     let mut out = Vec::new();
     for p in pathways {
-        let events = match RttRepository::list_events_for_pathway(&state.db, p.id).await {
-            Ok(v) => v,
-            Err(_) => continue,
-        };
-        let weeks = compute_active_weeks(&events, now);
+        let events = all_events.get(&p.id).map_or(&[][..], Vec::as_slice);
+        let weeks = compute_active_weeks(events, now);
         // RCA-DECL-1: a negative threshold is read as none; `max(0)` leaves no other failure.
         let threshold = u32::try_from(p.breach_weeks.max(0)).unwrap_or(0);
-        if breaches(&events, now, threshold) {
+        if breaches(events, now, threshold) {
             out.push(BreachRow {
                 target_service: p.target_service,
                 person_id_short: short_uuid(p.person_id),
@@ -200,7 +233,9 @@ async fn collect_breaches(state: &AppState) -> Vec<BreachRow> {
         }
     }
     out.sort_by_key(|b| std::cmp::Reverse(b.weeks_waiting));
-    out
+    let total = out.len();
+    out.truncate(BREACHES_SHOWN);
+    Breaches { total, worst: out }
 }
 
 async fn collect_unpublished(state: &AppState) -> usize {
@@ -237,9 +272,10 @@ fn wards_ctx(wards: &[WardRow]) -> Context {
     ctx
 }
 
-fn breaches_ctx(breaches: &[BreachRow]) -> Context {
+fn breaches_ctx(breaches: &Breaches) -> Context {
     let mut ctx = Context::new();
-    ctx.insert("breaches", breaches);
+    ctx.insert("breaches", &breaches.worst);
+    ctx.insert("total", &breaches.total);
     ctx
 }
 
@@ -310,7 +346,7 @@ mod tests {
 
     #[test]
     fn test_breaches_fragment_empty_state() {
-        let html = render_or_error(TEMPLATE_BREACHES, &breaches_ctx(&[]));
+        let html = render_or_error(TEMPLATE_BREACHES, &breaches_ctx(&Breaches::default()));
         assert!(html.contains("No active pathways"));
     }
 
@@ -322,7 +358,18 @@ mod tests {
             weeks_waiting: 24,
             breach_weeks: 18,
         }];
-        let html = render_or_error(TEMPLATE_BREACHES, &breaches_ctx(&rows));
+        let shown = Breaches {
+            total: 1,
+            worst: rows,
+        };
+        let html = render_or_error(TEMPLATE_BREACHES, &breaches_ctx(&shown));
+        assert!(!html.contains("longest"), "all of them are shown");
+        let more = Breaches {
+            total: 1287,
+            ..shown.clone()
+        };
+        let more = render_or_error(TEMPLATE_BREACHES, &breaches_ctx(&more));
+        assert!(more.contains("The 1 longest of 1287"), "{more}");
         assert!(html.contains("cardiology"));
         assert!(html.contains("abc12345"));
         assert!(html.contains(">24<"));

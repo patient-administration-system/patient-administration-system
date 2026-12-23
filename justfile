@@ -334,6 +334,8 @@ container image:
       *) echo "unknown image: {{ image }} (server or ui)" >&2; exit 1 ;;
     esac
     podman build --format docker -f "$file" -t "pas-{{ image }}" "$context"
+    # The server image migrates an empty database and serves a request from it (FND-65).
+    if [ "{{ image }}" = server ]; then CONTAINER_CMD=podman scripts/container-test.sh pas-server; fi
 
 # The `fresh-clone` job's checks and builds, from the tree as it stands.
 fresh-clone: lockfile-checks

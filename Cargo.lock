@@ -2892,6 +2892,7 @@ dependencies = [
 name = "patient-administration-system-migrations"
 version = "0.5.0"
 dependencies = [
+ "axa-environment",
  "axa-postgres-sqlx",
  "dotenvy",
  "rustls",

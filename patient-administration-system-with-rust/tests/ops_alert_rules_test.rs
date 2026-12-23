@@ -118,3 +118,69 @@ fn the_server_writes_no_label_that_prometheus_sets_itself() {
         );
     }
 }
+
+/// The label keys inside the braces that follow each `pas_...` name in `text`, as `name{key="…", key="…"}`.
+fn labels(text: &str) -> BTreeSet<(String, String)> {
+    let mut out = BTreeSet::new();
+    for (i, _) in text.match_indices("pas_") {
+        let tail = &text[i..];
+        let end = tail
+            .find(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+            .unwrap_or(tail.len());
+        // `{{` and `}}` are how a Rust format string writes one brace; `{x}` between them is a value.
+        let after = &tail[end..];
+        let inside = if let Some(inside) = after.strip_prefix("{{") {
+            inside.split("}}").next()
+        } else {
+            after.strip_prefix('{').and_then(|i| i.split('}').next())
+        };
+        let inside = inside.unwrap_or_default();
+        for part in inside.split(',') {
+            if let Some((key, _)) = part.split_once('=') {
+                out.insert((tail[..end].to_string(), key.trim().to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// FND-68: the operator documents name only metrics that the server writes, with the labels it writes on them. The
+/// runbook told operators to alert on `{job="ladder"}`, a label the server does not write, so the alert could not fire.
+#[test]
+fn the_operator_documents_name_metrics_and_labels_the_server_writes() {
+    let source =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/metrics.rs")).unwrap();
+    let production = source
+        .split("#[cfg(test)]")
+        .next()
+        .unwrap()
+        .replace("\\\"", "\"");
+    let (names, written) = (metric_names(&production), labels(&production));
+    let task = ("pas_job_runs_total".to_string(), "task".to_string());
+    assert!(written.contains(&task), "{written:?}");
+    let mut checked = 0;
+    for entry in fs::read_dir(root().join("operations")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "md") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for used in labels(&text) {
+            assert!(written.contains(&used), "{}: {used:?}", path.display());
+            checked += 1;
+        }
+        // Only what is written as a metric: `pas_` also begins a database's and a volume's name.
+        for name in metric_names(&text) {
+            let metric = [
+                "_total", "_seconds", "_open", "_row", "_letters", "_pending",
+            ];
+            if metric.iter().any(|end| name.ends_with(end)) {
+                assert!(names.contains(&name), "{}: {name}", path.display());
+            }
+        }
+    }
+    assert!(checked >= 4, "only {checked} labels were read");
+    // The text as it was is refused.
+    let old = labels(r#"time() - pas_job_last_success_timestamp_seconds{job="ladder"}"#);
+    assert!(old.iter().all(|l| !written.contains(l)) && !old.is_empty());
+}

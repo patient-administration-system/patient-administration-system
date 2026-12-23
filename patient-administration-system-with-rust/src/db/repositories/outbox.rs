@@ -273,6 +273,12 @@ impl DeadLetterRepository {
             last_error: None,
         };
         am.insert(conn).await?;
+        // It keeps its old time, which the subscribers' positions have passed: read again from there (FND-42).
+        conn.run(Stmt::new(
+            "UPDATE subscriptions SET queued_to = $1 WHERE status = 'active' AND queued_to > $1",
+            [dl.created_at.into()],
+        ))
+        .await?;
         Ok(new_id)
     }
 }

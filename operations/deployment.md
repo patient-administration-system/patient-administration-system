@@ -14,7 +14,7 @@ Development: `podman compose -f podman/compose.yml up -d` (ports overridable wit
 
 ## Order
 
-1. Start PostgreSQL. 2. Apply migrations: `pas-migrate up`. 3. Start the API. 4. Start the identity provider and import or create the realm. 5. Start the UI.
+1. Start PostgreSQL. 2. Apply migrations: `pas-migrate up`. The API image carries it: `podman run --rm -e DATABASE_URL=… --entrypoint pas-migrate <image> up`. It is safe to run on every upgrade, and `pas-migrate status` shows what is applied. `down` (one step, or `down N`, or `down all`) and `fresh` lose data: outside development they are refused unless `--database NAME` names the database. 3. Start the API. 4. Start the identity provider and import or create the realm. 5. Start the UI.
 
 ## Upgrading PostgreSQL (18 to 19)
 
@@ -43,6 +43,11 @@ The restore reports `current user cannot be dropped` and `role "pas" already exi
 | Variable | Where | Effect |
 |---|---|---|
 | `DATABASE_URL` | API | Connection string |
+| `APP_ENV` | API | `development`, `test` or `production`; any other name is treated as production, and a release build with none set is production. It decides how strict the start-up checks are, whether `pas-seed` runs, and whether `pas-migrate down` and `fresh` need the database named |
+| `SERVER_HOST`, `SERVER_PORT` | API | The address and port the API listens on (default `0.0.0.0` and `8080`) |
+| `CORS_ORIGINS` | API | The web origins, comma-separated, whose pages may call the API from a browser. **Unset, any origin may**, and the server warns of it at start-up; the UI calls the API from its server and needs none. An entry that is not an origin stops the server |
+| `RUST_LOG` | API | What is logged, as `tracing` filters (default `info`) |
+| `OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | API | Where traces are sent (OTLP over HTTP, for example `http://otel-collector:4318/v1/traces`), and the name they are sent under. Unset, none leave the server |
 | `DB_URL`, `DB_URL_FILE` | Operator pages | Connection string for `patient-administration-system-frontend` |
 | `PAS_DASHBOARD_BEHIND_SIGN_IN` | Operator pages | The operator pages have no sign-in of their own. In production they refuse to start on an address other than loopback (`BINDING=127.0.0.1`) unless this is `true`, which says that a sign-in proxy, or a network only operators reach, stands in front of them (DASH-1). Their forms admit, book and write letters |
 | `PAS_PASETO_KEYS_URL` / `PAS_PASETO_KEYS_JSON`, `PAS_PASETO_ISSUER`, `PAS_PASETO_AUDIENCE` | API | Per-user authentication: PASETO v4.public keys (JWKS-style), expected issuer and audience. Keys re-fetched every `PAS_PASETO_KEYS_REFRESH_SECS` (default 300) |
@@ -57,6 +62,9 @@ The restore reports `current user cannot be dropped` and `role "pas" already exi
 | `PAS_SUSPICION_PROFILE` | API | Which suspected conditions are tracked, with each one's subtypes, target, cancel rule and booking priority (spec 20): `generic` (the default: no national lists, no targets), `wales` (the Suspected Cancer Pathway: cancer sites and 62 days), or the path of your own `.json` profile. Checked at start-up; a bad one stops the server. Changing it later does not rewrite suspicions already recorded |
 | `PAS_REQUIRE_AUTH` | API | `true` refuses to start without per-user auth. Set it in every real deployment |
 | `PERSON_SERVICE_URL`, `WORKER_SERVICE_URL` | API | Where the identity services are. Unset, letters, patient search and HL7 ADT fail |
+| `PERSON_SERVICE_TOKEN`, `WORKER_SERVICE_TOKEN` | API | The bearer token sent to each identity service. Unset, requests go without one, so set both wherever the service checks its callers |
+| `UPSTREAM_TIMEOUT_SECS` | API | How many seconds to wait for an identity service (default 10, 1 to 600) |
+| `PERSON_SERVICE_WEBHOOK_SECRET`, `WORKER_SERVICE_WEBHOOK_SECRET` | API | **Set both wherever the identity services merge records.** The secret each one signs its merge notices with (`POST /api/upstream/person-merged` and `/worker-merged`). Unset, every notice is refused, and a merged patient's bookings stay under the retired id |
 | `PAS_REQUIRE_UPSTREAMS` | API | `true` refuses to start without both URLs. It does not check that they answer, so an outage cannot stop a replica restarting; `/api/health` reports that. Set it in every real deployment |
 | `PAS_ALLOW_LEGACY_API_TOKEN` | API | `true` keeps the shared token working alongside per-user tokens (migration only) |
 | `API_TOKEN` | API | Shared bearer token, used when per-user auth is off. **Unset with no keys means trusted-caller mode** |

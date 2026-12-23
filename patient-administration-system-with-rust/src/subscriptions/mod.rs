@@ -4,7 +4,8 @@
 //! The outbox has one global publisher and marks a row done once, so each subscriber gets its own row in
 //! `subscription_deliveries`, unique per subscriber and event. A pass of [`SubscriptionService::tick`] first
 //! copies each new outbox event into a pending delivery for every active subscriber of its topic (events
-//! from before the subscription began are not sent), then posts the due ones. A failure is retried after
+//! from before the subscription began are not sent; `subscriptions.queued_to` says how far it has read), then posts
+//! the due ones. A failure is retried after
 //! `30 s x 2^(attempt - 1)`, at most an hour, until `PAS_OUTBOX_MAX_RETRIES` attempts (0 means no limit),
 //! then the delivery is `failed` and stays for an administrator to see. All state is in the database, so a
 //! restart loses nothing.
@@ -49,6 +50,9 @@ pub const TOPICS: [(&str, &str); 2] = [
         "urn:patient-administration-system:subscription-topic:waiting-list",
     ),
 ];
+
+/// How long after its event was stamped a change may commit and still be told to subscribers.
+const LATE_COMMIT_MINUTES: i32 = 15;
 
 /// The topic an outbox event type belongs to, if any.
 pub fn topic_of(event_type: &str) -> Option<&'static str> {
@@ -474,20 +478,43 @@ impl SubscriptionService {
         self.deliver_due(now).await
     }
 
+    /// Queue the events since the last pass for each active subscriber, and remember how far this one read, so that a
+    /// pass does not read the whole history (FND-42). An event is stamped before its change commits, so each pass reads
+    /// [`LATE_COMMIT_MINUTES`] again; what is queued already is left alone.
     async fn fan_out(&self, now: Timestamp) -> Result<()> {
-        for topic in TOPICS.map(|(t, _)| t) {
-            self.db
-                .run(Stmt::new("INSERT INTO subscription_deliveries \
-                       (id, subscription_id, outbox_event_id, event_type, payload, event_at, next_attempt_at) \
-                     SELECT gen_random_uuid(), s.id, e.id, e.event_type, e.payload, e.at, $2 \
-                     FROM subscriptions s JOIN outbox_events e ON e.event_type LIKE $3 AND e.at >= s.created_at \
-                     WHERE s.status = 'active' AND s.topic = $1 \
-                     ON CONFLICT (subscription_id, outbox_event_id) DO NOTHING",
-                    [topic.into(), now.into(), pattern(topic).into()],
-                ))
-.await?;
-        }
-        Ok(())
+        // Not `now`, which a test may move: the events that this pass can see are stamped by the real clock.
+        let read_to = Timestamp::now();
+        self.db
+            .in_txn::<_, ()>(|txn| {
+                Box::pin(async move {
+                    for topic in TOPICS.map(|(t, _)| t) {
+                        txn.run(Stmt::new(
+                            "INSERT INTO subscription_deliveries \
+                               (id, subscription_id, outbox_event_id, event_type, payload, event_at, next_attempt_at) \
+                             SELECT gen_random_uuid(), s.id, e.id, e.event_type, e.payload, e.at, $2 \
+                             FROM subscriptions s JOIN outbox_events e ON e.event_type LIKE $3 \
+                               AND e.at >= GREATEST(s.created_at, s.queued_to - make_interval(mins => $4)) \
+                             WHERE s.status = 'active' AND s.topic = $1 \
+                             ON CONFLICT (subscription_id, outbox_event_id) DO NOTHING",
+                            [
+                                topic.into(),
+                                now.into(),
+                                pattern(topic).into(),
+                                LATE_COMMIT_MINUTES.into(),
+                            ],
+                        ))
+                        .await?;
+                    }
+                    txn.run(Stmt::new(
+                        "UPDATE subscriptions SET queued_to = $1 \
+                         WHERE status = 'active' AND (queued_to IS NULL OR queued_to < $1)",
+                        [read_to.into()],
+                    ))
+                    .await?;
+                    Ok(())
+                })
+            })
+            .await
     }
 
     #[expect(

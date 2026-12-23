@@ -2,8 +2,9 @@
 #
 # Brings up:
 #   - postgres: PostgreSQL 19 with a named volume for persistence.
-#   - pas-server: the PAS server, built from ./Containerfile, waiting for the
-#     database healthcheck before starting.
+#   - migrate: applies the migrations from the server's own image, then ends.
+#   - pas-server: the PAS server, built from ./Containerfile, started once the
+#     migrations are applied.
 #
 # Usage:
 #   podman compose up --build
@@ -27,6 +28,17 @@ services:
       timeout: 5s
       retries: 10
 
+  migrate:
+    build:
+      context: ..
+      dockerfile: patient-administration-system-with-rust/Containerfile
+    entrypoint: ["/usr/local/bin/pas-migrate", "up"]
+    environment:
+      DATABASE_URL: postgres://pas:pas_dev_password@postgres:5432/pas
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   pas-server:
     build:
       context: ..
@@ -39,8 +51,8 @@ services:
       # The clinic's time zone, an IANA name. No default (NFR-41): without it, time entry is refused.
       PAS_TIMEZONE: ${PAS_TIMEZONE:-}
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:8080:8080"
 

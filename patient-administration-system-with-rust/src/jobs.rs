@@ -273,11 +273,14 @@ impl Jobs {
         self.handles.push((name, handle));
     }
 
-    /// Ask every job to stop after its current run and wait up to `grace`.
+    /// Ask every job to stop after its current run and wait up to `grace` for them all together.
     pub async fn stop(self, grace: Duration) {
         let _ = self.stop.send(true);
+        let asked = tokio::time::Instant::now();
         for (name, handle) in self.handles {
-            if tokio::time::timeout(grace, handle).await.is_err() {
+            // RCA-DECL-1: past the grace nothing is left; a job that has ended is still seen to have ended.
+            let left = grace.checked_sub(asked.elapsed()).unwrap_or(Duration::ZERO);
+            if tokio::time::timeout(left, handle).await.is_err() {
                 tracing::warn!(target: "pas::jobs", job = name, "job did not stop within {grace:?}");
             }
         }
@@ -367,6 +370,29 @@ pub async fn shutdown_signal() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// FND-67: the grace is for all jobs together, not for each in turn.
+    #[tokio::test]
+    async fn stopping_waits_once_for_all_the_jobs() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        let mut jobs = Jobs::new(pool);
+        for name in ["slow-1", "slow-2", "slow-3"] {
+            jobs.handles.push((
+                name,
+                tokio::spawn(tokio::time::sleep(Duration::from_secs(60))),
+            ));
+        }
+        jobs.handles.push(("ended", tokio::spawn(async {})));
+        let asked = std::time::Instant::now();
+        jobs.stop(Duration::from_secs(1)).await;
+        let took = asked.elapsed();
+        assert!(
+            took >= Duration::from_secs(1) && took < Duration::from_millis(1900),
+            "{took:?}"
+        );
+    }
 
     #[tokio::test]
     async fn run_exclusive_is_unavailable_when_the_pool_is_closed() {

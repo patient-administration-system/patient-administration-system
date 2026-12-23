@@ -67,6 +67,8 @@ pub struct AppState {
     pub worker_client: Option<Arc<dyn WorkerClient>>,
     /// The last answer from both, for `GET /api/health`.
     pub upstream_probe: Arc<crate::upstream::UpstreamProbe>,
+    /// The dashboard's last figures of pathways past their threshold.
+    pub breach_cache: Arc<crate::api::dashboard::BreachCache>,
     /// What time it is for the background jobs and the services that decide by the time (QUAL-25).
     pub clock: crate::clock::SharedClock,
 }
@@ -128,6 +130,7 @@ impl AppState {
                 Arc::new(WaitlistService::new(db.clone(), publisher.clone())),
             )),
             transport,
+            breach_cache: Arc::default(),
             waits: waits.clone(),
             list_validation: Arc::new(crate::list_validation::ListValidationService::new(
                 db.clone(),
