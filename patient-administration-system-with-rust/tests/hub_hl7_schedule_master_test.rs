@@ -340,7 +340,7 @@ async fn master_file_staff_rows_add_change_and_retire_workers() {
 async fn master_file_location_rows_add_change_and_retire_beds() {
     let w = world().await;
     let new_bed = format!("MB-{}", Uuid::new_v4().simple());
-    let loc = |bed: &str, room: &str| format!("LOC|WARD1^{room}^{bed}|Bed name");
+    let loc = |bed: &str, room: &str| format!("LOC|^{room}^{bed}|Bed name");
     let send = |event: &'static str, row: String| {
         let (w, msg) = (&w, to_locations(&mfn(&w, "LOC", event, &new_bed, &row)));
         async move { post(w, "/api/hl7/v2/mfn-location", &msg).await }

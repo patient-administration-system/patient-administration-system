@@ -7129,6 +7129,8 @@ export interface components {
     ApiResponse_Bed: {
       /** @description A bed within a room. Carries a `BedStatus` driven by the state machine. */
       data?: {
+        /** @description The bed is to go out of service when the patient in it leaves (FR-266). */
+        closure_pending: boolean;
         code: string;
         /** Format: date-time */
         created_at: string;
@@ -9432,6 +9434,8 @@ export interface components {
      */
     ApiResponse_Vec_Bed: {
       data?: {
+        /** @description The bed is to go out of service when the patient in it leaves (FR-266). */
+        closure_pending: boolean;
         code: string;
         /** Format: date-time */
         created_at: string;
@@ -11227,6 +11231,8 @@ export interface components {
     };
     /** @description A bed within a room. Carries a `BedStatus` driven by the state machine. */
     Bed: {
+      /** @description The bed is to go out of service when the patient in it leaves (FR-266). */
+      closure_pending: boolean;
       code: string;
       /** Format: date-time */
       created_at: string;

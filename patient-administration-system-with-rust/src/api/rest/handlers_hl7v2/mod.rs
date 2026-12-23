@@ -48,13 +48,13 @@ use crate::hl7v2::parser::parse_message;
 use crate::hl7v2::person_match::{self, MessageId};
 use crate::hl7v2::person_update;
 use crate::hl7v2::pid_translation::{
-    birth_date_of, extract_bed_code_from_pv1, parse_ft1, parse_mfe_loc, parse_mfe_stf, parse_sch,
-    pid_to_person_create, pv1_class_or_outpatient,
+    birth_date_of, extract_bed_location_from_pv1, parse_ft1, parse_mfe_loc, parse_mfe_stf,
+    parse_sch, pid_to_person_create, pv1_class_or_outpatient,
 };
 use crate::models::appointment::{Appointment, AppointmentStatus, CancellationReason};
 use crate::models::billing::{Account, Charge};
 use crate::models::encounter::{Encounter, EncounterClass, EncounterStatus};
-use crate::models::facility::BedStatus;
+use crate::models::facility::{Bed, BedStatus};
 use crate::models::{Iso4217, Money};
 use crate::upstream::{
     PersonClient, UserContext as UpstreamUserContext, WorkerClient, WorkerCreate,
@@ -125,6 +125,23 @@ fn upstream_ctx(uc: &RepoUserContext) -> UpstreamUserContext {
         user_id: uc.user_id.clone(),
         user_ip: uc.user_ip.clone(),
         user_agent: uc.user_agent.clone(),
+    }
+}
+
+/// The bed PV1-3 names, matched on every part it gives (FR-263), or the AE to answer: no bed named, none that fits, or
+/// more than one.
+async fn bed_from_pv1(
+    state: &AppState,
+    inbound: &Inbound,
+    pv1: Option<&crate::hl7v2::Segment>,
+) -> std::result::Result<Bed, Hl7Response> {
+    let Some(at) = pv1.and_then(extract_bed_location_from_pv1) else {
+        return Err(ae(inbound, "PV1-3.3 (bed code) is required"));
+    };
+    match BedRepository::find_by_location(&state.db, &at).await {
+        Ok(Some(bed)) => Ok(bed),
+        Ok(None) => Err(ae(inbound, "bed in PV1-3.3 not found")),
+        Err(e) => Err(ae(inbound, &client_text(&e))),
     }
 }
 

@@ -59,6 +59,7 @@ mod endpoint_smoke_test;
 mod fhir_bundle_write_test;
 mod fhir_r4_reads_test;
 mod fhir_samples_dump_test;
+mod fnd3_beds_test;
 mod fr247_audit_actor_test;
 mod fr248_messaging_pause_test;
 mod fr249_template_names_test;

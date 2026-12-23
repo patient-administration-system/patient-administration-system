@@ -107,7 +107,7 @@ fn message(w: &World, event: &str, pid: bool, bed: bool) -> String {
         m += &format!("MRG|OLD-{}^^^HOSP^MR\r", w.mrn);
     }
     if bed {
-        m += &format!("PV1|1|I|W^R^{}\r", w.bed_code);
+        m += &format!("PV1|1|I|^^{}\r", w.bed_code);
     }
     m
 }
@@ -204,7 +204,7 @@ async fn another_bed(w: &World) -> String {
 /// `event` for the world's person in `bed`.
 fn in_bed(w: &World, event: &str, bed: &str) -> String {
     let mut m = message(w, event, true, false);
-    m += &format!("PV1|1|I|W^R^{bed}\r");
+    m += &format!("PV1|1|I|^^{bed}\r");
     m
 }
 
@@ -354,7 +354,7 @@ async fn the_basic_adt_endpoints_refuse_what_they_cannot_act_on() {
         let no_pid = post(
             &w,
             &url,
-            &format!("{}PV1|1|I|W^R^{}\r", head(event), w.bed_code),
+            &format!("{}PV1|1|I|^^{}\r", head(event), w.bed_code),
         )
         .await;
         assert_eq!(code(&no_pid), "AE", "{path} without PID: {no_pid:?}");
@@ -398,7 +398,7 @@ async fn without_a_person_service_the_endpoints_say_so() {
     let pid = format!("PID|1||{}^^^HOSP^MR||Lovelace^Ada||19900115|F\r", w.mrn);
     let msg = |event: &str| {
         format!(
-            "MSH|^~\\&|{}|WARDS|PAS|HOSP|20261116120000||ADT^{event}|{}|P|2.5\r{pid}PV1|1|I|W^R^{}\r",
+            "MSH|^~\\&|{}|WARDS|PAS|HOSP|20261116120000||ADT^{event}|{}|P|2.5\r{pid}PV1|1|I|^^{}\r",
             w.sender,
             Uuid::new_v4().simple(),
             w.bed_code
@@ -465,7 +465,7 @@ async fn a_batch_routes_every_supported_type_and_refuses_the_rest() {
     );
     for (code, event) in types {
         batch += &format!(
-            "MSH|^~\\&|{}|WARDS|PAS|HOSP|20261116120000||{code}^{event}|{}|P|2.5\rPID|1||{}^^^HOSP^MR||Lovelace^Ada||19900115|F\rPV1|1|I|W^R^{}\r",
+            "MSH|^~\\&|{}|WARDS|PAS|HOSP|20261116120000||{code}^{event}|{}|P|2.5\rPID|1||{}^^^HOSP^MR||Lovelace^Ada||19900115|F\rPV1|1|I|^^{}\r",
             w.sender,
             Uuid::new_v4().simple(),
             w.mrn,

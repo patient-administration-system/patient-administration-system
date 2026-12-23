@@ -488,7 +488,7 @@ The owner said one is expected. The assurance documents are British, so the firs
 
 ## 24. What the audit of 2026-12-22 changes
 
-**Question.** Is the code as finished as §23 says ("the code is not the risk")? **Answer: no.** The audit ([`docs/audits/2026-12-22.md`](docs/audits/2026-12-22.md)) found 114 things, 16 of them high (72 in its first part, 42 in its second). People and contracts are still the longest wait, but the 16 come before any pilot. The work is FND-1 to FND-114 in `tasks.md`, which has the order; the groups below give the reasons.
+**Question.** Is the code as finished as §23 says ("the code is not the risk")? **Answer: no.** The audit ([`docs/audits/2026-12-22.md`](docs/audits/2026-12-22.md)) found 114 things, 16 of them high (72 in its first part, 42 in its second), and one more high one turned up during the fixes (FND-115). People and contracts are still the longest wait, but the 16 come before any pilot. The work is FND-1 to FND-114 in `tasks.md`, which has the order; the groups below give the reasons.
 
 **Why well-tested code still had these faults.** Line coverage was 97.6%, and tests already run 822 of the 837 Rust lines that the findings cite (98%). Three habits explain it, and each changes how the work is done:
 

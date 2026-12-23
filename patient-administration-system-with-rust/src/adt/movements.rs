@@ -60,7 +60,7 @@ impl AdtService {
 
                     // Release the old assignment and free the old bed.
                     AdmissionRepository::release_bed_assignment(txn, active_ba.id).await?;
-                    BedRepository::update_status(txn, old_bed_id, BedStatus::Cleaning).await?;
+                    Self::vacate_bed(txn, old_bed_id, &ctx_clone).await?;
                     BedRepository::update_status(txn, new_bed_id, BedStatus::Occupied).await?;
 
                     // New assignment + transfer record.
@@ -114,8 +114,8 @@ impl AdtService {
     /// (transfer, discharge) can locate the new inpatient state.
     ///
     /// Transactional steps:
-    /// 1. Lock the destination bed (404 if missing; 409 if not
-    ///    `Available`).
+    /// 1. Hold the patient (409 if they already have a bed, FR-262), then
+    ///    lock the destination bed (404 if missing; 409 if not `Available`).
     /// 2. Find the patient's most-recent active ambulatory encounter
     ///    (404 + AE if none).
     /// 3. Reclassify the encounter to `Inpatient` via
@@ -139,6 +139,7 @@ impl AdtService {
             .in_txn::<_, AdmissionResult>(|txn| {
                 let source_for_txn = source_owned.clone();
                 Box::pin(async move {
+                    Self::hold_unadmitted_patient(txn, person_id).await?;
                     let bed = BedRepository::select_for_update(txn, bed_id)
                         .await?
                         .ok_or_else(|| Error::not_found(format!("bed {bed_id}")))?;
@@ -280,7 +281,7 @@ impl AdtService {
                             ))
                         })?;
                     AdmissionRepository::release_bed_assignment(txn, ba.id).await?;
-                    BedRepository::update_status(txn, ba.bed_id, BedStatus::Cleaning).await?;
+                    Self::vacate_bed(txn, ba.bed_id, &ctx_clone).await?;
                     let enc = EncounterRepository::set_class(
                         txn,
                         adm.encounter_id,
@@ -431,7 +432,7 @@ impl AdtService {
                     // is the natural post-state); from_bed → Occupied via
                     // the unchecked helper (Cleaning → Occupied is not in
                     // the regular state-machine flow).
-                    BedRepository::update_status(txn, to_bed_id, BedStatus::Cleaning).await?;
+                    Self::vacate_bed(txn, to_bed_id, &ctx_clone).await?;
                     BedRepository::set_status_unchecked(txn, from_bed_id, BedStatus::Occupied)
                         .await?;
 

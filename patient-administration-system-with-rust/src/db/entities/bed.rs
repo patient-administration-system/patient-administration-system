@@ -14,6 +14,7 @@ pub struct Model {
     pub name: String,
     pub code: String,
     pub status: String,
+    pub closure_pending: bool,
     pub created_at: jiff::Timestamp,
     pub updated_at: jiff::Timestamp,
 }
@@ -26,6 +27,7 @@ impl FromRow for Model {
             name: row.col("name")?,
             code: row.col("code")?,
             status: row.col("status")?,
+            closure_pending: row.col("closure_pending")?,
             created_at: row.col("created_at")?,
             updated_at: row.col("updated_at")?,
         })
@@ -40,6 +42,7 @@ impl Table for Model {
         "name",
         "code",
         "status",
+        "closure_pending",
         "created_at",
         "updated_at",
     ];
@@ -55,6 +58,7 @@ impl Table for Model {
             self.name.clone().into(),
             self.code.clone().into(),
             self.status.clone().into(),
+            self.closure_pending.into(),
             self.created_at.into(),
             self.updated_at.into(),
         ]

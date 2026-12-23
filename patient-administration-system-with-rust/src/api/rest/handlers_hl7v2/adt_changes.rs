@@ -22,16 +22,9 @@ pub async fn pre_admit(
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
-    let bed_code = match r.message.segment("PV1").and_then(extract_bed_code_from_pv1) {
-        Some(c) => c,
-        None => return ae(&r.inbound, "PV1-3.3 (bed) is required"),
-    };
-    let bed = match BedRepository::find_by_code(&state.db, &bed_code).await {
-        Ok(Some(b)) => b,
-        Ok(None) => {
-            return ae(&r.inbound, "bed in PV1-3.3 not found");
-        }
-        Err(e) => return ae(&r.inbound, &client_text(&e)),
+    let bed = match bed_from_pv1(&state, &r.inbound, r.message.segment("PV1")).await {
+        Ok(b) => b,
+        Err(answer) => return answer,
     };
     match state
         .adt
@@ -69,16 +62,9 @@ pub async fn cancel_pre_admit(
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
-    let bed_code = match r.message.segment("PV1").and_then(extract_bed_code_from_pv1) {
-        Some(c) => c,
-        None => return ae(&r.inbound, "PV1-3.3 (bed) is required"),
-    };
-    let bed = match BedRepository::find_by_code(&state.db, &bed_code).await {
-        Ok(Some(b)) => b,
-        Ok(None) => {
-            return ae(&r.inbound, "bed in PV1-3.3 not found");
-        }
-        Err(e) => return ae(&r.inbound, &client_text(&e)),
+    let bed = match bed_from_pv1(&state, &r.inbound, r.message.segment("PV1")).await {
+        Ok(b) => b,
+        Err(answer) => return answer,
     };
     match state
         .adt
@@ -116,16 +102,9 @@ pub async fn change_to_inpatient(
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
-    let bed_code = match r.message.segment("PV1").and_then(extract_bed_code_from_pv1) {
-        Some(c) => c,
-        None => return ae(&r.inbound, "PV1-3.3 (bed) is required"),
-    };
-    let bed = match BedRepository::find_by_code(&state.db, &bed_code).await {
-        Ok(Some(b)) => b,
-        Ok(None) => {
-            return ae(&r.inbound, "bed in PV1-3.3 not found");
-        }
-        Err(e) => return ae(&r.inbound, &client_text(&e)),
+    let bed = match bed_from_pv1(&state, &r.inbound, r.message.segment("PV1")).await {
+        Ok(b) => b,
+        Err(answer) => return answer,
     };
     match state
         .adt

@@ -169,19 +169,26 @@ impl RoomRepository {
         Ok(rows.into_iter().map(room_from_model).collect())
     }
 
-    /// Look up a room by its operator-assigned `code` (the second
-    /// component of the HL7 v2 PL data type, e.g. `WARD^ROOM^BED`).
-    /// Returns the first match, or `None` if the code isn't unique
-    /// enough — callers wanting strict uniqueness should add a
-    /// `(ward_id, code)` filter.
-    pub async fn find_by_code<C: Conn>(conn: &C, code: &str) -> Result<Option<Room>> {
-        let m = conn
-            .one_as::<room::Model>(Stmt::new(
-                "SELECT * FROM rooms WHERE code = $1 LIMIT 1",
-                [code.into()],
+    /// The one room with this code, on the ward with this code when `ward` is given (the first two parts of an HL7 v2
+    /// `PL`, FR-263). `None` when no room matches; a conflict when more than one does.
+    pub async fn find_by_location<C: Conn>(
+        conn: &C,
+        ward: Option<&str>,
+        code: &str,
+    ) -> Result<Option<Room>> {
+        let mut found = conn
+            .all_as::<room::Model>(Stmt::new(
+                "SELECT r.* FROM rooms r LEFT JOIN wards w ON w.id = r.ward_id \
+                 WHERE r.code = $1 AND ($2::text IS NULL OR w.code = $2) ORDER BY r.id LIMIT 2",
+                [code.into(), ward.map(str::to_string).into()],
             ))
             .await?;
-        Ok(m.map(room_from_model))
+        if found.len() > 1 {
+            return Err(crate::Error::conflict(
+                "more than one room fits this location; give its ward and room",
+            ));
+        }
+        Ok(found.pop().map(room_from_model))
     }
 }
 

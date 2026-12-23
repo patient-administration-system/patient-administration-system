@@ -9,8 +9,8 @@ impl AdtService {
     ///
     /// Transactional steps:
     ///
-    /// 1. `SELECT … FOR UPDATE` the target bed.
-    /// 2. Assert `Bed.status == Available`.
+    /// 1. Hold the patient and refuse if they already have a bed (FR-262).
+    /// 2. `SELECT … FOR UPDATE` the target bed; assert `Bed.status == Available`.
     /// 3. Create the `Encounter` (Inpatient, status transitions
     ///    Planned → Arrived → InProgress).
     /// 4. Flip the bed to `Occupied`.
@@ -43,6 +43,7 @@ impl AdtService {
         bed_id: Uuid,
         ctx: &UserContext,
     ) -> Result<AdmissionResult> {
+        Self::hold_unadmitted_patient(txn, person_id).await?;
         let bed = BedRepository::select_for_update(txn, bed_id)
             .await?
             .ok_or_else(|| Error::not_found(format!("bed {bed_id}")))?;
@@ -319,8 +320,8 @@ impl AdtService {
     /// Cancel a wrong admission (HL7 v2 ADT^A11 semantics).
     ///
     /// Transactional steps: load the admission, release the active
-    /// `BedAssignment` (if any), flip the bed to `Cleaning` (the regular
-    /// post-Occupied transition — operators can subsequently mark the bed
+    /// `BedAssignment` (if any), free the bed (to `Cleaning`, or out of
+    /// service if it was waiting to close, FR-266; operators can mark it
     /// `Available` if no cleaning is actually required), force the encounter
     /// to `Cancelled` (allowed from `InProgress` by the regular state
     /// machine), write audit + outbox, commit. The `admissions` row is
@@ -358,16 +359,12 @@ impl AdtService {
                             .await?;
 
                     // Release the active bed assignment (if any) and free
-                    // the bed by walking it through Cleaning. We respect
-                    // the BedStatus state machine because Occupied → Cleaning
-                    // is a legal transition; an operator can mark the bed
-                    // Available immediately afterwards if no cleaning is
-                    // actually required.
+                    // the bed.
                     let freed_bed_id = if let Some(ba) =
                         AdmissionRepository::find_active_by_encounter(txn, adm.encounter_id).await?
                     {
                         AdmissionRepository::release_bed_assignment(txn, ba.id).await?;
-                        BedRepository::update_status(txn, ba.bed_id, BedStatus::Cleaning).await?;
+                        Self::vacate_bed(txn, ba.bed_id, &ctx_clone).await?;
                         Some(ba.bed_id)
                     } else {
                         None

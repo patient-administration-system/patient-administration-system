@@ -66,8 +66,8 @@ impl AdmissionRepository {
     /// Find the currently-active bed assignment for an encounter, if any.
     ///
     /// "Active" means `released_at IS NULL`. There can be at most one active
-    /// row per encounter (enforced by application logic — the schema's
-    /// partial unique index is on `bed_id`, not `encounter_id`).
+    /// row per encounter (`ux_bed_assignments_active_encounter`) and per bed
+    /// (`ux_bed_assignments_active_bed`).
     pub async fn find_active_by_encounter<C: Conn>(
         conn: &C,
         encounter_id: Uuid,

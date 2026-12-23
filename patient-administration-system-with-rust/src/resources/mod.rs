@@ -4,7 +4,6 @@ use crate::db::sql::{Pool, Transact};
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::Result;
 use crate::db::repositories::{
     audit::{AuditLogRepository, UserContext},
     bed::BedRepository,
@@ -13,6 +12,7 @@ use crate::db::repositories::{
 use crate::error::LogErr;
 use crate::models::facility::{Bed, BedStatus};
 use crate::streaming::{DomainEvent, EventPublisher};
+use crate::{Error, Result};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct WardOccupancy {
@@ -132,6 +132,9 @@ impl ResourcesService {
 
     /// [`Self::set_bed_status`] that refuses with `PreconditionFailed` when the bed has changed since the
     /// caller read it (OFH-10). The bed's row is locked first.
+    ///
+    /// While a patient is in the bed its state is not staff's to change, except to close it: that waits until the
+    /// patient leaves (FR-266), and setting `occupied` again takes it back. Anything else is a conflict.
     pub async fn set_bed_status_if_unchanged(
         &self,
         bed_id: Uuid,
@@ -144,6 +147,15 @@ impl ResourcesService {
             .db
             .in_txn::<_, Bed>(|txn| {
                 Box::pin(async move {
+                    BedRepository::select_for_update(txn, bed_id)
+                        .await?
+                        .ok_or_else(|| Error::not_found(format!("bed {bed_id}")))?;
+                    if BedRepository::has_patient(txn, bed_id).await? {
+                        return Self::change_occupied_bed(
+                            txn, bed_id, new_status, expected, &ctx_clone,
+                        )
+                        .await;
+                    }
                     let bed = BedRepository::update_status_if_current(
                         txn, bed_id, new_status, expected, true,
                     )
@@ -158,26 +170,7 @@ impl ResourcesService {
                         &ctx_clone,
                     )
                     .await?;
-                    OutboxRepository::publish(
-                        txn,
-                        "BedStatusChanged",
-                        &serde_json::json!({
-                            "bed_id": bed_id,
-                            "status": format!("{:?}", new_status),
-                        }),
-                    )
-                    .await?;
-                    if new_status == BedStatus::OutOfService {
-                        OutboxRepository::publish(
-                            txn,
-                            "BedRetired",
-                            &serde_json::json!({
-                                "bed_id": bed_id,
-                                "bed_code": bed.code.clone(),
-                            }),
-                        )
-                        .await?;
-                    }
+                    publish_bed_status(txn, &bed).await?;
                     Ok(bed)
                 })
             })
@@ -191,6 +184,67 @@ impl ResourcesService {
             .log_warn("in-process event");
         Ok(bed)
     }
+}
+
+impl ResourcesService {
+    /// Ask for an occupied bed to close when its patient leaves, or take that back. The bed is already locked.
+    async fn change_occupied_bed(
+        txn: &crate::db::sql::Txn,
+        bed_id: Uuid,
+        new_status: BedStatus,
+        expected: Option<jiff::Timestamp>,
+        ctx: &UserContext,
+    ) -> Result<Bed> {
+        let bed = BedRepository::find_by_id(txn, bed_id)
+            .await?
+            .ok_or_else(|| Error::not_found(format!("bed {bed_id}")))?;
+        if !crate::api::rest::concurrency::is_current(bed.updated_at, expected) {
+            return Err(Error::precondition_failed(
+                "the bed has changed since it was read; read it again",
+            ));
+        }
+        let pending = match new_status {
+            BedStatus::OutOfService => true,
+            BedStatus::Occupied if bed.closure_pending => false,
+            _ => {
+                return Err(Error::conflict(
+                    "a patient is in this bed; transfer or discharge them first",
+                ));
+            }
+        };
+        let bed = BedRepository::set_closure_pending(txn, bed_id, pending).await?;
+        AuditLogRepository::log(
+            txn,
+            "bed",
+            bed_id,
+            "set_closure_pending",
+            None,
+            Some(serde_json::json!({ "closure_pending": pending })),
+            ctx,
+        )
+        .await?;
+        Ok(bed)
+    }
+}
+
+/// Write the outbox events of a bed that has just taken its status: `BedStatusChanged`, and `BedRetired` when it is out
+/// of service.
+pub(crate) async fn publish_bed_status(txn: &crate::db::sql::Txn, bed: &Bed) -> Result<()> {
+    OutboxRepository::publish(
+        txn,
+        "BedStatusChanged",
+        &serde_json::json!({ "bed_id": bed.id, "status": format!("{:?}", bed.status) }),
+    )
+    .await?;
+    if bed.status == BedStatus::OutOfService {
+        OutboxRepository::publish(
+            txn,
+            "BedRetired",
+            &serde_json::json!({ "bed_id": bed.id, "bed_code": bed.code }),
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 #[expect(

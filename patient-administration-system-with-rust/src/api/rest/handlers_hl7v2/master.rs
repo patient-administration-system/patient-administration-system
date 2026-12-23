@@ -290,26 +290,28 @@ async fn apply_location_item(
     use crate::db::repositories::bed::BedRepository;
     use crate::db::repositories::facility::RoomRepository;
     use crate::models::facility::Bed;
-    let existing = BedRepository::find_by_code(txn, &item.bed_code).await?;
     match item.event_code.as_str() {
         "MAD" => {
-            if existing.is_some() {
-                return Err(crate::Error::conflict(
-                    "MAD: the bed in LOC-1.3 already exists",
-                ));
-            }
             let room_code = item.room_code.as_deref().ok_or_else(|| {
                 crate::Error::validation(
                     "MFN^M05 MAD: LOC-1.2 (room code) is required to attach a new bed",
                 )
             })?;
-            let room = RoomRepository::find_by_code(txn, room_code)
+            let room = RoomRepository::find_by_location(txn, item.ward_code.as_deref(), room_code)
                 .await?
                 .ok_or_else(|| {
                     crate::Error::not_found(format!(
                         "MFN^M05 MAD: room code {room_code:?} not found"
                     ))
                 })?;
+            if BedRepository::find_by_location(txn, &item.location())
+                .await?
+                .is_some()
+            {
+                return Err(crate::Error::conflict(
+                    "MAD: the bed in LOC-1.3 already exists",
+                ));
+            }
             let bed_name = item
                 .bed_name
                 .clone()
@@ -330,7 +332,8 @@ async fn apply_location_item(
             .await?;
         }
         "MUP" => {
-            let Some(mut bed) = existing else {
+            let Some(mut bed) = BedRepository::find_by_location(txn, &item.location()).await?
+            else {
                 return Err(crate::Error::not_found("MUP: the bed in LOC-1.3 not found"));
             };
             if let Some(name) = &item.bed_name {
@@ -352,10 +355,16 @@ async fn apply_location_item(
             .await?;
         }
         "MDL" => {
-            let Some(bed) = existing else {
+            let Some(bed) = BedRepository::find_by_location(txn, &item.location()).await? else {
                 return Err(crate::Error::not_found("MDL: the bed in LOC-1.3 not found"));
             };
-            BedRepository::set_status_unchecked(txn, bed.id, BedStatus::OutOfService).await?;
+            // An occupied bed closes when its patient leaves (FR-266). The lock orders this against an admission.
+            BedRepository::select_for_update(txn, bed.id).await?;
+            if BedRepository::has_patient(txn, bed.id).await? {
+                BedRepository::set_closure_pending(txn, bed.id, true).await?;
+            } else {
+                BedRepository::set_status_unchecked(txn, bed.id, BedStatus::OutOfService).await?;
+            }
             AuditLogRepository::log(
                 txn,
                 "bed",

@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::db::repositories::{
     admission::AdmissionRepository,
+    appointment::AppointmentRepository,
     audit::{AuditLogRepository, UserContext},
     bed::BedRepository,
     encounter::EncounterRepository,
@@ -57,6 +58,47 @@ impl AdtService {
     /// publisher.
     pub fn new(db: Pool, publisher: Arc<dyn EventPublisher>) -> Self {
         Self { db, publisher }
+    }
+
+    /// Hold the patient, then refuse if they already have a bed (FR-262). Every route that gives a patient a bed they
+    /// did not have calls this **before** it locks the bed, so two of them for one patient run one after the other.
+    /// A merge of two admitted records is the one way left to two open admissions; staff then see and end one.
+    pub(super) async fn hold_unadmitted_patient(
+        txn: &crate::db::sql::Txn,
+        person_id: Uuid,
+    ) -> Result<()> {
+        AppointmentRepository::lock_patient(txn, person_id).await?;
+        if let Some(open) = AdmissionRepository::find_open_for_patient(txn, person_id).await? {
+            return Err(Error::conflict(format!(
+                "the patient is already admitted (admission {}); transfer or discharge them instead",
+                open.id
+            )));
+        }
+        Ok(())
+    }
+
+    /// The patient has left `bed_id`: free it for cleaning, or close it if it was waiting to close (FR-266), which is
+    /// audited and announced as any other closure.
+    pub(super) async fn vacate_bed(
+        txn: &crate::db::sql::Txn,
+        bed_id: Uuid,
+        ctx: &UserContext,
+    ) -> Result<()> {
+        let (bed, closed) = BedRepository::vacate(txn, bed_id).await?;
+        if closed {
+            AuditLogRepository::log(
+                txn,
+                "bed",
+                bed_id,
+                "closed_when_vacated",
+                None,
+                Some(serde_json::json!({ "status": "OutOfService" })),
+                ctx,
+            )
+            .await?;
+            crate::resources::publish_bed_status(txn, &bed).await?;
+        }
+        Ok(())
     }
 }
 

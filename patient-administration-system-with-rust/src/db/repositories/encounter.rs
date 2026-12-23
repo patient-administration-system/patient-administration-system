@@ -17,6 +17,16 @@ impl EncounterRepository {
         Ok(e.clone())
     }
 
+    /// Record when the encounter ended, or clear it when a discharge is cancelled (FR-269).
+    pub async fn set_period_end<C: Conn>(conn: &C, id: Uuid, end: Option<Timestamp>) -> Result<()> {
+        conn.run(Stmt::new(
+            "UPDATE encounters SET period_end = $2, updated_at = $3 WHERE id = $1",
+            [id.into(), end.into(), Timestamp::now().into()],
+        ))
+        .await?;
+        Ok(())
+    }
+
     pub async fn find_by_id<C: Conn>(conn: &C, id: Uuid) -> Result<Option<Encounter>> {
         let m = conn
             .one_as::<encounter::Model>(Stmt::new(

@@ -81,7 +81,11 @@ pub async fn run(db: &Pool) -> Result<Seeded> {
                     w
                 }
             };
-            let room = match RoomRepository::find_by_code(txn, ROOM_CODE).await? {
+            let room = match RoomRepository::list_by_ward(txn, ward.id)
+                .await?
+                .into_iter()
+                .find(|r| r.code == ROOM_CODE)
+            {
                 Some(r) => r,
                 None => {
                     let r = RoomRepository::create(
@@ -94,9 +98,10 @@ pub async fn run(db: &Pool) -> Result<Seeded> {
                     r
                 }
             };
+            let beds = BedRepository::list_by_ward(txn, ward.id).await?;
             let mut bed_ids = Vec::new();
             for (i, code) in BED_CODES.iter().enumerate() {
-                let bed = match BedRepository::find_by_code(txn, code).await? {
+                let bed = match beds.iter().find(|b| b.code == *code).cloned() {
                     Some(b) => b,
                     None => {
                         #[expect(

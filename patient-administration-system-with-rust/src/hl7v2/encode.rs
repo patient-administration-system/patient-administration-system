@@ -191,6 +191,7 @@ pub fn build_pid(person: &crate::upstream::Person) -> Segment {
 /// because the PAS schema only knows the bed code; ward + room
 /// are blank and EMRs are expected to resolve them via bed lookup).
 /// PV1-19 is the visit id, set to the encounter id stringified.
+/// PV1-44 is when the stay began, PV1-45 when it ended (only once it has).
 pub fn build_pv1(enc: &Encounter, bed: Option<&Bed>) -> Segment {
     let class = class_to_pv1_2(enc.class);
     // RCA-DECL-1: no bed is written as no location (PV1-3).
@@ -218,22 +219,21 @@ pub fn build_pv1(enc: &Encounter, bed: Option<&Bed>) -> Segment {
         String::new(),
         enc.id.to_string(),
     ];
+    // PV1-44 is the admission and PV1-45 the discharge (FND-115). `fields` starts at PV1-1, so PV1-44 goes in after 43.
+    if matches!(
+        enc.status,
+        EncounterStatus::InProgress
+            | EncounterStatus::Planned
+            | EncounterStatus::OnLeave
+            | EncounterStatus::Finished
+    ) {
+        fields.resize(43, String::new());
+        fields.push(fmt_ts(enc.period_start));
+    }
     if matches!(enc.status, EncounterStatus::Finished)
         && let Some(end) = enc.period_end
     {
-        while fields.len() < 45 {
-            fields.push(String::new());
-        }
         fields.push(fmt_ts(end));
-    }
-    if matches!(
-        enc.status,
-        EncounterStatus::InProgress | EncounterStatus::Planned | EncounterStatus::OnLeave
-    ) {
-        while fields.len() < 44 {
-            fields.push(String::new());
-        }
-        fields.push(fmt_ts(enc.period_start));
     }
     segment("PV1", fields)
 }
@@ -726,6 +726,42 @@ mod tests {
         );
         assert!(wire.contains("|ADT^A03|OUT-7|P|2.5\r"));
         assert!(wire.contains("\rPV1|1|I||"));
+        assert_eq!(
+            pv1_times(&wire),
+            (fmt_ts(enc.period_start), "20260531180000".into())
+        );
+    }
+
+    /// PV1-44 and PV1-45 of a message.
+    fn pv1_times(wire: &str) -> (String, String) {
+        let pv1 = wire.split('\r').find(|l| l.starts_with("PV1|")).unwrap();
+        let field = |n: usize| pv1.split('|').nth(n).unwrap_or("").to_string();
+        (field(44), field(45))
+    }
+
+    /// FND-115: the admission time was one field too far, in the discharge time, so an admission read as a discharge.
+    #[test]
+    fn an_admission_is_sent_with_its_start_and_no_discharge_time() {
+        for status in [
+            EncounterStatus::Planned,
+            EncounterStatus::InProgress,
+            EncounterStatus::OnLeave,
+        ] {
+            let mut enc = Encounter::new(Uuid::new_v4(), EncounterClass::Inpatient);
+            enc.status = status;
+            enc.period_start = at(2026, 5, 31, 9, 0, 0);
+            let wire = encode_adt(
+                ctx("A01", "OUT-8", at(2026, 5, 31, 9, 0, 5)),
+                &sample_person(),
+                &enc,
+                None,
+            );
+            assert_eq!(
+                pv1_times(&wire),
+                ("20260531090000".into(), String::new()),
+                "{status:?}"
+            );
+        }
     }
 
     #[test]

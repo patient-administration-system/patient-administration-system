@@ -77,9 +77,9 @@ pub async fn admit(
         Some(s) => s,
         None => return ae(&h.inbound, "PV1 segment missing"),
     };
-    let bed_code = match extract_bed_code_from_pv1(pv1) {
-        Some(c) => c,
-        None => return ae(&h.inbound, "PV1-3.3 (bed code) is required"),
+    let bed = match bed_from_pv1(&state, &h.inbound, Some(pv1)).await {
+        Ok(b) => b,
+        Err(answer) => return answer,
     };
     let Some(client) = need_person_client(&state) else {
         return ae(
@@ -91,13 +91,6 @@ pub async fn admit(
     let ctx = upstream_ctx(&audit);
     let (person_id, _) = match dedup_or_create_person(client, pid, &ctx).await {
         Ok(r) => r,
-        Err(e) => return ae(&h.inbound, &client_text(&e)),
-    };
-    let bed = match BedRepository::find_by_code(&state.db, &bed_code).await {
-        Ok(Some(b)) => b,
-        Ok(None) => {
-            return ae(&h.inbound, "bed in PV1-3.3 not found");
-        }
         Err(e) => return ae(&h.inbound, &client_text(&e)),
     };
     match state.adt.admit(person_id, bed.id, &audit).await {
@@ -141,11 +134,9 @@ pub async fn transfer(
         Some(s) => s,
         None => return ae(&h.inbound, "PV1 segment missing"),
     };
-    let bed_code = match extract_bed_code_from_pv1(pv1) {
-        Some(c) => c,
-        None => {
-            return ae(&h.inbound, "PV1-3.3 (destination bed) is required");
-        }
+    let bed = match bed_from_pv1(&state, &h.inbound, Some(pv1)).await {
+        Ok(b) => b,
+        Err(answer) => return answer,
     };
     let Some(client) = need_person_client(&state) else {
         return ae(
@@ -166,13 +157,6 @@ pub async fn transfer(
                 &h.inbound,
                 &format!("no open admission for person {person_id}"),
             );
-        }
-        Err(e) => return ae(&h.inbound, &client_text(&e)),
-    };
-    let bed = match BedRepository::find_by_code(&state.db, &bed_code).await {
-        Ok(Some(b)) => b,
-        Ok(None) => {
-            return ae(&h.inbound, "bed in PV1-3.3 not found");
         }
         Err(e) => return ae(&h.inbound, &client_text(&e)),
     };

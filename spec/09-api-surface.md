@@ -8,6 +8,7 @@ The generated contract is the OpenAPI document served at `/api-docs/openapi.json
 | `POST /api/appointments/{id}/cancel`, `/rebook`, `/check-in`, `/complete`, `/no-show`; `PUT /api/appointments/{id}/location`, `/barrier` | `If-Match` required (`428` without, `412` when stale; FR-195, FR-199) |
 | `PUT /api/encounters/{id}/status`, `POST /api/encounters/{id}/cancel`; `PUT /api/beds/{id}/status`; `PUT /api/slots/{id}/capacity`, `/ring-fence` | `If-Match` required (FR-195, FR-199) |
 | `POST /api/admissions/pre-admit` | Optional `hold_minutes` (1 to 10080); the bed is given back when it lapses (FR-200) |
+| `PUT /api/beds/{id}/status` on a bed with a patient in it | `out_of_service` sets `closure_pending`, and the bed closes when the patient leaves; `occupied` takes that back; anything else is `409` (FR-266) |
 | `GET /api/beds/{id}/occupancy-events` | What happened to a bed's hold: reserved, cancelled, expired; newest first, paged (FR-200) |
 | `GET /api/appointments/{id}`, `/api/waitlist/{id}`, `/api/admissions/{id}`, `/api/encounters/{id}`, `/api/beds/{id}`, `/api/slots/{id}`, `/api/suspicions/{id}` | One record, with its version as `ETag` (FR-199) |
 | `POST /api/suspicions/{id}/stop` | `If-Match` required (FR-216) |

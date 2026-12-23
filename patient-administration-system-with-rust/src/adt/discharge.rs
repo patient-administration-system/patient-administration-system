@@ -60,6 +60,14 @@ impl AdtService {
                     })?;
                     let bed_id = prior_ba.bed_id;
 
+                    // They may have been admitted again since (FR-262).
+                    let enc = EncounterRepository::find_by_id(txn, adm.encounter_id)
+                        .await?
+                        .ok_or_else(|| {
+                            Error::not_found(format!("encounter {}", adm.encounter_id))
+                        })?;
+                    Self::hold_unadmitted_patient(txn, enc.person_id).await?;
+
                     // Lock the original bed. Allowed reinstatement states
                     // are Available (cleaned + ready) or Cleaning (just
                     // released, no one else has taken it). Occupied means
@@ -95,11 +103,12 @@ impl AdtService {
                         EncounterStatus::InProgress,
                     )
                     .await?;
+                    EncounterRepository::set_period_end(txn, adm.encounter_id, None).await?;
 
                     // New active bed_assignment for the original bed. The
-                    // partial unique index on bed_assignments(bed_id)
-                    // WHERE released_at IS NULL guarantees we can only do
-                    // this when no other active assignment exists.
+                    // partial unique indexes ux_bed_assignments_active_bed
+                    // and ux_bed_assignments_active_encounter guarantee we
+                    // can only do this when no other one is active.
                     let ba = BedAssignment::new(adm.encounter_id, bed_id);
                     let _ = AdmissionRepository::create_bed_assignment(txn, &ba).await?;
 
@@ -146,8 +155,8 @@ impl AdtService {
     /// Discharge an admitted patient.
     ///
     /// Transactional steps: finish the encounter, release the active bed
-    /// assignment (if any), flip the bed to `Cleaning`, insert the
-    /// `Discharge` record, and write audit and outbox rows.
+    /// assignment (if any), free the bed whatever its state (FR-266), insert
+    /// the `Discharge` record, record when the encounter ended (FR-269), and write audit and outbox rows.
     pub async fn discharge(&self, admission_id: Uuid, ctx: &UserContext) -> Result<Discharge> {
         self.discharge_if_unchanged(admission_id, None, ctx).await
     }
@@ -184,11 +193,17 @@ impl AdtService {
                         AdmissionRepository::find_active_by_encounter(txn, adm.encounter_id).await?
                     {
                         AdmissionRepository::release_bed_assignment(txn, ba.id).await?;
-                        BedRepository::update_status(txn, ba.bed_id, BedStatus::Cleaning).await?;
+                        Self::vacate_bed(txn, ba.bed_id, &ctx_clone).await?;
                     }
 
                     let d = Discharge::new(admission_id);
                     let d = AdmissionRepository::create_discharge(txn, &d).await?;
+                    EncounterRepository::set_period_end(
+                        txn,
+                        adm.encounter_id,
+                        Some(d.discharged_at),
+                    )
+                    .await?;
 
                     AuditLogRepository::log(
                         txn,

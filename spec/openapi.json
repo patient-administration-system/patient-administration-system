@@ -1503,6 +1503,10 @@
           "data": {
             "description": "A bed within a room. Carries a `BedStatus` driven by the state machine.",
             "properties": {
+              "closure_pending": {
+                "description": "The bed is to go out of service when the patient in it leaves (FR-266).",
+                "type": "boolean"
+              },
               "code": {
                 "type": "string"
               },
@@ -1535,6 +1539,7 @@
               "name",
               "code",
               "status",
+              "closure_pending",
               "created_at",
               "updated_at"
             ],
@@ -8109,6 +8114,10 @@
             "items": {
               "description": "A bed within a room. Carries a `BedStatus` driven by the state machine.",
               "properties": {
+                "closure_pending": {
+                  "description": "The bed is to go out of service when the patient in it leaves (FR-266).",
+                  "type": "boolean"
+                },
                 "code": {
                   "type": "string"
                 },
@@ -8141,6 +8150,7 @@
                 "name",
                 "code",
                 "status",
+                "closure_pending",
                 "created_at",
                 "updated_at"
               ],
@@ -13589,6 +13599,10 @@
       "Bed": {
         "description": "A bed within a room. Carries a `BedStatus` driven by the state machine.",
         "properties": {
+          "closure_pending": {
+            "description": "The bed is to go out of service when the patient in it leaves (FR-266).",
+            "type": "boolean"
+          },
           "code": {
             "type": "string"
           },
@@ -13621,6 +13635,7 @@
           "name",
           "code",
           "status",
+          "closure_pending",
           "created_at",
           "updated_at"
         ],

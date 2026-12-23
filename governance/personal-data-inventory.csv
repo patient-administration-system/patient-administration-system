@@ -88,6 +88,7 @@ beds,room_id,none,"Not personal data (structure, status, timestamps, places, tem
 beds,name,none,"Not personal data (structure, status, timestamps, places, templates)",record
 beds,code,none,"Not personal data (structure, status, timestamps, places, templates)",record
 beds,status,none,"Not personal data (structure, status, timestamps, places, templates)",record
+beds,closure_pending,none,"Not personal data (structure, status, timestamps, places, templates)",record
 beds,created_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 beds,updated_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 charges,id,none,"Not personal data (structure, status, timestamps, places, templates)",record

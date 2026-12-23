@@ -25,6 +25,7 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::db::repositories::bed::BedLocation;
 use crate::hl7v2::escape::unescape_value;
 use crate::hl7v2::person_match::MessageId;
 use crate::hl7v2::{Segment, SegmentRead};
@@ -544,13 +545,26 @@ impl NotExt for bool {
 /// `event_code` is MAD/MUP/MDL. `bed_code` is the operator key from
 /// LOC-1.3 (the third PL component). `room_code` is LOC-1.2 (second PL
 /// component) when present — MAD requires it so the new bed can be
-/// attached to a room. `bed_name` is LOC-2.
+/// attached to a room. `ward_code` is LOC-1.1 when present. `bed_name` is LOC-2.
 #[derive(Debug, Clone)]
 pub struct LocationItem {
     pub event_code: String,
     pub bed_code: String,
     pub room_code: Option<String>,
+    pub ward_code: Option<String>,
     pub bed_name: Option<String>,
+}
+
+impl LocationItem {
+    /// Where the bed is, for the lookup (FR-263).
+    pub fn location(&self) -> BedLocation {
+        BedLocation {
+            ward: self.ward_code.clone(),
+            room: self.room_code.clone(),
+            bed: self.bed_code.clone(),
+            facility: None,
+        }
+    }
 }
 
 pub fn parse_mfe_loc(mfe: &Segment, loc: &Segment) -> crate::Result<LocationItem> {
@@ -563,18 +577,15 @@ pub fn parse_mfe_loc(mfe: &Segment, loc: &Segment) -> crate::Result<LocationItem
     }
     let raw = loc.raw(1);
     let mut parts = raw.split('^');
-    let _ward = parts.next().unwrap_or("");
+    let ward_raw = parts.next().unwrap_or("").trim();
     let room_raw = parts.next().unwrap_or("").trim();
     let bed_raw = parts.next().unwrap_or("").trim();
     if bed_raw.is_empty() {
         return Err(crate::Error::validation("LOC-1.3 (bed code) is required"));
     }
     let bed_code = unescape_value(bed_raw);
-    let room_code = if room_raw.is_empty() {
-        None
-    } else {
-        Some(unescape_value(room_raw))
-    };
+    let part = |raw: &str| (!raw.is_empty()).then(|| unescape_value(raw));
+    let (ward_code, room_code) = (part(ward_raw), part(room_raw));
     let bed_name = {
         let raw_text = loc.raw(2);
         let raw = raw_text.trim();
@@ -588,6 +599,7 @@ pub fn parse_mfe_loc(mfe: &Segment, loc: &Segment) -> crate::Result<LocationItem
         event_code,
         bed_code,
         room_code,
+        ward_code,
         bed_name,
     })
 }
@@ -605,19 +617,32 @@ pub fn pv1_class_or_outpatient(pv1: &Segment) -> &'static str {
     }
 }
 
-/// Extract the PV1-3.3 bed code (3rd component of PV1-3, the
-/// Assigned Patient Location field). Returns `None` when missing.
+/// The bed PV1-3 (Assigned Patient Location, `WARD^ROOM^BED^FACILITY`) names, with every other part it gives, since a
+/// bed code alone is not unique (FR-263). `None` when it names no bed.
+pub fn extract_bed_location_from_pv1(pv1: &Segment) -> Option<BedLocation> {
+    let field = pv1.raw(3);
+    // The first repetition, and for the facility the namespace of its `HD`.
+    let field = field.split('~').next().unwrap_or("");
+    let mut parts = field.split('^').map(|part| {
+        let part = part.split('&').next().unwrap_or("").trim();
+        (!part.is_empty()).then(|| unescape_value(part))
+    });
+    let (ward, room, bed) = (
+        parts.next().flatten(),
+        parts.next().flatten(),
+        parts.next().flatten()?,
+    );
+    Some(BedLocation {
+        ward,
+        room,
+        bed,
+        facility: parts.next().flatten(),
+    })
+}
+
+/// The bed code alone (PV1-3.3).
 pub fn extract_bed_code_from_pv1(pv1: &Segment) -> Option<String> {
-    let raw = pv1.raw(3);
-    if raw.is_empty() {
-        return None;
-    }
-    let bed = raw.split('^').nth(2)?.trim();
-    if bed.is_empty() {
-        None
-    } else {
-        Some(unescape_value(bed))
-    }
+    extract_bed_location_from_pv1(pv1).map(|at| at.bed)
 }
 
 #[cfg(test)]
@@ -784,6 +809,24 @@ mod tests {
     fn test_extract_bed_code_from_pv1() {
         let pv1 = seg("PV1", &["1", "I", "WARD1^ROOM1^BED1"]);
         assert_eq!(extract_bed_code_from_pv1(&pv1).as_deref(), Some("BED1"));
+    }
+
+    #[test]
+    fn every_part_of_pv1_3_is_read_and_a_missing_part_is_none() {
+        let read = |field: &str| extract_bed_location_from_pv1(&seg("PV1", &["1", "I", field]));
+        let at = read("W1^R1^1^HOSP&2.16.1&ISO~W2^R2^2").unwrap();
+        assert_eq!(
+            (
+                at.ward.as_deref(),
+                at.room.as_deref(),
+                at.bed.as_str(),
+                at.facility.as_deref()
+            ),
+            (Some("W1"), Some("R1"), "1", Some("HOSP"))
+        );
+        let at = read("^^1").unwrap();
+        assert_eq!((at.ward, at.room, at.facility), (None, None, None));
+        assert!(read("W1^R1^").is_none());
     }
 
     #[test]

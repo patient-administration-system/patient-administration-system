@@ -14,6 +14,9 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Safety fix, one patient in one bed (FR-262, FR-263, FR-266; FND-3, FND-4, FND-5; H-07).** A patient could be admitted twice and hold two beds; an HL7 v2 message could put a patient in a bed of the same code on another ward; closing an occupied bed blocked the discharge; and staff could mark an occupied bed free. All four are refused or handled now. **On upgrade:** migration 91 stops, and lists them, if one bed has two patients or one stay has two beds: transfer or discharge the wrong one and run it again. **HL7 v2 senders:** the ward, room and facility in PV1-3 must now match the PAS's own codes, or be left empty.
+- **Fix, the end of a stay (FR-269; FND-26, FND-115).** A discharge now records when the encounter ended. Outbound HL7 v2 sent the admission time in PV1-45, the discharge time, so a receiver could take an admission as a finished stay. It is now in PV1-44.
+
 - **Dependency, `rusty_paseto` 0.10.2 (FND-75):** clears RUSTSEC-2026-0714. The server was not exposed: it does not use the parsers the advisory is about.
 
 ## 2026-12-21 - Release 0.53.0 (REL-6)

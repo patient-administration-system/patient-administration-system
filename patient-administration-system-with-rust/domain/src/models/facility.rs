@@ -151,6 +151,10 @@ pub struct Bed {
     pub name: String,
     pub code: String,
     pub status: BedStatus,
+    /// The bed is to go out of service when the patient in it leaves (FR-266).
+    #[serde(default)]
+    #[schema(required = true)]
+    pub closure_pending: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -164,6 +168,7 @@ impl Bed {
             name,
             code,
             status: BedStatus::Available,
+            closure_pending: false,
             created_at: now,
             updated_at: now,
         }

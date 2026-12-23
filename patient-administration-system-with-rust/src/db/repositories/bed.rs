@@ -12,6 +12,16 @@ use crate::{Error, Result};
 
 pub struct BedRepository;
 
+/// Where a message says a bed is: the parts of an HL7 v2 `PL` (`WARD^ROOM^BED^FACILITY`). A part that was not sent
+/// is `None` and is not compared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BedLocation {
+    pub ward: Option<String>,
+    pub room: Option<String>,
+    pub bed: String,
+    pub facility: Option<String>,
+}
+
 impl BedRepository {
     pub async fn create<C: Conn>(conn: &C, b: &Bed) -> Result<Bed> {
         let am = to_row(b);
@@ -29,18 +39,75 @@ impl BedRepository {
         m.map(from_model).transpose()
     }
 
-    /// Find the first bed whose `code` matches. Bed codes are administered
-    /// per-facility and typically unique within a facility, but this
-    /// repository does not enforce uniqueness across facilities — callers
-    /// that need a global lookup should use [`Self::find_by_id`].
-    pub async fn find_by_code<C: Conn>(conn: &C, code: &str) -> Result<Option<Bed>> {
-        let m = conn
-            .one_as::<bed::Model>(Stmt::new(
-                "SELECT * FROM beds WHERE code = $1 LIMIT 1",
-                [code.into()],
+    /// The one bed that matches every part of the location a message gives (FR-263). A bed code is not unique: two
+    /// wards can each have a bed `1`. `None` when no bed matches; a conflict when more than one does.
+    pub async fn find_by_location<C: Conn>(conn: &C, at: &BedLocation) -> Result<Option<Bed>> {
+        let mut found = conn
+            .all_as::<bed::Model>(Stmt::new(
+                "SELECT b.* FROM beds b \
+                 LEFT JOIN rooms r ON r.id = b.room_id \
+                 LEFT JOIN wards w ON w.id = r.ward_id \
+                 LEFT JOIN facilities f ON f.id = w.facility_id \
+                 WHERE b.code = $1 AND ($2::text IS NULL OR r.code = $2) AND ($3::text IS NULL OR w.code = $3) \
+                 AND ($4::text IS NULL OR f.code = $4) ORDER BY b.id LIMIT 2",
+                [
+                    at.bed.clone().into(),
+                    at.room.clone().into(),
+                    at.ward.clone().into(),
+                    at.facility.clone().into(),
+                ],
             ))
             .await?;
-        m.map(from_model).transpose()
+        if found.len() > 1 {
+            return Err(Error::conflict(
+                "more than one bed fits this location; give its ward, room and bed",
+            ));
+        }
+        found.pop().map(from_model).transpose()
+    }
+
+    /// Whether a patient is in this bed now.
+    pub async fn has_patient<C: Conn>(conn: &C, id: Uuid) -> Result<bool> {
+        Ok(conn
+            .one(Stmt::new(
+                "SELECT 1 AS one FROM bed_assignments WHERE bed_id = $1 AND released_at IS NULL",
+                [id.into()],
+            ))
+            .await?
+            .is_some())
+    }
+
+    /// Record, or take back, that the bed is to close when its patient leaves (FR-266).
+    pub async fn set_closure_pending<C: Conn>(conn: &C, id: Uuid, pending: bool) -> Result<Bed> {
+        let m = conn
+            .one_as::<bed::Model>(Stmt::new(
+                "SELECT * FROM beds WHERE id = $1 LIMIT 1",
+                [id.into()],
+            ))
+            .await?
+            .ok_or_else(|| Error::not_found(format!("bed {id}")))?;
+        let mut am = m.patch();
+        am.set("closure_pending", pending);
+        am.set("updated_at", jiff::Timestamp::now());
+        from_model(am.update(conn).await?)
+    }
+
+    /// The patient has left the bed. It goes to cleaning, or out of service when it was waiting to close. A bed that
+    /// is already closed, being cleaned or reserved stays as it is: a bed's state never stops a patient leaving
+    /// (FR-266). The second value says whether this closed the bed.
+    pub async fn vacate<C: Conn>(conn: &C, id: Uuid) -> Result<(Bed, bool)> {
+        let bed = Self::select_for_update(conn, id)
+            .await?
+            .ok_or_else(|| Error::not_found(format!("bed {id}")))?;
+        if bed.closure_pending {
+            Self::set_status_unchecked(conn, id, BedStatus::OutOfService).await?;
+            return Ok((Self::set_closure_pending(conn, id, false).await?, true));
+        }
+        if matches!(bed.status, BedStatus::Occupied | BedStatus::Available) {
+            let bed = Self::set_status_unchecked(conn, id, BedStatus::Cleaning).await?;
+            return Ok((bed, false));
+        }
+        Ok((bed, false))
     }
 
     /// Full replace by id (name + room + code). Status updates stay
@@ -141,7 +208,7 @@ impl BedRepository {
     }
 
     /// Force the bed to a target status, bypassing the [`BedStatus`]
-    /// state machine. **Use only for cancellation flows** (HL7 v2 ADT^A11,
+    /// state machine. **Use only for [`Self::vacate`] and for cancellation flows** (HL7 v2 ADT^A11,
     /// ADT^A13) where the regular `Occupied → Cleaning → Available` /
     /// `Cleaning → Available` lifecycle does not apply because the event
     /// being cancelled never properly happened. Every other write path must
@@ -197,6 +264,7 @@ fn to_row(b: &Bed) -> bed::Model {
         name: b.name.clone(),
         code: b.code.clone(),
         status: bed_status_to_str(b.status).to_string(),
+        closure_pending: b.closure_pending,
         created_at: b.created_at,
         updated_at: b.updated_at,
     }
@@ -209,6 +277,7 @@ fn from_model(m: bed::Model) -> Result<Bed> {
         name: m.name,
         code: m.code,
         status: bed_status_from_str(&m.status)?,
+        closure_pending: m.closure_pending,
         created_at: m.created_at,
         updated_at: m.updated_at,
     })
@@ -228,6 +297,7 @@ mod tests {
             name: am.name.clone(),
             code: am.code.clone(),
             status: am.status.clone(),
+            closure_pending: am.closure_pending,
             created_at: am.created_at,
             updated_at: am.updated_at,
         };

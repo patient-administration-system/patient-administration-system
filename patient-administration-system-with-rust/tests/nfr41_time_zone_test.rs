@@ -176,7 +176,7 @@ async fn with_no_zone_a_time_is_refused_and_nothing_is_saved_and_with_one_it_is_
         "MSH|^~\\&|{}|WARDS|PAS|HOSP|20261116120000||ADT^A01|{control}|P|2.5\r\
          EVN|A01|20261116120000\r\
          PID|1||{}^^^HOSP^MR||Lovelace^Ada||19900115|F\r\
-         PV1|1|I|W^R^{}\r",
+         PV1|1|I|^^{}\r",
         w.sender, w.mrn, w.bed_code
     );
 

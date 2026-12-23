@@ -80,7 +80,7 @@ fn a01(w: &World, bed: &str, control_id: &str) -> String {
         "MSH|^~\\&|{}|WARDS|PAS|HOSP|20261128120000||ADT^A01^ADT_A01|{control_id}|P|2.5\r\
          EVN|A01|20261128120000\r\
          PID|1||MRN-{control_id}^^^HOSP^MR||Lovelace^Ada||19900115|F\r\
-         PV1|1|I|W^R^{bed}\r",
+         PV1|1|I|^^{bed}\r",
         w.sender
     )
 }
@@ -89,7 +89,7 @@ fn oru(w: &World, control_id: &str) -> String {
     format!(
         "MSH|^~\\&|{}|LAB|PAS|HOSP|20261128120000||ORU^R01|{control_id}|P|2.5\r\
          PID|1||MRN-{control_id}^^^HOSP^MR||Lovelace^Ada||19900115|F\r\
-         PV1|1|I|W^R^{}\r\
+         PV1|1|I|^^{}\r\
          OBR|1\r",
         w.sender, w.beds[0]
     )
