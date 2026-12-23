@@ -104,32 +104,13 @@ pub fn client_named(name: Option<&str>) -> Option<Arc<dyn TransportClient>> {
     }
 }
 
-/// A pick-up address as one line, from the person-service `addresses` (FHIR-style: `line`, `city`,
-/// `postal_code`, or a ready `text`). `None` when there is nothing usable.
+/// The address to collect a person from, or to write to them at, on one line. `None` when the record has none that
+/// is current and says the street: a town and a postcode alone would lose the letter without a word (FR-111).
 pub fn pickup_address(person: &crate::upstream::Person) -> Option<String> {
-    let a = person.data.get("addresses")?.as_array()?.first()?;
-    if let Some(t) = a
-        .get("text")
-        .and_then(|v| v.as_str())
-        .filter(|t| !t.trim().is_empty())
-    {
-        return Some(t.trim().to_string());
-    }
-    let mut parts: Vec<String> = Vec::new();
-    match a.get("line") {
-        Some(serde_json::Value::Array(l)) => {
-            parts.extend(l.iter().filter_map(|v| v.as_str()).map(String::from));
-        }
-        Some(serde_json::Value::String(s)) => parts.push(s.clone()),
-        _ => {}
-    }
-    for k in ["city", "district", "postal_code", "postalCode"] {
-        if let Some(s) = a.get(k).and_then(|v| v.as_str()) {
-            parts.push(s.to_string());
-        }
-    }
-    parts.retain(|p| !p.trim().is_empty());
-    (!parts.is_empty()).then(|| parts.join(", "))
+    use crate::communication::{contact_points::today, postal};
+    postal::choose(person.data.get("addresses")?, today())
+        .filter(postal::Postal::has_street)
+        .map(|a| a.one_line())
 }
 
 crate::string_enum! {
@@ -922,6 +903,8 @@ mod default_client_tests {
             person(json!([])),
             person(json!([{}])),
             person(json!([{ "text": "   ", "line": ["  "] }])),
+            person(json!([{ "city": "Leeds", "postal_code": "LS1 1AA" }])),
+            person(json!([{ "line1": "1 High St", "city": "Leeds", "use": "old" }])),
             person(json!("not a list")),
         ] {
             assert_eq!(pickup_address(&none), None);

@@ -31,10 +31,7 @@ struct W {
 }
 
 async fn world(with_address: &[bool]) -> W {
-    let stub = Arc::new(StubPersonClient::new());
-    let mut people = Vec::new();
-    for has in with_address {
-        let id = Uuid::new_v4();
+    let records = with_address.iter().map(|has| {
         let mut data = serde_json::Map::new();
         data.insert(
             "name".into(),
@@ -43,8 +40,19 @@ async fn world(with_address: &[bool]) -> W {
         if *has {
             data.insert("addresses".into(), serde_json::json!([{ "line": ["12 Mill Lane"], "city": "Cardiff", "postal_code": "CF10 1AA" }]));
         }
+        (data, *has)
+    });
+    world_of(records.collect()).await
+}
+
+/// People with these records, each with whether a letter can reach them.
+async fn world_of(records: Vec<(serde_json::Map<String, serde_json::Value>, bool)>) -> W {
+    let stub = Arc::new(StubPersonClient::new());
+    let mut people = Vec::new();
+    for (data, has) in records {
+        let id = Uuid::new_v4();
         stub.insert(Person { id, data });
-        people.push((id, *has));
+        people.push((id, has));
     }
     let s = common::build_state(&common::database_url().unwrap())
         .await
@@ -303,6 +311,42 @@ async fn the_http_endpoints_queue_export_and_mark_sent() {
     .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
     assert_eq!(w.status(l1).await, "sent");
+}
+
+/// FND-74: a record as the PAS makes it from a message, not as a test imagines it.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_letter_has_the_street_and_an_old_or_streetless_address_is_skipped_and_counted() {
+    use patient_administration_system::hl7v2::{
+        parse_message, pid_translation::pid_to_person_create,
+    };
+    let from_message = |address: &str| {
+        let m = parse_message(&format!(
+            "MSH|^~\\&|A|B|C|D|20260701||ADT^A28|X|P|2.5\r\
+             PID|1||M1^^^HOSP^MR||Lovelace^Ada||19900115|F|||{address}\r"
+        ))
+        .unwrap();
+        pid_to_person_create(m.segment("PID").unwrap()).fields
+    };
+    let mut moved = from_message("1 Old Road^^Cardiff^^CF10 1AA");
+    moved["addresses"][0]["use_type"] = "old".into();
+    let w = world_of(vec![
+        (from_message("9 New Street^Flat 2^Cardiff^^CF10 1AA"), true),
+        (moved, false),
+        (from_message("^^Cardiff^^CF10 1AA"), false),
+    ])
+    .await;
+    for (p, _) in &w.people {
+        w.letter(*p).await;
+    }
+    let batch =
+        w.s.printing
+            .export_batch(100, "Clerk A", &sys())
+            .await
+            .unwrap();
+    assert_eq!(batch.skipped_no_address, 2);
+    let printed: Vec<&str> = batch.rows.iter().map(|r| r.address.as_str()).collect();
+    assert_eq!(printed, ["9 New Street, Flat 2, Cardiff, CF10 1AA"]);
 }
 
 #[tokio::test]

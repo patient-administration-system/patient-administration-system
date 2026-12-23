@@ -190,11 +190,13 @@ impl AnalyticsService {
             let postcode = person
                 .data
                 .get("addresses")
-                .and_then(|a| a.as_array())
-                .and_then(|a| a.first())
-                .and_then(|a| a.get("postal_code").or_else(|| a.get("postalCode")))
-                .and_then(|v| v.as_str())
-                .map(normalise_postcode);
+                .and_then(|a| {
+                    let today = crate::communication::contact_points::today();
+                    crate::communication::postal::choose(a, today)
+                })
+                .map(|a| a.postal_code)
+                .filter(|p| !p.is_empty())
+                .map(|p| normalise_postcode(&p));
             let (quintile, dataset): (Option<i16>, Option<String>) = match postcode {
                 Some(pc) => self
                     .db

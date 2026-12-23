@@ -156,11 +156,9 @@ pub fn build_pid(person: &crate::upstream::Person) -> Segment {
         .map(gender_to_pid8)
         // RCA-DECL-1: an absent gender is written blank (PID-8).
         .unwrap_or(String::new());
-    let address = address_xad(data.get("addresses").or_else(|| data.get("address")));
-    let phone = telecom_xtn(
-        data.get("telecom").or_else(|| data.get("phone")),
-        crate::communication::contact_points::today(),
-    );
+    let today = crate::communication::contact_points::today();
+    let address = address_xad(data.get("addresses").or_else(|| data.get("address")), today);
+    let phone = telecom_xtn(data.get("telecom").or_else(|| data.get("phone")), today);
     let pid3 = pid3_identifiers(data.get("identifiers"));
     // XPN: family^given^middle. A name with no family part keeps its given names in their own component, and a
     // name held only as text (a mononym, or a full name nobody split) goes in the first component whole: XPN
@@ -476,43 +474,24 @@ fn name_text(v: Option<&serde_json::Value>) -> Option<String> {
     (!text.is_empty()).then(|| text.to_string())
 }
 
-fn address_xad(v: Option<&serde_json::Value>) -> String {
-    let Some(v) = v else {
+/// PID-11: the address to send, chosen and read as for a letter. The street is in XAD-1 and any further lines in XAD-2,
+/// where an inbound message has them (FND-60).
+fn address_xad(v: Option<&serde_json::Value>, today: jiff::civil::Date) -> String {
+    let Some(a) = v.and_then(|v| crate::communication::postal::choose(v, today)) else {
         return String::new();
     };
-    let obj = match v {
-        serde_json::Value::Array(a) => a.first(),
-        serde_json::Value::Object(_) => Some(v),
-        _ => None,
+    let (street, rest) = match a.lines.split_first() {
+        Some((first, rest)) => (first.as_str(), rest.join(", ")),
+        None => (a.text.as_str(), String::new()),
     };
-    let Some(obj) = obj else {
-        return String::new();
-    };
-    let line = obj
-        .get("line")
-        .and_then(|v| match v {
-            serde_json::Value::Array(a) => a.first().and_then(|x| x.as_str()).map(String::from),
-            serde_json::Value::String(s) => Some(s.clone()),
-            _ => None,
-        })
-        // RCA-DECL-1: an address without lines is written blank (XAD-1).
-        .unwrap_or(String::new());
-    let city = obj.get("city").and_then(|v| v.as_str()).unwrap_or("");
-    let state = obj.get("state").and_then(|v| v.as_str()).unwrap_or("");
-    let postal = obj
-        .get("postal_code")
-        .or_else(|| obj.get("postalCode"))
-        .or_else(|| obj.get("zip"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let country = obj.get("country").and_then(|v| v.as_str()).unwrap_or("");
     format!(
-        "{}^^{}^{}^{}^{}",
-        esc(&line),
-        esc(city),
-        esc(state),
-        esc(postal),
-        esc(country)
+        "{}^{}^{}^{}^{}^{}",
+        esc(street),
+        esc(&rest),
+        esc(&a.city),
+        esc(&a.state),
+        esc(&a.postal_code),
+        esc(&a.country)
     )
 }
 
@@ -977,6 +956,8 @@ mod tests {
     #[test]
     fn addresses_and_numbers_are_taken_from_the_first_usable_entry() {
         use serde_json::json;
+        let address_xad =
+            |v: Option<&serde_json::Value>| super::address_xad(v, jiff::civil::date(2026, 12, 11));
         assert_eq!(address_xad(None), "");
         assert_eq!(address_xad(Some(&json!("text"))), "");
         assert_eq!(address_xad(Some(&json!([]))), "");
@@ -984,11 +965,24 @@ mod tests {
             address_xad(Some(
                 &json!({ "line": ["1 High St", "Flat 2"], "city": "Leeds", "state": "WY", "postalCode": "LS1", "country": "GB" })
             )),
-            "1 High St^^Leeds^WY^LS1^GB"
+            "1 High St^Flat 2^Leeds^WY^LS1^GB"
         );
         assert_eq!(
             address_xad(Some(&json!([{ "line": "2 Low Rd", "zip": "90210" }]))),
             "2 Low Rd^^^^90210^"
+        );
+        // As the PAS itself makes it from an inbound message (FND-60): what came in goes out.
+        let raw = "9 New St^Flat 3^Leeds^WY^LS1 1AA^GB";
+        let msg = crate::hl7v2::parse_message(&format!(
+            "MSH|^~\\&|A|B|C|D|20260701||ADT^A08|X|P|2.5\rPID|1||M1||Lovelace^Ada||19900115|F|||{raw}\r"
+        ))
+        .unwrap();
+        let made = crate::hl7v2::pid_translation::pid_to_person_create(msg.segment("PID").unwrap());
+        assert_eq!(address_xad(made.fields.get("addresses")), raw);
+        // An address the patient has left is not sent.
+        assert_eq!(
+            address_xad(Some(&json!([{ "line1": "1 Old Rd", "use": "old" }]))),
+            ""
         );
         assert_eq!(telecom_xtn(None, jiff::civil::date(2026, 12, 11)), "");
         assert_eq!(

@@ -246,6 +246,57 @@ async fn texting_stop_stops_that_number_even_when_we_cannot_tell_who_it_is() {
     );
 }
 
+/// FND-8: the carrier gives the number in E.164; the record holds it however it was typed.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_stop_holds_however_the_record_writes_the_number() {
+    let _country = common::RestoreEnv::new("PAS_DEFAULT_COUNTRY_CODE");
+    let country = |code: Option<&str>| {
+        // SAFETY: this test runs in a process of its own, or alone (`--test-threads=1`).
+        unsafe {
+            match code {
+                Some(c) => std::env::set_var("PAS_DEFAULT_COUNTRY_CODE", c),
+                None => std::env::remove_var("PAS_DEFAULT_COUNTRY_CODE"),
+            }
+        }
+    };
+    for code in [Some("44"), None] {
+        country(code);
+        for form in ["0{} {}", "44{}{}", "+44 (0){} {}", "0044 {} {}"] {
+            let n = format!("7{:09}", Uuid::new_v4().as_u128() % 1_000_000_000);
+            let held = form.replacen("{}", &n[..4], 1).replacen("{}", &n[4..], 1);
+            let email = format!("{}@example.test", Uuid::new_v4());
+            let (s, _person, log) = world(&held, &email).await;
+            s.inbound
+                .handle(text(&format!("+44{n}"), "STOP"), &ctx())
+                .await
+                .unwrap();
+            scan(&s, None).await;
+            assert!(to(&log, &held).is_empty(), "{held} with {code:?}");
+            assert_eq!(to(&log, &email), vec!["email"], "{held}");
+            // START lifts it.
+            s.inbound
+                .handle(text(&format!("+44{n}"), "START"), &ctx())
+                .await
+                .unwrap();
+            assert!(
+                !consent::is_opted_out(&s.db, Uuid::new_v4(), DeliveryChannel::Sms, Some(&held))
+                    .await
+                    .unwrap(),
+                "{held}"
+            );
+        }
+        // Another number, and one too short to say whose it is, are not stopped.
+        let s = common::build_state(&common::database_url().unwrap()).await;
+        let other = format!("09{:09}", Uuid::new_v4().as_u128() % 1_000_000_000);
+        for number in [other.as_str(), "12345"] {
+            let hit =
+                consent::is_opted_out(&s.db, Uuid::new_v4(), DeliveryChannel::Sms, Some(number));
+            assert!(!hit.await.unwrap(), "{number}");
+        }
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn texting_start_after_stop_lets_messages_through_again() {

@@ -526,10 +526,7 @@ pub fn person(resource_type: &str, id: uuid::Uuid, data: &Map<String, Value>) ->
         .into_iter()
         .filter_map(|a| {
             let mut o = Map::new();
-            let lines: Vec<&str> = ["line1", "line2"]
-                .iter()
-                .filter_map(|k| text(a, k))
-                .collect();
+            let lines = crate::communication::postal::Postal::read(a).lines;
             if !lines.is_empty() {
                 o.insert("line".into(), json!(lines));
             }

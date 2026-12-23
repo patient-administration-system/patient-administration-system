@@ -27,6 +27,31 @@ pub use patient_administration_system_domain::communication::consent::{
     person_subject,
 };
 
+/// The subjects an opt-out for this person at this address may be held against, and a pattern for the rest. A STOP is
+/// held against the number in E.164, but person-service may hold `07700 900123` or `447700900123` (FR-49). When the
+/// number cannot be put in E.164, because `PAS_DEFAULT_COUNTRY_CODE` is not set, any opt-out for a number that ends
+/// the same way counts: better a message not sent than one sent after STOP.
+fn subjects(person: Uuid, address: Option<&str>) -> (Vec<String>, Option<String>) {
+    let mut exact = vec![person_subject(person)];
+    let Some(address) = address else {
+        return (exact, None);
+    };
+    exact.push(address_subject(address));
+    if address.contains('@') {
+        return (exact, None);
+    }
+    let country = crate::config::env::text("PAS_DEFAULT_COUNTRY_CODE");
+    if let Ok(number) = crate::contact::normalise_e164(address, country.as_deref()) {
+        exact.push(address_subject(&number));
+        return (exact, None);
+    }
+    let digits: String = address.chars().filter(char::is_ascii_digit).collect();
+    let digits = digits.trim_start_matches('0');
+    // Shorter than any whole number: it would match strangers.
+    let ending = (digits.len() >= 7).then(|| address_subject(&format!("+%{digits}")));
+    (exact, ending)
+}
+
 /// Has the person, or the address, opted out of this channel?
 pub async fn is_opted_out<C: Conn>(
     conn: &C,
@@ -37,13 +62,10 @@ pub async fn is_opted_out<C: Conn>(
     let Some(ch) = optout_channel(channel) else {
         return Ok(false);
     };
-    let mut subjects = vec![person_subject(person)];
-    if let Some(a) = address {
-        subjects.push(address_subject(a));
-    }
+    let (subjects, ending) = subjects(person, address);
     let row = conn
-        .one(Stmt::new("SELECT 1 AS hit FROM message_optouts WHERE channel = $1 AND subject = ANY($2) AND resumed_at IS NULL LIMIT 1",
-            [ch.as_str().into(), subjects.into()],
+        .one(Stmt::new("SELECT 1 AS hit FROM message_optouts WHERE channel = $1 AND (subject = ANY($2) OR subject LIKE $3) AND resumed_at IS NULL LIMIT 1",
+            [ch.as_str().into(), subjects.into(), ending.into()],
         ))
 .await?;
     Ok(row.is_some())
@@ -74,14 +96,11 @@ pub async fn refuses_kind<C: Conn>(
     address: Option<&str>,
     kind: OptionalKind,
 ) -> Result<bool> {
-    let mut subjects = vec![person_subject(person)];
-    if let Some(a) = address {
-        subjects.push(address_subject(a));
-    }
+    let (subjects, ending) = subjects(person, address);
     let row = conn
         .one(Stmt::new(
-            "SELECT 1 AS hit FROM message_kind_refusals WHERE kind = $1 AND subject = ANY($2) AND resumed_at IS NULL LIMIT 1",
-            [kind.as_str().into(), subjects.into()],
+            "SELECT 1 AS hit FROM message_kind_refusals WHERE kind = $1 AND (subject = ANY($2) OR subject LIKE $3) AND resumed_at IS NULL LIMIT 1",
+            [kind.as_str().into(), subjects.into(), ending.into()],
         ))
         .await?;
     Ok(row.is_some())

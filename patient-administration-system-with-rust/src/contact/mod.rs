@@ -59,8 +59,14 @@ pub const CHANNELS: [&str; 6] = [
 ///
 /// Spaces, dashes, dots and brackets are removed; a leading `00` means `+`. A national number (a
 /// leading `0`) is accepted only when `default_country_code` (digits, no `+`) is supplied, in which
-/// case the `0` is replaced by it. The result is `+` followed by 8 to 15 digits, the first not 0.
+/// case the `0` is replaced by it. The `(0)` some people write after a country code is dropped. The result is `+` followed by 8 to 15 digits, the first not 0.
 pub fn normalise_e164(raw: &str, default_country_code: Option<&str>) -> Result<String> {
+    let raw = raw.trim();
+    let raw = if raw.starts_with('+') || raw.starts_with("00") {
+        raw.replacen("(0)", "", 1)
+    } else {
+        raw.to_string()
+    };
     let mut s: String = raw
         .chars()
         .filter(|c| !matches!(c, ' ' | '-' | '.' | '(' | ')'))
@@ -585,6 +591,10 @@ mod tests {
             normalise_e164("0044 7700 900123", None).unwrap(),
             "+447700900123",
             "00 means +"
+        );
+        assert_eq!(
+            normalise_e164("+44 (0)7700 900123", None).unwrap(),
+            "+447700900123"
         );
         assert_eq!(
             normalise_e164("+44.7700.900123", None).unwrap(),

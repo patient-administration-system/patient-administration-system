@@ -86,7 +86,8 @@ pub fn person_subject(person: Uuid) -> String {
     format!("person:{person}")
 }
 
-/// Numbers are compared as stored (E.164); email addresses ignore case.
+/// The subject for an address exactly as given; email addresses ignore case. A number is stored in E.164, so one that
+/// may be in another form goes through the server's `communication::consent` first (FR-49).
 pub fn address_subject(address: &str) -> String {
     format!("address:{}", address.trim().to_lowercase())
 }

@@ -392,6 +392,7 @@ reminder_steps,locale,none,"Not personal data (structure, status, timestamps, pl
 reminder_steps,outcome,none,"Not personal data (structure, status, timestamps, places, templates)",record
 reminder_steps,letter_id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 reminder_steps,created_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+reminder_steps,superseded_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 staff_call_tasks,id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 staff_call_tasks,appointment_id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 staff_call_tasks,person_id,identifier,Link a record to a person held by person-service,record
@@ -501,6 +502,7 @@ referrals,external_ref,identifier,Link a record to a person held by person-servi
 referrals,status,none,"Not personal data (structure, status, timestamps, places, templates)",record
 referrals,updated_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 appointments,referral_id,none,"Not personal data (structure, status, timestamps, places, templates)",record
+appointments,moved_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 message_receipts,id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 message_receipts,letter_id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 message_receipts,event,none,"Not personal data (structure, status, timestamps, places, templates)",record
