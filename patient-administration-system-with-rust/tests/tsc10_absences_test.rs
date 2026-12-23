@@ -557,3 +557,34 @@ async fn an_absence_is_read_by_its_id_and_an_unknown_one_is_not_found() {
     let (status, body) = read(Uuid::new_v4()).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 }
+
+/// FR-267: a clinic closed around a patient who was booked into it. When the patient cancels, the slot stays closed.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_slot_the_clinic_has_closed_stays_closed_when_its_patient_cancels() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let schedule = common::new_schedule(&state.db).await.id;
+    let slot = common::free_slot(&state.db, schedule, 9).await.id;
+    let booked = state
+        .scheduling
+        .book_slot(slot, Uuid::new_v4(), &ctx())
+        .await
+        .unwrap();
+    state
+        .db
+        .run(Stmt::new(
+            "UPDATE slots SET status = 'blocked_out' WHERE id = $1",
+            [slot.into()],
+        ))
+        .await
+        .unwrap();
+    let why =
+        patient_administration_system::models::appointment::CancellationReason::PatientRequest;
+    state
+        .scheduling
+        .cancel(booked.id, why, &ctx())
+        .await
+        .unwrap();
+    assert_eq!(status(&state.db, slot).await, "blocked_out");
+    assert_eq!(releases(&state.db, slot).await, 0, "nobody is offered it");
+}

@@ -103,3 +103,20 @@ async fn the_same_change_is_refused_after_the_limit_and_other_changes_are_not() 
         assert_ne!(r.status(), StatusCode::TOO_MANY_REQUESTS);
     }
 }
+
+/// The guard is an extra. A limit that stops being a number while the server runs does not stop anybody's work.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_limit_that_cannot_be_read_stops_nobody() {
+    let _limit = common::RestoreEnv::new("PAS_LOOP_LIMIT");
+    // SAFETY: the tests that change the environment run one at a time (`--test-threads=1` or a process each).
+    unsafe { std::env::set_var("PAS_LOOP_LIMIT", "ten") };
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let schedule = common::new_schedule(&state.db).await.id;
+    let app = patient_administration_system::api::rest::router(state.clone());
+    let caller = format!("integration-{}", Uuid::new_v4());
+    let slot = common::free_slot(&state.db, schedule, 12).await.id;
+    let person = format!(r#"{{"person_id":"{}"}}"#, Uuid::new_v4());
+    let (status, _) = post(&app, &format!("/api/slots/{slot}/book"), &caller, &person).await;
+    assert!(status.is_success(), "{status}");
+}

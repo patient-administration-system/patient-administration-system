@@ -218,6 +218,16 @@ async fn with_no_zone_a_time_is_refused_and_nothing_is_saved_and_with_one_it_is_
     // A write with no time in it is not the guard's business.
     let (_, body) = send(&w.s, "POST", "/api/absences", "application/json", "{}").await;
     assert!(!body.contains("time_zone_required"), "{body}");
+    // One too long to look through is not let past unread.
+    let long = format!(r#"{{"note":"{}"}}"#, "x".repeat(5 << 20));
+    let (status, body) = send(&w.s, "POST", "/api/absences", "application/json", &long).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+
+    // A name that is not a zone, set in a running server: the server's fault, and nothing is saved.
+    set_zone(Some("Mars/Olympus"));
+    let (status, body) = send(&w.s, "POST", "/api/absences", "application/json", &absence).await;
+    assert!(status.is_server_error(), "{status}: {body}");
+    assert_eq!(absences(&w.s, owner).await, 0);
 
     set_zone(Some("Europe/Paris"));
     let (status, body) = send(&w.s, "POST", "/api/absences", "application/json", &absence).await;

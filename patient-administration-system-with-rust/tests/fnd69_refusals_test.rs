@@ -7,9 +7,15 @@ use axum::{
     Router,
     body::{Body, to_bytes},
     http::{Request, StatusCode},
+    routing::get,
 };
+use jiff::{SignedDuration, Timestamp};
+use patient_administration_system::api::rest::read_audit::read_audit_middleware;
 use patient_administration_system::api::rest::router;
+use patient_administration_system::communication::reminders::ReminderService;
+use patient_administration_system::db::repositories::audit::UserContext;
 use patient_administration_system::db::sql::{Conn, Stmt};
+use patient_administration_system::proxy::{NewAuthority, ProxyService};
 use patient_administration_system::upstream::HttpPersonClient;
 use std::sync::Arc;
 use std::time::Duration;
@@ -219,4 +225,84 @@ async fn when_person_service_is_away_nobody_is_admitted_or_moved_and_no_part_rec
     assert!(status.is_server_error(), "{status}: {text}");
     assert!(!text.contains("tables"), "{text}");
     assert!(!text.contains(&address.to_string()), "{text}");
+}
+
+/// NEW-7, FR-19, FR-271: refusals that come after something else was in order: a proxy who may read, a message kind that
+/// exists, and a message longer than any that is real.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn being_allowed_does_not_make_a_wrong_request_right() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let (patient, proxy) = (Uuid::new_v4(), Uuid::new_v4());
+    let now = Timestamp::now();
+    let authority = NewAuthority {
+        proxy_person_id: proxy,
+        relationship: "daughter",
+        basis: "patient_consent",
+        scopes: &["receive".to_string()],
+        expires_at: now + SignedDuration::from_hours(24),
+        recorded_by: "Receptionist",
+    };
+    ProxyService::new(state.db.clone())
+        .grant(patient, &authority, now, &UserContext::system())
+        .await
+        .unwrap();
+    ReminderService::new(state.db.clone(), state.communication.clone())
+        .ensure_default_templates()
+        .await
+        .unwrap();
+    let app = router(state);
+
+    let theirs = format!("/api/proxy/patients/{patient}/appointments?proxy_person_id={proxy}");
+    let (status, text) = ask(&app, ("GET", &theirs), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let (status, text) = ask(&app, ("GET", &format!("{theirs}&cursor=x")), None, None).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
+
+    let kind = "/api/letter-templates/kinds/appointment_reminder";
+    let (status, text) = ask(&app, ("PUT", kind), None, Some(r#"{"kind":null}"#)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+    assert!(text.contains("signed-in"), "{text}");
+
+    let endless = Request::post("/api/hl7/v2/admit").body(Body::from(vec![b'x'; 3 << 20]));
+    let answer = app.oneshot(endless.unwrap()).await.unwrap();
+    assert_eq!(answer.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+/// FR-190, OFH-2: a read that cannot be written down, because it cannot be said whom it was about, is not answered,
+/// whatever a route gives out.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_read_that_cannot_be_written_down_is_not_answered() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let told = async || {
+        (
+            [("content-type", "application/json")],
+            r#"{"secret":"Ada"}"#,
+        )
+    };
+    let too_long = async || {
+        let body = vec![b' '; (32 << 20) + 1];
+        ([("content-type", "application/json")], body)
+    };
+    let app = Router::new()
+        .route("/api/patients/{id}/notes", get(told))
+        .route("/api/patients/search", get(too_long))
+        .route("/api/things", get(too_long))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state,
+            read_audit_middleware,
+        ));
+    let one = format!("/api/patients/{}/notes", Uuid::new_v4());
+    let (status, text) = ask(&app, ("GET", &one), Some("Sam"), None).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    for path in [
+        "/api/patients/ada/notes",
+        "/api/patients/search",
+        "/api/things",
+    ] {
+        let (status, text) = ask(&app, ("GET", path), Some("Sam"), None).await;
+        assert!(status.is_server_error(), "{path}: {status}");
+        assert!(!text.contains("Ada") && !text.contains("   "), "{path}");
+    }
 }

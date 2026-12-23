@@ -14,8 +14,12 @@ use patient_administration_system::db::sql::{Conn, Param, Pool, Stmt, Transact};
 use patient_administration_system::list_validation::NewCampaign;
 use patient_administration_system::models::appointment::CancellationReason;
 use patient_administration_system::models::waitlist::Priority;
+use patient_administration_system::referrals::NewReferral;
 use patient_administration_system::reply_links::{self, LinkAction};
 use patient_administration_system::standby::StandbyInput;
+use patient_administration_system::suspicions::{
+    Amendment, NewSuspicion, Profile, SuspicionService, today,
+};
 use patient_administration_system::transport::{
     TransportClient, TransportConfirmation, TransportRequest,
 };
@@ -472,4 +476,129 @@ async fn a_ride_is_asked_for_once_and_not_for_a_visit_just_cancelled() {
             assert_eq!(asked, usize::from(provider && !cancelled), "{what}");
         }
     }
+}
+
+/// OFH-4: two servers sweep the same lapsed hold. The bed is given back once.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_lapsed_bed_hold_is_given_back_once() {
+    let s = state().await;
+    let (facility, ward, room, bed) = (
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+    );
+    let tag = Uuid::new_v4().simple().to_string();
+    for (sql, id, under) in [
+        (
+            "INSERT INTO facilities (id, name, code, address, active, created_at, updated_at) \
+             SELECT $1,$3,$3,'{}'::jsonb,true,now(),now() WHERE $2::uuid IS NOT NULL",
+            facility,
+            facility,
+        ),
+        (
+            "INSERT INTO wards (id, facility_id, name, code, capacity, active, created_at, updated_at) \
+             VALUES ($1,$2,$3,$3,2,true,now(),now())",
+            ward,
+            facility,
+        ),
+        (
+            "INSERT INTO rooms (id, ward_id, name, code, active, created_at, updated_at) \
+             VALUES ($1,$2,$3,$3,true,now(),now())",
+            room,
+            ward,
+        ),
+        (
+            "INSERT INTO beds (id, room_id, name, code, created_at, updated_at) VALUES ($1,$2,$3,$3,now(),now())",
+            bed,
+            room,
+        ),
+    ] {
+        let binds: [Param; 3] = [id.into(), under.into(), tag.clone().into()];
+        s.db.run(Stmt::new(sql, binds)).await.unwrap();
+    }
+    let app = patient_administration_system::api::rest::router(s.clone());
+    let hold = serde_json::json!({ "person_id": Uuid::new_v4(), "bed_id": bed, "hold_minutes": 5 });
+    let hold = axum::http::Request::post("/api/admissions/pre-admit")
+        .header("content-type", "application/json")
+        .header("if-match", "*")
+        .body(axum::body::Body::from(hold.to_string()))
+        .unwrap();
+    let held = tower::ServiceExt::oneshot(app, hold).await.unwrap();
+    assert!(held.status().is_success(), "{}", held.status());
+    // Long ago, so that both sweeps come to this one first.
+    let lapsed = "UPDATE bed_reservations SET created_at = '2000-12-31T00:00:00Z', \
+         expires_at = '2001-01-01T00:00:00Z' WHERE bed_id = $1";
+    s.db.run(Stmt::new(lapsed, [bed.into()])).await.unwrap();
+    let then: Timestamp = "2001-01-02T00:00:00Z".parse().unwrap();
+    let (a, b) = together(
+        &s.db,
+        row("beds", bed),
+        s.adt.release_expired_holds(then),
+        s.adt.release_expired_holds(then),
+    )
+    .await;
+    let mut released = [a.unwrap(), b.unwrap()];
+    released.sort_unstable();
+    assert_eq!(released, [0, 1]);
+    let free = "SELECT count(*) AS n FROM beds WHERE id = $1 AND status = 'available'";
+    assert_eq!(how_many(&s.db, free, bed).await, 1);
+}
+
+/// FR-224: a suspicion that was stopped while two people waited to correct it stays as it was stopped.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_suspicion_stopped_meanwhile_is_not_corrected() {
+    let s = state().await;
+    let ctx = sys();
+    let referral = NewReferral {
+        person_id: Uuid::new_v4(),
+        source: "gp".into(),
+        external_ref: None,
+        target_service: "fnd69-amend".into(),
+        reason: None,
+        referring_worker_id: None,
+        received_at: None,
+    };
+    let (referral, _) = s.referrals.create(referral, &ctx).await.unwrap();
+    let wales = Arc::new(Profile::load("wales").unwrap());
+    let condition = wales.conditions[0].code.clone();
+    let service = SuspicionService::new(s.db.clone(), wales);
+    let new = NewSuspicion {
+        condition,
+        subtype: Some("01".into()),
+        subtype_scheme: None,
+        unique_pathway_identifier: None,
+        suspected_on: today().unwrap(),
+        suspected_by: "Dr Rhian Evans".into(),
+        recorded_by: "Gareth Jones".into(),
+    };
+    let x = service.record(referral.id, new, &ctx).await.unwrap();
+    let correction = || Amendment {
+        suspected_by: Some("Dr Siân Morgan".into()),
+        reason: "the wrong consultant".into(),
+        amended_by: "Gareth Jones".into(),
+        suspected_on: None,
+        subtype: None,
+        subtype_scheme: None,
+    };
+    let stopped = Stmt::new(
+        "UPDATE suspected_conditions SET stop_reason = 'downgraded', stopped_on = current_date, \
+         stopped_by = 'Dr A Bevan', stopped_at = now() WHERE id = $1",
+        [x.id.into()],
+    );
+    let (a, b) = together_after(
+        &s.db,
+        row("suspected_conditions", x.id),
+        Some(stopped),
+        service.amend_if_unchanged(x.id, correction(), None, &ctx),
+        service.amend_if_unchanged(x.id, correction(), None, &ctx),
+    )
+    .await;
+    for late in [a.unwrap_err(), b.unwrap_err()] {
+        assert!(matches!(late, Error::Conflict(_)), "{late}");
+    }
+    let kept = "SELECT count(*) AS n FROM suspected_conditions WHERE id = $1 AND suspected_by = 'Dr Rhian Evans'";
+    assert_eq!(how_many(&s.db, kept, x.id).await, 1);
 }

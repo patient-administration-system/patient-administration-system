@@ -102,4 +102,21 @@ mod tests {
             "{refusal}"
         );
     }
+
+    /// The service refuses to start with such a name; if it changes later, a page shows UTC and says so.
+    #[test]
+    fn a_name_that_is_no_longer_a_zone_shows_utc_by_name() {
+        let was = std::env::var_os(SETTING);
+        // SAFETY: no other unit test of this crate reads or sets this variable.
+        unsafe { std::env::set_var(SETTING, "Mars/Olympus") };
+        let clock = Clock::of_the_clinic();
+        // SAFETY: as above.
+        unsafe {
+            match was {
+                Some(v) => std::env::set_var(SETTING, v),
+                None => std::env::remove_var(SETTING),
+            }
+        }
+        assert_eq!(clock.name, "UTC");
+    }
 }
