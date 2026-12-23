@@ -240,9 +240,11 @@ fn fhir_read(method: &Method, path: &str) -> bool {
         && !path.starts_with("/fhir/$export")
 }
 
-/// Is this a JSON answer of the REST API, whose body can say whom it is about?
+/// Is this a JSON answer of the REST API, whose body can say whom it is about? The query of what one account did is not
+/// looked into: it writes a row of its own that says more.
 fn json_from_api(path: &str, res: &Response) -> bool {
     path.starts_with("/api/")
+        && path != "/api/audit/actor"
         && res
             .headers()
             .get(axum::http::header::CONTENT_TYPE)

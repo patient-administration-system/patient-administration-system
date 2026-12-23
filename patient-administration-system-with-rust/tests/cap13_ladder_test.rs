@@ -1028,7 +1028,7 @@ async fn a_step_that_failed_for_a_passing_reason_goes_on_a_later_scan() {
     // The carrier is down for one scan, and then until the next step is due.
     for back_in_time in [true, false] {
         let (w, carrier) = with_carrier(world().await, true, 0);
-        let r = w.ladder().run_once(now.max(w.at(D7()))).await.unwrap();
+        let r = w.ladder().run_once(w.at(D7())).await.unwrap();
         assert!(r.kept_due >= 1, "{r:?}");
         assert!(w.steps().await.is_empty());
         carrier
