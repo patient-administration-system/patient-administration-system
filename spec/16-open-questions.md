@@ -29,3 +29,6 @@
 26. For each approval in `spec/03-stakeholders-and-users.md` "Approvals", may the person who asked also approve? Only session template versions refuse it today. (TSC-9)
 27. When a proxy cancels an appointment on an urgent or suspected-cancer pathway, is the slot kept and a phone call made first, as for the patient's own cancel? Today it is cancelled at once. The audit recommends the same hold for both. (FND-22, FR-58, FR-214)
 28. May every member of staff see who has read or changed one patient's record (`/api/patients/{id}/audit/local`), or administrators only, as for the rest of the audit log? It helps staff answer a patient's question, and it shows what colleagues did. (FND-35)
+29. Which reads that show a patient's data without naming the patient in the route or the answer (an appointment's history, for example) must also write a read-audit row? About 15 do not today. (FND-31, FR-196)
+30. When transport eligibility or consent is recorded after the patient has confirmed, should the ride be asked for then? FR-84 describes only the other order. (FND-86)
+31. How many times should staff try to reach a patient who missed an urgent appointment, before the follow-up may be closed as not reached? This is a clinical decision. (FND-84)
