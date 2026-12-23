@@ -27,7 +27,7 @@ Local and hosted verification operate across explicit tiers so routine edits fin
 
 | Tier | Entry point | Scope | Default stop behaviour | When run |
 |---|---|---|---|---|
-| 0 (`pre-push`) | [`.githooks/pre-push`](../../../.githooks/pre-push) (`just hooks`) | `--smoke` (`PAS_PRE_PUSH_MODE=smoke\|quick\|full\|off`) for pushed changed projects + `docs`, deduplicated across 4 mirrors | Fail-fast in `--smoke`/`--quick` | Every `git push` |
+| 0 (`pre-push`) | [`.githooks/pre-push`](../../../.githooks/pre-push) (`just hooks`) | `--smoke` (`PAS_PRE_PUSH_MODE=smoke\|quick\|full\|off`) for pushed changed projects + `docs`, deduplicated across the mirrors | Fail-fast in `--smoke`/`--quick` | Every `git push` |
 | 1a (`--changed`) | [`scripts/ci-local.sh`](../../../scripts/ci-local.sh) `--changed [base]` (`just changed`) | Working tree (else `HEAD~1..HEAD`, else `<base>..HEAD` + worktree); selects projects via [`scripts/ci-changes.sh`](../../../scripts/ci-changes.sh); defaults to `--smoke` | Fail-fast (`--keep-going` overrides) | After each focused edit |
 | 1b (`--quick`) | `scripts/ci-local.sh --quick` (`just quick`) | `rust-fmt`, `docs-scripts`, `ui-check`, `ui-lint` in-tree | Fail-fast (`--keep-going` overrides) | Rapid format/type/docs check |
 | 1c (`--smoke`) | `scripts/ci-local.sh --smoke` (`just smoke`) | Cheap-first 3-stage in-tree pipeline reusing incremental `CARGO_TARGET_DIR`, no Postgres required | Fail-fast (`--keep-going` overrides) | Quick cross-repo confidence |
@@ -83,11 +83,11 @@ All automated selection of CI areas (`rust`, `ui`, `swift`, `kotlin`) and local 
 
 ---
 
-## 7. Pre-Push Hook & 4-Mirror SHA-256 Deduplication
+## 7. Pre-Push Hook & Mirror SHA-256 Deduplication
 
 - **TO-HOOK-1 (Smoke-first pre-push hook & git env clearing).** [`.githooks/pre-push`](../../../.githooks/pre-push) (`just hooks`) classifies pushed commit ranges (`base..local_sha`) with `scripts/ci-changes.sh --local-projects`, appends `docs` whenever non-empty commits are pushed, exits `0` on branch deletions or zero-diff pushes, falls back to all projects on an unknown remote commit, and defaults to `PAS_PRE_PUSH_MODE=smoke` (`smoke|quick|full|off`). `scripts/ci-local.sh` clears `$(git rev-parse --local-env-vars)` on entry so hook variables never affect temporary git worktrees.
-- **TO-HOOK-2 (4-mirror SHA-256 stamp deduplication).** `pre-push` computes a SHA-256 state fingerprint over `(mode, run_script_tests, PAS_CI_ALLOW_SKIP, PAS_CI_KEEP_CACHE, HEAD, git status --porcelain, git diff --binary HEAD, sorted untracked non-ignored file hashes, and any untracked local private-identifiers override file if present)` and records verified project names in `target/ci-local/pre-push.stamp` (overridable via `PAS_PRE_PUSH_STAMP`):
-  - Consecutive pushes across `origin`'s four mirrors whose required projects are already stamped skip cleanly;
+- **TO-HOOK-2 (mirror SHA-256 stamp deduplication).** `pre-push` computes a SHA-256 state fingerprint over `(mode, run_script_tests, PAS_CI_ALLOW_SKIP, PAS_CI_KEEP_CACHE, HEAD, git status --porcelain, git diff --binary HEAD, sorted untracked non-ignored file hashes, and any untracked local private-identifiers override file if present)` and records verified project names in `target/ci-local/pre-push.stamp` (overridable via `PAS_PRE_PUSH_STAMP`):
+  - Consecutive pushes across `origin`'s mirrors (GitHub, GitLab and Codefloe) whose required projects are already stamped skip cleanly;
   - If an older mirror lags behind and needs extra projects under the same state, `pre-push` executes **only** the missing delta (`PAS_CI_ONLY="$missing"`) and writes the union;
   - Any failing gate leaves no stamp (and removes any stale mismatching stamp); any working-tree, untracked-file, `HEAD`, or mode change invalidates the stamp (`PAS_PRE_PUSH_NO_CACHE=1` bypasses).
 - **TO-HOOK-3 (Uncommitted-change warning).** Because local gates evaluate the working tree while `git push` sends commits, `pre-push` MUST warn when any checked project directory contains uncommitted tracked changes.
@@ -119,14 +119,14 @@ All automated selection of CI areas (`rust`, `ui`, `swift`, `kotlin`) and local 
 ## 9. Verification Harness & Regression Censuses
 
 - **TO-VER-1 (Classifier & 20-entry external-read census).** [`scripts/ci-changes-test.sh`](../../../scripts/ci-changes-test.sh) (in `just script-tests`) verifies CI/local classification, `--needs-script-tests`, exit `64` on unknown flags, and the 20-entry external-file-read census across Rust, UI, Swift, and Kotlin sources/tests.
-- **TO-VER-2 (Local runner, clock skew & 4-mirror hook suite).** [`scripts/ci-local-test.sh`](../../../scripts/ci-local-test.sh) (in `just script-tests`) tests `CI_LOCAL_DB_CLOCK_CMD` skew limits (`±74 min` and `-31 s` -> exit `3`, `-5 s` -> exit `0`, unreadable -> exit `1`), `PAS_CI_ONLY`, `PAS_SMOKE_SCRIPT_TESTS`, `--changed` working tree vs `HEAD~1..HEAD` vs `<base>..HEAD`, `PAS_PRE_PUSH_DRY_RUN`, 4-mirror single run, lagging-mirror delta run, failure non-stamping, dirty/untracked/mode invalidation, `PAS_PRE_PUSH_NO_CACHE=1`, and `PAS_PRE_PUSH_MODE=off`.
+- **TO-VER-2 (Local runner, clock skew & mirror hook suite).** [`scripts/ci-local-test.sh`](../../../scripts/ci-local-test.sh) (in `just script-tests`) tests `CI_LOCAL_DB_CLOCK_CMD` skew limits (`±74 min` and `-31 s` -> exit `3`, `-5 s` -> exit `0`, unreadable -> exit `1`), `PAS_CI_ONLY`, `PAS_SMOKE_SCRIPT_TESTS`, `--changed` working tree vs `HEAD~1..HEAD` vs `<base>..HEAD`, `PAS_PRE_PUSH_DRY_RUN`, 3-mirror single run, lagging-mirror delta run, failure non-stamping, dirty/untracked/mode invalidation, `PAS_PRE_PUSH_NO_CACHE=1`, and `PAS_PRE_PUSH_MODE=off`.
 - **TO-VER-3 (CI entry-point & documentation parity).** [`scripts/check-ci-entry-points.py`](../../../scripts/check-ci-entry-points.py) (`--self-test` in `just script-tests`, workflow check in `just docs-scripts`) enforces `just` recipe parity in `.github/workflows/ci.yml`, alongside [`scripts/generate-status.sh`](../../../scripts/generate-status.sh) `--check` and link validation in `just docs-scripts`.
 
 ---
 
 ## 10. Deferred Work & Open Tradeoffs
 
-- **TO-OPEN-1 (Live 4-remote `git push` run).** Multi-mirror stamp deduplication was verified in a throwaway repository by `scripts/ci-local-test.sh`; live execution across all four remote push URLs remains to be observed on push.
+- **TO-OPEN-1 (Live `git push` run to every mirror).** Multi-mirror stamp deduplication was verified in a throwaway repository by `scripts/ci-local-test.sh`; live execution across all three remote push URLs remains to be observed on push.
 - **TO-OPEN-2 (`jsdom` retention for SvelteKit redirect tests).** `guard.test.ts` and `route-helpers.test.ts` intentionally remain on `jsdom` because SvelteKit's test build resolves the browser `redirect()` helper reading `window`.
 - **TO-OPEN-3 (Conditional GitHub CI vs `ci-ok`).** Hosting all 11 CI jobs unconditionally prevents `SKIPPED == false` failures in `ci-ok`; narrowing CI jobs via `scripts/ci-changes.sh` would require an explicit `ci-ok` policy change.
 - **TO-OPEN-4 (Parallel DB sharding `TST-5`).** Sharding `rust-db` across multiple scratch databases remains deferred while `just rust-db` finishes in roughly two minutes.

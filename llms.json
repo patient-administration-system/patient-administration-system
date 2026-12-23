@@ -116,7 +116,7 @@
         {
           "title": "Test and local CI optimizations",
           "path": "spec/tests/optimizations/index.md",
-          "description": "Normative rules for smoke/changed tiers, cache preservation, Vitest node opt-in, and 4-mirror hook deduplication (TO-*)"
+          "description": "Normative rules for smoke/changed tiers, cache preservation, Vitest node opt-in, and mirror hook deduplication (TO-*)"
         },
         {
           "title": "Compliance",

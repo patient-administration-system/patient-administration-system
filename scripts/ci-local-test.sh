@@ -123,7 +123,7 @@ check_eq "hook: nothing new checks nothing" "" "$(echo "refs/heads/main $rust_sh
 check_eq "hook: unknown remote commit checks everything" "rust ui swift kotlin docs" "$(echo "refs/heads/main $rust_sha refs/heads/main 1111111111111111111111111111111111111111" | projects)"
 check_eq "hook: two refs at once" "rust ui docs" "$(printf '%s\n' "refs/heads/a $rust_sha refs/heads/a $docs_sha" "refs/heads/b $ui_sha refs/heads/b $rust_sha" | projects)"
 
-# 4-mirror deduplication, delta, fail-retry, dirty-tree, untracked, and mode invalidation tests.
+# Mirror deduplication, delta, fail-retry, dirty-tree, untracked, and mode invalidation tests.
 runs_log="$work/runs.log"
 fake_runner="$work/fake_runner.sh"
 cat >"$fake_runner" <<EOF
@@ -140,17 +140,17 @@ run_hook() {
     sh .githooks/pre-push "$1" "$2" >/dev/null 2>&1
 }
 
-# 1. Four consecutive pushes of the same commit (4 mirrors): runner executes once.
+# 1. Three consecutive pushes of the same commit (3 mirrors): runner executes once.
 : >"$runs_log"
 rm -f "$stamp_file"
-for url in https://github.invalid/r.git https://gitlab.invalid/r.git https://codefloe.invalid/r.git https://codeberg.invalid/r.git; do
+for url in https://github.invalid/r.git https://gitlab.invalid/r.git https://codefloe.invalid/r.git; do
   run_hook origin "$url" "$docs_sha" "$rust_sha"
 done
-check_eq "4-mirror push runs gates only once" "1" "$(wc -l <"$runs_log" | tr -d ' ')"
+check_eq "3-mirror push runs gates only once" "1" "$(wc -l <"$runs_log" | tr -d ' ')"
 check_eq "default mode is --smoke with rust docs" "--smoke|rust docs" "$(sed -n '1p' "$runs_log")"
 
 # 2. Older mirror requiring ui too runs only missing delta (`ui`).
-run_hook origin https://codeberg.invalid/r.git "$rust_sha" "$ui_sha"
+run_hook origin https://codefloe.invalid/r.git "$rust_sha" "$ui_sha"
 check_eq "older-mirror push runs only missing delta" "2" "$(wc -l <"$runs_log" | tr -d ' ')"
 check_eq "delta run checks only ui" "--smoke|ui" "$(sed -n '2p' "$runs_log")"
 
