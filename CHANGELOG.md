@@ -14,6 +14,7 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **A page on the duties and rights of patients and providers over a health record** ([`docs/duties-and-rights/`](docs/duties-and-rights/index.md)): 71 countries and territories, with sources by region, copied from the sibling Electronic Patient Record project, and a section on what it means for a patient administration system. New open question 32. No code changes. **Not legal advice:** read in one day by automated readers, with machine-made translations; no lawyer, privacy officer or patient has read it, and some places are thin.
 - **Privacy fix, the request log** (FND-97, NFR-33). It holds the pattern of the route (`/api/appointments/{id}`), not the address: a name or a record number that a caller put where an id belongs was written to the log. **When upgrading:** a search of the logs for part of an address must look for the pattern.
 - **Tests that checked little now check what they say** (FND-91, FND-95, FND-97, FND-100). The hostile-input test makes and drops its own database; `PAS_CHAOS_ANY_DB` is no longer read.
 - **Errors from the FHIR routes always have the FHIR form, and a batch of replies no longer shows a database error** (FND-91, NFR-18). A malformed id or body under `/fhir` is answered with an `OperationOutcome`; it was plain text. `spec/openapi.json` lists query parameters as query parameters: 99 were listed as part of the path, so a client made from it could not send them.

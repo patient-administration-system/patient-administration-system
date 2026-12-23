@@ -32,3 +32,4 @@
 29. Which reads that show a patient's data without naming the patient in the route or the answer (an appointment's history, for example) must also write a read-audit row? About 15 do not today. (FND-31, FR-196)
 30. When transport eligibility or consent is recorded after the patient has confirmed, should the ride be asked for then? FR-84 describes only the other order. (FND-86)
 31. How many times should staff try to reach a patient who missed an urgent appointment, before the follow-up may be closed as not reached? This is a clinical decision. (FND-84)
+32. In the place of deployment, are appointments, waits and messages part of the health record in law? If so: may a patient refuse that they are sent on to a shared record, who holds that choice, and how would a destruction that the law gives the patient be carried out here? A lawyer and a data protection officer. (`docs/duties-and-rights/index.md`, OFH-3)

@@ -13,6 +13,7 @@ Behaviour is defined by the specification in spec/, and a change is spec + code 
 - [FAQ](docs/faq/index.md): Patient, carer, staff and organisation FAQ
 - [FAQ Schema.org JSON-LD](docs/faq/schema.jsonld): Generated Schema.org @graph (SoftwareApplication + FAQPage) for the FAQ
 - [Documentation map](docs/index.md): Where to read, by what you came to do
+- [Duties and rights](docs/duties-and-rights/index.md): Who may write, share, see and remove a health record, patient or provider, in 71 countries and territories, with sources by region; not legal advice, unreviewed.
 - [Decision records](docs/decisions/index.md): Why it is built this way: seven short records
 - [Tasks](tasks.md): The live work queue: what is done, with its evidence, and what is not
 - [Plan](plan.md): Research and reasoning behind the tasks
