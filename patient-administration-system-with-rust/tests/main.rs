@@ -61,6 +61,7 @@ mod fhir_r4_reads_test;
 mod fhir_samples_dump_test;
 mod fnd104_database_rules_test;
 mod fnd107_one_at_a_time_test;
+mod fnd120_characters_test;
 mod fnd12_lost_updates_test;
 mod fnd15_links_kept_test;
 mod fnd1_stay_events_test;

@@ -256,7 +256,7 @@ impl InboundService {
     pub async fn handle(&self, text: InboundText, ctx: &UserContext) -> Result<InboundOutcome> {
         let message_id = text.message_id.trim().to_string();
         if message_id.is_empty()
-            || message_id.len() > 200
+            || message_id.chars().count() > 200
             || message_id.chars().any(char::is_control)
         {
             return Err(Error::validation(

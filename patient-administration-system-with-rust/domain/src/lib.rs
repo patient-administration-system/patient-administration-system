@@ -30,14 +30,18 @@
     )
 )]
 
+pub mod analytics;
 pub mod arith;
 pub mod calendar;
+pub mod clinic_templates;
 pub mod clock;
 pub mod communication;
 pub mod config;
+pub mod contact;
 pub mod csv;
 pub mod entry_time;
 pub mod error;
+pub mod follow_up_delay;
 pub mod identifiers;
 pub mod inbound;
 pub mod jsonx;

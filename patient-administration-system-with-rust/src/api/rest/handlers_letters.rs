@@ -489,7 +489,7 @@ pub async fn create_group(
     Json(body): Json<GroupBody>,
 ) -> HandlerResult {
     let name = body.name.trim().to_string();
-    if name.is_empty() || name.len() > 100 {
+    if name.is_empty() || name.chars().count() > 100 {
         return error_to_response(Error::validation("name must be 1 to 100 characters"));
     }
     let required = templates::required_locales();

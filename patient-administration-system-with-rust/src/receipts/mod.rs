@@ -129,12 +129,12 @@ impl ReceiptService {
             .parse()
             .map_err(|_| Error::validation("event must be delivered, bounced or replied"))?;
         let (carrier, receipt_id) = (carrier.trim(), receipt_id.trim());
-        if carrier.is_empty() || receipt_id.is_empty() || receipt_id.len() > 200 {
+        if carrier.is_empty() || receipt_id.is_empty() || receipt_id.chars().count() > 200 {
             return Err(Error::validation(
                 "carrier and a receipt_id of at most 200 characters are required",
             ));
         }
-        if detail.is_some_and(|d| d.len() > 200 || d.chars().any(char::is_control)) {
+        if detail.is_some_and(|d| d.chars().count() > 200 || d.chars().any(char::is_control)) {
             return Err(Error::validation(
                 "detail is a short reason code of at most 200 characters",
             ));
@@ -246,7 +246,7 @@ impl ReceiptService {
             resolved_by,
             "a contact problem is resolved by a named person (resolved_by)",
         )?;
-        if note.is_some_and(|n| n.len() > 200) {
+        if note.is_some_and(|n| n.chars().count() > 200) {
             return Err(Error::validation("note must be at most 200 characters"));
         }
         // The resolution and its audit row together: a resolution nobody can account for is not kept, and the

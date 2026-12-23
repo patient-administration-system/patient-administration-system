@@ -161,14 +161,14 @@ impl ReferralService {
             .parse()
             .map_err(|_| Error::validation("source must be gp, e-rs, internal or epr"))?;
         let service = n.target_service.trim().to_string();
-        if service.is_empty() || service.len() > 200 {
+        if service.is_empty() || service.chars().count() > 200 {
             return Err(Error::validation(
                 "target_service must be 1 to 200 characters",
             ));
         }
         let ext = match n.external_ref.as_deref().map(str::trim) {
             Some("") => return Err(Error::validation("external_ref must not be empty")),
-            Some(e) if e.len() > 100 || e.chars().any(char::is_control) => {
+            Some(e) if e.chars().count() > 100 || e.chars().any(char::is_control) => {
                 return Err(Error::validation(
                     "external_ref must be at most 100 characters with no control characters",
                 ));
@@ -187,7 +187,10 @@ impl ReferralService {
                 "an EPR referral needs the EPR's referral id as external_ref",
             ));
         }
-        if n.reason.as_deref().is_some_and(|r| r.len() > 1000) {
+        if n.reason
+            .as_deref()
+            .is_some_and(|r| r.chars().count() > 1000)
+        {
             return Err(Error::validation("reason must be at most 1000 characters"));
         }
         let id = Uuid::new_v4();
@@ -495,7 +498,7 @@ impl ReferralService {
         )?
         .to_string();
         let to = match (outcome, redirect_to_service.map(str::trim)) {
-            (TriageOutcome::Redirected, Some(s)) if !s.is_empty() && s.len() <= 200 => {
+            (TriageOutcome::Redirected, Some(s)) if !s.is_empty() && s.chars().count() <= 200 => {
                 Some(s.to_string())
             }
             (TriageOutcome::Redirected, _) => {

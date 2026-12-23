@@ -180,7 +180,7 @@ fn is_explicit_loopback_host(host: Option<&str>) -> bool {
 pub fn check_endpoint(endpoint: &str) -> Result<()> {
     let url = reqwest::Url::parse(endpoint)
         .map_err(|_| Error::validation("endpoint must be a full URL"))?;
-    if endpoint.len() > 500 {
+    if endpoint.chars().count() > 500 {
         return Err(Error::validation("endpoint must be at most 500 characters"));
     }
     if !url.username().is_empty() || url.password().is_some() {

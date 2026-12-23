@@ -19,59 +19,17 @@
 use crate::db::sql::{Conn, Pool, Stmt};
 use jiff::Timestamp;
 use patient_administration_system_domain::arith::checked_sum;
-use serde::Serialize;
 
 use crate::db::row::RowExt;
 use crate::{Error, Result};
 
+use patient_administration_system_domain::clinic_templates::round1;
+pub use patient_administration_system_domain::clinic_templates::{
+    CapacityReport, TypeRow, required_per_week,
+};
+
 /// The longest forward window or look-back.
 pub const MAX_DAYS: i64 = 366;
-
-/// Slots needed per week for `demand_per_week` new demand when `non_attendance` of booked slots are missed.
-/// With no rate (nothing to measure it from), or an impossible one, the demand itself.
-pub fn required_per_week(demand_per_week: f64, non_attendance: Option<f64>) -> f64 {
-    match non_attendance {
-        Some(r) if (0.0..1.0).contains(&r) => demand_per_week / (1.0 - r),
-        _ => demand_per_week,
-    }
-}
-
-fn round1(x: f64) -> f64 {
-    (x * 10.0).round() / 10.0
-}
-
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct TypeRow {
-    /// `new`, `follow_up`, `urgent`, `pifu`, or `untyped` for slots made without a template.
-    pub slot_type: String,
-    pub slots: i64,
-    pub free: i64,
-    pub ring_fenced: i64,
-}
-
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct CapacityReport {
-    pub service_type: String,
-    pub forward_from: Timestamp,
-    pub forward_to: Timestamp,
-    pub lookback_from: Timestamp,
-    pub by_type: Vec<TypeRow>,
-    pub available_slots: i64,
-    pub ring_fenced_slots: i64,
-    pub available_per_week: f64,
-    pub referrals_in_lookback: i64,
-    pub demand_per_week: f64,
-    pub attended: i64,
-    pub missed: i64,
-    /// Missed over attended plus missed; `None` when there were none to measure.
-    #[schema(required = true)]
-    pub non_attendance_rate: Option<f64>,
-    pub required_per_week: f64,
-    /// Available minus required, per week. Negative means demand is not covered.
-    pub gap_per_week: f64,
-    pub method: &'static str,
-    pub not_computed: &'static str,
-}
 
 #[expect(
     clippy::as_conversions,
@@ -185,20 +143,6 @@ pub async fn capacity_report(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn required_slots_allow_for_missed_appointments() {
-        // 40 referrals a week, one booked slot in ten missed: 40 / 0.9 = 44.4 slots.
-        assert!((required_per_week(40.0, Some(0.1)) - 44.444).abs() < 0.001);
-        assert_eq!(required_per_week(40.0, Some(0.0)), 40.0);
-    }
-
-    #[test]
-    fn with_no_usable_rate_the_demand_stands_alone() {
-        assert_eq!(required_per_week(40.0, None), 40.0);
-        assert_eq!(required_per_week(40.0, Some(1.0)), 40.0);
-        assert_eq!(required_per_week(40.0, Some(-0.2)), 40.0);
-    }
 
     #[tokio::test]
     async fn report_validates_window_and_lookback_before_querying() {

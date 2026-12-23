@@ -10,7 +10,7 @@
 //! (`governance/analytics-differencing.md`).
 
 use super::Cell;
-use patient_administration_system_domain::arith::checked_sum;
+use crate::arith::checked_sum;
 use std::collections::BTreeMap;
 
 type Rows = Vec<(Vec<(String, String)>, i64)>;

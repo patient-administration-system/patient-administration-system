@@ -53,7 +53,7 @@ impl IdentityService {
 
     fn subject(raw: &str) -> Result<String> {
         let s = raw.trim();
-        if s.is_empty() || s.len() > 200 || s.chars().any(char::is_control) {
+        if s.is_empty() || s.chars().count() > 200 || s.chars().any(char::is_control) {
             return Err(Error::validation(
                 "subject must be 1 to 200 characters with no control characters",
             ));

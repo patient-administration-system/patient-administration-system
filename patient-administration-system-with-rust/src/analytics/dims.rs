@@ -1,46 +1,14 @@
-//! Part of [`super`]: dims.
+//! The SQL of each dimension the feed counts by. The dimensions themselves are rules, in the domain crate.
 
-use super::*;
+use super::{Dim, RefillDim};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Dim {
-    Specialty,
-    Language,
-    AgeBand,
-    DeprivationQuintile,
-    TimeOfDay,
-    Outcome,
-    Notice,
+pub(super) trait Sql {
+    /// The expression for this dimension: a fixed string per variant, never built from input.
+    fn sql(self) -> &'static str;
 }
 
-impl Dim {
-    pub fn parse(s: &str) -> Option<Self> {
-        Some(match s {
-            "specialty" => Self::Specialty,
-            "language" => Self::Language,
-            "age_band" => Self::AgeBand,
-            "deprivation_quintile" => Self::DeprivationQuintile,
-            "time_of_day" => Self::TimeOfDay,
-            "outcome" => Self::Outcome,
-            "notice" => Self::Notice,
-            _ => return None,
-        })
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Specialty => "specialty",
-            Self::Language => "language",
-            Self::AgeBand => "age_band",
-            Self::DeprivationQuintile => "deprivation_quintile",
-            Self::TimeOfDay => "time_of_day",
-            Self::Outcome => "outcome",
-            Self::Notice => "notice",
-        }
-    }
-
-    /// The SQL expression for this dimension. A fixed string per variant, never built from input.
-    pub(super) fn sql(self) -> &'static str {
+impl Sql for Dim {
+    fn sql(self) -> &'static str {
         match self {
             Self::Specialty => "COALESCE(sc.service_type, 'unknown')",
             Self::Language => "COALESCE(cp.preferred_language, 'unknown')",
@@ -60,89 +28,10 @@ impl Dim {
     }
 }
 
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct Cell {
-    pub dims: Vec<(String, String)>,
-    /// `None` when the cell is suppressed.
-    #[schema(required = true)]
-    pub count: Option<i64>,
-    pub suppressed: bool,
-}
-
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-#[schema(as = analytics::Report)]
-pub struct Report {
-    pub group_by: Vec<String>,
-    pub k: i64,
-    pub from: Timestamp,
-    pub to: Timestamp,
-    /// Every appointment in the range, counted or not: what the cells reconcile to. `None` when it is itself a
-    /// group under `k` (FR-90).
-    #[schema(required = true)]
-    pub total: Option<i64>,
-    pub suppressed_cells: usize,
-    pub cells: Vec<Cell>,
-}
-
-impl Report {
-    pub fn to_csv(&self) -> String {
-        let mut out = String::new();
-        let mut head: Vec<&str> = self.group_by.iter().map(String::as_str).collect();
-        head.push("count");
-        out.push_str(&head.join(","));
-        out.push('\n');
-        for c in &self.cells {
-            let mut row: Vec<String> = c
-                .dims
-                .iter()
-                .map(|(_, v)| patient_administration_system_domain::csv::field(v))
-                .collect();
-            row.push(c.count.map_or("suppressed".into(), |n| n.to_string()));
-            out.push_str(&row.join(","));
-            out.push('\n');
-        }
-        out
-    }
-}
-
-/// Dimensions for the refill-rate report (PILOT-10).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RefillDim {
-    NoticeBand,
-    ReleaseClass,
-    Specialty,
-    Language,
-    AgeBand,
-    DeprivationQuintile,
-}
-
-impl RefillDim {
-    pub fn parse(s: &str) -> Option<Self> {
-        Some(match s {
-            "notice_band" => Self::NoticeBand,
-            "release_class" => Self::ReleaseClass,
-            "specialty" => Self::Specialty,
-            "language" => Self::Language,
-            "age_band" => Self::AgeBand,
-            "deprivation_quintile" => Self::DeprivationQuintile,
-            _ => return None,
-        })
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::NoticeBand => "notice_band",
-            Self::ReleaseClass => "release_class",
-            Self::Specialty => "specialty",
-            Self::Language => "language",
-            Self::AgeBand => "age_band",
-            Self::DeprivationQuintile => "deprivation_quintile",
-        }
-    }
-
-    /// A fixed expression per variant, never built from input. `r` is the release, `cp` the communication
+impl Sql for RefillDim {
+    /// `r` is the release, `cp` the communication
     /// profile and `d` the demographic bands of the patient who gave the slot up.
-    pub(super) fn sql(self) -> &'static str {
+    fn sql(self) -> &'static str {
         match self {
             Self::NoticeBand => {
                 "CASE WHEN r.notice_days IS NULL THEN 'silent_miss' WHEN r.notice_days = 0 THEN '0_days' \
@@ -157,98 +46,32 @@ impl RefillDim {
     }
 }
 
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct RefillCell {
-    pub dims: Vec<(String, String)>,
-    /// Releases whose outcome is known: refilled, or the slot's time has passed unfilled.
-    #[schema(required = true)]
-    pub resolved: Option<i64>,
-    #[schema(required = true)]
-    pub refilled: Option<i64>,
-    /// `refilled / resolved`, to three places.
-    #[schema(required = true)]
-    pub refill_rate: Option<f64>,
-    /// The share of those releases that were early (three or more days' notice).
-    #[schema(required = true)]
-    pub early_release_share: Option<f64>,
-    pub suppressed: bool,
-}
-
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-#[schema(as = analytics::RefillReport)]
-pub struct RefillReport {
-    pub group_by: Vec<String>,
-    pub k: i64,
-    pub from: Timestamp,
-    pub to: Timestamp,
-    /// `None`, with the overall rate, when it is itself a group under `k` (FR-90).
-    #[schema(required = true)]
-    pub total_resolved: Option<i64>,
-    #[schema(required = true)]
-    pub overall_refill_rate: Option<f64>,
-    pub suppressed_cells: usize,
-    pub cells: Vec<RefillCell>,
-}
-
-impl RefillReport {
-    pub fn to_csv(&self) -> String {
-        let mut head: Vec<&str> = self.group_by.iter().map(String::as_str).collect();
-        head.extend(["resolved", "refilled", "refill_rate", "early_release_share"]);
-        let mut out = head.join(",") + "\n";
-        let num = |v: Option<f64>| v.map_or("suppressed".to_string(), |x| format!("{x:.3}"));
-        let int = |v: Option<i64>| v.map_or("suppressed".to_string(), |x| x.to_string());
-        for c in &self.cells {
-            let mut row: Vec<String> = c
-                .dims
-                .iter()
-                .map(|(_, v)| patient_administration_system_domain::csv::field(v))
-                .collect();
-            row.extend([
-                int(c.resolved),
-                int(c.refilled),
-                num(c.refill_rate),
-                num(c.early_release_share),
-            ]);
-            out.push_str(&(row.join(",") + "\n"));
-        }
-        out
-    }
-}
-
-pub(super) fn rate(n: i64, of: i64) -> Option<f64> {
-    crate::arith::ratio(n, of).map(|r| (r * 1000.0).round() / 1000.0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn every_dimension_round_trips_through_its_name_and_an_unknown_name_is_none() {
-        for d in [
-            Dim::Specialty,
-            Dim::Language,
-            Dim::AgeBand,
-            Dim::DeprivationQuintile,
-            Dim::TimeOfDay,
-            Dim::Outcome,
-            Dim::Notice,
+    fn every_dimension_has_its_sql() {
+        for name in [
+            "specialty",
+            "language",
+            "age_band",
+            "deprivation_quintile",
+            "time_of_day",
+            "outcome",
+            "notice",
         ] {
-            assert_eq!(Dim::parse(d.name()), Some(d));
-            assert!(!d.sql().is_empty());
+            assert!(!Dim::parse(name).unwrap().sql().is_empty(), "{name}");
         }
-        for d in [
-            RefillDim::NoticeBand,
-            RefillDim::ReleaseClass,
-            RefillDim::Specialty,
-            RefillDim::Language,
-            RefillDim::AgeBand,
-            RefillDim::DeprivationQuintile,
+        for name in [
+            "notice_band",
+            "release_class",
+            "specialty",
+            "language",
+            "age_band",
+            "deprivation_quintile",
         ] {
-            assert_eq!(RefillDim::parse(d.name()), Some(d));
-            assert!(!d.sql().is_empty());
+            assert!(!RefillDim::parse(name).unwrap().sql().is_empty(), "{name}");
         }
-        assert_eq!(Dim::parse("shoe_size"), None);
-        assert_eq!(RefillDim::parse("shoe_size"), None);
     }
 }

@@ -213,7 +213,7 @@ pub fn check_scope(m: &Metric, scope: &Scope) -> Result<()> {
             ScopeKind::Ward => format!("{} is read per ward, not per service", m.key),
         }));
     }
-    if scope.key.len() > 120 {
+    if scope.key.chars().count() > 120 {
         return Err(Error::validation("the service or ward name is too long"));
     }
     Ok(())

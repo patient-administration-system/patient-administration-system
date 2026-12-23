@@ -43,7 +43,7 @@ pub fn yes() -> bool {
 impl StandbyInput {
     pub fn validate(&self) -> Result<()> {
         let st = self.service_type.trim();
-        if st.is_empty() || st.len() > 80 {
+        if st.is_empty() || st.chars().count() > 80 {
             return Err(Error::validation("service_type must be 1 to 80 characters"));
         }
         if let Some(l) = &self.language

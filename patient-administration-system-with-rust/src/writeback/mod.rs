@@ -168,7 +168,8 @@ impl WriteBackService {
     /// Check a request is well formed, before anything is looked up.
     pub fn validate(req: &ReplyRequest) -> Result<()> {
         let id = req.message_id.trim();
-        if id.is_empty() || id.len() > MAX_MESSAGE_ID || id.chars().any(char::is_control) {
+        if id.is_empty() || id.chars().count() > MAX_MESSAGE_ID || id.chars().any(char::is_control)
+        {
             return Err(Error::validation(
                 "message_id must be 1 to 200 characters with no control characters",
             ));

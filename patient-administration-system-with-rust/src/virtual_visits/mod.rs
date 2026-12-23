@@ -90,7 +90,7 @@ impl VirtualVisitService {
     ) -> Result<ApprovedService> {
         let service_type = service_type.trim();
         let approved_by = approved_by.trim();
-        if service_type.is_empty() || service_type.len() > 200 {
+        if service_type.is_empty() || service_type.chars().count() > 200 {
             return Err(Error::validation(
                 "service_type must be 1 to 200 characters",
             ));

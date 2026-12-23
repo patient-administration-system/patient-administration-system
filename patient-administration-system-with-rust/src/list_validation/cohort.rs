@@ -18,7 +18,7 @@ impl ListValidationService {
         .to_string();
         let service = match n.service_type.as_deref().map(str::trim) {
             Some("") => return Err(Error::validation("service_type must not be empty")),
-            Some(s) if s.len() > 200 => {
+            Some(s) if s.chars().count() > 200 => {
                 return Err(Error::validation(
                     "service_type must be at most 200 characters",
                 ));

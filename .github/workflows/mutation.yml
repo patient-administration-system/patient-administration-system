@@ -93,6 +93,28 @@ jobs:
             file: "**/analytics/*.rs"
             tests: "cap11_analytics_test cap11_feed_test pilot10_refill_test cas5_noshow_test cas7_experiments_test coverage_gaps_test coverage_wave4_db_test"
             must_be_clean: true
+          # The rules moved to the domain crate on 2026-12-23 (QUAL-52): what the feed withholds and its bands, contact
+          # details, how late a follow-up is, and session templates. Unit tests only. Clean on 2026-12-23.
+          - module: analytics-rules
+            package: patient-administration-system-domain
+            file: "**/domain/src/analytics/*.rs"
+            tests: ""
+            must_be_clean: true
+          - module: contact-rules
+            package: patient-administration-system-domain
+            file: "**/domain/src/contact.rs"
+            tests: ""
+            must_be_clean: true
+          - module: follow-up-delay-rules
+            package: patient-administration-system-domain
+            file: "**/domain/src/follow_up_delay.rs"
+            tests: ""
+            must_be_clean: true
+          - module: session-template-rules
+            package: patient-administration-system-domain
+            file: "**/domain/src/clinic_templates.rs"
+            tests: ""
+            must_be_clean: true
           # Booking a slot: free, owner not double-booked, group capacity, holds, waiting-list links. Clean on 2026-12-14.
           - module: booking
             file: "**/scheduling/booking.rs"
