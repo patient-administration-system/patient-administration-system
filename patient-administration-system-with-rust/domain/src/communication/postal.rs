@@ -62,7 +62,8 @@ impl Postal {
         !self.text.is_empty() || !self.lines.is_empty()
     }
 
-    /// The address on one line, without the country.
+    /// The address on one line, ending with the country when the record has one: a letter to another country does not
+    /// arrive without it.
     pub fn one_line(&self) -> String {
         if !self.text.is_empty() {
             return self.text.clone();
@@ -73,6 +74,7 @@ impl Postal {
             &self.district,
             &self.state,
             &self.postal_code,
+            &self.country,
         ]);
         parts.retain(|p| !p.is_empty());
         parts.join(", ")
@@ -128,6 +130,12 @@ mod tests {
         assert_eq!(
             pick(json!([{ "text": " 1 High St, Leeds ", "city": "ignored" }])).as_deref(),
             Some("1 High St, Leeds")
+        );
+        assert_eq!(
+            pick(json!({ "line1": "12 rue Haute", "city": "Lyon", "postal_code": "69001", "country": "FR" }))
+                .as_deref(),
+            Some("12 rue Haute, Lyon, 69001, FR"),
+            "a letter abroad names the country"
         );
         for none in [
             json!([]),
