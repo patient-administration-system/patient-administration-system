@@ -97,7 +97,7 @@ rust-db-coverage: migrate
 
 # The share of Rust lines, test code left out, that the tests must run (FND-69). Raise it when the figure has risen;
 # never lower it to let a change through.
-coverage_floor := "98.5"
+coverage_floor := "99.0"
 
 # The line coverage of the last `rust-db-coverage`, per crate, from lcov.info.
 coverage-summary:
