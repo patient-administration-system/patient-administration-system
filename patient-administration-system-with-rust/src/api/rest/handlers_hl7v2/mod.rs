@@ -525,6 +525,30 @@ mod tests {
         }
     }
 
+    /// FR-272: worker-service cannot undo what it has taken, so the sender is told how many entries to leave out next
+    /// time, before a reason that may fill the field.
+    #[tokio::test]
+    async fn a_staff_file_that_stops_part_way_says_how_far_it_got() {
+        // It takes the first entry and then does not know the person: the second entry fails.
+        let state =
+            closed_state(false)
+                .await
+                .with_worker_client(Arc::new(ConfigurableWorkerClient {
+                    fail_search: false,
+                    fail_mutate: false,
+                    existing: None,
+                }));
+        let file = "MSH|^~\\&|S|F|P|H|20260101120000||MFN^M02|M1|P|2.5\rMFI|PRA|||UPD|AL\r\
+                    MFE|MAD||20260101|W1\rSTF|W1||Okafor^Ada||F|19800105|A\r\
+                    MFE|MUP||20260101|W1\rSTF|W1||Okafor^Ada||F|19800105|A\r";
+        let ack = ack_body(mfn_staff(State(state), HeaderMap::new(), file.into()).await).await;
+        assert!(ack.contains("MSA|AE|"), "{ack}");
+        assert!(
+            ack.contains("1 of 2 entries applied, send only the rest"),
+            "{ack}"
+        );
+    }
+
     #[tokio::test]
     async fn adt_and_adt_changes_return_ae_acks_on_db_and_upstream_errors() {
         let state = closed_state(true).await;

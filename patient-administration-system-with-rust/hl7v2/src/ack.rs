@@ -97,14 +97,19 @@ fn new_control_id() -> String {
         .collect()
 }
 
-/// MSA-3 text: one line, at most [`MSA3_MAX`] characters, escaped.
+/// MSA-3 text: one line, at most [`MSA3_MAX`] characters, escaped. What does not fit is left out by whole words, because
+/// half an id reads as an id.
 pub fn msa3_text(text: &str) -> String {
-    let line: String = text
+    let mut all = text
         .chars()
-        .map(|c| if c == '\r' || c == '\n' { ' ' } else { c })
-        .take(MSA3_MAX)
-        .collect();
-    escape_value(line.trim_end())
+        .map(|c| if c == '\r' || c == '\n' { ' ' } else { c });
+    let line: String = all.by_ref().take(MSA3_MAX).collect();
+    let whole = match (all.next(), line.rsplit_once(' ')) {
+        // The cut fell inside the last word.
+        (Some(next), Some((before, _))) if next != ' ' => before,
+        _ => line.as_str(),
+    };
+    escape_value(whole.trim_end())
 }
 
 fn or<'a>(value: &'a str, fallback: &'a str) -> &'a str {
@@ -257,6 +262,27 @@ mod tests {
         let a = ack_to(&i, AckCode::AppError, Some(&"x".repeat(500)));
         let (_, text) = ack_code_and_text(&a).unwrap();
         assert_eq!(text.unwrap().chars().count(), MSA3_MAX);
+    }
+
+    /// FND-118: half an id looks like an id, so a word that does not fit is left out.
+    #[test]
+    fn a_word_that_does_not_fit_is_left_out() {
+        let (a, b) = ("1".repeat(36), "2".repeat(36));
+        let text = format!("promoted person={a} encounter={b} bed=3");
+        assert_eq!(msa3_text(&text), format!("promoted person={a}"));
+        let fits = format!("{} {}", "x".repeat(MSA3_MAX - 5), "whole");
+        assert_eq!(
+            msa3_text(&fits),
+            fits.chars()
+                .take(MSA3_MAX)
+                .collect::<String>()
+                .rsplit_once(' ')
+                .unwrap()
+                .0
+        );
+        let exact = format!("{} {}", "x".repeat(MSA3_MAX - 6), "whole");
+        assert_eq!(msa3_text(&exact), exact);
+        assert_eq!(msa3_text(&format!("{exact} more")), exact);
     }
 
     #[test]

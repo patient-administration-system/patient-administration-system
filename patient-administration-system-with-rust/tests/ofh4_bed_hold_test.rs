@@ -341,3 +341,28 @@ async fn a_cancel_ends_that_beds_encounter_and_only_for_its_patient() {
     assert_eq!(events(&app, first).await, ["reserved", "cancelled"]);
     assert_eq!(events(&app, second).await, ["reserved"]);
 }
+
+/// A bed reserved before holds were recorded has none: a cancel for someone with no planned stay is told so, and the
+/// bed stays as it is.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_cancel_for_a_patient_with_no_planned_stay_leaves_the_bed_reserved() {
+    let (s, app) = world().await;
+    let bed = beds(&app, 1).await[0];
+    s.db.run(Stmt::new(
+        "UPDATE beds SET status = 'reserved' WHERE id = $1",
+        [bed.into()],
+    ))
+    .await
+    .unwrap();
+    let (st, v) = call(
+        &app,
+        "POST",
+        "/api/admissions/cancel-pre-admit",
+        serde_json::json!({"person_id": Uuid::new_v4(), "bed_id": bed}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{v}");
+    assert!(v.to_string().contains("no planned inpatient"), "{v}");
+    assert_eq!(bed_status(&s, bed).await, BedStatus::Reserved);
+}

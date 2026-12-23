@@ -261,3 +261,34 @@ async fn a_caller_who_stops_waiting_gets_the_answer_by_asking_again() {
     assert!(again.1, "the first one's answer");
     assert_eq!(bookings(&s, slot.id).await, 1);
 }
+
+/// A handler that dies must not leave its key "still running": the caller is told, and may send the request again.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_request_that_dies_gives_its_key_back() {
+    use axum::{Router, middleware, routing::post as on_post};
+    use patient_administration_system::api::rest::idempotency::idempotency_middleware;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static DIED: AtomicBool = AtomicBool::new(false);
+    let s = common::build_state(&common::database_url().unwrap()).await;
+    let app = Router::new()
+        .route(
+            "/dies-once",
+            on_post(|| async {
+                assert!(DIED.swap(true, Ordering::SeqCst), "the first one dies");
+                "done"
+            }),
+        )
+        .layer(middleware::from_fn_with_state(s, idempotency_middleware));
+    let key = Uuid::new_v4().to_string();
+    let send = async || {
+        let req = Request::post("/dies-once")
+            .header("x-user-id", "hub8-dies")
+            .header("idempotency-key", &key)
+            .body(Body::empty())
+            .unwrap();
+        app.clone().oneshot(req).await.unwrap().status()
+    };
+    assert_eq!(send().await, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(send().await, StatusCode::OK, "not 409, still running");
+}

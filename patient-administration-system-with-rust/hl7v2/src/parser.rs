@@ -48,6 +48,15 @@ EVN|A01|20260523120000\r\
 PID|1||MRN-001^^^FAC^MR||Doe^Jane^Marie||19900115|F|||123 Elm^^Springfield^IL^62701^US||(555)555-0100\r\
 PV1|1|I|WARD1^ROOM1^BED1|||||||||||||||VISIT001\r";
 
+    /// Read with the wrong delimiters, a name would be split in the wrong place and kept so.
+    #[test]
+    fn a_message_with_other_delimiters_is_refused() {
+        let other = A01.replace("^~\\&", "@~\\&");
+        assert_ne!(other, A01);
+        let e = parse_message(&other).expect_err("other delimiters");
+        assert!(e.to_string().contains("encoding characters must be"), "{e}");
+    }
+
     #[test]
     fn test_parse_segment_names() {
         let m = parse_message(A01).expect("parse");

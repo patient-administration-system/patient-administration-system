@@ -57,6 +57,9 @@ fn the_server_starts_answers_and_ends_by_itself_when_asked_to_stop() {
         .env("APP_ENV", "test")
         .env("SERVER_HOST", "127.0.0.1")
         .env("SERVER_PORT", port.to_string())
+        // The jobs that are off unless asked for start and stop with the rest.
+        .env("PAS_NOSHOW_SCORE", "true")
+        .env("PAS_TRANSPORT_PROVIDER", "demo")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()

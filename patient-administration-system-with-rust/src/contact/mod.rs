@@ -583,6 +583,40 @@ pub async fn preferred_language<C: Conn>(conn: &C, person_id: Uuid) -> Result<Op
 mod tests {
     use super::*;
 
+    /// Whom to ring when the patient cannot be reached goes out whole: who they are to the patient, and every way to
+    /// reach them.
+    #[test]
+    fn the_other_contact_is_in_the_fhir_fragment_with_every_role_and_number() {
+        let mut p = ProfileRow {
+            person_id: Uuid::nil(),
+            mobile_e164: None,
+            mobile_verified_at: None,
+            mobile_verification_method: None,
+            alternate_name: Some("Bo Lovelace".into()),
+            alternate_relationship: Some("brother".into()),
+            alternate_phone_e164: Some("+447700900123".into()),
+            alternate_email: Some("bo@example.com".into()),
+            alternate_is_carer: true,
+            alternate_is_emergency: true,
+            preferred_channel: None,
+            preferred_language: None,
+            accessibility_needs: Vec::new(),
+            updated_at: Timestamp::UNIX_EPOCH,
+            updated_by: None,
+        };
+        let contact = &fhir_fragment(&p)["contact"][0];
+        assert_eq!(contact["name"]["text"], "Bo Lovelace");
+        assert_eq!(contact["relationship"][0]["coding"][0]["code"], "C");
+        assert_eq!(contact["relationship"][1]["text"], "carer");
+        assert_eq!(contact["relationship"][2]["text"], "brother");
+        assert_eq!(contact["telecom"][0]["value"], "+447700900123");
+        assert_eq!(contact["telecom"][1]["value"], "bo@example.com");
+        p.alternate_name = None;
+        p.alternate_phone_e164 = None;
+        p.alternate_email = None;
+        assert!(fhir_fragment(&p).get("contact").is_none());
+    }
+
     #[test]
     fn test_e164_accepts_international_forms_and_strips_punctuation() {
         assert_eq!(

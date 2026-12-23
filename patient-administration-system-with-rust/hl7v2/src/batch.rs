@@ -135,11 +135,6 @@ pub fn parse_batch(raw: &str) -> Result<Batch> {
             "HL7v2 batch: more than {MAX_BATCH_MESSAGES} messages",
         )));
     }
-    if messages.is_empty() && bhs.is_none() && fhs.is_none() {
-        return Err(Error::validation(
-            "HL7v2 batch: input must contain at least one MSH, BHS, or FHS segment",
-        ));
-    }
     Ok(Batch {
         fhs,
         bhs,
@@ -330,6 +325,19 @@ BTS|0\r";
             Error::Validation(msg) => assert!(msg.contains("BHS"), "diag: {msg}"),
             other => panic!("expected Validation, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn two_file_headers_or_no_header_at_all_are_refused_with_the_reason() {
+        let header = "FHS|^~\\&|EMR|FAC|PAS|FAC|20260523120000||FILE-001|P|2.5\r";
+        let two = parse_batch(&format!("{header}{header}{A28}")).expect_err("two FHS");
+        assert!(two.to_string().contains("more than one FHS"), "{two}");
+        let none = parse_batch("BTS|0\r").expect_err("a trailer alone");
+        assert!(
+            none.to_string()
+                .contains("first segment is not MSH, FHS or BHS"),
+            "{none}"
+        );
     }
 
     #[test]

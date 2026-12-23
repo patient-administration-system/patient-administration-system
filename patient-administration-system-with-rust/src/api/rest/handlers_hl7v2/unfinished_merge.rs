@@ -68,6 +68,44 @@ pub(super) async fn find(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::upstream::{Person, StubPersonClient};
+
+    /// Person-service may keep the retired record: it says who replaced it, or only that it is not in use. Neither a
+    /// record still in use nor one that went to somebody else is this merge.
+    #[tokio::test]
+    #[ignore = "needs PostgreSQL"]
+    async fn a_merge_person_service_made_is_found_by_what_it_says_of_the_retired_record() {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+        let db = sqlx::PgPool::connect(&url).await.unwrap();
+        let ctx = UserContext::default();
+        let target = Uuid::new_v4();
+        for (says, made) in [
+            (serde_json::json!({ "replaced_by": target }), true),
+            (serde_json::json!({ "replaced_by": Uuid::new_v4() }), false),
+            (serde_json::json!({ "active": false }), true),
+            (serde_json::json!({ "active": true }), false),
+        ] {
+            let source = Uuid::new_v4();
+            let retired = MessageId::read(&format!("{}^^^NORTH^MR", source.simple())).unwrap();
+            let client = StubPersonClient::new();
+            client.insert(Person {
+                id: source,
+                data: says.as_object().unwrap().clone(),
+            });
+            let look = async || find(&db, &client, &retired, target, &ctx).await.unwrap();
+            assert_eq!(look().await, None, "no merge was begun");
+            begin(&db, &retired, source, target).await.unwrap();
+            assert_eq!(look().await, made.then_some(source), "{says}");
+            client.delete(source, &ctx).await.unwrap();
+            assert_eq!(look().await, Some(source), "found nowhere: merged");
+            db.run(Stmt::new(
+                "DELETE FROM person_merges_under_way WHERE source_id = $1",
+                [source.into()],
+            ))
+            .await
+            .unwrap();
+        }
+    }
 
     #[test]
     fn the_key_is_for_one_number_one_issuer_and_one_person_kept() {

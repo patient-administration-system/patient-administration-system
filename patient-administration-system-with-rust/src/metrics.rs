@@ -471,6 +471,23 @@ pub async fn render(db: &Pool) -> Result<String> {
 mod tests {
     use super::*;
 
+    /// The words an operator's alert is written against.
+    #[test]
+    fn a_job_and_a_key_exchange_are_named_as_the_alerts_expect() {
+        use rustls::NamedGroup;
+        assert_eq!(JobHealth::Failing.as_str(), "failing");
+        assert_eq!(JobHealth::Stalled.as_str(), "stalled");
+        for (group, name) in [
+            (NamedGroup::X25519MLKEM768, "X25519MLKEM768"),
+            (NamedGroup::X25519, "X25519"),
+            (NamedGroup::secp256r1, "secp256r1"),
+            (NamedGroup::secp384r1, "secp384r1"),
+            (NamedGroup::secp521r1, "other"),
+        ] {
+            assert_eq!(key_exchange_label(Some(group)), name);
+        }
+    }
+
     #[test]
     fn an_mllp_handshake_is_counted_under_its_group_and_shown() {
         let before = mllp_tls_handshakes("other");

@@ -50,20 +50,21 @@ pub async fn mfn_staff(
     // one that fails after that says how far the file got (FR-272).
     let checked = match check_staff_items(client, &items, &up).await {
         Ok(checked) => checked,
-        Err(why) => return ae(&h.inbound, &format!("{why}; no entry was applied")),
+        Err(why) => return ae(&h.inbound, &format!("no entry was applied; {why}")),
     };
     let mut applied = 0usize;
     for (item, existing) in items.iter().zip(checked) {
         if let Err(why) = apply_staff_item(client, item, existing, &up).await {
-            let rest = if applied == 0 {
+            // How far it got comes first: MSA-3 is short, and the reason can be long.
+            let done = if applied == 0 {
                 "no entry was applied".to_string()
             } else {
                 format!(
-                    "the first {applied} of {} entries are applied: send only the rest",
+                    "{applied} of {} entries applied, send only the rest",
                     items.len()
                 )
             };
-            return ae(&h.inbound, &format!("{why}; {rest}"));
+            return ae(&h.inbound, &format!("{done}; {why}"));
         }
         applied += 1;
     }
