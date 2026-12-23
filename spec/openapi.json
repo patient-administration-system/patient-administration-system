@@ -3355,7 +3355,7 @@
             "description": "What `GET /api/health` reports: `status` is `ok` or `degraded`, and the parts it was judged from.",
             "properties": {
               "database": {
-                "description": "`ok` or `unreachable`.",
+                "description": "`ok`, `unreachable`, or `unreadable` when it answers and what is in it cannot be read.",
                 "type": "string"
               },
               "hl7_last_received_seconds_ago": {
@@ -16498,7 +16498,7 @@
         "description": "What `GET /api/health` reports: `status` is `ok` or `degraded`, and the parts it was judged from.",
         "properties": {
           "database": {
-            "description": "`ok` or `unreachable`.",
+            "description": "`ok`, `unreachable`, or `unreadable` when it answers and what is in it cannot be read.",
             "type": "string"
           },
           "hl7_last_received_seconds_ago": {
@@ -28835,7 +28835,7 @@
     },
     "/api/health": {
       "get": {
-        "description": "`status` is `degraded` when the database or a configured service is not answering, still with HTTP 200,\nso a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`\nwhen the outbox dispatcher has stalled (no finished tick for three intervals) or is failing (its last three\nticks or more ended in an error, a panic or no database connection), when the oldest undelivered\nevent is older than `PAS_OUTBOX_STALE_SECONDS`, when an MLLP listener this process started has stopped, or when\na job this process runs has not succeeded for twice its interval, at least a minute (`stale_jobs`, OEMR-5):\na health check that stays green while nothing is delivered is the failure this guards against. A worker\nwith no data yet says `unknown`, never `ok`.",
+        "description": "`status` is `degraded` when the database or a configured service is not answering, or the database answers and cannot\nbe read, still with HTTP 200,\nso a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`\nwhen the outbox dispatcher has stalled (no finished tick for three intervals) or is failing (its last three\nticks or more ended in an error, a panic or no database connection), when the oldest undelivered\nevent is older than `PAS_OUTBOX_STALE_SECONDS`, when an MLLP listener this process started has stopped, or when\na job this process runs has not succeeded for twice its interval, at least a minute (`stale_jobs`, OEMR-5):\na health check that stays green while nothing is delivered is the failure this guards against. A worker\nwith no data yet says `unknown`, never `ok`.",
         "operationId": "get_api_health",
         "responses": {
           "200": {

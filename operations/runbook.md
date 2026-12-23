@@ -9,6 +9,7 @@
 | Operator pages say "The patient list cannot be read" | person-service does not answer, or `PERSON_SERVICE_URL` of the operator pages is wrong | Check the service. Do not register patients again |
 | Everyone signed out after a UI restart | In-memory sessions | Use Redis for sessions, or accept it |
 | Patient sees "not linked to a patient record" (403) | Account has no valid `person_id` | An administrator sets the `person_id` attribute on the Keycloak account |
+| `/api/health` says `database: unreadable` | PostgreSQL answers, and the tables cannot be read: a restore or a migration that did not finish, or a permission taken away | Look for `could not be read for health` in the log, then `pas-migrate status` |
 | `/api/health` says `database: unreachable` | PostgreSQL down or `DATABASE_URL` wrong | Check the database |
 | `/api/health` says `person_service` or `worker_service: unreachable` | That service is down, or its URL is wrong. Letters, patient search and HL7 ADT fail with it, while bed movements and billing carry on | Check the service and `PERSON_SERVICE_URL` / `WORKER_SERVICE_URL`; the server log has the error |
 | `/api/health` says `person_service` or `worker_service: not_configured` | The URL is not set. This does not make `status` `degraded` | Set the URL, and set `PAS_REQUIRE_UPSTREAMS=true` so this cannot happen unnoticed again |

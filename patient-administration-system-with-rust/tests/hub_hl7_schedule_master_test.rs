@@ -614,6 +614,18 @@ async fn a_booking_made_elsewhere_is_followed_by_the_senders_own_id() {
     let changed = send("S14", "schedule-modify", "77^NORTH", "", "").await;
     assert_eq!(code(&changed), "AA", "{changed:?}");
 
+    // A visit that would end after the last date there is.
+    let endless = send(
+        "S13",
+        "schedule-reschedule",
+        "77^NORTH",
+        "",
+        "99991230215959",
+    )
+    .await;
+    assert_eq!(code(&endless), "AE", "{endless:?}");
+    assert!(state(&north).await.2.starts_with("2027-12-04 11:00"));
+
     // An issuer with an OID is known by it, whatever name comes with it.
     let by_oid = uuid_in(&book("77^WEST^1.2.3^ISO", "20271205093000").await).unwrap();
     let ended = send("S15", "schedule-cancel", "77^WEST-2^1.2.3^ISO", "", "").await;

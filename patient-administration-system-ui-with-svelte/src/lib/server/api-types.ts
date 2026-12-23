@@ -1732,7 +1732,8 @@ export interface paths {
     };
     /**
      * `GET /api/health` — the database, the upstream services, and the workers that move messages (NFR-28, NFR-34).
-     * @description `status` is `degraded` when the database or a configured service is not answering, still with HTTP 200,
+     * @description `status` is `degraded` when the database or a configured service is not answering, or the database answers and cannot
+     *     be read, still with HTTP 200,
      *     so a probe does not pull a replica out of rotation for a fault every replica shares. It is also `degraded`
      *     when the outbox dispatcher has stalled (no finished tick for three intervals) or is failing (its last three
      *     ticks or more ended in an error, a panic or no database connection), when the oldest undelivered
@@ -7903,7 +7904,7 @@ export interface components {
     ApiResponse_Health: {
       /** @description What `GET /api/health` reports: `status` is `ok` or `degraded`, and the parts it was judged from. */
       data?: {
-        /** @description `ok` or `unreachable`. */
+        /** @description `ok`, `unreachable`, or `unreadable` when it answers and what is in it cannot be read. */
         database: string;
         /** Format: int64 */
         hl7_last_received_seconds_ago: number | null;
@@ -12443,7 +12444,7 @@ export interface components {
     };
     /** @description What `GET /api/health` reports: `status` is `ok` or `degraded`, and the parts it was judged from. */
     Health: {
-      /** @description `ok` or `unreachable`. */
+      /** @description `ok`, `unreachable`, or `unreadable` when it answers and what is in it cannot be read. */
       database: string;
       /** Format: int64 */
       hl7_last_received_seconds_ago: number | null;

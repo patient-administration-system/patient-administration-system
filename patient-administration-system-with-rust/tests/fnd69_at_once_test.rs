@@ -4,6 +4,7 @@
 
 use crate::common;
 
+use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 use patient_administration_system::api::rest::AppState;
 use patient_administration_system::backfill::BackfillService;
@@ -15,9 +16,15 @@ use patient_administration_system::models::appointment::CancellationReason;
 use patient_administration_system::models::waitlist::Priority;
 use patient_administration_system::reply_links::{self, LinkAction};
 use patient_administration_system::standby::StandbyInput;
+use patient_administration_system::transport::{
+    TransportClient, TransportConfirmation, TransportRequest,
+};
+use patient_administration_system::upstream::{Person, StubPersonClient};
 use patient_administration_system::work_queue::{PhoneOutcome, WorkQueueService};
 use patient_administration_system::writeback::{ReplyAction, ReplyRequest};
 use patient_administration_system::{Error, Result};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use uuid::Uuid;
 
 fn sys() -> UserContext {
@@ -35,6 +42,17 @@ async fn together<A, B>(
     a: impl Future<Output = A>,
     b: impl Future<Output = B>,
 ) -> (A, B) {
+    together_after(db, lock, None, a, b).await
+}
+
+/// The same, where the one they waited for did `change` before it was done.
+async fn together_after<A, B>(
+    db: &Pool,
+    lock: Stmt,
+    change: Option<Stmt>,
+    a: impl Future<Output = A>,
+    b: impl Future<Output = B>,
+) -> (A, B) {
     let held = db.begin_txn().await.unwrap();
     held.one(lock).await.unwrap().expect("something to hold");
     let me = held.one(Stmt::text("SELECT pg_backend_pid() AS pid".to_string()));
@@ -47,6 +65,9 @@ async fn together<A, B>(
         );
         for _ in 0..500 {
             if db.count(Stmt::text(waiting.clone())).await.unwrap() == 2 {
+                if let Some(change) = change {
+                    held.run(change).await.unwrap();
+                }
                 held.commit().await.unwrap();
                 return;
             }
@@ -301,4 +322,154 @@ async fn a_reply_delivered_twice_at_once_gets_one_answer() {
     let (a, b) = (a.unwrap(), b.unwrap());
     assert_eq!((&a.status, &a.reject_reason), (&b.status, &b.reject_reason));
     assert!(a.duplicate != b.duplicate, "one did it: {a:?} {b:?}");
+}
+
+/// PILOT-8: an offer that ran out, or that another run made, while two people waited for it.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn an_offer_that_changed_while_they_waited_is_taken_by_nobody() {
+    let s = state().await;
+    let ctx = sys();
+    let service = format!("svc-{}", Uuid::new_v4());
+    let schedule = common::new_schedule_for(&s.db, &service).await.id;
+    let svc = BackfillService::new(s.db.clone(), s.standby.clone(), s.communication.clone());
+    let waiting = StandbyInput {
+        person_id: Uuid::new_v4(),
+        service_type: service.clone(),
+        short_notice_ok: true,
+        language: None,
+        needs_transport: false,
+        phone_only: false,
+    };
+    s.standby.add(waiting, &ctx).await.unwrap();
+    let slot = common::free_slot(&s.db, schedule, 5).await;
+    let first = s
+        .scheduling
+        .book_slot(slot.id, Uuid::new_v4(), &ctx)
+        .await
+        .unwrap();
+    let why = CancellationReason::PatientRequest;
+    s.scheduling.cancel(first.id, why, &ctx).await.unwrap();
+    let freed = "SELECT id FROM slot_releases WHERE slot_id = $1 AND status = 'open'";
+    let freed = s.db.one(Stmt::new(freed, [slot.id.into()])).await.unwrap();
+    let release: Uuid = freed.unwrap().col("id").unwrap();
+
+    // Another run is making the one offer that a freed slot may have.
+    let theirs = Stmt::new(
+        "INSERT INTO slot_offers (id, release_id, slot_id, standby_entry_id, person_id, token_hash, expires_at) \
+         VALUES (gen_random_uuid(), $1, $2, gen_random_uuid(), gen_random_uuid(), $3, now() + interval '1 hour') \
+         RETURNING id",
+        [
+            release.into(),
+            slot.id.into(),
+            format!("{0}{0}", Uuid::new_v4().simple()).into(),
+        ],
+    );
+    let (a, b) = together(
+        &s.db,
+        theirs,
+        svc.offer_next(release),
+        svc.offer_next(release),
+    )
+    .await;
+    assert!(a.unwrap().is_none() && b.unwrap().is_none());
+    let offers = "SELECT count(*) AS n FROM slot_offers WHERE release_id = $1";
+    assert_eq!(how_many(&s.db, offers, release).await, 1);
+
+    let gone = "DELETE FROM slot_offers WHERE release_id = $1";
+    s.db.run(Stmt::new(gone, [release.into()])).await.unwrap();
+    let (offer, token) = svc.offer_next(release).await.unwrap().unwrap();
+    let run_out = Stmt::new(
+        "UPDATE slot_offers SET expires_at = now() - interval '1 minute' WHERE id = $1",
+        [offer.id.into()],
+    );
+    let (a, b) = together_after(
+        &s.db,
+        row("slot_offers", offer.id),
+        Some(run_out),
+        svc.accept(&token, &ctx),
+        svc.accept(&token, &ctx),
+    )
+    .await;
+    for late in [a.unwrap_err(), b.unwrap_err()] {
+        assert!(late.to_string().contains("expired"), "{late}");
+    }
+}
+
+/// A provider that counts the rides it is asked for.
+#[derive(Default)]
+struct Rides(AtomicUsize);
+
+#[async_trait]
+impl TransportClient for Rides {
+    async fn book(&self, req: &TransportRequest) -> Result<TransportConfirmation> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(TransportConfirmation {
+            provider_ref: format!("ride-{}", req.reference),
+            window_start: req.appointment_start - SignedDuration::from_mins(80),
+            window_end: req.appointment_start - SignedDuration::from_mins(50),
+        })
+    }
+    async fn cancel(&self, _: &str) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// CAP-15, FND-85: the confirmation and the job that finishes lost requests can meet. One ride is asked for, and none for
+/// a visit that was cancelled while they waited; with no provider, staff are told once.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_ride_is_asked_for_once_and_not_for_a_visit_just_cancelled() {
+    let ctx = sys();
+    for provider in [true, false] {
+        for cancelled in [false, true] {
+            let what = format!("provider {provider}, cancelled {cancelled}");
+            let person = Uuid::new_v4();
+            let mut data = serde_json::Map::new();
+            data.insert(
+                "addresses".into(),
+                serde_json::json!([{ "line": ["12 Mill Lane"], "city": "Cardiff", "postal_code": "CF10 1AA" }]),
+            );
+            let people = Arc::new(StubPersonClient::new());
+            people.insert(Person { id: person, data });
+            let rides = Arc::new(Rides::default());
+            let mut s = state().await.with_person_client(people);
+            let schedule = common::new_schedule(&s.db).await.id;
+            let slot = common::free_slot(&s.db, schedule, 5).await;
+            let a = s.scheduling.book_slot(slot.id, person, &ctx).await.unwrap();
+            if provider {
+                s = s.with_transport_client(rides.clone());
+            }
+            let confirmed = "UPDATE appointments SET confirmed_at = now() WHERE id = $1";
+            s.db.run(Stmt::new(confirmed, [a.id.into()])).await.unwrap();
+            let t = &s.transport;
+            t.set_eligible(person, "Dr A", "criteria met", &ctx)
+                .await
+                .unwrap();
+            t.record_consent(person, "Nurse B", "Art. 6(1)(e)", &ctx)
+                .await
+                .unwrap();
+            let change = cancelled.then(|| {
+                Stmt::new(
+                    "UPDATE appointments SET status = 'cancelled' WHERE id = $1",
+                    [a.id.into()],
+                )
+            });
+            let (x, y) = together_after(
+                &s.db,
+                row("appointments", a.id),
+                change,
+                t.on_confirmed(a.id),
+                t.on_confirmed(a.id),
+            )
+            .await;
+            x.unwrap();
+            y.unwrap();
+            let rows = "SELECT count(*) AS n FROM transport_bookings WHERE appointment_id = $1";
+            let wanted = u64::from(!cancelled);
+            assert_eq!(how_many(&s.db, rows, a.id).await, wanted, "{what}");
+            let asked = rides.0.load(Ordering::SeqCst);
+            assert_eq!(asked, usize::from(provider && !cancelled), "{what}");
+        }
+    }
 }
