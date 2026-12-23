@@ -16,7 +16,6 @@ use std::collections::BTreeSet;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use serde::Serialize;
 use uuid::Uuid;
 
 use crate::calendar::WorkingCalendar;
@@ -28,40 +27,6 @@ use crate::{Error, Result};
 pub use patient_administration_system_domain::work_queue::*;
 
 mod views;
-pub use views::{NewView, WorkView};
-
-/// One work item, as the API sends it.
-#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
-pub struct WorkItem {
-    pub id: Uuid,
-    #[schema(value_type = String)]
-    pub kind: WorkKind,
-    /// The row of the source list this item stands for.
-    pub source_id: Uuid,
-    #[schema(required = true)]
-    pub person_id: Option<Uuid>,
-    /// `appointment`, `pathway`, `profile` or `alert`.
-    #[schema(required = true)]
-    pub subject_kind: Option<String>,
-    #[schema(required = true)]
-    pub subject_id: Option<Uuid>,
-    pub queue: String,
-    /// 1 is high, 3 is low.
-    pub priority: i16,
-    pub due_at: Timestamp,
-    /// Due before now and not closed.
-    pub overdue: bool,
-    #[schema(value_type = String)]
-    pub status: WorkStatus,
-    #[schema(required = true)]
-    pub owner: Option<String>,
-    pub title: String,
-    pub opened_at: Timestamp,
-    #[schema(required = true)]
-    pub claimed_at: Option<Timestamp>,
-    #[schema(required = true)]
-    pub closed_at: Option<Timestamp>,
-}
 
 impl FromRow for WorkItem {
     fn from_row(r: &Row) -> Result<Self> {
@@ -86,51 +51,6 @@ impl FromRow for WorkItem {
             claimed_at: r.col("claimed_at")?,
             closed_at: r.col("closed_at")?,
         })
-    }
-}
-
-/// What a list asks for.
-#[derive(Debug, Clone, Default)]
-pub struct Filter {
-    pub queue: Option<String>,
-    /// Only items this person has.
-    pub owner: Option<String>,
-    /// Only items nobody has.
-    pub unclaimed: bool,
-    /// Only items due before now.
-    pub overdue: bool,
-    /// Only items of this priority (1 high to 3 low).
-    pub priority: Option<i16>,
-    /// Only items of this kind.
-    pub kind: Option<WorkKind>,
-}
-
-/// A person's reminders: their items already past due, and those due by the end of the current working day.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, utoipa::ToSchema)]
-pub struct Reminders {
-    pub overdue: Vec<WorkItem>,
-    pub due_today: Vec<WorkItem>,
-    /// The end of the working day the reminders are counted to.
-    pub due_by: Timestamp,
-}
-
-/// What one sync did.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
-pub struct SyncReport {
-    pub opened: usize,
-    pub reopened: usize,
-    pub closed: usize,
-    pub open_now: usize,
-}
-
-crate::string_enum! {
-    /// What a work item is about, as `work_items.subject_kind` stores it (QUAL-28).
-    pub enum SubjectKind {
-        Appointment = "appointment",
-        Pathway = "pathway",
-        Profile = "profile",
-        Alert = "alert",
-        WaitlistEntry = "waitlist_entry",
     }
 }
 

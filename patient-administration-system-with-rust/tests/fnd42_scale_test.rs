@@ -204,6 +204,15 @@ async fn the_breach_panel_sends_the_same_statements_however_long_the_list_is() {
         assert_eq!(page(&app).await, html);
         assert_eq!(sent.load(Ordering::SeqCst), after, "the same figures again");
     }
+    // Before the last check, so that a failure leaves none either: they fill the first page of every list of long waits.
+    for sql in [
+        "DELETE FROM rtt_clock_events WHERE pathway_id IN (SELECT id FROM rtt_pathways WHERE target_service = $1)",
+        "DELETE FROM rtt_pathways WHERE target_service = $1",
+    ] {
+        db.run(Stmt::new(sql, [service.clone().into()]))
+            .await
+            .unwrap();
+    }
     assert_eq!(counts, [2, 2]);
 }
 

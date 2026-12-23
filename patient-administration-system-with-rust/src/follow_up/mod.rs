@@ -12,7 +12,6 @@
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use jiff::{SignedDuration, Timestamp};
-use serde::Serialize;
 use uuid::Uuid;
 
 use crate::config::env;
@@ -21,18 +20,7 @@ use crate::db::repositories::outbox::OutboxRepository;
 use crate::models::appointment::Appointment;
 use crate::{Error, Result};
 
-crate::string_enum! {
-    /// What happened on a follow-up call.
-    pub enum TaskOutcome {
-        ReachedRebooked = "reached_rebooked",
-        ReachedWillAttend = "reached_will_attend",
-        ReachedNoLongerNeeded = "reached_no_longer_needed",
-        NoAnswer = "no_answer",
-        WrongNumber = "wrong_number",
-        DeclinedHelp = "declined_help",
-        ClinicalEscalation = "clinical_escalation",
-    }
-}
+pub use patient_administration_system_domain::follow_up::*;
 
 fn due_after() -> Result<SignedDuration> {
     Ok(SignedDuration::from_hours(env::int("PAS_FOLLOW_UP_HOURS")?))
@@ -158,24 +146,6 @@ pub(crate) async fn on_no_show<C: Conn>(
     Ok(())
 }
 
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct Policy {
-    pub service_type: String,
-    pub approved_by: String,
-    pub approved_at: Timestamp,
-}
-
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct Task {
-    pub id: Uuid,
-    pub appointment_id: Uuid,
-    pub person_id: Uuid,
-    pub service_type: String,
-    pub due_at: Timestamp,
-    pub overdue: bool,
-    pub appointment_start: Timestamp,
-}
-
 pub struct FollowUpService {
     db: Pool,
 }
@@ -192,17 +162,7 @@ impl FollowUpService {
         approved_by: &str,
         ctx: &UserContext,
     ) -> Result<Policy> {
-        let service_type = service_type.trim();
-        let approved_by = approved_by.trim();
-        if service_type.is_empty() || service_type.chars().count() > 200 {
-            return Err(Error::validation(
-                "service_type must be 1 to 200 characters",
-            ));
-        }
-        let approved_by = crate::validation::named_person(
-            approved_by,
-            "a follow-up policy needs a named clinician's approval (approved_by)",
-        )?;
+        let (service_type, approved_by) = check_policy(service_type, approved_by)?;
         let txn = self.db.begin_txn().await?;
         txn.run(Stmt::new(
             "INSERT INTO follow_up_policies (service_type, approved_by) VALUES ($1,$2) \

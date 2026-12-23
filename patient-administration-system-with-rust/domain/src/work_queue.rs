@@ -13,6 +13,9 @@ use jiff::tz::TimeZone;
 use crate::calendar::WorkingCalendar;
 use crate::{Error, Result};
 
+mod views;
+pub use views::*;
+
 crate::string_enum! {
     /// What a work item is about, as `work_items.kind` stores it.
     pub enum WorkKind {

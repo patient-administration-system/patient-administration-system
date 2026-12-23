@@ -16,8 +16,6 @@
 
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Pool, Stmt, Transact};
-use jiff::Timestamp;
-use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -25,6 +23,8 @@ use crate::analytics::{AnalyticsService, suppress};
 use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::db::repositories::letter::LetterRepository;
 use crate::{Error, Result};
+
+pub use patient_administration_system_domain::experiments::*;
 
 /// The variant for an appointment: the first eight bytes of SHA-256 over the two ids, modulo the number of
 /// variants. A function of the ids and nothing else.
@@ -119,47 +119,6 @@ pub async fn resolve_name<C: Conn>(
     Ok(name)
 }
 
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct Experiment {
-    pub id: Uuid,
-    pub template_name: String,
-    pub variants: Vec<(String, String)>,
-    pub started_by: String,
-    pub started_at: Timestamp,
-    #[schema(required = true)]
-    pub stopped_at: Option<Timestamp>,
-}
-
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct ReadoutCell {
-    pub variant: String,
-    pub deprivation_quintile: String,
-    pub language: String,
-    #[schema(required = true)]
-    pub assigned: Option<i64>,
-    #[schema(required = true)]
-    pub confirmed: Option<i64>,
-    #[schema(required = true)]
-    pub attended: Option<i64>,
-    #[schema(required = true)]
-    pub did_not_attend: Option<i64>,
-    /// attended / (attended + did not attend), to three places, over appointments whose outcome is known.
-    #[schema(required = true)]
-    pub attendance_rate: Option<f64>,
-    pub suppressed: bool,
-}
-
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct Readout {
-    pub experiment_id: Uuid,
-    pub k: i64,
-    /// `None` when it is itself a group under `k` (FR-90).
-    #[schema(required = true)]
-    pub total_assigned: Option<i64>,
-    pub suppressed_cells: usize,
-    pub cells: Vec<ReadoutCell>,
-}
-
 pub struct ExperimentService {
     db: Pool,
 }
@@ -178,30 +137,8 @@ impl ExperimentService {
         started_by: &str,
         ctx: &UserContext,
     ) -> Result<Uuid> {
-        let template_name = template_name.trim();
-        if template_name.is_empty() {
-            return Err(Error::validation("template_name is required"));
-        }
-        let started_by =
-            crate::validation::named_person(started_by, "started_by (a named person) is required")?
-                .to_string();
-        if !(2..=8).contains(&variants.len()) {
-            return Err(Error::validation(
-                "an experiment compares two to eight variants",
-            ));
-        }
-        let mut keys: Vec<&str> = variants.iter().map(|(k, _)| k.as_str()).collect();
-        keys.sort();
-        keys.dedup();
-        if keys.len() != variants.len()
-            || keys
-                .iter()
-                .any(|k| k.len() != 1 || !k.chars().all(|c| c.is_ascii_uppercase()))
-        {
-            return Err(Error::validation(
-                "variants are named A, B, C, ... once each",
-            ));
-        }
+        let (template_name, started_by) = check_start(template_name, &variants, started_by)?;
+        let started_by = started_by.to_string();
         let required = crate::communication::templates::required_locales();
         for (_, group) in &variants {
             let active = LetterRepository::list_active_by_name(&self.db, group).await?;

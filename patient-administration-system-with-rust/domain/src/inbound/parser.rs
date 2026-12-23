@@ -28,6 +28,38 @@ pub enum Intent {
     Unknown,
 }
 
+/// Every word [`Intent::word`] gives, as `inbound_texts.intent` stores it (QUAL-28).
+pub const INTENT_WORDS: [&str; 10] = [
+    "confirm",
+    "cancel",
+    "reschedule",
+    "stop",
+    "start",
+    "stop_surveys",
+    "start_surveys",
+    "help",
+    "choice",
+    "unknown",
+];
+
+impl Intent {
+    /// Its word in storage and in the answer to the carrier.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Confirm => "confirm",
+            Self::Cancel => "cancel",
+            Self::Reschedule => "reschedule",
+            Self::Stop => "stop",
+            Self::Start => "start",
+            Self::StopSurveys => "stop_surveys",
+            Self::StartSurveys => "start_surveys",
+            Self::Help => "help",
+            Self::Choice(_) => "choice",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
 /// Fold a message to a comparable form: lower case, accents removed, only letters, digits and
 /// single spaces kept.
 pub fn fold(text: &str) -> String {
@@ -360,5 +392,23 @@ mod tests {
         assert_eq!(fold("  Can’t   COME!! "), "cant come");
         assert_eq!(fold("Cadarnhâu"), "cadarnhau");
         assert_eq!(fold("Ŵ ŷ"), "w y");
+    }
+
+    /// `Intent::word` gives exactly `INTENT_WORDS`, which the database drift test compares with the CHECK.
+    #[test]
+    fn an_intents_word_is_one_of_the_listed_words() {
+        let all = [
+            Intent::Confirm,
+            Intent::Cancel,
+            Intent::Reschedule,
+            Intent::Stop,
+            Intent::Start,
+            Intent::StopSurveys,
+            Intent::StartSurveys,
+            Intent::Help,
+            Intent::Choice(1),
+            Intent::Unknown,
+        ];
+        assert_eq!(all.map(Intent::word), INTENT_WORDS);
     }
 }

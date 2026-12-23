@@ -5,39 +5,13 @@
 //! A view is seen by the person who saved it and, once shared, by anyone whose verified token carries that
 //! role. Only the person who saved it may share, unshare, or delete it, and each of those is audited.
 
-use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Filter, HIGH, LOW, WorkItem, WorkKind, WorkQueueService, check_queue};
+use super::{NewView, WorkItem, WorkQueueService, WorkView, check_role};
 use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, FromRow, Row, Stmt, Transact};
 use crate::{Error, Result};
-
-/// One saved view, as the API sends it.
-#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
-pub struct WorkView {
-    pub id: Uuid,
-    pub name: String,
-    /// Who saved it; only they may share or delete it.
-    pub created_by: String,
-    #[schema(required = true)]
-    pub queue: Option<String>,
-    /// `me` (whoever looks), `none` (nobody has the item), or a person's name.
-    #[schema(required = true)]
-    pub owner: Option<String>,
-    #[schema(required = true)]
-    pub priority: Option<i16>,
-    pub overdue: bool,
-    #[schema(required = true, value_type = Option<String>)]
-    pub kind: Option<WorkKind>,
-    /// The role it is shared with, or none (only its maker sees it).
-    #[schema(required = true)]
-    pub shared_with_role: Option<String>,
-    pub created_at: Timestamp,
-    pub updated_at: Timestamp,
-}
 
 impl FromRow for WorkView {
     fn from_row(r: &Row) -> Result<Self> {
@@ -60,69 +34,11 @@ impl FromRow for WorkView {
     }
 }
 
-/// A view to save.
-#[derive(Debug, Clone, Default, Deserialize, utoipa::ToSchema)]
-pub struct NewView {
-    pub name: String,
-    pub queue: Option<String>,
-    /// `me`, `none`, or a person's name.
-    pub owner: Option<String>,
-    pub priority: Option<i16>,
-    #[serde(default)]
-    pub overdue: bool,
-    #[schema(value_type = Option<String>)]
-    pub kind: Option<WorkKind>,
-}
-
-impl WorkView {
-    /// The filter this view stands for, as `viewer` sees it.
-    pub fn filter_for(&self, viewer: &str) -> Filter {
-        let mut f = Filter {
-            queue: self.queue.clone(),
-            overdue: self.overdue,
-            priority: self.priority,
-            kind: self.kind,
-            ..Filter::default()
-        };
-        match self.owner.as_deref() {
-            None => {}
-            Some("none") => f.unclaimed = true,
-            Some("me") => f.owner = Some(viewer.to_string()),
-            Some(name) => f.owner = Some(name.to_string()),
-        }
-        f
-    }
-
-    fn snapshot(&self) -> serde_json::Value {
-        serde_json::json!({ "name": self.name, "shared_with_role": self.shared_with_role })
-    }
-}
-
-fn check_name(name: &str) -> Result<String> {
-    let n = name.trim();
-    if n.is_empty() || n.chars().count() > 100 {
-        return Err(Error::validation("a view's name is 1 to 100 characters"));
-    }
-    Ok(n.to_string())
-}
-
 impl WorkQueueService {
     /// Save a view for `who`. A name is once per person.
     pub async fn save_view(&self, who: &str, v: NewView, ctx: &UserContext) -> Result<WorkView> {
         let who = crate::validation::named_person(who, "saving a view needs a signed-in person")?;
-        let name = check_name(&v.name)?;
-        if let Some(q) = &v.queue {
-            check_queue(q)?;
-        }
-        if let Some(p) = v.priority
-            && !(HIGH..=LOW).contains(&p)
-        {
-            return Err(Error::validation("priority is 1 (high) to 3 (low)"));
-        }
-        let owner = v
-            .owner
-            .map(|o| o.trim().to_string())
-            .filter(|o| !o.is_empty());
+        let (name, owner) = v.check()?;
         let txn = self.db.begin_txn().await?;
         let row = txn
             .one(Stmt::new(
@@ -199,10 +115,7 @@ impl WorkQueueService {
         ctx: &UserContext,
     ) -> Result<WorkView> {
         let who = crate::validation::named_person(who, "sharing a view needs a signed-in person")?;
-        let role = role.map(str::trim).filter(|r| !r.is_empty());
-        if role.is_some_and(|r| r.chars().count() > 100) {
-            return Err(Error::validation("a role is at most 100 characters"));
-        }
+        let role = check_role(role)?;
         let before = self.own_view(id, who).await?;
         let txn = self.db.begin_txn().await?;
         let row = txn
@@ -267,49 +180,5 @@ impl WorkQueueService {
             ));
         }
         Ok(view)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn view(owner: Option<&str>) -> WorkView {
-        WorkView {
-            id: Uuid::nil(),
-            name: "v".into(),
-            created_by: "Ann".into(),
-            queue: Some("booking".into()),
-            owner: owner.map(str::to_string),
-            priority: Some(1),
-            overdue: true,
-            kind: Some(WorkKind::Call),
-            shared_with_role: None,
-            created_at: Timestamp::UNIX_EPOCH,
-            updated_at: Timestamp::UNIX_EPOCH,
-        }
-    }
-
-    #[test]
-    fn a_view_is_its_filter_and_me_is_whoever_looks() {
-        let f = view(Some("me")).filter_for("Bob");
-        assert_eq!(f.owner.as_deref(), Some("Bob"));
-        assert_eq!(
-            (f.queue.as_deref(), f.priority, f.overdue, f.kind),
-            (Some("booking"), Some(1), true, Some(WorkKind::Call))
-        );
-        assert!(view(Some("none")).filter_for("Bob").unclaimed);
-        assert_eq!(
-            view(Some("Cat")).filter_for("Bob").owner.as_deref(),
-            Some("Cat")
-        );
-        assert_eq!(view(None).filter_for("Bob").owner, None);
-    }
-
-    #[test]
-    fn a_name_is_one_to_a_hundred_characters() {
-        assert!(check_name("  ").is_err());
-        assert!(check_name(&"x".repeat(101)).is_err());
-        assert_eq!(check_name(" Overdue calls ").unwrap(), "Overdue calls");
     }
 }

@@ -102,7 +102,7 @@ jobs:
             must_be_clean: true
           - module: small-rules
             package: patient-administration-system-domain
-            file: "**/domain/src/{absences,adjustments,clinic_templates,contact,follow_up_delay,pifu,rebooking,receipts,reports,retention,support}.rs"
+            file: "**/domain/src/{absences,adjustments,clinic_templates,contact,experiments,follow_up,follow_up_delay,pifu,rebooking,receipts,reports,retention,subscriptions,support,work_queue/views}.rs"
             tests: ""
             must_be_clean: true
           # Booking a slot: free, owner not double-booked, group capacity, holds, waiting-list links. Clean on 2026-12-14.

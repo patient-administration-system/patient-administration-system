@@ -71,7 +71,7 @@ pub async fn dft(
                         charge.posted_at = at;
                     }
                     crate::validation::validate_charge(&charge)?;
-                    crate::billing::check_account_takes(&account, &charge)?;
+                    crate::validation::check_account_takes(&account, &charge)?;
                     let saved = BillingRepository::create_charge(txn, &charge).await?;
                     AuditLogRepository::log(
                         txn,

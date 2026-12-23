@@ -47,8 +47,8 @@ A change under one of these paths (relative to `patient-administration-system-wi
 | H-02 | `src/communication/reminders.rs`, `src/communication/ladder.rs`, `domain/src/communication/reminders.rs`, `domain/src/communication/ladder.rs`, `domain/src/communication/consent.rs` |
 | H-03 | `src/communication/reminders.rs`, `src/communication/sender.rs`, `domain/src/communication/contact_points.rs`, `src/receipts/` and `domain/src/receipts.rs` |
 | H-04 | `src/contact/` and `domain/src/contact.rs`, `src/communication/sender.rs` |
-| H-05 | `src/follow_up/` |
-| H-06 | `src/follow_up/`, `src/waitlist/`, `src/waits/` |
+| H-05 | `src/follow_up/` and `domain/src/follow_up.rs` |
+| H-06 | `src/follow_up/` and `domain/src/follow_up.rs`, `src/waitlist/`, `src/waits/` |
 | H-07 | `src/adt/`, `src/resources/`, `src/db/repositories/bed.rs`, `src/api/rest/concurrency.rs` |
 | H-08 | `src/writeback/`, `src/inbound/` and `domain/src/inbound/`, `src/reply_links/` |
 | H-09 | `src/api/rest/upstream_proxy/webhooks.rs`, `src/upstream/` |
@@ -63,7 +63,7 @@ A change under one of these paths (relative to `patient-administration-system-wi
 | H-18 | `src/triage/` and `domain/src/triage/` |
 | H-19 | `domain/src/triage/targets.rs`, `domain/src/triage/waits.rs` (the arithmetic) and `src/triage/waits.rs` (the reads) |
 | H-20 | `src/suspicions/` and `domain/src/suspicions/` (the profile, the stop reasons and the waits), `src/referrals/` and `domain/src/referrals.rs` |
-| H-21 | `src/suspicions/` and `domain/src/suspicions/`, `src/writeback/`, `src/follow_up/` |
+| H-21 | `src/suspicions/` and `domain/src/suspicions/`, `src/writeback/`, `src/follow_up/` and `domain/src/follow_up.rs` |
 | H-22 | `src/hl7v2/`, `src/api/rest/hl7_dedupe.rs`, `src/api/rest/handlers_hl7v2/` |
 | H-23 | `src/hl7v2/person_match.rs`, `src/hl7v2/pid_translation.rs`, `src/api/rest/handlers_hl7v2/` |
 

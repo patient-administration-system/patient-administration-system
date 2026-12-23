@@ -10,12 +10,10 @@ use crate::db::repositories::{
     outbox::OutboxRepository,
 };
 use crate::error::LogErr;
-use crate::models::billing::{
-    Account, AccountStatus, Charge, Invoice, InvoiceStatus, Payment, PaymentMethod,
-};
+use crate::models::billing::{Account, Charge, Invoice, InvoiceStatus, Payment, PaymentMethod};
 use crate::models::{Iso4217, Money};
 use crate::streaming::{DomainEvent, EventPublisher};
-use crate::validation::validate_charge;
+use crate::validation::{check_account_takes, validate_charge};
 use crate::{Error, Result};
 
 pub struct BillingService {
@@ -32,22 +30,6 @@ pub struct PostChargeInput {
     pub amount: Money,
     pub encounter_id: Option<Uuid>,
     pub appointment_id: Option<Uuid>,
-}
-
-/// Whether `account` can take `charge`: it is open, and in the same currency. A charge by REST and one by HL7 v2 ask the
-/// same (FND-58).
-pub(crate) fn check_account_takes(account: &Account, charge: &Charge) -> Result<()> {
-    if account.status != AccountStatus::Open {
-        return Err(Error::conflict("cannot post a charge to a closed account"));
-    }
-    if account.currency != charge.amount.currency {
-        return Err(Error::validation(format!(
-            "charge currency {} does not match account currency {}",
-            charge.amount.currency.0.as_str(),
-            account.currency.0.as_str()
-        )));
-    }
-    Ok(())
 }
 
 impl BillingService {

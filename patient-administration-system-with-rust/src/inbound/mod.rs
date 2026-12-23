@@ -19,14 +19,16 @@
 //!
 //! Every inbound text is kept in `inbound_texts`, which is also the idempotency key for the carrier's id.
 
-pub use patient_administration_system_domain::inbound::{messages, parser};
+pub use patient_administration_system_domain::inbound::{
+    INTENT_WORDS, InboundOutcome, StaffItem, TextOutcome, messages, parser,
+};
 
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use std::sync::Arc;
 
 use jiff::{SignedDuration, Timestamp};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::config::env;
@@ -59,67 +61,6 @@ pub struct InboundText {
     pub channel: Option<String>,
     #[serde(default, deserialize_with = "crate::entry_time::optional")]
     pub received_at: Option<Timestamp>,
-}
-
-crate::string_enum! {
-    /// What became of an inbound text.
-    pub enum TextOutcome {
-        /// The confirm, cancel or rebook was done.
-        Applied = "applied",
-        /// It was understood but could not be done; the patient is told.
-        Rejected = "rejected",
-        /// A question went back (which appointment, or which time).
-        Asked = "asked",
-        /// A person has to act on it.
-        NeedsStaff = "needs_staff",
-        Stop = "stop",
-        Start = "start",
-        Help = "help",
-        /// Not understood.
-        Unknown = "unknown",
-        /// The number matches nobody.
-        Unmatched = "unmatched",
-        /// The number matches more than one person.
-        AmbiguousNumber = "ambiguous_number",
-        /// A confirm or cancel with no reminded appointment to apply it to.
-        NoOpenReminder = "no_open_reminder",
-        /// A kind of message (surveys) was refused (TSC-11).
-        StopKind = "stop_kind",
-        /// A refused kind of message was taken again.
-        StartKind = "start_kind",
-    }
-}
-
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct InboundOutcome {
-    pub message_id: String,
-    pub outcome: TextOutcome,
-    pub intent: String,
-    /// What to text back, or none (never to an unmatched or shared number).
-    #[schema(required = true)]
-    pub reply_text: Option<String>,
-    #[schema(required = true)]
-    pub language: Option<String>,
-    #[schema(required = true)]
-    pub person_id: Option<Uuid>,
-    #[schema(required = true)]
-    pub appointment_id: Option<Uuid>,
-    pub duplicate: bool,
-}
-
-/// A row for the staff list.
-#[derive(Debug, Clone, Serialize, serde::Deserialize, utoipa::ToSchema)]
-pub struct StaffItem {
-    pub id: Uuid,
-    pub received_at: Timestamp,
-    pub outcome: TextOutcome,
-    pub intent: String,
-    #[schema(required = true)]
-    pub person_id: Option<Uuid>,
-    #[schema(required = true)]
-    pub appointment_id: Option<Uuid>,
-    /// The patient's words. Staff need them to act; they are personal data (see the inventory).
-    pub body: String,
 }
 
 pub struct InboundService {
@@ -208,35 +149,6 @@ fn done(
 
 use crate::reply_links::ConsumedAction;
 
-/// Every word `intent_str` gives, as `inbound_texts.intent` stores it (QUAL-28).
-pub const INTENT_WORDS: [&str; 10] = [
-    "confirm",
-    "cancel",
-    "reschedule",
-    "stop",
-    "start",
-    "stop_surveys",
-    "start_surveys",
-    "help",
-    "choice",
-    "unknown",
-];
-
-fn intent_str(i: Intent) -> &'static str {
-    match i {
-        Intent::Confirm => "confirm",
-        Intent::Cancel => "cancel",
-        Intent::Reschedule => "reschedule",
-        Intent::Stop => "stop",
-        Intent::Start => "start",
-        Intent::StopSurveys => "stop_surveys",
-        Intent::StartSurveys => "start_surveys",
-        Intent::Help => "help",
-        Intent::Choice(_) => "choice",
-        Intent::Unknown => "unknown",
-    }
-}
-
 impl InboundService {
     pub fn new(db: Pool, writeback: Arc<WriteBackService>) -> Self {
         Self {
@@ -307,7 +219,7 @@ impl InboundService {
                     body.into(),
                     now.into(),
                     d.person_id.into(),
-                    intent_str(d.intent).into(),
+                    d.intent.word().into(),
                     d.outcome.as_str().into(),
                     d.appointment_id.into(),
                     d.candidates.as_ref().map(|c| serde_json::json!(c)).into(),
@@ -329,7 +241,7 @@ impl InboundService {
             id,
             "received",
             None,
-            Some(serde_json::json!({ "intent": intent_str(d.intent), "outcome": d.outcome.as_str() })),
+            Some(serde_json::json!({ "intent": d.intent.word(), "outcome": d.outcome.as_str() })),
             ctx,
         )
         .await?;
@@ -337,7 +249,7 @@ impl InboundService {
         Ok(InboundOutcome {
             message_id,
             outcome: d.outcome,
-            intent: intent_str(d.intent).into(),
+            intent: d.intent.word().into(),
             reply_text: d.reply_text,
             language: d.lang.map(|l| l.code().into()),
             person_id: d.person_id,
@@ -878,29 +790,5 @@ impl InboundService {
         .await?;
         txn.commit().await.map_err(Error::Database)?;
         Ok(true)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// `intent_str` gives exactly `INTENT_WORDS`, which the database drift test compares with the CHECK.
-    #[test]
-    fn intent_str_gives_exactly_the_listed_words() {
-        let all = [
-            Intent::Confirm,
-            Intent::Cancel,
-            Intent::Reschedule,
-            Intent::Stop,
-            Intent::Start,
-            Intent::StopSurveys,
-            Intent::StartSurveys,
-            Intent::Help,
-            Intent::Choice(1),
-            Intent::Unknown,
-        ];
-        let words: Vec<&str> = all.into_iter().map(intent_str).collect();
-        assert_eq!(words, INTENT_WORDS);
     }
 }

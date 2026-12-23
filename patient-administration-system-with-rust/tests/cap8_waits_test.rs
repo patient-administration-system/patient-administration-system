@@ -254,20 +254,20 @@ async fn the_http_endpoints_work() {
             )
         }
     };
-    let (st, v) = call(
-        "GET",
-        "/api/pathways/due-check?weeks=26&repeat_days=90".into(),
-        None,
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK);
-    assert!(
-        v["data"]
+    // Page by page: a database used before may hold many longer waits.
+    let mut next = Some("/api/pathways/due-check?weeks=26&repeat_days=90".to_string());
+    let mut found = false;
+    while let Some(uri) = next.take().filter(|_| !found) {
+        let (st, v) = call("GET", uri, None).await;
+        assert_eq!(st, StatusCode::OK);
+        found = v["data"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|x| x["pathway_id"] == p.to_string() && x["person_id"] == person.to_string())
-    );
+            .any(|x| x["pathway_id"] == p.to_string() && x["person_id"] == person.to_string());
+        next = v["meta"]["next"].as_str().map(String::from);
+    }
+    assert!(found);
     let (st, _) = call(
         "POST",
         format!("/api/pathways/{p}/still-needed-checks"),
