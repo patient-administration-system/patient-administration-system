@@ -22,7 +22,7 @@
 pub use patient_administration_system_domain::inbound::{messages, parser};
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Pool, Stmt};
+use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use std::sync::Arc;
 
 use jiff::{SignedDuration, Timestamp};
@@ -32,7 +32,7 @@ use uuid::Uuid;
 use crate::config::env;
 use crate::contact::normalise_e164;
 use crate::db::repositories::appointment::AppointmentRepository;
-use crate::db::repositories::audit::UserContext;
+use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::writeback::{ReplyAction, ReplyRequest, ReplyStatus, WriteBackService};
 use crate::{Error, Result};
 use messages::{Kind, Lang};
@@ -443,7 +443,10 @@ impl InboundService {
             None => None,
         };
 
-        if let Some(d) = self.keyword_decision(intent, from, single, lang).await? {
+        if let Some(d) = self
+            .keyword_decision(intent, from, single, lang, ctx)
+            .await?
+        {
             return Ok(d);
         }
         let Some(person) = single else {
@@ -497,6 +500,7 @@ impl InboundService {
         from: &str,
         single: Option<Uuid>,
         lang: Option<Lang>,
+        ctx: &UserContext,
     ) -> Result<Option<Decision>> {
         use crate::communication::consent as c;
         use crate::models::communication::OptOutSource;
@@ -506,7 +510,8 @@ impl InboundService {
                 for ch in c::TEXT_CHANNELS {
                     c::resume(&self.db, &c::address_subject(from), ch).await?;
                     if let Some(p) = single {
-                        c::resume(&self.db, &c::person_subject(p), ch).await?;
+                        let choice = c::Choice::Resume(ch);
+                        c::record_choice(&self.db, p, choice, OptOutSource::ReplyStop, ctx).await?;
                     }
                 }
                 (Kind::Started, TextOutcome::Start)
@@ -522,14 +527,8 @@ impl InboundService {
                     )
                     .await?;
                     if let Some(p) = single {
-                        c::record_optout(
-                            &self.db,
-                            &c::person_subject(p),
-                            ch,
-                            OptOutSource::ReplyStop,
-                            None,
-                        )
-                        .await?;
+                        let choice = c::Choice::Stop(ch);
+                        c::record_choice(&self.db, p, choice, OptOutSource::ReplyStop, ctx).await?;
                     }
                 }
                 (Kind::Stop, TextOutcome::Stop)
@@ -537,21 +536,18 @@ impl InboundService {
             // TSC-11: surveys only, held against the number and the person; appointment messages carry on.
             Intent::StopSurveys | Intent::StartSurveys => {
                 use crate::models::communication::OptionalKind;
-                let mut subjects = vec![c::address_subject(from)];
-                subjects.extend(single.map(c::person_subject));
-                for s in &subjects {
-                    if intent == Intent::StopSurveys {
-                        c::refuse_kind(
-                            &self.db,
-                            s,
-                            OptionalKind::Survey,
-                            OptOutSource::ReplyStop,
-                            None,
-                        )
+                let survey = OptionalKind::Survey;
+                let number = c::address_subject(from);
+                let choice = if intent == Intent::StopSurveys {
+                    c::refuse_kind(&self.db, &number, survey, OptOutSource::ReplyStop, None)
                         .await?;
-                    } else {
-                        c::resume_kind(&self.db, s, OptionalKind::Survey).await?;
-                    }
+                    c::Choice::RefuseKind(survey)
+                } else {
+                    c::resume_kind(&self.db, &number, survey).await?;
+                    c::Choice::AcceptKind(survey)
+                };
+                if let Some(p) = single {
+                    c::record_choice(&self.db, p, choice, OptOutSource::ReplyStop, ctx).await?;
                 }
                 if intent == Intent::StopSurveys {
                     (Kind::SurveysStopped, TextOutcome::StopKind)
@@ -846,16 +842,34 @@ impl InboundService {
             .collect()
     }
 
-    /// A person dealt with it: it leaves the list. Returns false when there was nothing to mark.
-    pub async fn mark_handled(&self, id: Uuid) -> Result<bool> {
-        let r = self
-            .db
+    /// A named person dealt with it: it leaves the list. Audited. Returns false when there was nothing to mark.
+    pub async fn mark_handled(&self, id: Uuid, who: &str, ctx: &UserContext) -> Result<bool> {
+        let who = crate::validation::named_person(
+            who,
+            "marking a text as handled needs a signed-in person",
+        )?;
+        let txn = self.db.begin_txn().await?;
+        let marked = txn
             .run(Stmt::new(
                 "UPDATE inbound_texts SET handled_at = now() WHERE id = $1 AND handled_at IS NULL",
                 [id.into()],
             ))
             .await?;
-        Ok(r.rows_affected() > 0)
+        if marked.rows_affected() == 0 {
+            return Ok(false);
+        }
+        AuditLogRepository::log(
+            &txn,
+            "inbound_text",
+            id,
+            "handled",
+            None,
+            Some(serde_json::json!({ "handled_by": who })),
+            ctx,
+        )
+        .await?;
+        txn.commit().await.map_err(Error::Database)?;
+        Ok(true)
     }
 }
 

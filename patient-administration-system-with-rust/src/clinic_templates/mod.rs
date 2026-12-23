@@ -476,6 +476,7 @@ impl TemplateService {
             })
             .collect::<Result<Vec<_>>>()?;
         let mut out = Generated::default();
+        let mut made: Vec<Uuid> = Vec::new();
         let mut day = from;
         while day <= to {
             // The latest-effective approved version on or before the day.
@@ -495,6 +496,7 @@ impl TemplateService {
                         }
                         Some(plan) => {
                             for p in plan {
+                                let id = Uuid::new_v4();
                                 let n = txn
                                     .run(Stmt::new("INSERT INTO slots (id, schedule_id, start_datetime, end_datetime, \
                                            status, slot_type, ring_fenced, template_id, template_version, \
@@ -503,7 +505,7 @@ impl TemplateService {
                                          ON CONFLICT (template_id, start_datetime) \
                                            WHERE template_id IS NOT NULL DO NOTHING",
                                         [
-                                            Uuid::new_v4().into(),
+                                            id.into(),
                                             schedule_id.into(),
                                             p.start.into(),
                                             p.end.into(),
@@ -516,6 +518,7 @@ impl TemplateService {
 .await?
                                     .rows_affected();
                                 if n == 1 {
+                                    made.push(id);
                                     out.created += 1;
                                 } else {
                                     out.already_there += 1;
@@ -532,6 +535,10 @@ impl TemplateService {
             };
             day = next;
         }
+        // While the clinician or room is away the slots are made, but closed; withdrawing the absence opens them.
+        crate::db::repositories::schedule::ScheduleRepository::lock_owner(&txn, schedule_id)
+            .await?;
+        let closed = crate::absences::block_free(&txn, &made).await?;
         AuditLogRepository::log(
             &txn,
             "session_template",
@@ -540,7 +547,7 @@ impl TemplateService {
             None,
             Some(serde_json::json!({
                 "from": from, "to": to, "generated_by": by,
-                "created": out.created, "already_there": out.already_there
+                "created": out.created, "already_there": out.already_there, "closed_by_absence": closed
             })),
             ctx,
         )

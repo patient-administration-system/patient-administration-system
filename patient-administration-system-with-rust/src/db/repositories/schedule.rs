@@ -25,6 +25,18 @@ impl ScheduleRepository {
         Ok(s.clone())
     }
 
+    /// Lock the owner of a schedule (the clinician, room or equipment) until the transaction ends, so that two
+    /// changes to their time, on any of their schedules, take turns. Slots are locked first, then the owner.
+    pub async fn lock_owner<C: Conn>(conn: &C, id: Uuid) -> Result<()> {
+        conn.run(Stmt::new(
+            "SELECT pg_advisory_xact_lock(hashtextextended(owner_kind || ':' || owner_id::text, 0)) \
+             FROM schedules WHERE id = $1",
+            [id.into()],
+        ))
+        .await?;
+        Ok(())
+    }
+
     pub async fn find_by_id<C: Conn>(conn: &C, id: Uuid) -> Result<Option<Schedule>> {
         let m = conn
             .one_as::<schedule::Model>(Stmt::new(

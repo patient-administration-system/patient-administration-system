@@ -181,8 +181,15 @@ pub struct TextHandled {
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
 )]
-pub async fn text_handled(State(state): State<AppState>, Path(id): Path<Uuid>) -> HandlerResult {
-    match state.inbound.mark_handled(id).await {
+pub async fn text_handled(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Path(id): Path<Uuid>,
+) -> HandlerResult {
+    let ctx = crate::api::rest::handlers::request_audit_ctx(&headers);
+    // RCA-DECL-1: no caller named is a blank name, which is refused.
+    let who = ctx.user_id.clone().unwrap_or(String::new());
+    match state.inbound.mark_handled(id, &who, &ctx).await {
         Ok(true) => ok_json(TextHandled { handled: true }),
         Ok(false) => error_to_response(Error::not_found("no open inbound text with that id")),
         Err(e) => error_to_response(e),

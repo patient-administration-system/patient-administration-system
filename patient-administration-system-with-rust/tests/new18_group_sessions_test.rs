@@ -208,3 +208,55 @@ async fn the_capacity_is_declared_by_a_named_person_and_never_below_those_booked
         .unwrap();
     assert_eq!(audit.col::<i64>("n").unwrap(), 3);
 }
+
+/// FND-10: a slot is busy only once its last place is taken, so with places left it is free, and a patient who left it
+/// could not be cancelled, marked missed or moved.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_session_with_places_left_lets_its_patients_cancel_miss_and_move() {
+    let s = common::build_state(&common::database_url().unwrap()).await;
+    let groups = GroupSessionService::new(s.db.clone());
+    let schedule = common::new_schedule(&s.db).await.id;
+    let slot = common::free_slot(&s.db, schedule, 440).await;
+    let later = common::free_slot(&s.db, schedule, 442).await;
+    groups
+        .set_capacity(slot.id, 10, "Clinic coordinator", &sys())
+        .await
+        .unwrap();
+    let mut booked = Vec::new();
+    for _ in 0..3 {
+        let a = s
+            .scheduling
+            .book_slot(slot.id, Uuid::new_v4(), &sys())
+            .await
+            .unwrap();
+        booked.push(a.id);
+    }
+    s.scheduling
+        .cancel(booked[0], CancellationReason::PatientRequest, &sys())
+        .await
+        .unwrap();
+    assert_eq!(live(&s.db, slot.id).await, 2);
+    s.scheduling.mark_no_show(booked[1], &sys()).await.unwrap();
+    assert_eq!(live(&s.db, slot.id).await, 1);
+    s.scheduling
+        .rebook(booked[2], later.id, &sys())
+        .await
+        .unwrap();
+    assert_eq!(groups.session(slot.id).await.unwrap().booked, 0);
+    assert_eq!(live(&s.db, later.id).await, 1);
+
+    // All ten places can be taken again, and no eleventh.
+    for _ in 0..10 {
+        s.scheduling
+            .book_slot(slot.id, Uuid::new_v4(), &sys())
+            .await
+            .unwrap();
+    }
+    assert!(
+        s.scheduling
+            .book_slot(slot.id, Uuid::new_v4(), &sys())
+            .await
+            .is_err()
+    );
+}

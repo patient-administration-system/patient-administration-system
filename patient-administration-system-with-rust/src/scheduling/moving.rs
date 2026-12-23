@@ -78,7 +78,7 @@ impl SchedulingService {
             if booked.checked_add(1).is_none_or(|next| next >= capacity) {
                 SlotRepository::update_status(txn, s.id, SlotStatus::Busy).await?;
             }
-            Self::free_slot(txn, &old).await?;
+            Self::leave_slot(txn, old_id).await?;
             return Ok(s.id);
         }
         if others.iter().any(|s| s.status != SlotStatus::Free) {
@@ -101,15 +101,25 @@ impl SchedulingService {
             slot.updated_at = Timestamp::now();
             return Ok(SlotRepository::update(txn, &slot).await?.id);
         }
-        Self::free_slot(txn, &old).await?;
+        Self::leave_slot(txn, old_id).await?;
         Ok(SlotRepository::create(txn, &wanted).await?.id)
     }
 
-    /// Free a slot the patient has left. One the clinic has since closed stays closed.
-    async fn free_slot(txn: &Txn, slot: &Slot) -> Result<()> {
-        if slot.status == SlotStatus::Busy {
-            SlotRepository::update_status(txn, slot.id, SlotStatus::Free).await?;
+    /// A patient has left a slot: say whether it can now be booked by someone else. A group session with places left
+    /// was free all along (FR-183). One the clinic has closed stays closed, and one whose clinician or room is
+    /// recorded as away is closed now (FR-267).
+    pub(crate) async fn leave_slot(txn: &Txn, slot_id: Uuid) -> Result<bool> {
+        // Locked first, so that a booking of the last place, or an absence being recorded, takes its turn.
+        let slot = SlotRepository::select_for_update(txn, slot_id)
+            .await?
+            .ok_or_else(|| Error::not_found(format!("slot {slot_id}")))?;
+        match slot.status {
+            SlotStatus::BlockedOut => return Ok(false),
+            SlotStatus::Busy => {
+                SlotRepository::update_status(txn, slot_id, SlotStatus::Free).await?;
+            }
+            SlotStatus::Free => {}
         }
-        Ok(())
+        Ok(crate::absences::block_free(txn, &[slot_id]).await? == 0)
     }
 }

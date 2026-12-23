@@ -112,6 +112,7 @@ async fn call(
     let req = Request::builder()
         .method(method)
         .uri(uri)
+        .header("x-user-id", "nurse-1")
         .header("content-type", "application/json")
         .body(body.map_or_else(Body::empty, |b| Body::from(b.to_string())))
         .unwrap();

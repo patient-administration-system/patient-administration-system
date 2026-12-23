@@ -14,6 +14,11 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **Safety fix, slots of someone who is away (FR-267; FND-11).** When a patient was moved out of a clinic because the clinician was away, the slot went back on offer, and a template could make new slots inside the absence. They are now closed until the absence is withdrawn. Migration 93 closes any that are open today. **On upgrade:** if a slot is meant to be used although its clinician is recorded as away, withdraw the absence or record it in parts.
+- **Fix, group sessions (FR-183; FND-10).** Nobody could be cancelled, marked missed or moved from a session that still had places.
+- **Fix, who changed an opt-out (NFR-1, NFR-25; FND-13).** Adding or lifting a patient's opt-out, and marking an inbound text as handled, left no audit row. Both now need a signed-in person and are recorded. **For API callers:** a call with nobody named (`X-User-Id`, or a token) gets `400`.
+- **Fix, the record of who read what (FR-190; FND-14).** A read with the patient's id percent-encoded in the path was not recorded.
+
 - **Safety fix, STOP (FR-49; FND-8).** A patient who texted STOP was still sent messages if person-service held the number as `07700 900123` and we could not tell who had texted. STOP now holds however the number is written. Set `PAS_DEFAULT_COUNTRY_CODE` for an exact match.
 - **Fix, the street in letters, rides and HL7 v2 (FR-85, FR-111; FND-74, FND-60).** Printed letters, ride requests and PID-11 left out the street when the record held it as `line1`, as person-service does. It is now there, an address marked old is never used, and a letter with no street is skipped and counted instead of printed. **Check letters printed before this:** their addresses may have had only a town and a postcode.
 

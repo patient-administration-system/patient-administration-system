@@ -430,3 +430,73 @@ async fn the_capacity_report_matches_a_worked_example() {
     );
     assert!(capacity_report(&state.db, " ", from, to, 28).await.is_err());
 }
+
+/// FND-11, FR-267: a session generated while the clinician is away is made closed, and opens if the absence is withdrawn.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_session_generated_inside_an_absence_is_closed_until_it_is_withdrawn() {
+    use patient_administration_system::absences::{AbsenceService, AbsentKind, NewAbsence};
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let svc = TemplateService::new(state.db.clone());
+    let ctx = UserContext::system();
+    let now = Timestamp::now();
+    let schedule = common::new_schedule(&state.db).await.id;
+    let owner: Uuid = state
+        .db
+        .one(Stmt::new(
+            "UPDATE schedules SET owner_kind = 'practitioner', owner_id = gen_random_uuid() WHERE id = $1 RETURNING owner_id",
+            [schedule.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .col("owner_id")
+        .unwrap();
+    let absences = AbsenceService::new(state.db.clone());
+    let away = absences
+        .record(
+            NewAbsence {
+                owner_kind: AbsentKind::Practitioner,
+                owner_id: owner,
+                starts_at: now,
+                ends_at: now + SignedDuration::from_hours(24 * 60),
+            },
+            "Rota",
+            &ctx,
+        )
+        .await
+        .unwrap();
+    let d = now
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .date()
+        .checked_add(patient_administration_system::time::days(10))
+        .unwrap();
+    let t = svc
+        .create(schedule, "Clinic while away", "Sister Hughes", &ctx)
+        .await
+        .unwrap();
+    let v = svc
+        .propose(t, &input(d, "Sister Hughes"), now, &ctx)
+        .await
+        .unwrap();
+    svc.approve(t, v, "Dr Evans", now, &ctx).await.unwrap();
+    let g = svc.generate(t, d, d, "Dr Evans", now, &ctx).await.unwrap();
+    assert_eq!(g.created, 4);
+    let with = |status: &'static str| {
+        let db = state.db.clone();
+        async move {
+            db.one(Stmt::new(
+                "SELECT count(*)::bigint AS n FROM slots WHERE schedule_id = $1 AND status = $2",
+                [schedule.into(), status.into()],
+            ))
+            .await
+            .unwrap()
+            .unwrap()
+            .col::<i64>("n")
+            .unwrap()
+        }
+    };
+    assert_eq!((with("free").await, with("blocked_out").await), (0, 4));
+    absences.withdraw(away.id, "Rota", &ctx).await.unwrap();
+    assert_eq!((with("free").await, with("blocked_out").await), (4, 0));
+}

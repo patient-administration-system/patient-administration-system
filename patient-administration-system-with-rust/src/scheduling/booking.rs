@@ -24,11 +24,12 @@ impl SchedulingService {
         txn: &crate::db::sql::Txn,
         slot: &crate::models::schedule::Slot,
     ) -> Result<()> {
-        txn.run(Stmt::new("SELECT pg_advisory_xact_lock(hashtextextended(owner_kind || ':' || owner_id::text, 0)) \
-             FROM schedules WHERE id = $1",
-            [slot.schedule_id.into()],
-        ))
-.await?;
+        ScheduleRepository::lock_owner(txn, slot.schedule_id).await?;
+        if crate::absences::is_away(txn, slot).await? {
+            return Err(Error::conflict(
+                "that clinician or room is recorded as away at that time",
+            ));
+        }
         let clash = txn
             .one(Stmt::new("SELECT 1 AS ok FROM slots s2 \
                  JOIN schedules sc2 ON sc2.id = s2.schedule_id \

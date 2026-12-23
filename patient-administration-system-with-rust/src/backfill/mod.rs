@@ -261,7 +261,9 @@ impl BackfillService {
         let rel = self
             .db
             .one(Stmt::new(
-                "SELECT slot_id, status, start_datetime FROM slot_releases WHERE id = $1",
+                "SELECT r.slot_id, r.status, r.start_datetime, \
+                   EXISTS (SELECT 1 FROM slots s WHERE s.id = r.slot_id AND s.status = 'free') AS bookable \
+                 FROM slot_releases r WHERE r.id = $1",
                 [release_id.into()],
             ))
             .await?
@@ -270,7 +272,11 @@ impl BackfillService {
         let start: Timestamp = rel.col("start_datetime")?;
         let slot_id: Uuid = rel.col("slot_id")?;
         let now = self.now();
-        if status != crate::standby::ReleaseStatus::Open || start <= now {
+        // Closed since it was freed, because the clinician or room is away: nobody is offered it (FR-267).
+        if status != crate::standby::ReleaseStatus::Open
+            || start <= now
+            || !rel.col::<bool>("bookable")?
+        {
             return Ok(None);
         }
         // Never offered this release before, in time-on-standby order and nothing else.

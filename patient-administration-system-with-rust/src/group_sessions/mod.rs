@@ -130,6 +130,7 @@ impl GroupSessionService {
             [slot_id.into(), capacity.into(), booked.into()],
         ))
 .await?;
+        crate::absences::block_free(&txn, &[slot_id]).await?;
         AuditLogRepository::log(
             &txn,
             "slot",

@@ -2,8 +2,8 @@
 //!
 //! A successful `GET` of `/api/patients/{id}` or anything under it, or of `/fhir/Patient/{id}`, writes one
 //! `read` row to `audit_log` for that patient, with the route (never the query string, which can carry
-//! names and dates) and the status in `context`. A failed read writes nothing. If the row cannot be written
-//! the read is refused rather than served unrecorded.
+//! names and dates) and the status in `context`. A failed read writes nothing. If the row cannot be written, or a
+//! patient's route was answered and the id in it cannot be read, the read is refused rather than served unrecorded.
 //!
 //! **Searches and batch reads (OFH-2).** A successful `GET` of `/api/patients/search`, `/api/patients`,
 //! `/fhir/Patient`, `/fhir/Flag` or `/api/reasonable-adjustments/for-appointments` writes one `read` row of
@@ -26,7 +26,7 @@
 
 use axum::{
     body::Body,
-    extract::{Request, State},
+    extract::{FromRequestParts, MatchedPath, RawPathParams, Request, State},
     http::Method,
     middleware::Next,
     response::{IntoResponse, Response},
@@ -39,29 +39,52 @@ use crate::api::rest::AppState;
 use crate::api::rest::handlers::{error_to_response, request_audit_ctx};
 use crate::db::repositories::audit::AuditLogRepository;
 
-/// The patient a read names and the route with the id replaced by `{id}`, or `None` when the path is not a
-/// single patient's. Pure, so the rule is tested without a database.
-pub fn patient_read_target(method: &Method, path: &str) -> Option<(Uuid, String)> {
+/// Whom a read of one patient's own route is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PatientNamed {
+    One(Uuid),
+    /// The route has a place for the patient, and what is in it is not an id.
+    Unreadable,
+}
+
+/// The patient a read names, from the route it matched (`/api/patients/{id}/letters`) and that route's first
+/// parameter as the handler gets it, or `None` when the route is not a single patient's. The parameter and not the
+/// raw path, in which an id can be written in ways only the handler would understand (FND-14). Pure, so the rule is
+/// tested without a database.
+pub fn patient_read_target(
+    method: &Method,
+    route: &str,
+    first_param: Option<&str>,
+) -> Option<PatientNamed> {
     if method != Method::GET && method != Method::HEAD {
         return None;
     }
-    let rest = path
-        .strip_prefix("/api/patients/")
-        .or_else(|| path.strip_prefix("/api/proxy/patients/"))
-        .or_else(|| path.strip_prefix("/fhir/Patient/"))?;
-    let (id, tail) = match rest.split_once('/') {
-        Some((id, tail)) => (id, Some(tail)),
-        None => (rest, None),
-    };
-    let id = Uuid::parse_str(id).ok()?;
-    let prefix = path.strip_suffix(rest)?;
-    Some((
-        id,
-        match tail {
-            Some(t) => format!("{prefix}{{id}}/{t}"),
-            None => format!("{prefix}{{id}}"),
-        },
-    ))
+    [
+        "/api/patients/{",
+        "/api/proxy/patients/{",
+        "/fhir/Patient/{",
+    ]
+    .iter()
+    .any(|p| route.starts_with(p))
+    .then(|| {
+        first_param
+            .and_then(|id| Uuid::parse_str(id).ok())
+            .map_or(PatientNamed::Unreadable, PatientNamed::One)
+    })
+}
+
+/// The route a request matched and its first path parameter, decoded, exactly as the handler will get them. A request
+/// that matched no route has only its path.
+async fn matched(parts: &mut axum::http::request::Parts) -> (String, Option<String>) {
+    let route = parts.extensions.get::<MatchedPath>().map_or_else(
+        || redact_path_uuids(parts.uri.path()),
+        |m| m.as_str().to_string(),
+    );
+    let first = RawPathParams::from_request_parts(parts, &())
+        .await
+        .ok()
+        .and_then(|p| p.iter().next().map(|(_, value)| value.to_string()));
+    (route, first)
 }
 
 /// A response that names one patient (`person_id`) on a non-`/api/patients/{id}` GET route (e.g.
@@ -249,17 +272,31 @@ pub async fn read_audit_middleware(
     next: Next,
 ) -> Response {
     let is_read = req.method() == Method::GET || req.method() == Method::HEAD;
-    let target = patient_read_target(req.method(), req.uri().path());
+    let (mut parts, body) = req.into_parts();
+    let (route, first_param) = matched(&mut parts).await;
+    let req = Request::from_parts(parts, body);
+    let target = patient_read_target(req.method(), &route, first_param.as_deref());
     let search = search_read_target(req.method(), req.uri().path(), req.uri().query());
     let fhir = fhir_read(req.method(), req.uri().path());
     let ctx = request_audit_ctx(req.headers());
-    let path = req.uri().path().to_string();
     let names = query_names(req.uri().query());
     let res = next.run(req).await;
     if !res.status().is_success() {
         return res;
     }
     let status = res.status().as_u16();
+    let target = match target {
+        Some(PatientNamed::Unreadable) => {
+            tracing::error!(
+                route,
+                "a patient's record was read by an id that cannot be recorded; read refused"
+            );
+            return error_to_response(Error::internal("the read could not be recorded"))
+                .into_response();
+        }
+        Some(PatientNamed::One(patient)) => Some(patient),
+        None => None,
+    };
     let mut listed = res.extensions().get::<PeopleListed>().copied();
     let mut single_patient = is_read
         .then(|| res.extensions().get::<PatientRead>().copied())
@@ -278,7 +315,7 @@ pub async fn read_audit_middleware(
         }
     }
     let (res, entity_type, entity_id, context) = match (target, search, listed, single_patient) {
-        (Some((patient, route)), _, _, _) => (
+        (Some(patient), _, _, _) => (
             res,
             "patient",
             patient,
@@ -308,7 +345,7 @@ pub async fn read_audit_middleware(
             "patient_search",
             Uuid::nil(),
             serde_json::json!({
-                "route": path,
+                "route": route,
                 "status": status,
                 "query_params": names,
                 "returned": returned,
@@ -318,7 +355,7 @@ pub async fn read_audit_middleware(
             res,
             "patient",
             patient,
-            serde_json::json!({ "route": redact_path_uuids(&path), "status": status }),
+            serde_json::json!({ "route": route, "status": status }),
         ),
         (None, None, None, None) => return res,
     };
@@ -351,18 +388,21 @@ mod tests {
 
     #[test]
     fn a_get_under_one_patient_is_a_read_of_that_patient() {
-        let t = |p: &str| patient_read_target(&Method::GET, p);
-        let (id, route) = t(&format!("/api/patients/{ID}/appointments")).unwrap();
-        assert_eq!(id.to_string(), ID);
-        assert_eq!(route, "/api/patients/{id}/appointments");
-        assert_eq!(
-            t(&format!("/api/patients/{ID}")).unwrap().1,
-            "/api/patients/{id}"
-        );
-        assert_eq!(
-            t(&format!("/fhir/Patient/{ID}")).unwrap().1,
-            "/fhir/Patient/{id}"
-        );
+        let t = |route: &str, id: &str| patient_read_target(&Method::GET, route, Some(id));
+        let one = Some(PatientNamed::One(Uuid::parse_str(ID).unwrap()));
+        for route in [
+            "/api/patients/{id}",
+            "/api/patients/{id}/appointments",
+            "/api/proxy/patients/{id}/appointments",
+            "/fhir/Patient/{id}",
+        ] {
+            assert_eq!(t(route, ID), one, "{route}");
+            assert_eq!(t(route, "abc"), Some(PatientNamed::Unreadable), "{route}");
+            assert_eq!(
+                patient_read_target(&Method::GET, route, None),
+                Some(PatientNamed::Unreadable)
+            );
+        }
     }
 
     #[test]
@@ -474,25 +514,18 @@ mod tests {
 
     #[test]
     fn searches_lists_writes_and_other_paths_are_not() {
-        let get = |p: &str| patient_read_target(&Method::GET, p);
-        assert!(get("/api/patients/search").is_none());
-        assert!(get("/api/patients").is_none());
-        assert!(get("/api/patients/export.json").is_none());
-        assert!(get("/fhir/Patient").is_none());
-        assert!(get(&format!("/api/practitioners/{ID}")).is_none());
-        assert!(patient_read_target(&Method::POST, &format!("/api/patients/{ID}/pifu")).is_none());
-        assert!(patient_read_target(&Method::PUT, &format!("/fhir/Patient/{ID}")).is_none());
-    }
-
-    #[test]
-    fn proxy_patient_reads_are_also_audited() {
-        let (id, route) = patient_read_target(
-            &Method::GET,
-            &format!("/api/proxy/patients/{ID}/appointments"),
-        )
-        .unwrap();
-        assert_eq!(id.to_string(), ID);
-        assert_eq!(route, "/api/proxy/patients/{id}/appointments");
+        let read = |m: Method, route: &str| patient_read_target(&m, route, Some(ID));
+        for route in [
+            "/api/patients/search",
+            "/api/patients",
+            "/api/patients/export.json",
+            "/fhir/Patient",
+            "/api/practitioners/{id}",
+        ] {
+            assert_eq!(read(Method::GET, route), None, "{route}");
+        }
+        assert_eq!(read(Method::POST, "/api/patients/{id}/pifu"), None);
+        assert_eq!(read(Method::PUT, "/fhir/Patient/{id}"), None);
     }
 
     #[test]

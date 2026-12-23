@@ -213,12 +213,13 @@ impl SchedulingService {
                     appt.status = appt.status.try_transition_to(AppointmentStatus::NoShow)?;
                     appt.updated_at = jiff::Timestamp::now();
                     let appt = AppointmentRepository::update(txn, &appt).await?;
-                    if let Some(sid) = appt.slot_id {
-                        SlotRepository::update_status(txn, sid, SlotStatus::Free).await?;
-                    }
+                    let free_again = match appt.slot_id {
+                        Some(slot_id) => Self::leave_slot(txn, slot_id).await?,
+                        None => false,
+                    };
                     // A miss returns the patient to the waiting list; it never removes them (CAP-7).
                     Self::sync_waitlist(txn, &appt, WaitlistStatus::Waiting, &ctx_clone).await?;
-                    if let Some(class) = appt.release_class {
+                    if let Some(class) = appt.release_class.filter(|_| free_again) {
                         crate::standby::record_release(txn, &appt, class).await?;
                     }
                     // On a service a clinician has listed, a miss gets a person's follow-up (CAP-7).

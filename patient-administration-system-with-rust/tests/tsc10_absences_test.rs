@@ -13,7 +13,9 @@ use patient_administration_system::db::repositories::appointment::AppointmentRep
 use patient_administration_system::db::repositories::audit::UserContext;
 use patient_administration_system::db::row::RowExt;
 use patient_administration_system::db::sql::{Conn, Pool, Stmt};
-use patient_administration_system::models::appointment::{Appointment, AppointmentStatus};
+use patient_administration_system::models::appointment::{
+    Appointment, AppointmentStatus, CancellationReason,
+};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -342,4 +344,178 @@ async fn absences_are_listed_by_owner_active_and_window_soonest_first() {
     );
     let (st, _) = list(format!("&from={}&to={}", h(5), h(1))).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
+}
+
+/// FND-11, FR-267: an absence closes the slots that come free, or are made, while it is recorded.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn no_slot_inside_an_absence_comes_back_on_offer() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let db = state.db.clone();
+    let svc = AbsenceService::new(db.clone());
+    let away = Uuid::new_v4();
+    let sched = schedule(&db, "practitioner", away).await;
+    let t = day();
+    let h = |n: i64| t + SignedDuration::from_hours(n);
+    let taken = slot(&db, sched, h(2), "free").await;
+    let missed = slot(&db, sched, h(3), "free").await;
+    let already_open = slot(&db, sched, h(4), "free").await;
+    let after = slot(&db, sched, h(30), "free").await;
+    let mut booked = Vec::new();
+    for s in [taken, missed, already_open] {
+        let a = state.scheduling.book_slot(s, Uuid::new_v4(), &ctx()).await;
+        booked.push(a.unwrap().id);
+    }
+    // One was given up before the absence, so its slot is already being offered.
+    let why = CancellationReason::PatientRequest;
+    state
+        .scheduling
+        .cancel(booked[2], why, &UserContext::system())
+        .await
+        .unwrap();
+    let window = |owner_id, s, e| NewAbsence {
+        owner_kind: AbsentKind::Practitioner,
+        owner_id,
+        starts_at: s,
+        ends_at: e,
+    };
+    let first = svc
+        .record(window(away, t, h(10)), "Rota", &ctx())
+        .await
+        .unwrap();
+    let second = svc
+        .record(window(away, h(1), h(12)), "Rota", &ctx())
+        .await
+        .unwrap();
+    assert_eq!(status(&db, already_open).await, "blocked_out");
+
+    // The affected patients are moved and cancelled: their slots are closed and offered to nobody.
+    state
+        .scheduling
+        .rebook(booked[0], after, &ctx())
+        .await
+        .unwrap();
+    state
+        .scheduling
+        .cancel(booked[1], why, &ctx())
+        .await
+        .unwrap();
+    for s in [taken, missed] {
+        assert_eq!(status(&db, s).await, "blocked_out");
+        assert_eq!(releases(&db, s).await, 0, "nothing to offer");
+    }
+
+    // A slot made inside the absence is closed; one reopened by hand is closed again; and none can be booked.
+    let app = patient_administration_system::api::fhir::fhir_router(state.clone());
+    let body = serde_json::json!({
+        "resourceType": "Slot", "status": "free",
+        "schedule": { "reference": format!("Schedule/{sched}") },
+        "start": h(5), "end": h(6),
+    });
+    for (method, uri) in [
+        ("POST", "/fhir/Slot".to_string()),
+        ("PUT", format!("/fhir/Slot/{taken}")),
+    ] {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert!(res.status().is_success(), "{method} {}", res.status());
+        let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(v["status"], "blocked_out", "{method}");
+    }
+    assert_eq!(free_in(&db, sched, t, h(12)).await, 0);
+    db.run(Stmt::new(
+        "UPDATE slots SET status = 'free' WHERE id = $1",
+        [missed.into()],
+    ))
+    .await
+    .unwrap();
+    assert!(
+        state
+            .scheduling
+            .book_slot(missed, Uuid::new_v4(), &ctx())
+            .await
+            .is_err()
+    );
+    db.run(Stmt::new(
+        "UPDATE slots SET status = 'blocked_out' WHERE id = $1",
+        [missed.into()],
+    ))
+    .await
+    .unwrap();
+
+    // Withdrawing one absence leaves the slots closed for the other, which had closed none of them itself.
+    svc.withdraw(first.id, "Rota", &ctx()).await.unwrap();
+    assert_eq!(free_in(&db, sched, h(1), h(12)).await, 0);
+    svc.withdraw(second.id, "Rota", &ctx()).await.unwrap();
+    assert_eq!(status(&db, missed).await, "free");
+    assert_eq!(status(&db, already_open).await, "free");
+}
+
+async fn releases(db: &Pool, slot: Uuid) -> i64 {
+    db.one(Stmt::new(
+        "SELECT count(*)::bigint AS n FROM slot_releases WHERE slot_id = $1",
+        [slot.into()],
+    ))
+    .await
+    .unwrap()
+    .unwrap()
+    .col("n")
+    .unwrap()
+}
+
+async fn free_in(db: &Pool, schedule: Uuid, from: Timestamp, to: Timestamp) -> i64 {
+    db.one(Stmt::new(
+        "SELECT count(*)::bigint AS n FROM slots WHERE schedule_id = $1 AND status = 'free' \
+         AND start_datetime < $3 AND end_datetime > $2",
+        [schedule.into(), from.into(), to.into()],
+    ))
+    .await
+    .unwrap()
+    .unwrap()
+    .col("n")
+    .unwrap()
+}
+
+/// FND-11: a cancellation and an absence at the same moment. Whichever is first, the slot ends closed.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_slot_freed_while_an_absence_is_recorded_is_closed_too() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let db = state.db.clone();
+    for round in 0..12 {
+        let away = Uuid::new_v4();
+        let sched = schedule(&db, "practitioner", away).await;
+        let t = day();
+        let s = slot(&db, sched, t, "free").await;
+        let a = state
+            .scheduling
+            .book_slot(s, Uuid::new_v4(), &ctx())
+            .await
+            .unwrap();
+        let svc = AbsenceService::new(db.clone());
+        let absence = NewAbsence {
+            owner_kind: AbsentKind::Practitioner,
+            owner_id: away,
+            starts_at: t,
+            ends_at: t + SignedDuration::from_hours(4),
+        };
+        let who = ctx();
+        let (cancelled, recorded) = tokio::join!(
+            state
+                .scheduling
+                .cancel(a.id, CancellationReason::PatientRequest, &who),
+            svc.record(absence, "Rota", &who),
+        );
+        cancelled.unwrap();
+        recorded.unwrap();
+        assert_eq!(status(&db, s).await, "blocked_out", "round {round}");
+    }
 }

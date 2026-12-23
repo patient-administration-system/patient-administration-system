@@ -1,7 +1,7 @@
 //! REST handlers for contact reliability and communication needs (CAP-4).
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Stmt};
+use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use axa::extract::{Json, Path, Query};
 use axum::{extract::State, http::HeaderMap};
 use serde::{Deserialize, Serialize};
@@ -10,7 +10,22 @@ use uuid::Uuid;
 use crate::Error;
 use crate::api::rest::AppState;
 use crate::api::rest::handlers::{HandlerResult, error_to_response, ok_json, request_audit_ctx};
+use crate::communication::consent::{Choice, record_choice};
 use crate::contact::{DEFAULT_STALE_DAYS, ProfileInput};
+use crate::db::repositories::audit::{AuditLogRepository, UserContext};
+use crate::models::communication::OptOutSource;
+
+/// Who is changing what a patient may be sent. A complaint about a message sent after STOP is answered from this, so
+/// a change with nobody named is refused (FND-13).
+fn staff_ctx(headers: &HeaderMap) -> crate::Result<UserContext> {
+    let ctx = request_audit_ctx(headers);
+    crate::validation::named_person(
+        // RCA-DECL-1: no caller named is a blank name, which is refused.
+        ctx.user_id.as_deref().unwrap_or(""),
+        "changing what a patient is sent needs a signed-in person",
+    )?;
+    Ok(ctx)
+}
 
 /// `GET /api/patients/{id}/communication-profile`: how to reach this patient well. Includes a
 /// `fhir` Patient fragment for systems that speak FHIR.
@@ -231,17 +246,20 @@ pub async fn add_optout(
         Ok(channel) => channel,
         Err(e) => return error_to_response(e),
     };
-    let ctx = request_audit_ctx(&headers);
-    match crate::communication::consent::record_optout(
+    let ctx = match staff_ctx(&headers) {
+        Ok(ctx) => ctx,
+        Err(e) => return error_to_response(e),
+    };
+    match record_choice(
         &state.db,
-        &crate::communication::consent::person_subject(id),
-        channel.into(),
-        crate::models::communication::OptOutSource::Staff,
-        ctx.user_id.as_deref(),
+        id,
+        Choice::Stop(channel.into()),
+        OptOutSource::Staff,
+        &ctx,
     )
     .await
     {
-        Ok(()) => ok_json(OptOutState {
+        Ok(_) => ok_json(OptOutState {
             channel,
             opted_out: true,
         }),
@@ -263,16 +281,23 @@ pub async fn add_optout(
 )]
 pub async fn remove_optout(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path((id, channel)): Path<(Uuid, String)>,
 ) -> HandlerResult {
     let channel = match channel.parse::<crate::models::communication::PatientOptOutChannel>() {
         Ok(channel) => channel,
         Err(_) => return error_to_response(Error::validation("unknown opt-out channel")),
     };
-    match crate::communication::consent::resume(
+    let ctx = match staff_ctx(&headers) {
+        Ok(ctx) => ctx,
+        Err(e) => return error_to_response(e),
+    };
+    match record_choice(
         &state.db,
-        &crate::communication::consent::person_subject(id),
-        channel.into(),
+        id,
+        Choice::Resume(channel.into()),
+        OptOutSource::Staff,
+        &ctx,
     )
     .await
     {
@@ -381,17 +406,20 @@ pub async fn add_kind_refusal(
         Ok(kind) => kind,
         Err(e) => return error_to_response(e),
     };
-    let ctx = request_audit_ctx(&headers);
-    match crate::communication::consent::refuse_kind(
+    let ctx = match staff_ctx(&headers) {
+        Ok(ctx) => ctx,
+        Err(e) => return error_to_response(e),
+    };
+    match record_choice(
         &state.db,
-        &crate::communication::consent::person_subject(id),
-        kind,
-        crate::models::communication::OptOutSource::Staff,
-        ctx.user_id.as_deref(),
+        id,
+        Choice::RefuseKind(kind),
+        OptOutSource::Staff,
+        &ctx,
     )
     .await
     {
-        Ok(()) => ok_json(KindRefusalState {
+        Ok(_) => ok_json(KindRefusalState {
             kind,
             refused: true,
         }),
@@ -413,16 +441,23 @@ pub async fn add_kind_refusal(
 )]
 pub async fn remove_kind_refusal(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path((id, kind)): Path<(Uuid, String)>,
 ) -> HandlerResult {
     let kind = match kind.parse::<crate::models::communication::OptionalKind>() {
         Ok(kind) => kind,
         Err(_) => return error_to_response(Error::validation("unknown kind of message")),
     };
-    match crate::communication::consent::resume_kind(
+    let ctx = match staff_ctx(&headers) {
+        Ok(ctx) => ctx,
+        Err(e) => return error_to_response(e),
+    };
+    match record_choice(
         &state.db,
-        &crate::communication::consent::person_subject(id),
-        kind,
+        id,
+        Choice::AcceptKind(kind),
+        OptOutSource::Staff,
+        &ctx,
     )
     .await
     {
@@ -497,35 +532,50 @@ pub async fn put_template_kind(
         }
         Err(e) => return error_to_response(e),
     }
-    let ctx = request_audit_ctx(&headers);
-    let done = match kind {
-        Some(k) => {
-            state
-                .db
-                .run(Stmt::new(
-                    "INSERT INTO template_message_kinds (template_name, kind, set_by) VALUES ($1,$2,$3) \
-                     ON CONFLICT (template_name) DO UPDATE SET kind = EXCLUDED.kind, set_by = EXCLUDED.set_by, updated_at = now()",
-                    [name.clone().into(), k.as_str().into(), ctx.user_id.clone().into()],
-                ))
-                .await
-        }
-        None => {
-            state
-                .db
-                .run(Stmt::new(
-                    "DELETE FROM template_message_kinds WHERE template_name = $1",
-                    [name.clone().into()],
-                ))
-                .await
-        }
+    let ctx = match staff_ctx(&headers) {
+        Ok(ctx) => ctx,
+        Err(e) => return error_to_response(e),
     };
-    match done {
-        Ok(_) => ok_json(TemplateKindState {
+    match save_template_kind(&state.db, &name, kind, &ctx).await {
+        Ok(()) => ok_json(TemplateKindState {
             template_name: name,
             kind,
         }),
         Err(e) => error_to_response(e),
     }
+}
+
+async fn save_template_kind(
+    db: &Pool,
+    name: &str,
+    kind: Option<crate::models::communication::TemplateKind>,
+    ctx: &UserContext,
+) -> crate::Result<()> {
+    let txn = db.begin_txn().await?;
+    let change = match kind {
+        Some(k) => Stmt::new(
+            "INSERT INTO template_message_kinds (template_name, kind, set_by) VALUES ($1,$2,$3) \
+             ON CONFLICT (template_name) DO UPDATE SET kind = EXCLUDED.kind, set_by = EXCLUDED.set_by, updated_at = now()",
+            [name.into(), k.as_str().into(), ctx.user_id.clone().into()],
+        ),
+        None => Stmt::new(
+            "DELETE FROM template_message_kinds WHERE template_name = $1",
+            [name.into()],
+        ),
+    };
+    txn.run(change).await?;
+    // A group is known by its name and not an id.
+    AuditLogRepository::log(
+        &txn,
+        "template_message_kind",
+        Uuid::nil(),
+        "set",
+        None,
+        Some(serde_json::json!({ "template_name": name, "kind": kind })),
+        ctx,
+    )
+    .await?;
+    txn.commit().await.map_err(Error::Database)
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]

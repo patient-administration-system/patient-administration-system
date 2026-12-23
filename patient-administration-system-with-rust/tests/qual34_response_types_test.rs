@@ -30,6 +30,10 @@ async fn send(app: &axum::Router, method: &str, uri: &str, body: Option<Value>) 
         .method(method)
         .uri(uri)
         .header("if-match", "*");
+    if uri.contains("/channel-optouts") {
+        // Changing what a patient is sent needs a name (FND-13).
+        req = req.header("x-user-id", "qual34");
+    }
     if uri.starts_with("/api/analytics")
         || uri.starts_with("/api/noshow/fairness-audit")
         || uri.starts_with("/api/noshow/evaluation")

@@ -29,12 +29,13 @@ impl SchedulingService {
         appt.notice_days = Some(notice_days(now, appt.start_datetime));
         appt.updated_at = now;
         let appt = AppointmentRepository::update(txn, &appt).await?;
-        if let Some(sid) = appt.slot_id {
-            SlotRepository::update_status(txn, sid, SlotStatus::Free).await?;
-        }
+        let free_again = match appt.slot_id {
+            Some(slot_id) => Self::leave_slot(txn, slot_id).await?,
+            None => false,
+        };
         // A cancelled booking puts the patient back on the waiting list. It never removes them.
         Self::sync_waitlist(txn, &appt, WaitlistStatus::Waiting, ctx).await?;
-        if let Some(class) = appt.release_class {
+        if let Some(class) = appt.release_class.filter(|_| free_again) {
             crate::standby::record_release(txn, &appt, class).await?;
         }
         crate::interpreter::on_cancelled(txn, appt.id).await?;

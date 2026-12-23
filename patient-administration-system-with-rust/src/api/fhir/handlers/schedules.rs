@@ -165,6 +165,17 @@ pub(super) async fn save_schedule(
     Ok(saved)
 }
 
+/// The slot as it now stands: one made or opened inside an absence of its clinician or room is closed (FR-267).
+async fn closed_if_away(txn: &Txn, slot: Slot) -> Result<Slot, Error> {
+    ScheduleRepository::lock_owner(txn, slot.schedule_id).await?;
+    if crate::absences::block_free(txn, &[slot.id]).await? == 0 {
+        return Ok(slot);
+    }
+    SlotRepository::find_by_id(txn, slot.id)
+        .await?
+        .ok_or_else(|| Error::not_found(format!("Slot/{}", slot.id)))
+}
+
 /// Creates a Slot with its audit row and event, for `POST /fhir/Slot` and a Bundle entry alike.
 pub(super) async fn save_slot(txn: &Txn, slot: &Slot, ctx: &UserContext) -> Result<Slot, Error> {
     // A foreign key would catch this as a 500, and a Slot naming no Schedule is the caller's mistake.
@@ -178,6 +189,7 @@ pub(super) async fn save_slot(txn: &Txn, slot: &Slot, ctx: &UserContext) -> Resu
         )));
     }
     let saved = SlotRepository::create(txn, slot).await?;
+    let saved = closed_if_away(txn, saved).await?;
     record(txn, "Slot", saved.id, None, Some(audit_value(&saved)?), ctx).await?;
     Ok(saved)
 }
@@ -568,6 +580,7 @@ pub async fn update_slot(
         }
         existing.updated_at = jiff::Timestamp::now();
         let saved = SlotRepository::update(&txn, &existing).await?;
+        let saved = closed_if_away(&txn, saved).await?;
         let after = audit_value(&saved)?;
         let ctx = request_audit_ctx(&headers);
         record(&txn, "Slot", id, Some(before), Some(after), &ctx).await?;

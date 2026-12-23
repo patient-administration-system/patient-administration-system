@@ -393,3 +393,57 @@ async fn fhir_reads_and_searches_are_audited_by_the_patients_they_name() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(search_rows(&state.db, &nobody).await.is_empty());
 }
+
+/// FND-14: an id can be written in ways the handler understands and a reader of the raw path does not. Every route that
+/// names a patient is recorded, however the id is written.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_read_is_recorded_however_the_id_in_the_path_is_written() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let app = router(state.clone());
+    let routes = [
+        "appointments",
+        "channel-optouts",
+        "message-kind-refusals",
+        "consents",
+        "encounters",
+        "coverages",
+        "letters",
+        "contact-log",
+        "waits",
+        "proxies",
+        "reasonable-adjustments",
+        "appointment-series",
+    ];
+    for route in routes {
+        let patient = Uuid::new_v4();
+        let id = patient.to_string();
+        // The first character percent-encoded, and the forms a UUID parser takes.
+        let encoded = format!("%{:02x}{}", id.as_bytes()[0], &id[1..]);
+        let forms = [
+            id.clone(),
+            encoded,
+            patient.simple().to_string(),
+            format!("urn:uuid:{id}"),
+            format!("%7B{id}%7D"),
+        ];
+        let mut read = 0;
+        for form in &forms {
+            let req = Request::get(format!("/api/patients/{form}/{route}"))
+                .header("x-user-id", "dr-evans")
+                .body(Body::empty())
+                .unwrap();
+            let (status, _, _) = call(&app, req).await;
+            assert!(status.is_success(), "{route} {form}: {status}");
+            read += 1;
+            let rows = read_rows(&state.db, patient).await;
+            assert_eq!(rows.len(), read, "{route}: {form}");
+            for row in rows {
+                assert_eq!(
+                    row["context"]["route"],
+                    format!("/api/patients/{{id}}/{route}")
+                );
+            }
+        }
+    }
+}

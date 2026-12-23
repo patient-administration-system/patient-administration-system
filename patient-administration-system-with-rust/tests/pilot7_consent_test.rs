@@ -544,3 +544,86 @@ async fn stop_and_start_from_a_number_one_patient_holds_follow_that_patient_too(
     assert_eq!(help.outcome, "help");
     assert!(!opted_out(DeliveryChannel::Sms).await);
 }
+
+/// FND-13: whoever changes what a patient is sent is named, and the change is not kept without its audit row.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn every_change_to_an_opt_out_names_who_made_it_or_is_refused() {
+    use patient_administration_system::db::sql::Conn;
+    let s = common::build_state(&common::database_url().unwrap()).await;
+    let person = Uuid::new_v4();
+    let app = patient_administration_system::api::rest::router(s.clone());
+    let call = |method: &str, uri: String, who: Option<&str>, body: serde_json::Value| {
+        let mut b = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json");
+        if let Some(who) = who {
+            b = b.header("x-user-id", who);
+        }
+        let app = app.clone();
+        let req = b.body(Body::from(body.to_string())).unwrap();
+        async move { app.oneshot(req).await.unwrap().status() }
+    };
+    for sql in [
+        "CREATE OR REPLACE FUNCTION fnd13_fail() RETURNS trigger AS $$ BEGIN \
+           IF NEW.user_id = 'fnd13-audit-fails' THEN RAISE EXCEPTION 'audit insert refused (fnd13)'; END IF; \
+           RETURN NEW; END $$ LANGUAGE plpgsql",
+        "DROP TRIGGER IF EXISTS fnd13 ON audit_log",
+        "CREATE TRIGGER fnd13 BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION fnd13_fail()",
+    ] {
+        s.db.batch(sql).await.unwrap();
+    }
+    let base = format!("/api/patients/{person}");
+    let opt_outs = format!("{base}/channel-optouts");
+    let kinds = format!("{base}/message-kind-refusals");
+    let steps = [
+        ("POST", opt_outs.clone(), "channel", "sms", "opt_out"),
+        (
+            "DELETE",
+            format!("{opt_outs}/sms"),
+            "",
+            "",
+            "opt_out_lifted",
+        ),
+        (
+            "POST",
+            kinds.clone(),
+            "kind",
+            "survey",
+            "message_kind_refused",
+        ),
+        (
+            "DELETE",
+            format!("{kinds}/survey"),
+            "",
+            "",
+            "message_kind_refusal_lifted",
+        ),
+    ];
+    for (method, uri, key, value, action) in steps {
+        let body = serde_json::json!({ key: value });
+        for nobody in [None, Some("  ")] {
+            let st = call(method, uri.clone(), nobody, body.clone()).await;
+            assert_eq!(st, StatusCode::BAD_REQUEST, "{method} {uri}");
+        }
+        let st = call(method, uri.clone(), Some("fnd13-audit-fails"), body.clone()).await;
+        assert!(st.is_server_error(), "{method} {uri}: {st}");
+        // Had either been kept, there would be nothing left to lift.
+        assert_eq!(
+            common::audit_count(&s.db, person, action).await,
+            0,
+            "{action}"
+        );
+        let st = call(method, uri.clone(), Some("nurse-1"), body.clone()).await;
+        assert_eq!(st, StatusCode::OK, "{method} {uri}");
+        assert_eq!(
+            common::audit_count(&s.db, person, action).await,
+            1,
+            "{action}"
+        );
+    }
+    s.db.batch("DROP TRIGGER IF EXISTS fnd13 ON audit_log")
+        .await
+        .unwrap();
+}

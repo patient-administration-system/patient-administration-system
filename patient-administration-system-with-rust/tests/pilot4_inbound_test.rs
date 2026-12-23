@@ -278,8 +278,20 @@ async fn reschedule_changes_nothing_and_waits_for_a_person_until_marked_handled(
         .find(|i| i.appointment_id == Some(a.id))
         .expect("on the staff list");
     assert_eq!(item.body, "R");
-    assert!(s.inbound.mark_handled(item.id).await.unwrap());
-    assert!(!s.inbound.mark_handled(item.id).await.unwrap(), "only once");
+    assert!(
+        s.inbound
+            .mark_handled(item.id, " ", &UserContext::system())
+            .await
+            .is_err()
+    );
+    for (first, what) in [(true, "handled"), (false, "only once")] {
+        let marked = s
+            .inbound
+            .mark_handled(item.id, "Clerk A", &UserContext::system())
+            .await;
+        assert_eq!(marked.unwrap(), first, "{what}");
+        assert_eq!(common::audit_count(&s.db, item.id, "handled").await, 1);
+    }
     assert!(
         !common::every_page(|r| s.inbound.staff_list(r))
             .await
@@ -494,6 +506,7 @@ async fn the_http_endpoint_takes_a_text_and_the_staff_list_is_readable() {
             Request::builder()
                 .method("POST")
                 .uri(format!("/api/inbound-texts/{}/handled", item.id))
+                .header("x-user-id", "clerk-a")
                 .body(Body::empty())
                 .unwrap(),
         )

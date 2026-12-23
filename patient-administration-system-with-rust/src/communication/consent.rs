@@ -14,10 +14,11 @@
 //! 4. **No marketing is sent by this system.** There is no marketing template category. If one is ever
 //!    added it MUST require an active `Marketing` consent and PECR-compliant opt-in.
 
-use crate::db::sql::{Conn, Stmt};
+use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use uuid::Uuid;
 
 use crate::Result;
+use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::db::row::RowExt;
 use crate::models::communication::{
     DeliveryChannel, OptOutChannel, OptOutSource, OptionalKind, TemplateKind,
@@ -149,6 +150,64 @@ pub async fn template_kind<C: Conn>(conn: &C, template_id: Uuid) -> Result<Optio
             crate::Error::internal("template_message_kinds has an unknown kind")
         })?)),
     }
+}
+
+/// What a patient chose about the messages they get, or staff recorded for them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    Stop(OptOutChannel),
+    Resume(OptOutChannel),
+    RefuseKind(OptionalKind),
+    AcceptKind(OptionalKind),
+}
+
+/// Record a choice of `person`'s with its audit row, in one transaction: the change is not kept without it (NFR-1,
+/// NFR-25). Returns whether there was anything to change; lifting what was never set changes, and records, nothing.
+pub async fn record_choice(
+    db: &Pool,
+    person: Uuid,
+    choice: Choice,
+    source: OptOutSource,
+    ctx: &UserContext,
+) -> Result<bool> {
+    let subject = person_subject(person);
+    let by = ctx.user_id.as_deref();
+    let txn = db.begin_txn().await?;
+    let (changed, action, what) = match choice {
+        Choice::Stop(ch) => {
+            record_optout(&txn, &subject, ch, source, by).await?;
+            (true, "opt_out", ("channel", ch.as_str()))
+        }
+        Choice::Resume(ch) => (
+            resume(&txn, &subject, ch).await?,
+            "opt_out_lifted",
+            ("channel", ch.as_str()),
+        ),
+        Choice::RefuseKind(kind) => {
+            refuse_kind(&txn, &subject, kind, source, by).await?;
+            (true, "message_kind_refused", ("kind", kind.as_str()))
+        }
+        Choice::AcceptKind(kind) => (
+            resume_kind(&txn, &subject, kind).await?,
+            "message_kind_refusal_lifted",
+            ("kind", kind.as_str()),
+        ),
+    };
+    if !changed {
+        return Ok(false);
+    }
+    AuditLogRepository::log(
+        &txn,
+        "patient",
+        person,
+        action,
+        None,
+        Some(serde_json::json!({ (what.0): what.1, "source": source.as_str() })),
+        ctx,
+    )
+    .await?;
+    txn.commit().await.map_err(crate::Error::Database)?;
+    Ok(true)
 }
 
 /// The patient asked to hear from us again. Returns whether anything was active.
