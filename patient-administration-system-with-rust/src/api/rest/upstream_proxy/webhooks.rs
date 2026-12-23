@@ -88,6 +88,7 @@ const PLAIN_PERSON_TABLES: &[&str] = &[
     "identity_proofings",
     "inbound_replies",
     "inbound_texts",
+    "interpreter_cancellations",
     "interpreter_requests",
     "pifu_requests",
     "rebook_offers",

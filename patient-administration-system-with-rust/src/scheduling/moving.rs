@@ -42,7 +42,7 @@ impl SchedulingService {
             txn.run(Stmt::new(sql, [appt.id.into(), now.into()]))
                 .await?;
         }
-        crate::interpreter::on_moved(txn, appt.id, ctx).await?;
+        crate::interpreter::on_moved(txn, appt.id, old.start_datetime, ctx).await?;
         Ok(appt)
     }
 

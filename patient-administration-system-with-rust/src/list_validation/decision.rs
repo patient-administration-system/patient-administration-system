@@ -34,9 +34,14 @@ impl ListValidationService {
             .in_txn::<_, ()>(|txn| {
                 Box::pin(async move {
                     let r = txn
-                        .one(Stmt::new("SELECT i.state, i.answer, i.person_id, i.pathway_id, i.target_service, \
-                                    CASE WHEN i.state IN ('selected','asked') AND current_date > c.reply_by THEN 'letter_due' \
-                                         WHEN i.state = 'answered' AND i.answer = 'no_longer_needed' THEN 'decision_due' \
+                        .one(Stmt::new("SELECT i.state, i.person_id, i.pathway_id, i.target_service, \
+                                    COALESCE((SELECT k.answer FROM still_needed_checks k WHERE k.pathway_id = i.pathway_id \
+                                        AND k.answer <> 'no_reply' AND k.answered_at >= c.created_at \
+                                        ORDER BY k.answered_at DESC, k.id LIMIT 1), i.answer) AS answer, \
+                                    (i.asked_at IS NOT NULL OR i.not_asked_reason IS NOT NULL) AS asked, \
+                                    EXISTS (SELECT 1 FROM suspected_conditions s WHERE s.person_id = i.person_id \
+                                        AND s.stop_reason IS NULL) AS suspected, \
+                                    CASE WHEN i.state = 'answered' AND i.answer = 'no_longer_needed' THEN 'decision_due' \
                                          WHEN i.state = 'letter_sent' AND current_date > i.final_by THEN 'decision_due' END AS next, \
                                     EXISTS (SELECT 1 FROM follow_up_policies p WHERE p.service_type = i.target_service) AS urgent \
                              FROM validation_items i JOIN validation_campaigns c ON c.id = i.campaign_id \
@@ -45,15 +50,26 @@ impl ListValidationService {
                         ))
 .await?
                         .ok_or_else(|| Error::not_found(format!("item {item} in campaign {campaign}")))?;
+                    let pathway: Uuid = r.col("pathway_id")?;
+                    // Locked, so that a stop for treatment is either seen here or comes after the decision (FND-82).
+                    let clock = txn
+                        .one(Stmt::new(
+                            "SELECT stopped_at IS NOT NULL AS stopped FROM rtt_pathways WHERE id = $1 FOR UPDATE",
+                            [pathway.into()],
+                        ))
+                        .await?
+                        .ok_or_else(|| Error::not_found(format!("pathway {pathway}")))?;
                     let row = DecisionRow {
                         state: r.col::<String>("state")?.parse()?,
                         answer: r.col("answer")?,
                         next: r.col("next")?,
                         urgent: r.col("urgent")?,
+                        suspected: r.col("suspected")?,
+                        asked: r.col("asked")?,
+                        stopped: clock.col("stopped")?,
                     };
                     check_decision_allowed(&decision_s, &row)?;
                     let person: Uuid = r.col("person_id")?;
-                    let pathway: Uuid = r.col("pathway_id")?;
                     let service: String = r.col("target_service")?;
                     if decision_s == "keep" {
                         txn.run(Stmt::new("UPDATE validation_items SET state = 'kept', decided_by = $2, decided_at = now(), decision_note = $3 WHERE id = $1",
@@ -124,6 +140,7 @@ impl ListValidationService {
                     let pathway: Uuid = r.col("pathway_id")?;
                     let stopped: Timestamp = r.col("rtt_stop_event_at")?;
                     let entries: Vec<Uuid> = r.col("removed_waitlist_ids")?;
+                    let was_paused = clock_before_removal(txn, pathway, stopped).await?;
                     txn.run(Stmt::new("UPDATE waitlist_entries SET status = 'waiting', updated_at = now() \
                          WHERE id = ANY($1) AND status = 'removed'",
                         [entries.clone().into()],
@@ -135,8 +152,17 @@ impl ListValidationService {
                         [Uuid::new_v4().into(), pathway.into(), stopped.into()],
                     ))
 .await?;
-                    txn.run(Stmt::new("UPDATE rtt_pathways SET status = 'active', stopped_at = NULL, updated_at = now() WHERE id = $1",
-                        [pathway.into()],
+                    // A clock that was paused before the removal is paused again.
+                    if was_paused {
+                        txn.run(Stmt::new("INSERT INTO rtt_clock_events (id, pathway_id, kind, reason, event_at, created_at) \
+                             VALUES ($1,$2,'paused','validation_reinstated',$3::timestamptz + interval '2 microseconds',now())",
+                            [Uuid::new_v4().into(), pathway.into(), stopped.into()],
+                        ))
+.await?;
+                    }
+                    let status = if was_paused { "paused" } else { "active" };
+                    txn.run(Stmt::new("UPDATE rtt_pathways SET status = $2, stopped_at = NULL, updated_at = now() WHERE id = $1",
+                        [pathway.into(), status.into()],
                     ))
 .await?;
                     txn.run(Stmt::new("UPDATE validation_items SET state = 'reinstated', reinstated_by = $2, reinstated_at = now() WHERE id = $1",
@@ -167,6 +193,43 @@ impl ListValidationService {
 .await?;
         self.item(campaign, item).await
     }
+}
+
+/// The clock as the removal at `stopped` found it: `true` when it was paused, `false` when it ran. Refused when it had
+/// stopped before, or something has happened to it since: then the removal is not what stopped it.
+async fn clock_before_removal(
+    txn: &crate::db::sql::Txn,
+    pathway: Uuid,
+    stopped: Timestamp,
+) -> Result<bool> {
+    txn.one(Stmt::new(
+        "SELECT id FROM rtt_pathways WHERE id = $1 FOR UPDATE",
+        [pathway.into()],
+    ))
+    .await?;
+    let events = txn
+        .all(Stmt::new(
+            "SELECT kind, reason, event_at FROM rtt_clock_events WHERE pathway_id = $1 \
+             ORDER BY event_at DESC, created_at DESC LIMIT 2",
+            [pathway.into()],
+        ))
+        .await?;
+    let ours = match events.first() {
+        Some(e) => {
+            e.col::<Option<String>>("reason")?.as_deref() == Some("validation_removal")
+                && e.col::<Timestamp>("event_at")? == stopped
+        }
+        None => false,
+    };
+    let before = events.get(1).map(|e| e.col::<String>("kind")).transpose()?;
+    match before.as_deref() {
+        Some("stopped") => {}
+        before if ours => return Ok(before == Some("paused")),
+        _ => {}
+    }
+    Err(Error::conflict(
+        "the waiting-time clock was stopped by something other than this removal: it is not started again",
+    ))
 }
 
 /// Remove the patient from the list in the caller's transaction: the waiting entries, the clock (stopped with

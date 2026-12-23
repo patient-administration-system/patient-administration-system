@@ -2318,6 +2318,47 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/interpreter-requests/to-cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * `GET /api/interpreter-requests/to-cancel`: interpreters a person booked who are not needed any more, because the
+     *     appointment was cancelled or moved or the need changed, soonest first; paged (NFR-23). Each stays until somebody
+     *     says it is done, or its time has passed.
+     */
+    get: operations["get_api_interpreter_requests_to_cancel"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/interpreter-requests/to-cancel/{id}/done": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * `POST /api/interpreter-requests/to-cancel/{id}/done`: a named person has cancelled the interpreter with the
+     *     interpreting service, or changed the booking. Once.
+     */
+    post: operations["post_api_interpreter_requests_to_cancel__id__done"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/interpreter-requests/unconfirmed": {
     parameters: {
       query?: never;
@@ -7894,6 +7935,20 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_InterpreterCancelled: {
+      /** @description An interpreter somebody has cancelled with the interpreting service. */
+      data?: {
+        done_by: string;
+        /** Format: uuid */
+        id: string;
+      };
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_Invoice: {
       /**
        * @description A snapshot of charges presented to the patient for payment.
@@ -10391,6 +10446,33 @@ export interface components {
      * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
      *     an RFC 9457 problem: see [`problem`].
      */
+    ApiResponse_Vec_ToCancel: {
+      data?: {
+        /** Format: uuid */
+        appointment_id: string;
+        /** @description Who said the interpreter was booked. */
+        booked_by: string;
+        /** @description The interpreting service's reference, if it gave one. */
+        booking_ref: string | null;
+        /** Format: uuid */
+        id: string;
+        kind: components["schemas"]["InterpreterKind"];
+        language: string | null;
+        /** Format: uuid */
+        person_id: string;
+        /**
+         * Format: date-time
+         * @description The time the interpreter was booked for.
+         */
+        starts_at: string;
+      }[];
+      meta?: components["schemas"]["PageMeta"] | null;
+      success: boolean;
+    };
+    /**
+     * @description Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but
+     *     an RFC 9457 problem: see [`problem`].
+     */
     ApiResponse_Vec_ToleranceSetting: {
       data?: (components["schemas"]["Limits"] & {
         /** @description False while the built-in default applies. */
@@ -10569,7 +10651,10 @@ export interface components {
         id: string;
         /** Format: date-time */
         letter_sent_at: string | null;
-        /** @description Why a person may act now, if they may: `letter_due`, `decision_due`. */
+        /**
+         * @description What a person may do now, if anything: `ask_due` (the reply date has passed and nobody asked this patient),
+         *     `letter_due`, `decision_due`.
+         */
         next: string | null;
         /** Format: uuid */
         pathway_id: string;
@@ -10921,7 +11006,10 @@ export interface components {
         id: string;
         /** Format: date-time */
         letter_sent_at: string | null;
-        /** @description Why a person may act now, if they may: `letter_due`, `decision_due`. */
+        /**
+         * @description What a person may do now, if anything: `ask_due` (the reply date has passed and nobody asked this patient),
+         *     `letter_due`, `decision_due`.
+         */
         next: string | null;
         /** Format: uuid */
         pathway_id: string;
@@ -11410,6 +11498,9 @@ export interface components {
      * @enum {string}
      */
     CancellationReason: "patient_request" | "provider_request" | "no_show" | "rescheduled" | "other";
+    CancelledBody: {
+      done_by: string;
+    };
     /**
      * @description Who ended an appointment.
      * @enum {string}
@@ -12396,6 +12487,12 @@ export interface components {
       /** Format: date-time */
       received_at?: string | null;
     };
+    /** @description An interpreter somebody has cancelled with the interpreting service. */
+    InterpreterCancelled: {
+      done_by: string;
+      /** Format: uuid */
+      id: string;
+    };
     /**
      * @description The kinds of interpreting a profile can record.
      * @enum {string}
@@ -12525,6 +12622,8 @@ export interface components {
       starts_at: string;
     };
     LetterBody: {
+      /** @description Why the patient could not be asked first. Needed for an item nobody has asked (`ask_due`). */
+      not_asked_reason?: string | null;
       sent_by: string;
     };
     /** @description One thing the carrier said about a letter or message, oldest first (`GET /api/letters/{id}/receipts`). */
@@ -14225,6 +14324,26 @@ export interface components {
       | "no_open_reminder"
       | "stop_kind"
       | "start_kind";
+    /** @description An interpreter a person booked who is not needed any more: the appointment was cancelled or moved, or the need changed. */
+    ToCancel: {
+      /** Format: uuid */
+      appointment_id: string;
+      /** @description Who said the interpreter was booked. */
+      booked_by: string;
+      /** @description The interpreting service's reference, if it gave one. */
+      booking_ref: string | null;
+      /** Format: uuid */
+      id: string;
+      kind: components["schemas"]["InterpreterKind"];
+      language: string | null;
+      /** Format: uuid */
+      person_id: string;
+      /**
+       * Format: date-time
+       * @description The time the interpreter was booked for.
+       */
+      starts_at: string;
+    };
     /** @description What one check did. */
     ToleranceEvaluation: {
       /** @description Readings looked at. */
@@ -14749,7 +14868,10 @@ export interface components {
       id: string;
       /** Format: date-time */
       letter_sent_at: string | null;
-      /** @description Why a person may act now, if they may: `letter_due`, `decision_due`. */
+      /**
+       * @description What a person may do now, if anything: `ask_due` (the reply date has passed and nobody asked this patient),
+       *     `letter_due`, `decision_due`.
+       */
       next: string | null;
       /** Format: uuid */
       pathway_id: string;
@@ -19953,6 +20075,89 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ApiResponse_TextHandled"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  get_api_interpreter_requests_to_cancel: {
+    parameters: {
+      query?: {
+        /** @description Rows to return, 1 to 500. Each list has its own default. */
+        limit?: number;
+        /**
+         * @description The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this
+         *     list and its filters.
+         */
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_Vec_ToCancel"];
+        };
+      };
+      /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Server or upstream error; an RFC 9457 problem (`application/problem+json`) */
+      "5XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  post_api_interpreter_requests_to_cancel__id__done: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Path parameter `id` */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CancelledBody"];
+      };
+    };
+    responses: {
+      /** @description Success; the `ApiResponse` envelope */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiResponse_InterpreterCancelled"];
         };
       };
       /** @description Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code` */
@@ -27242,7 +27447,7 @@ export interface operations {
         /** @description Path parameter `id` */
         id: string;
         state: string | null;
-        /** @description `letter_due` or `decision_due`: what a person can act on now. */
+        /** @description `ask_due`, `letter_due` or `decision_due`: what a person can act on now. */
         next: string | null;
         /** @description Rows to return, 1 to 500. */
         limit: number | null;

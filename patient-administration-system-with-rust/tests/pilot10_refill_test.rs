@@ -1,7 +1,8 @@
 //! PILOT-10: refill rate of released slots by notice period, early-release share, deprivation quintile and
 //! language, measured before any risk score. Needs PostgreSQL: `cargo test -- --ignored`.
 //!
-//! Each test uses specialties of its own, so other data in the database cannot change its cells.
+//! Each test uses specialties of its own, and asks for its own releases only (`report`), so other data in the database
+//! cannot change its cells.
 
 use crate::common;
 
@@ -75,12 +76,28 @@ async fn let_expire(s: &AppState, r: &Released) {
     .unwrap();
 }
 
-async fn report(s: &AppState, dims: &[RefillDim]) -> RefillReport {
+/// The report on these releases and no others. They are moved to an hour of their own, long ago: a small group left by
+/// another test in the same hour would withhold one of these cells too, so that nobody can work the small one out.
+async fn report(s: &AppState, releases: &[&[Released]], dims: &[RefillDim]) -> RefillReport {
+    let hours = i64::try_from(Uuid::new_v4().as_u128() % 400_000).unwrap();
+    let from =
+        "1990-01-01T00:00:00Z".parse::<Timestamp>().unwrap() - SignedDuration::from_hours(hours);
+    let slots: Vec<Uuid> = releases
+        .iter()
+        .flat_map(|r| r.iter())
+        .map(|r| r.slot)
+        .collect();
+    s.db.run(Stmt::new(
+        "UPDATE slot_releases SET released_at = $2 WHERE slot_id = ANY($1)",
+        [slots.into(), from.into()],
+    ))
+    .await
+    .unwrap();
     s.analytics
         .refill_rates(
             dims,
-            Some(Timestamp::now() - SignedDuration::from_hours(1)),
-            Some(Timestamp::now() + SignedDuration::from_hours(1)),
+            Some(from),
+            Some(from + SignedDuration::from_hours(1)),
             None,
         )
         .await
@@ -107,7 +124,7 @@ async fn the_refill_rate_counts_only_releases_with_a_known_outcome() {
         let_expire(&s, r).await; // the time passed unfilled
     }
     // The last four are still open, a week away: not a failure yet.
-    let rep = report(&s, &[RefillDim::Specialty]).await;
+    let rep = report(&s, &[&rs], &[RefillDim::Specialty]).await;
     let c = cell(&rep, "specialty", &a);
     assert_eq!(
         c.resolved,
@@ -157,7 +174,12 @@ async fn notice_period_and_early_release_share_are_measured_apart() {
     for r in &ls[3..] {
         let_expire(&s, r).await;
     }
-    let rep = report(&s, &[RefillDim::Specialty, RefillDim::NoticeBand]).await;
+    let rep = report(
+        &s,
+        &[&es, &ls],
+        &[RefillDim::Specialty, RefillDim::NoticeBand],
+    )
+    .await;
     let by = |sp: &str, band: &str| {
         rep.cells
             .iter()
@@ -207,7 +229,12 @@ async fn the_rate_can_be_split_by_deprivation_quintile_and_language() {
             let_expire(&s, r).await;
         }
     }
-    let rep = report(&s, &[RefillDim::Specialty, RefillDim::DeprivationQuintile]).await;
+    let rep = report(
+        &s,
+        &[&rs],
+        &[RefillDim::Specialty, RefillDim::DeprivationQuintile],
+    )
+    .await;
     let q = |n: &str| {
         rep.cells
             .iter()
@@ -227,7 +254,7 @@ async fn the_rate_can_be_split_by_deprivation_quintile_and_language() {
         "the gap this measurement exists to show"
     );
 
-    let rep = report(&s, &[RefillDim::Specialty, RefillDim::Language]).await;
+    let rep = report(&s, &[&rs], &[RefillDim::Specialty, RefillDim::Language]).await;
     let l = |n: &str| {
         rep.cells
             .iter()
@@ -265,7 +292,7 @@ async fn a_small_cell_is_withheld_whole_and_no_identifier_appears() {
     for r in &ro {
         refill(&s, r).await;
     }
-    let rep = report(&s, &[RefillDim::Specialty]).await;
+    let rep = report(&s, &[&rb, &rs, &ro], &[RefillDim::Specialty]).await;
     for name in [&small, &other] {
         let c = cell(&rep, "specialty", name);
         assert!(c.suppressed);

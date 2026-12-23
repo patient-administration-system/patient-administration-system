@@ -3541,6 +3541,46 @@
         ],
         "type": "object"
       },
+      "ApiResponse_InterpreterCancelled": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "description": "An interpreter somebody has cancelled with the interpreting service.",
+            "properties": {
+              "done_by": {
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "done_by"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Invoice": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -11042,6 +11082,85 @@
         ],
         "type": "object"
       },
+      "ApiResponse_Vec_ToCancel": {
+        "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "An interpreter a person booked who is not needed any more: the appointment was cancelled or moved, or the need changed.",
+              "properties": {
+                "appointment_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "booked_by": {
+                  "description": "Who said the interpreter was booked.",
+                  "type": "string"
+                },
+                "booking_ref": {
+                  "description": "The interpreting service's reference, if it gave one.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "kind": {
+                  "$ref": "#/components/schemas/InterpreterKind"
+                },
+                "language": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "person_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "starts_at": {
+                  "description": "The time the interpreter was booked for.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "appointment_id",
+                "person_id",
+                "kind",
+                "language",
+                "booking_ref",
+                "booked_by",
+                "starts_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageMeta",
+                "description": "Present on list responses: the limit that applied and whether the list was cut short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "ApiResponse_Vec_ToleranceSetting": {
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
@@ -11654,7 +11773,7 @@
                   ]
                 },
                 "next": {
-                  "description": "Why a person may act now, if they may: `letter_due`, `decision_due`.",
+                  "description": "What a person may do now, if anything: `ask_due` (the reply date has passed and nobody asked this patient),\n`letter_due`, `decision_due`.",
                   "type": [
                     "string",
                     "null"
@@ -12670,7 +12789,7 @@
                 ]
               },
               "next": {
-                "description": "Why a person may act now, if they may: `letter_due`, `decision_due`.",
+                "description": "What a person may do now, if anything: `ask_due` (the reply date has passed and nobody asked this patient),\n`letter_due`, `decision_due`.",
                 "type": [
                   "string",
                   "null"
@@ -14055,6 +14174,17 @@
           "other"
         ],
         "type": "string"
+      },
+      "CancelledBody": {
+        "properties": {
+          "done_by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "done_by"
+        ],
+        "type": "object"
       },
       "CancelledBy": {
         "description": "Who ended an appointment.",
@@ -16614,6 +16744,23 @@
         ],
         "type": "object"
       },
+      "InterpreterCancelled": {
+        "description": "An interpreter somebody has cancelled with the interpreting service.",
+        "properties": {
+          "done_by": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "done_by"
+        ],
+        "type": "object"
+      },
       "InterpreterKind": {
         "description": "The kinds of interpreting a profile can record.",
         "enum": [
@@ -16895,6 +17042,13 @@
       },
       "LetterBody": {
         "properties": {
+          "not_asked_reason": {
+            "description": "Why the patient could not be asked first. Needed for an item nobody has asked (`ask_due`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "sent_by": {
             "type": "string"
           }
@@ -21685,6 +21839,59 @@
         ],
         "type": "string"
       },
+      "ToCancel": {
+        "description": "An interpreter a person booked who is not needed any more: the appointment was cancelled or moved, or the need changed.",
+        "properties": {
+          "appointment_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "booked_by": {
+            "description": "Who said the interpreter was booked.",
+            "type": "string"
+          },
+          "booking_ref": {
+            "description": "The interpreting service's reference, if it gave one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InterpreterKind"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "starts_at": {
+            "description": "The time the interpreter was booked for.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "appointment_id",
+          "person_id",
+          "kind",
+          "language",
+          "booking_ref",
+          "booked_by",
+          "starts_at"
+        ],
+        "type": "object"
+      },
       "ToleranceEvaluation": {
         "description": "What one check did.",
         "properties": {
@@ -23354,7 +23561,7 @@
             ]
           },
           "next": {
-            "description": "Why a person may act now, if they may: `letter_due`, `decision_due`.",
+            "description": "What a person may do now, if anything: `ask_due` (the reply date has passed and nobody asked this patient),\n`letter_due`, `decision_due`.",
             "type": [
               "string",
               "null"
@@ -29861,6 +30068,112 @@
         "summary": "`POST /api/inbound-texts/{id}/handled`: a person dealt with it.",
         "tags": [
           "Inbound texts"
+        ]
+      }
+    },
+    "/api/interpreter-requests/to-cancel": {
+      "get": {
+        "operationId": "get_api_interpreter_requests_to_cancel",
+        "parameters": [
+          {
+            "description": "Rows to return, 1 to 500. Each list has its own default.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next page, from `meta.next` or the `Link` header of the page before. Opaque, and tied to this\nlist and its filters.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_ToCancel"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`GET /api/interpreter-requests/to-cancel`: interpreters a person booked who are not needed any more, because the\nappointment was cancelled or moved or the need changed, soonest first; paged (NFR-23). Each stays until somebody\nsays it is done, or its time has passed.",
+        "tags": [
+          "Scheduling"
+        ]
+      }
+    },
+    "/api/interpreter-requests/to-cancel/{id}/done": {
+      "post": {
+        "operationId": "post_api_interpreter_requests_to_cancel__id__done",
+        "parameters": [
+          {
+            "description": "Path parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelledBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_InterpreterCancelled"
+                }
+              }
+            },
+            "description": "Success; the `ApiResponse` envelope"
+          },
+          "4XX": {
+            "description": "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"
+          },
+          "5XX": {
+            "description": "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "`POST /api/interpreter-requests/to-cancel/{id}/done`: a named person has cancelled the interpreter with the\ninterpreting service, or changed the booking. Once.",
+        "tags": [
+          "Scheduling"
         ]
       }
     },
@@ -38851,7 +39164,7 @@
             }
           },
           {
-            "description": "`letter_due` or `decision_due`: what a person can act on now.",
+            "description": "`ask_due`, `letter_due` or `decision_due`: what a person can act on now.",
             "in": "path",
             "name": "next",
             "required": true,

@@ -9,7 +9,7 @@
 //!   else: it does not remove the patient from a list or stop their clock. A person decides what follows.
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Pool, Stmt, Transact};
+use crate::db::sql::{Conn, Pool, Stmt, Transact, Txn};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -274,6 +274,26 @@ impl WaitsService {
             ctx,
         )
         .await?;
+        // A campaign that has yet to ask this patient has its answer to come from this check (FND-80).
+        let item = txn
+            .one(Stmt::new(
+                "UPDATE validation_items SET state = 'asked', asked_by = $2, asked_at = now(), check_id = $3 \
+                 WHERE pathway_id = $1 AND state = 'selected' RETURNING id",
+                [pathway_id.into(), asked_by.into(), id.into()],
+            ))
+            .await?;
+        if let Some(item) = item {
+            AuditLogRepository::log(
+                &txn,
+                "validation_item",
+                item.col("id")?,
+                "asked",
+                None,
+                Some(serde_json::json!({ "asked_by": asked_by, "check_id": id })),
+                ctx,
+            )
+            .await?;
+        }
         txn.commit().await?;
         Ok(id)
     }
@@ -318,7 +338,45 @@ impl WaitsService {
             ctx,
         )
         .await?;
+        Self::answer_campaign(&txn, pathway_id, check_id, answer, recorded_by, ctx).await?;
         txn.commit().await?;
         Ok(())
+    }
+
+    /// The same answer for the campaign that is asking about this pathway, if there is one, so that nobody decides
+    /// without it (FND-80). It replaces an earlier one. "No reply" is not an answer there: the letter follows.
+    async fn answer_campaign(
+        txn: &Txn,
+        pathway_id: Uuid,
+        check_id: Uuid,
+        answer: &str,
+        recorded_by: &str,
+        ctx: &UserContext,
+    ) -> Result<()> {
+        if answer == "no_reply" {
+            return Ok(());
+        }
+        let item = txn
+            .one(Stmt::new(
+                "UPDATE validation_items SET state = 'answered', answer = $2, answered_at = now(), check_id = $3 \
+                 WHERE pathway_id = $1 AND state IN ('selected','asked','answered','letter_sent') RETURNING id",
+                [pathway_id.into(), answer.into(), check_id.into()],
+            ))
+            .await?;
+        let Some(item) = item else {
+            return Ok(());
+        };
+        AuditLogRepository::log_with(
+            txn,
+            "validation_item",
+            item.col("id")?,
+            "answered",
+            None,
+            Some(serde_json::json!({ "answer": answer, "recorded_by": recorded_by, "check_id": check_id })),
+            Some(answer),
+            None,
+            ctx,
+        )
+        .await
     }
 }

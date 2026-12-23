@@ -40,6 +40,17 @@ crate::string_enum! {
     }
 }
 
+/// What a request was before a statement changed it, for [`TO_CANCEL`].
+const WAS: &str = "i.id AS request_id, i.appointment_id, i.person_id, old.status AS was, old.kind, old.language, \
+                   old.booking_ref, old.confirmed_by";
+
+/// The interpreters among the requests `changed` that a person had booked, for a time still to come: each has to be
+/// cancelled with the interpreting service, or changed, by a person (FND-109).
+const TO_CANCEL: &str = "noted AS (INSERT INTO interpreter_cancellations \
+    (id, appointment_id, person_id, kind, language, booking_ref, booked_by, starts_at) \
+    SELECT gen_random_uuid(), appointment_id, person_id, kind, language, booking_ref, confirmed_by, starts_at \
+    FROM changed WHERE was = 'confirmed' AND starts_at > now())";
+
 /// The interpreter a patient needs, if any: the kind, and for a spoken language which.
 async fn need_of(txn: &Txn, person_id: Uuid) -> Result<Option<(String, Option<String>)>> {
     txn.one(Stmt::new(
@@ -74,32 +85,31 @@ pub async fn on_booked(txn: &Txn, appt: &Appointment) -> Result<()> {
 }
 
 /// The need was recorded or changed after the appointments were booked: every one still to come asks for this
-/// interpreter (FR-182). One already confirmed for another need is asked for again, and keeps its reference, so that
-/// the old booking can be found and changed. Returns how many requests changed.
+/// interpreter (FR-182). One already confirmed for another need is asked for again. Returns how many requests changed.
 async fn ask_for_booked(
     txn: &Txn,
     person_id: Uuid,
     kind: &str,
     language: Option<&str>,
 ) -> Result<u64> {
-    Ok(txn
-        .run(Stmt::new(
-            "INSERT INTO interpreter_requests AS i (id, appointment_id, person_id, kind, language) \
-             SELECT gen_random_uuid(), a.id, a.person_id, $2, $3 FROM appointments a \
-             WHERE a.person_id = $1 AND a.status IN ('proposed', 'booked') AND a.deleted_at IS NULL \
-               AND a.start_datetime > now() \
-             ON CONFLICT (appointment_id) DO UPDATE SET kind = EXCLUDED.kind, language = EXCLUDED.language, \
-               status = 'requested', confirmed_by = NULL, confirmed_at = NULL, updated_at = now() \
-             WHERE i.status = 'cancelled' \
-               OR (i.kind, i.language) IS DISTINCT FROM (EXCLUDED.kind, EXCLUDED.language)",
-            [
-                person_id.into(),
-                kind.into(),
-                language.map(String::from).into(),
-            ],
-        ))
-        .await?
-        .rows_affected())
+    let sql = format!(
+        "WITH changed AS (INSERT INTO interpreter_requests AS i (id, appointment_id, person_id, kind, language) \
+         SELECT gen_random_uuid(), a.id, a.person_id, $2, $3 FROM appointments a \
+         WHERE a.person_id = $1 AND a.status IN ('proposed', 'booked') AND a.deleted_at IS NULL \
+           AND a.start_datetime > now() \
+         ON CONFLICT (appointment_id) DO UPDATE SET kind = EXCLUDED.kind, language = EXCLUDED.language, \
+           status = 'requested', confirmed_by = NULL, confirmed_at = NULL, updated_at = now() \
+         WHERE i.status = 'cancelled' \
+           OR (i.kind, i.language) IS DISTINCT FROM (EXCLUDED.kind, EXCLUDED.language) \
+         RETURNING {WAS}, (SELECT a.start_datetime FROM appointments a WHERE a.id = i.appointment_id) AS starts_at), \
+         {TO_CANCEL} SELECT count(*) AS n FROM changed"
+    );
+    let params = [
+        person_id.into(),
+        kind.into(),
+        language.map(String::from).into(),
+    ];
+    txn.count(Stmt::new(sql, params)).await
 }
 
 /// Two records became one: the appointments still to come ask for the interpreter the merged profile names.
@@ -112,26 +122,37 @@ pub(crate) async fn follow_need(txn: &Txn, person_id: Uuid) -> Result<()> {
 
 /// The patient needs no interpreter any more: the requests for appointments still to come are cancelled.
 async fn cancel_booked(txn: &Txn, person_id: Uuid) -> Result<u64> {
-    Ok(txn
-        .run(Stmt::new(
-            "UPDATE interpreter_requests i SET status = 'cancelled', updated_at = now() FROM appointments a \
-             WHERE a.id = i.appointment_id AND a.person_id = $1 AND a.start_datetime > now() \
-               AND a.status IN ('proposed', 'booked') AND i.status <> 'cancelled'",
-            [person_id.into()],
-        ))
-        .await?
-        .rows_affected())
+    txn.count(Stmt::new(
+        format!(
+            "WITH changed AS (UPDATE interpreter_requests i SET status = 'cancelled', updated_at = now() \
+             FROM appointments a WHERE a.id = i.appointment_id AND a.person_id = $1 AND a.start_datetime > now() \
+               AND a.status IN ('proposed', 'booked') AND i.status <> 'cancelled' \
+             RETURNING {WAS}, a.start_datetime AS starts_at), {TO_CANCEL} SELECT count(*) AS n FROM changed"
+        ),
+        [person_id.into()],
+    ))
+    .await
 }
 
 /// The appointment has a new time, so a confirmed interpreter is not confirmed for it: back on the list for a person
 /// to book again (FR-42). The booking reference is kept, so that the old booking can be found and changed.
-pub async fn on_moved(txn: &Txn, appointment_id: Uuid, ctx: &UserContext) -> Result<()> {
+/// `was_at` is the time the interpreter was booked for.
+pub async fn on_moved(
+    txn: &Txn,
+    appointment_id: Uuid,
+    was_at: Timestamp,
+    ctx: &UserContext,
+) -> Result<()> {
     let reopened = txn
         .one(Stmt::new(
-            "UPDATE interpreter_requests SET status = 'requested', confirmed_by = NULL, confirmed_at = NULL, \
-               updated_at = now() \
-             WHERE appointment_id = $1 AND status = 'confirmed' RETURNING id, booking_ref",
-            [appointment_id.into()],
+            format!(
+                "WITH changed AS (UPDATE interpreter_requests i SET status = 'requested', confirmed_by = NULL, \
+                   confirmed_at = NULL, updated_at = now() \
+                 WHERE appointment_id = $1 AND status = 'confirmed' \
+                 RETURNING {WAS}, $2::timestamptz AS starts_at), {TO_CANCEL} \
+                 SELECT request_id AS id, booking_ref FROM changed"
+            ),
+            [appointment_id.into(), was_at.into()],
         ))
         .await?;
     let Some(row) = reopened else {
@@ -151,9 +172,12 @@ pub async fn on_moved(txn: &Txn, appointment_id: Uuid, ctx: &UserContext) -> Res
 
 /// Cancel the interpreter request of a cancelled appointment, inside the cancellation's transaction.
 pub async fn on_cancelled(txn: &Txn, appointment_id: Uuid) -> Result<()> {
-    txn.run(Stmt::new(
-        "UPDATE interpreter_requests SET status = 'cancelled', updated_at = now() \
-         WHERE appointment_id = $1 AND status <> 'cancelled'",
+    txn.one(Stmt::new(
+        format!(
+            "WITH changed AS (UPDATE interpreter_requests i SET status = 'cancelled', updated_at = now() \
+             FROM appointments a WHERE i.appointment_id = $1 AND a.id = $1 AND i.status <> 'cancelled' \
+             RETURNING {WAS}, a.start_datetime AS starts_at), {TO_CANCEL} SELECT count(*) AS n FROM changed"
+        ),
         [appointment_id.into()],
     ))
     .await?;
@@ -168,6 +192,24 @@ pub struct UnconfirmedRequest {
     pub kind: InterpreterKind,
     #[schema(required = true)]
     pub language: Option<String>,
+    pub starts_at: Timestamp,
+}
+
+/// An interpreter a person booked who is not needed any more: the appointment was cancelled or moved, or the need changed.
+#[derive(Debug, Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct ToCancel {
+    pub id: Uuid,
+    pub appointment_id: Uuid,
+    pub person_id: Uuid,
+    pub kind: InterpreterKind,
+    #[schema(required = true)]
+    pub language: Option<String>,
+    /// The interpreting service's reference, if it gave one.
+    #[schema(required = true)]
+    pub booking_ref: Option<String>,
+    /// Who said the interpreter was booked.
+    pub booked_by: String,
+    /// The time the interpreter was booked for.
     pub starts_at: Timestamp,
 }
 
@@ -328,5 +370,72 @@ impl InterpreterService {
                 })
             })
             .collect()
+    }
+
+    /// Interpreters to cancel with the interpreting service, soonest first (FND-109). One whose time has passed is not
+    /// listed.
+    pub async fn to_cancel(
+        &self,
+        now: Timestamp,
+        rows: crate::paging::Rows,
+    ) -> Result<Vec<ToCancel>> {
+        self.db
+            .all(Stmt::new(
+                "SELECT id, appointment_id, person_id, kind, language, booking_ref, booked_by, starts_at \
+                 FROM interpreter_cancellations WHERE done_at IS NULL AND starts_at > $1 \
+                 ORDER BY starts_at, id LIMIT $2 OFFSET $3",
+                [now.into(), rows.fetch()?.into(), rows.offset()?.into()],
+            ))
+            .await?
+            .iter()
+            .map(|r| {
+                Ok(ToCancel {
+                    id: r.col("id")?,
+                    appointment_id: r.col("appointment_id")?,
+                    person_id: r.col("person_id")?,
+                    kind: r.col::<String>("kind")?.parse()?,
+                    language: r.col("language")?,
+                    booking_ref: r.col("booking_ref")?,
+                    booked_by: r.col("booked_by")?,
+                    starts_at: r.col("starts_at")?,
+                })
+            })
+            .collect()
+    }
+
+    /// A named person has cancelled the interpreter, or changed the booking. Once; audited.
+    pub async fn cancelled_with_service(
+        &self,
+        id: Uuid,
+        done_by: &str,
+        at: Timestamp,
+        ctx: &UserContext,
+    ) -> Result<()> {
+        let by = named_person(
+            done_by,
+            "done_by: the person who cancelled the interpreter is required",
+        )?;
+        let txn = self.db.begin_txn().await?;
+        let done = txn
+            .run(Stmt::new(
+                "UPDATE interpreter_cancellations SET done_by = $2, done_at = $3, updated_at = now() \
+                 WHERE id = $1 AND done_at IS NULL",
+                [id.into(), by.into(), at.into()],
+            ))
+            .await?;
+        if done.rows_affected() != 1 {
+            return Err(Error::not_found(format!("interpreter to cancel {id}")));
+        }
+        AuditLogRepository::log(
+            &txn,
+            "interpreter_cancellation",
+            id,
+            "done",
+            None,
+            Some(serde_json::json!({ "done_by": by })),
+            ctx,
+        )
+        .await?;
+        txn.commit().await.map_err(Error::Database)
     }
 }

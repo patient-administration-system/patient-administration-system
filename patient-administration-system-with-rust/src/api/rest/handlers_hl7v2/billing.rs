@@ -36,27 +36,26 @@ pub async fn dft(
         .in_txn::<_, (uuid::Uuid, usize)>(|txn| {
             Box::pin(async move {
                 use crate::db::repositories::billing::BillingRepository;
-                let account =
-                    match BillingRepository::find_open_account_for_patient(txn, person_id).await? {
-                        Some(a) => BillingRepository::lock_account(txn, a.id).await?,
-                        None => {
-                            let acct = Account::new(person_id, currency.clone());
-                            let saved = BillingRepository::create_account(txn, &acct).await?;
-                            AuditLogRepository::log(
-                                txn,
-                                "account",
-                                saved.id,
-                                "open_via_hl7v2_p03",
-                                None,
-                                Some(patient_administration_system_domain::jsonx::snapshot(
-                                    &saved,
-                                )),
-                                &audit_clone,
-                            )
-                            .await?;
-                            saved
-                        }
-                    };
+                let account = match BillingRepository::lock_open_account(txn, person_id).await? {
+                    Some(a) => a,
+                    None => {
+                        let acct = Account::new(person_id, currency.clone());
+                        let saved = BillingRepository::create_account(txn, &acct).await?;
+                        AuditLogRepository::log(
+                            txn,
+                            "account",
+                            saved.id,
+                            "open_via_hl7v2_p03",
+                            None,
+                            Some(patient_administration_system_domain::jsonx::snapshot(
+                                &saved,
+                            )),
+                            &audit_clone,
+                        )
+                        .await?;
+                        saved
+                    }
+                };
                 let account_id = account.id;
                 for ft1 in &parsed_clone {
                     let amount = ft1.amount.parse::<rust_decimal::Decimal>().map_err(|_| {

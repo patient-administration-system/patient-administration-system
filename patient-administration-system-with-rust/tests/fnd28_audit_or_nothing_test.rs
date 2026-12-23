@@ -1175,6 +1175,10 @@ impl Run {
             json!({"outcome": "reached"}),
         )
         .await;
+        self.interpreter(person, a).await;
+    }
+
+    async fn interpreter(&mut self, person: Uuid, a: Uuid) {
         self.sql("INSERT INTO interpreter_requests (id, appointment_id, person_id, kind) VALUES ($1, $2, $3, 'bsl') ON CONFLICT DO NOTHING",
             vec![Uuid::new_v4().into(), a.into(), person.into()]).await;
         let i = self
@@ -1184,6 +1188,15 @@ impl Run {
             "POST",
             &format!("/api/interpreter-requests/{i}/confirm"),
             json!({"confirmed_by": "Clerk A"}),
+        )
+        .await;
+        let c = Uuid::new_v4();
+        self.sql("INSERT INTO interpreter_cancellations (id, appointment_id, person_id, kind, booked_by, starts_at) VALUES ($1, $2, $3, 'bsl', 'Clerk A', now() + interval '1 day')",
+            vec![c.into(), a.into(), person.into()]).await;
+        self.step(
+            "POST",
+            &format!("/api/interpreter-requests/to-cancel/{c}/done"),
+            json!({"done_by": "Clerk A"}),
         )
         .await;
     }

@@ -135,7 +135,7 @@ pub async fn get(State(state): State<AppState>, Path(id): Path<Uuid>) -> Handler
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
 pub struct ItemsQuery {
     pub state: Option<String>,
-    /// `letter_due` or `decision_due`: what a person can act on now.
+    /// `ask_due`, `letter_due` or `decision_due`: what a person can act on now.
     pub next: Option<String>,
     /// Rows to return, 1 to 500.
     #[param(value_type = Option<i64>)]
@@ -266,6 +266,8 @@ pub async fn answer(
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct LetterBody {
     pub sent_by: String,
+    /// Why the patient could not be asked first. Needed for an item nobody has asked (`ask_due`).
+    pub not_asked_reason: Option<String>,
 }
 
 /// `POST /api/validation-campaigns/{id}/items/{item}/letter-sent`: the letter has been posted to a patient who
@@ -290,7 +292,13 @@ pub async fn letter_sent(
 ) -> HandlerResult {
     match state
         .list_validation
-        .letter_sent(id, item, &b.sent_by, &request_audit_ctx(&headers))
+        .letter_sent(
+            id,
+            item,
+            &b.sent_by,
+            b.not_asked_reason.as_deref(),
+            &request_audit_ctx(&headers),
+        )
         .await
     {
         Ok(i) => ok_json(i),

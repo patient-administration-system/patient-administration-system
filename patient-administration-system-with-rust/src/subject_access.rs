@@ -73,6 +73,7 @@ pub const SOURCES: &[Source] = &[
     through("proxy_authorities_as_proxy", "t.proxy_person_id = $1"),
     by_person("reasonable_adjustments"),
     by_person("support_flags"),
+    by_person("interpreter_cancellations"),
     by_person("interpreter_requests"),
     by_person("identity_proofings"),
     by_person("whatsapp_optins"),

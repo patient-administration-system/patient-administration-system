@@ -12,6 +12,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::db::repositories::appointment::AppointmentRepository;
 use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::validation::named_person;
 use crate::{Error, Result};
@@ -153,6 +154,21 @@ impl ProxyService {
         }
         let id = Uuid::new_v4();
         let txn = self.db.begin_txn().await?;
+        // One live grant for each proxy, or ending one would leave the other in force (FND-107).
+        AppointmentRepository::lock_patient(&txn, person_id).await?;
+        let live = txn
+            .one(Stmt::new(
+                "SELECT id FROM proxy_authorities WHERE person_id = $1 AND proxy_person_id = $2 \
+                 AND revoked_at IS NULL AND expires_at > $3 LIMIT 1",
+                [person_id.into(), new.proxy_person_id.into(), now.into()],
+            ))
+            .await?;
+        if let Some(live) = live {
+            return Err(Error::conflict(format!(
+                "that person already has an authority for this patient ({}): withdraw it before recording another",
+                live.col::<Uuid>("id")?
+            )));
+        }
         let row = txn
             .one(Stmt::new(format!(
                     "INSERT INTO proxy_authorities (id, person_id, proxy_person_id, relationship, basis, scopes, recorded_by, recorded_at, expires_at) \

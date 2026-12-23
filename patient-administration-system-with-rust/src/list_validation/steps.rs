@@ -145,12 +145,14 @@ impl ListValidationService {
     }
 
     /// A person has posted the letter to a patient who did not reply by the campaign's date. Starts the wait
-    /// for a reply to the letter. Refused before the date: the letter is the step after being asked.
+    /// for a reply to the letter. Refused before the date: the letter is the step after being asked. A patient whom
+    /// nobody asked is sent one only with `not_asked_reason`, why they could not be asked (FND-83).
     pub async fn letter_sent(
         &self,
         campaign: Uuid,
         item: Uuid,
         sent_by: &str,
+        not_asked_reason: Option<&str>,
         ctx: &UserContext,
     ) -> Result<Item> {
         let by = crate::validation::named_person(
@@ -158,8 +160,22 @@ impl ListValidationService {
             "the letter is sent by a named person (sent_by)",
         )?
         .to_string();
+        let reason = not_asked_reason
+            .map(str::trim)
+            .filter(|r| !r.is_empty())
+            .map(str::to_string);
+        if reason.as_ref().is_some_and(|r| r.chars().count() > 500) {
+            return Err(Error::validation(
+                "not_asked_reason must be at most 500 characters",
+            ));
+        }
         let cur = self.item(campaign, item).await?;
-        if cur.next.as_deref() != Some("letter_due") {
+        if cur.next.as_deref() == Some("ask_due") && reason.is_none() {
+            return Err(Error::conflict(
+                "nobody has asked this patient: ask them first, or say why they could not be asked (not_asked_reason)",
+            ));
+        }
+        if !matches!(cur.next.as_deref(), Some("letter_due" | "ask_due")) {
             return Err(Error::conflict(
                 if matches!(cur.state, ItemState::Selected | ItemState::Asked) {
                     "the reply date has not passed yet".to_string()
@@ -177,9 +193,9 @@ impl ListValidationService {
                 Box::pin(async move {
                     let n = txn
                         .run(Stmt::new("UPDATE validation_items SET state = 'letter_sent', letter_sent_by = $2, letter_sent_at = now(), \
-                                    final_by = current_date + (SELECT final_wait_days FROM validation_campaigns WHERE id = campaign_id) \
-                             WHERE id = $1 AND state IN ('selected','asked')",
-                            [item.into(), by.clone().into()],
+                                    not_asked_reason = CASE WHEN state = 'selected' THEN $3 END, final_by = current_date + (SELECT final_wait_days FROM validation_campaigns WHERE id = campaign_id) \
+                             WHERE id = $1 AND (state = 'asked' OR (state = 'selected' AND $3::text IS NOT NULL))",
+                            [item.into(), by.clone().into(), reason.clone().into()],
                         ))
 .await?;
                     if n.rows_affected() == 0 {
@@ -191,7 +207,7 @@ impl ListValidationService {
                         item,
                         "letter_sent",
                         None,
-                        Some(serde_json::json!({ "sent_by": by })),
+                        Some(serde_json::json!({ "sent_by": by, "not_asked_reason": reason })),
                         &ctx,
                     )
                     .await?;

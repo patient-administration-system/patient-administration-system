@@ -50,6 +50,24 @@ impl BillingRepository {
         m.map(account_from_model).transpose()
     }
 
+    /// The patient's open account, locked, or none. Whoever finds none and opens one runs alone until the transaction ends,
+    /// so two requests at once open one account (FND-107). This is a lock and not a unique index because merging two
+    /// patients can leave two open accounts, which a person then settles.
+    pub async fn lock_open_account<C: Conn>(conn: &C, person_id: Uuid) -> Result<Option<Account>> {
+        conn.run(Stmt::new(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+            [format!("account:{person_id}").into()],
+        ))
+        .await?;
+        match Self::find_open_account_for_patient(conn, person_id).await? {
+            Some(a) => {
+                let a = Self::lock_account(conn, a.id).await?;
+                Ok((a.status == AccountStatus::Open).then_some(a))
+            }
+            None => Ok(None),
+        }
+    }
+
     /// Close an account. The row is locked and an account already closed is refused with `409`, so a repeat
     /// cannot move `closed_at` or publish a second `AccountClosed` event (OFH-11).
     pub async fn close_account<C: Conn>(conn: &C, id: Uuid) -> Result<Account> {

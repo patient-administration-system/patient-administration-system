@@ -640,6 +640,7 @@ validation_items,final_by,none,"Not personal data (structure, status, timestamps
 validation_items,decided_by,staff-identifier,Attribute work to a staff member held by worker-service,record
 validation_items,decided_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 validation_items,decision_note,free-text,A named person's reason for a validation decision; no patient details,record
+validation_items,not_asked_reason,free-text,A named person's reason why the patient could not be asked; no patient details,record
 validation_items,removed_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 validation_items,rtt_stop_event_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 validation_items,removed_waitlist_ids,none,"Not personal data (structure, status, timestamps, places, templates)",record
@@ -656,6 +657,18 @@ interpreter_requests,confirmed_by,staff-identifier,Attribute work to a staff mem
 interpreter_requests,confirmed_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 interpreter_requests,created_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 interpreter_requests,updated_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+interpreter_cancellations,id,none,"Not personal data (structure, status, timestamps, places, templates)",record
+interpreter_cancellations,appointment_id,none,"Not personal data (structure, status, timestamps, places, templates)",record
+interpreter_cancellations,person_id,identifier,Link a record to a person held by person-service,record
+interpreter_cancellations,kind,health,"Administrative care information (why, where, what service, outcome); accessibility needs can reveal a disability",record
+interpreter_cancellations,language,preference,"A personal preference or need that shapes how care is offered (language, transport, contact mode, accessibility)",record
+interpreter_cancellations,booking_ref,none,"Not personal data (structure, status, timestamps, places, templates)",record
+interpreter_cancellations,booked_by,staff-identifier,Attribute work to a staff member held by worker-service,record
+interpreter_cancellations,starts_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+interpreter_cancellations,created_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+interpreter_cancellations,updated_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+interpreter_cancellations,done_by,staff-identifier,Attribute work to a staff member held by worker-service,record
+interpreter_cancellations,done_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 reasonable_adjustments,id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 reasonable_adjustments,person_id,identifier,Link a record to a person held by person-service,record
 reasonable_adjustments,category,health,"Administrative care information (why, where, what service, outcome); accessibility needs can reveal a disability",record

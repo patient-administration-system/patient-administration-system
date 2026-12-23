@@ -5,8 +5,13 @@
 //!
 //! - **Nothing removes anyone by itself.** A removal is a named person's decision, taken after the patient
 //!   said the care is no longer needed, or after they were asked, did not answer, were sent a letter and the
-//!   wait for a reply to it ran out. The code will not let that step be skipped.
-//! - **A patient who said they still need it, or are unsure, is never removed** by the campaign.
+//!   wait for a reply to it ran out. The code will not let a step be skipped: a patient whom nobody could ask is
+//!   sent the letter only with the reason (FND-83).
+//! - **A patient who said they still need it, or are unsure, is never removed** by the campaign, whichever screen
+//!   the answer was recorded on (FND-80).
+//! - **A patient with an open suspicion of a serious condition is never in a campaign**, on any service, and is
+//!   never removed (FND-81).
+//! - **Nobody is removed from a list whose clock has stopped** (FND-82).
 //! - **Urgent pathways are never in a campaign.** A service listed for human follow-up
 //!   ([`crate::follow_up`]) is left out of the cohort and refused at the decision.
 //! - **A removal is recorded as one** (state `removed`, the clock stopped with the reason
@@ -40,7 +45,8 @@ pub struct ListValidationService {
 
 const ITEM_COLS: &str = "i.id, i.campaign_id, i.pathway_id, i.person_id, i.target_service, i.state, i.answer, \
     i.asked_at, i.letter_sent_at, i.final_by, i.decided_by, i.removed_at, \
-    CASE WHEN i.state IN ('selected','asked') AND current_date > c.reply_by THEN 'letter_due' \
+    CASE WHEN i.state = 'asked' AND current_date > c.reply_by THEN 'letter_due' \
+         WHEN i.state = 'selected' AND current_date > c.reply_by THEN 'ask_due' \
          WHEN i.state = 'answered' AND i.answer = 'no_longer_needed' THEN 'decision_due' \
          WHEN i.state = 'letter_sent' AND current_date > i.final_by THEN 'decision_due' END AS next";
 

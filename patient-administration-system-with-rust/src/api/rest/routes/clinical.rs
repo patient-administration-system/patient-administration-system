@@ -76,9 +76,31 @@ pub(super) fn adt() -> Router<AppState> {
         )
 }
 
+/// Interpreters booked for appointments: to confirm, and to cancel.
+fn interpreters() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/interpreter-requests/{id}/confirm",
+            post(handlers_interpreter::confirm),
+        )
+        .route(
+            "/api/interpreter-requests/unconfirmed",
+            get(handlers_interpreter::unconfirmed),
+        )
+        .route(
+            "/api/interpreter-requests/to-cancel",
+            get(handlers_interpreter::to_cancel),
+        )
+        .route(
+            "/api/interpreter-requests/to-cancel/{id}/done",
+            post(handlers_interpreter::cancelled_with_service),
+        )
+}
+
 /// Schedules, slots, appointments, series, rebooking, virtual visits and transport.
 pub(super) fn scheduling() -> Router<AppState> {
     Router::new()
+        .merge(interpreters())
         .route(
             "/api/slots/{id}/capacity",
             put(handlers_group_sessions::set_capacity),
@@ -127,14 +149,6 @@ pub(super) fn scheduling() -> Router<AppState> {
             post(handlers_pifu::handle),
         )
         .route("/api/pifu/due-reviews", get(handlers_pifu::due_reviews))
-        .route(
-            "/api/interpreter-requests/{id}/confirm",
-            post(handlers_interpreter::confirm),
-        )
-        .route(
-            "/api/interpreter-requests/unconfirmed",
-            get(handlers_interpreter::unconfirmed),
-        )
         // Scheduling — book / cancel / check-in / complete.
         .route("/api/slots/{id}", get(handlers_scheduling::get_slot))
         .route("/api/slots/{id}/book", post(handlers_scheduling::book_slot))

@@ -46,18 +46,20 @@ impl ListValidationService {
         // Longest-waiting first, the same cohort the CAP-8 "still needed?" list shows.
         let due = self.waits.due_for_check(Some(min_weeks), None).await?;
         let urgent = self.urgent_services().await?;
+        let suspected = self.suspected_people().await?;
         let busy = self.pathways_in_a_live_item().await?;
         let cohort: Vec<(Uuid, Uuid, String)> = due
             .into_iter()
             .filter(|(_, p)| service.as_ref().is_none_or(|s| *s == p.target_service))
             .filter(|(_, p)| !urgent.contains(&p.target_service))
+            .filter(|(person, _)| !suspected.contains(person))
             .filter(|(_, p)| !busy.contains(&p.pathway_id))
             .take(usize::try_from(n.limit).unwrap_or(0))
             .map(|(person, p)| (person, p.pathway_id, p.target_service))
             .collect();
         if cohort.is_empty() {
             return Err(Error::conflict(
-                "no pathway fits: none has waited long enough, or all are urgent, already in a campaign or checked lately",
+                "no pathway fits: none has waited long enough, or all are urgent, under suspicion of a serious condition, already in a campaign or checked lately",
             ));
         }
         let id = Uuid::new_v4();
@@ -116,6 +118,18 @@ impl ListValidationService {
             })
 .await?;
         self.campaign(id).await
+    }
+
+    /// Everyone with an open suspicion, on any referral (FR-171, FND-81).
+    async fn suspected_people(&self) -> Result<std::collections::HashSet<Uuid>> {
+        self.db
+            .all(Stmt::text(
+                "SELECT DISTINCT person_id FROM suspected_conditions WHERE stop_reason IS NULL",
+            ))
+            .await?
+            .iter()
+            .map(|r| r.col("person_id"))
+            .collect()
     }
 
     pub(super) async fn urgent_services(&self) -> Result<Vec<String>> {

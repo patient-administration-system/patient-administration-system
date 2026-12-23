@@ -314,6 +314,8 @@ impl utoipa::Modify for Credentials {
         crate::api::rest::handlers_interpreter::set_need,
         crate::api::rest::handlers_interpreter::confirm,
         crate::api::rest::handlers_interpreter::unconfirmed,
+        crate::api::rest::handlers_interpreter::to_cancel,
+        crate::api::rest::handlers_interpreter::cancelled_with_service,
         crate::api::rest::handlers_group_sessions::set_capacity,
         crate::api::rest::handlers_group_sessions::attendees,
         crate::api::rest::handlers_clinic_templates::ring_fence,

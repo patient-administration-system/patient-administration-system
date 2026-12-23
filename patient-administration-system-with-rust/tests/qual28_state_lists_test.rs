@@ -104,6 +104,10 @@ const STATE_CONSTRAINTS: &[(&str, &[&str])] = &[
         interpreter::InterpreterKind::NAMES,
     ),
     (
+        "interpreter_cancellations_kind_check",
+        interpreter::InterpreterKind::NAMES,
+    ),
+    (
         "interpreter_requests_status_check",
         interpreter::InterpreterStatus::NAMES,
     ),

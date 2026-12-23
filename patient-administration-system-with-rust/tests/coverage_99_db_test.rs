@@ -596,7 +596,7 @@ async fn list_validation_steps_edge_cases() {
             .is_err()
     );
     assert!(
-        lv.letter_sent(camp.id, item.id, "Clerk A", &ctx)
+        lv.letter_sent(camp.id, item.id, "Clerk A", None, &ctx)
             .await
             .is_err()
     );
@@ -604,7 +604,7 @@ async fn list_validation_steps_edge_cases() {
         .await
         .unwrap();
     assert!(
-        lv.letter_sent(camp.id, item.id, "Clerk A", &ctx)
+        lv.letter_sent(camp.id, item.id, "Clerk A", None, &ctx)
             .await
             .is_err()
     );

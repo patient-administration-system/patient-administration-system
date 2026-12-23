@@ -318,6 +318,12 @@ impl RebookService {
         expected: Option<Timestamp>,
         ctx: &UserContext,
     ) -> Result<(Appointment, Appointment)> {
+        // The patient first and then the appointment, as a reply link and a booking do (FND-62).
+        let person = AppointmentRepository::find_by_id(txn, appointment_id)
+            .await?
+            .ok_or_else(|| Error::not_found(format!("appointment {appointment_id}")))?
+            .person_id;
+        AppointmentRepository::lock_patient(txn, person).await?;
         AppointmentRepository::lock_if_current(txn, appointment_id, expected).await?;
         let row = txn
             .one(Stmt::new(

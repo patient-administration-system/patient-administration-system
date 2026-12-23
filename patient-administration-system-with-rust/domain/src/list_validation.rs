@@ -77,7 +77,8 @@ pub struct Item {
     pub decided_by: Option<String>,
     #[schema(required = true)]
     pub removed_at: Option<Timestamp>,
-    /// Why a person may act now, if they may: `letter_due`, `decision_due`.
+    /// What a person may do now, if anything: `ask_due` (the reply date has passed and nobody asked this patient),
+    /// `letter_due`, `decision_due`.
     #[schema(required = true)]
     pub next: Option<String>,
 }
@@ -117,14 +118,22 @@ pub struct NewCampaign {
 /// What the decision rules need to know about an item.
 pub struct DecisionRow {
     pub state: ItemState,
+    /// The patient's latest answer since the campaign began, by whichever route it was recorded.
     pub answer: Option<String>,
     pub next: Option<String>,
     pub urgent: bool,
+    /// The patient has an open suspicion of a serious condition, on any referral.
+    pub suspected: bool,
+    /// The patient was asked, or somebody recorded why they could not be.
+    pub asked: bool,
+    /// The waiting-time clock has stopped, so there is nothing to remove them from.
+    pub stopped: bool,
 }
 
-/// The rules (FR-172): may this decision be taken now? A removal is never for an urgent service nor for a
-/// patient who said they still need the care or are unsure; either decision waits until the patient has said
-/// the care is no longer needed, or the wait for a reply to the letter has ended.
+/// The rules (FR-172): may this decision be taken now? A removal is never for an urgent service, for a patient with an
+/// open suspicion, for one who said they still need the care or are unsure, for one whom nobody asked, nor for one
+/// whose clock has stopped. Either decision waits until the patient has said the care is no longer needed, or the wait
+/// for a reply to the letter has ended; an item whose clock has stopped can be closed as kept at any time.
 pub fn check_decision_allowed(decision: &str, row: &DecisionRow) -> Result<()> {
     let state = row.state;
     if decision == "remove" {
@@ -133,16 +142,36 @@ pub fn check_decision_allowed(decision: &str, row: &DecisionRow) -> Result<()> {
                 "an urgent pathway is never removed by validation: a clinician decides",
             ));
         }
+        if row.suspected {
+            return Err(Error::conflict(
+                "the patient has an open suspicion of a serious condition: they are not removed by validation",
+            ));
+        }
+        if row.stopped {
+            return Err(Error::conflict(
+                "the waiting-time clock has already stopped, so nobody is removed: record them as kept to close this item",
+            ));
+        }
         if matches!(row.answer.as_deref(), Some("still_needed" | "unsure")) {
             return Err(Error::conflict(
                 "the patient said they still need this or are unsure: they are not removed",
+            ));
+        }
+        if row.answer.is_none() && state == ItemState::LetterSent && !row.asked {
+            return Err(Error::conflict(
+                "nobody asked this patient before the letter, and no reason was recorded: they are not removed",
             ));
         }
     }
     if row.next.as_deref() != Some("decision_due") {
         // A patient who answered still_needed may be recorded as kept at any time.
         let closing_a_yes = decision == "keep" && state == ItemState::Answered;
-        if !closing_a_yes {
+        let live = matches!(
+            state,
+            ItemState::Selected | ItemState::Asked | ItemState::LetterSent
+        );
+        let nothing_left = decision == "keep" && live && row.stopped;
+        if !closing_a_yes && !nothing_left {
             return Err(Error::conflict(format!(
                 "not ready for a decision: the item is {state}{}",
                 if state == ItemState::LetterSent {
@@ -166,6 +195,45 @@ mod tests {
             answer: answer.map(Into::into),
             next: next.map(Into::into),
             urgent,
+            suspected: false,
+            asked: true,
+            stopped: false,
+        }
+    }
+
+    #[test]
+    fn a_suspicion_a_stopped_clock_and_never_being_asked_each_stop_a_removal() {
+        let ready = || row("letter_sent", None, Some("decision_due"), false);
+        assert!(check_decision_allowed("remove", &ready()).is_ok());
+        for blocked in [
+            DecisionRow {
+                suspected: true,
+                ..ready()
+            },
+            DecisionRow {
+                stopped: true,
+                ..ready()
+            },
+            DecisionRow {
+                asked: false,
+                ..ready()
+            },
+        ] {
+            assert!(check_decision_allowed("remove", &blocked).is_err());
+            assert!(check_decision_allowed("keep", &blocked).is_ok());
+        }
+        // A stopped clock lets a live item be closed before its time, and a closed one stays closed.
+        for (state, ok) in [
+            ("asked", true),
+            ("selected", true),
+            ("kept", false),
+            ("removed", false),
+        ] {
+            let r = DecisionRow {
+                stopped: true,
+                ..row(state, None, None, false)
+            };
+            assert_eq!(check_decision_allowed("keep", &r).is_ok(), ok, "{state}");
         }
     }
 

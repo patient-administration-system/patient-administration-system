@@ -10,7 +10,7 @@
 //! caller's `now` when one is made or listed, so a test passes real times.
 
 use crate::db::row::RowExt;
-use crate::db::sql::{Conn, Row, Stmt, Transact};
+use crate::db::sql::{Conn, Row, Stmt, Transact, Txn};
 use jiff::SignedDuration;
 use patient_administration_system_domain::arith::in_range;
 
@@ -195,14 +195,7 @@ impl SchedulingService {
         self.db
             .in_txn::<_, ()>(|txn| {
                 Box::pin(async move {
-                    let p = txn
-                        .one(Stmt::new(
-                            "SELECT slot_id, person_id, status, expires_at FROM slot_proposals \
-                             WHERE id = $1 FOR UPDATE",
-                            [id.into()],
-                        ))
-                        .await?
-                        .ok_or_else(gone)?;
+                    let p = Self::lock_proposal(txn, id).await?;
                     let slot_id: Uuid = p.col("slot_id")?;
                     let person_id: Uuid = p.col("person_id")?;
                     let status: ProposalStatus = p.col::<String>("status")?.parse()?;
@@ -268,6 +261,28 @@ impl SchedulingService {
         self.proposal(id).await
     }
 
+    /// The proposal, locked after its patient and its slot, the order in which a booking takes them (FND-101). Neither
+    /// ever changes on a proposal, except that a merge gives it another patient.
+    async fn lock_proposal(txn: &Txn, id: Uuid) -> Result<Row> {
+        let p = txn
+            .one(Stmt::new(
+                "SELECT slot_id, person_id FROM slot_proposals WHERE id = $1",
+                [id.into()],
+            ))
+            .await?
+            .ok_or_else(gone)?;
+        AppointmentRepository::lock_patient(txn, p.col("person_id")?).await?;
+        SlotRepository::select_for_update(txn, p.col("slot_id")?)
+            .await?
+            .ok_or_else(gone)?;
+        txn.one(Stmt::new(
+            "SELECT slot_id, person_id, status, expires_at FROM slot_proposals WHERE id = $1 FOR UPDATE",
+            [id.into()],
+        ))
+        .await?
+        .ok_or_else(gone)
+    }
+
     /// Book the proposal's slot for its patient, with the rules of `POST /api/slots/{id}/book`. A lapsed
     /// proposal is refused; a hold that has run out does not stop the booking while the slot is still free.
     pub async fn book_proposal(
@@ -281,13 +296,7 @@ impl SchedulingService {
             .db
             .in_txn::<_, Appointment>(|txn| {
                 Box::pin(async move {
-                    let p = txn
-                        .one(Stmt::new("SELECT slot_id, person_id, status, expires_at FROM slot_proposals \
-                             WHERE id = $1 FOR UPDATE",
-                            [id.into()],
-                        ))
-.await?
-                        .ok_or_else(gone)?;
+                    let p = Self::lock_proposal(txn, id).await?;
                     let slot_id: Uuid = p.col("slot_id")?;
                     let person_id: Uuid = p.col("person_id")?;
                     let status: ProposalStatus = p.col::<String>("status")?.parse()?;

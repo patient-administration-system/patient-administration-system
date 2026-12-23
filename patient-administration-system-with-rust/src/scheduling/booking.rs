@@ -202,7 +202,13 @@ impl SchedulingService {
             .db
             .in_txn::<_, Appointment>(|txn| {
                 Box::pin(async move {
-                    // Its referral first, the order in which a cancellation and a suspicion lock them.
+                    // The patient first, as `book_inner` does; then the referral and the entry, in the order in which
+                    // a cancellation and a suspicion lock them.
+                    let person = WaitlistRepository::find_entry_by_id(txn, entry_id)
+                        .await?
+                        .ok_or_else(|| Error::not_found(format!("waitlist entry {entry_id}")))?
+                        .person_id;
+                    AppointmentRepository::lock_patient(txn, person).await?;
                     txn.one(Stmt::new(
                         "SELECT id FROM referrals WHERE id = \
                          (SELECT referral_id FROM waitlist_entries WHERE id = $1) FOR UPDATE",

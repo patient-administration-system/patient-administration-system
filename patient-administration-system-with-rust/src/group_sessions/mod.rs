@@ -123,6 +123,11 @@ impl GroupSessionService {
                 "{booked} patients are booked: the capacity cannot be {capacity}"
             )));
         }
+        if old == 1 && capacity > 1 && booked > 0 {
+            return Err(Error::conflict(
+                "a patient is booked here alone: a one-to-one appointment cannot become a group session",
+            ));
+        }
         // Free while a place is left, busy when full.
         txn.run(Stmt::new("UPDATE slots SET capacity = $2::integer, \
                status = CASE WHEN $3::bigint >= $2::integer THEN 'busy' WHEN status = 'busy' THEN 'free' ELSE status END, \

@@ -61,13 +61,6 @@ impl BillingService {
         currency: Iso4217,
         ctx: &UserContext,
     ) -> Result<Account> {
-        if let Some(_existing) =
-            BillingRepository::find_open_account_for_patient(&self.db, person_id).await?
-        {
-            return Err(Error::conflict(format!(
-                "patient {person_id} already has an open account"
-            )));
-        }
         let ctx_clone = ctx.clone();
         let account = Account::new(person_id, currency);
         let account_clone = account.clone();
@@ -75,6 +68,14 @@ impl BillingService {
             .db
             .in_txn::<_, Account>(|txn| {
                 Box::pin(async move {
+                    if BillingRepository::lock_open_account(txn, person_id)
+                        .await?
+                        .is_some()
+                    {
+                        return Err(Error::conflict(format!(
+                            "patient {person_id} already has an open account"
+                        )));
+                    }
                     let a = BillingRepository::create_account(txn, &account_clone).await?;
                     AuditLogRepository::log(
                         txn,

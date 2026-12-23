@@ -61,8 +61,8 @@ impl ListValidationService {
             .collect()
     }
 
-    /// A campaign's items, optionally one state, or `next=letter_due` / `next=decision_due` for what a person
-    /// can act on now. Oldest first.
+    /// A campaign's items, optionally one state, or `next=ask_due`, `next=letter_due` or `next=decision_due` for
+    /// what a person can act on now. Oldest first.
     pub async fn items(
         &self,
         campaign: Uuid,
@@ -73,12 +73,9 @@ impl ListValidationService {
         self.campaign(campaign).await?;
         self.db
             .all(Stmt::new(format!(
-                    "SELECT {ITEM_COLS} FROM validation_items i JOIN validation_campaigns c ON c.id = i.campaign_id \
-                     WHERE i.campaign_id = $1 AND ($2::text IS NULL OR i.state = $2) \
-                       AND ($3::text IS NULL OR (CASE WHEN i.state IN ('selected','asked') AND current_date > c.reply_by THEN 'letter_due' \
-                            WHEN i.state = 'answered' AND i.answer = 'no_longer_needed' THEN 'decision_due' \
-                            WHEN i.state = 'letter_sent' AND current_date > i.final_by THEN 'decision_due' END) = $3) \
-                     ORDER BY i.id LIMIT $4"
+                    "SELECT * FROM (SELECT {ITEM_COLS} FROM validation_items i JOIN validation_campaigns c ON c.id = i.campaign_id \
+                     WHERE i.campaign_id = $1 AND ($2::text IS NULL OR i.state = $2)) x \
+                     WHERE $3::text IS NULL OR x.next = $3 ORDER BY x.id LIMIT $4"
                 ),
                 [
                     campaign.into(),

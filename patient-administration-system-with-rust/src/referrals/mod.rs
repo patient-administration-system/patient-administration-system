@@ -251,6 +251,15 @@ impl ReferralService {
             .db
             .in_txn::<_, Appointment>(|txn| {
                 Box::pin(async move {
+                    // The patient first, as every booking does, and then the referral.
+                    let person = txn
+                        .one(Stmt::new(
+                            "SELECT person_id FROM referrals WHERE id = $1",
+                            [id.into()],
+                        ))
+                        .await?
+                        .ok_or_else(|| Error::not_found(format!("referral {id}")))?;
+                    AppointmentRepository::lock_patient(txn, person.col("person_id")?).await?;
                     let r = txn
                         .one(Stmt::new("SELECT person_id, target_service, status FROM referrals WHERE id = $1 FOR UPDATE",
                             [id.into()],
