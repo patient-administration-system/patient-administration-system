@@ -514,9 +514,18 @@ pub async fn merge(
     // number, issuer and the date of birth in the PID: a merge cannot be undone (FR-257).
     let born = birth_date_of(&r.pid);
     let source_id = match find_person(client, &source, born.as_deref(), &r.upstream).await {
-        Ok(Some(id)) => id,
-        Ok(None) => return ae(&r.inbound, "patient in MRG-1 not found"),
+        Ok(Some(id)) => Some(id),
+        Ok(None) => None,
         Err(e) => return ae(&r.inbound, &client_text(&e)),
+    };
+    let Some(source_id) = source_id else {
+        // Perhaps the merge was made and our part of it failed (FND-117).
+        let db = &state.db;
+        return match unfinished_merge::find(db, client, &source, r.person_id, &r.upstream).await {
+            Ok(Some(source_id)) => move_our_rows(&state, &r, source_id).await,
+            Ok(None) => ae(&r.inbound, "patient in MRG-1 not found"),
+            Err(e) => ae(&r.inbound, &client_text(&e)),
+        };
     };
     if source_id == r.person_id {
         return ae(
@@ -524,38 +533,47 @@ pub async fn merge(
             "MRG-1 resolved to the same person as PID (self-merge)",
         );
     }
+    if let Err(e) = unfinished_merge::begin(&state.db, &source, source_id, r.person_id).await {
+        return ae(&r.inbound, &client_text(&e));
+    }
     match client.merge(source_id, r.person_id, &r.upstream).await {
-        Ok(_) => {
-            let event_id = uuid::Uuid::new_v5(
-                &uuid::Uuid::NAMESPACE_OID,
-                format!("hl7-a40|{source_id}|{}", r.person_id).as_bytes(),
-            );
-            let outcome = crate::upstream::MergeOutcome {
-                source_id,
-                target_id: r.person_id,
-            };
-            if let Err(e) = crate::api::rest::upstream_proxy::apply_person_merge(
-                &state.db,
-                event_id,
-                crate::api::rest::upstream_proxy::HL7_A40,
-                &outcome,
-                &r.audit,
-            )
-            .await
-            {
-                return ae(
-                    &r.inbound,
-                    &format!("local merge propagation failed: {}", client_text(&e)),
-                );
-            }
-            aa(
-                &r.inbound,
-                Some(&format!(
-                    "merged source={source_id} into target={}",
-                    r.person_id
-                )),
-            )
-        }
+        Ok(_) => move_our_rows(&state, &r, source_id).await,
         Err(e) => ae(&r.inbound, &client_text(&e)),
+    }
+}
+
+/// Person-service has merged `source_id` into the message's patient: move our own rows, and answer.
+async fn move_our_rows(state: &AppState, r: &ResolvedHeader, source_id: uuid::Uuid) -> Hl7Response {
+    let event_id = uuid::Uuid::new_v5(
+        &uuid::Uuid::NAMESPACE_OID,
+        format!("hl7-a40|{source_id}|{}", r.person_id).as_bytes(),
+    );
+    let outcome = crate::upstream::MergeOutcome {
+        source_id,
+        target_id: r.person_id,
+    };
+    match crate::api::rest::upstream_proxy::apply_person_merge(
+        &state.db,
+        event_id,
+        crate::api::rest::upstream_proxy::HL7_A40,
+        &outcome,
+        &r.audit,
+    )
+    .await
+    {
+        Ok(_) => aa(
+            &r.inbound,
+            Some(&format!(
+                "merged source={source_id} into target={}",
+                r.person_id
+            )),
+        ),
+        Err(e) => ae(
+            &r.inbound,
+            &format!(
+                "local merge propagation failed, send the message again: {}",
+                client_text(&e)
+            ),
+        ),
     }
 }

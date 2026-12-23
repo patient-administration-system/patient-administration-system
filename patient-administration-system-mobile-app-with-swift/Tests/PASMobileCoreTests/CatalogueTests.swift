@@ -13,6 +13,15 @@ import Testing
     }
 }
 
+/// FND-112: the app tells iOS every language it has, or iOS lays the right-to-left ones out the wrong way round.
+@Test func theAppDeclaresEveryLanguage() throws {
+    let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent()
+    let data = try Data(contentsOf: package.appending(path: "App/PASMobile-Info.plist"))
+    let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+    #expect(plist["CFBundleLocalizations"] as? [String] == Messages.locales)
+}
+
 /// Every key the code names is in the catalogue.
 @Test func everyKeyTheCodeUsesExists() throws {
     let english = try #require(Messages.catalogue("en"))

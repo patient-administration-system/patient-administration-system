@@ -421,7 +421,7 @@
   "work.priority.3": "低",
   "work.kind.call": "就預約致電病患",
   "work.kind.follow_up": "跟進錯過或取消的預約",
-  "work.kind.validation": "確認病患仍需等候",
+  "work.kind.validation": "確認病患是否仍需等候",
   "work.kind.needs_review": "與病患一同複核其溝通需求",
   "work.kind.tolerance_alert": "某項服務指標超出容許範圍",
   "work.kind.absence_rebook": "與病人改約：醫護人員或診間無法使用",

@@ -41,6 +41,17 @@ final class AccessibilityAuditTests: XCTestCase {
         try app.performAccessibilityAudit()
     }
 
+    /// FND-112: Arabic and Urdu start at the right edge, and the others at the left.
+    @MainActor func testEachLanguageStartsAtItsOwnEdge() throws {
+        for (language, heading, fromTheRight) in [("ar", "القادمة", true), ("ur", "آنے والی ملاقاتیں", true), ("cy", "I ddod", false)] {
+            let app = launch(language: language)
+            let text = app.staticTexts[heading]
+            XCTAssertTrue(text.waitForExistence(timeout: 10), language)
+            let middle = app.windows.firstMatch.frame.midX
+            XCTAssertEqual(text.frame.midX > middle, fromTheRight, "\(language): \(text.frame) in a screen whose middle is \(middle)")
+        }
+    }
+
     /// MOB-6: the same audit in dark mode (the contrast check is the point), also at the largest text size.
     @MainActor func testAppointmentsScreenPassesTheAuditInDarkMode() throws {
         let app = launch(dark: true)

@@ -38,6 +38,47 @@ All non-English catalogues in `patient-administration-system-ui-with-svelte/src/
 | `vi-001`, `vi-vn` Vietnamese (identical text) | AI (Claude), first draft | | | Unreviewed |
 | `zh-tw` Traditional Chinese | AI (Claude), first draft | | | Unreviewed |
 
+## Review these first (FND-114)
+
+The audit of 2026-12-22 found these saying something else than the English. They were corrected on 2026-12-23 by the AI, not by a fluent speaker, so they come first.
+
+| Language | String | What was wrong | Reviewed by |
+|---|---|---|---|
+| Arabic | `admin.pause.paused` | Said that the pause is not affected by printed letters, the wrong way round | |
+| Hindi | `error.502` | Said that the service depends on the page | |
+| Welsh | `work.kind.absence_rebook` | Said "neither the clinician nor the room" for "the clinician or the room" | |
+| Welsh | `waits.never` | "Erioed" alone can be "ever" or "never"; now "Heb ofyn erioed" (never asked) | |
+| Portuguese (both) | `waits.col.last`, `enquiry.title`, `insp.intro` | "Consulta" is also an appointment, so "Last asked" read as "Last appointment" | |
+| Spanish, French | `insp.intro` | The same: "consulta", "consultation" for a look at the page | |
+| Welsh, Arabic, Hindi, Danish, Spanish, French, Italian, Russian, Swedish, Swahili, Urdu, Chinese (both) | `work.kind.validation` | "Check that the patient still needs to wait" presumes the answer; now "check whether". The English is changed too | |
+
+## One form of address for each language
+
+A test keeps to it (`tests/unit/i18n.test.ts`). The text messages use the same form.
+
+| Language | Form | Note |
+|---|---|---|
+| Arabic | Singular imperative | |
+| Bengali | আপনি | |
+| Danish | du | The pages said "De" and the text messages "du"; the pages were changed on 2026-12-23. Confirm |
+| Dutch | u | |
+| French | vous | |
+| German | Sie | |
+| Hindi, Urdu | आप, آپ | |
+| Indonesian | Anda | |
+| Italian | Lei in sentences | Buttons keep the short form that software uses ("Accedi", "Salva"). Confirm |
+| Japanese, Korean | Polite form | |
+| Portuguese | o senhor ou a senhora | Long; in Brazil "você" may be more usual. `pt-001` and `pt-br` are Brazilian, `pt-pt` is European. The text messages have one Portuguese wording for both. Confirm |
+| Russian | вы | |
+| Spanish | usted | |
+| Swahili | Singular | |
+| Swedish | du | |
+| Vietnamese | quý vị | |
+| Welsh | chi | |
+| Chinese | 您 | |
+
+**A question for the owner:** `hi-np` is Hindi with one Nepali word (बिरामी, patient). Is it meant to be Nepali?
+
 ## Doubts raised while drafting (for the reviewer)
 
 - **"Two-week wait"** (`priority.two_week_wait`) is an NHS England term for the urgent cancer referral pathway. No established term exists in Arabic, Hindi, Chinese, Spanish or French; every rendering is a literal attempt.

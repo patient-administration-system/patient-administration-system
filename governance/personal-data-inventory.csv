@@ -246,6 +246,10 @@ payments,method,none,"Not personal data (structure, status, timestamps, places, 
 payments,reference,free-text,May contain personal data copied from the record it describes,billing
 payments,posted_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 payments,created_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+person_merges_under_way,source_id,identifier,Link a record to a person held by person-service,record
+person_merges_under_way,target_id,identifier,Link a record to a person held by person-service,record
+person_merges_under_way,merge_key,identifier,Link a record to a person held by person-service,record
+person_merges_under_way,begun_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 referrals,id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 referrals,person_id,identifier,Link a record to a person held by person-service,record
 referrals,referring_worker_id,staff-identifier,Attribute work to a staff member held by worker-service,record

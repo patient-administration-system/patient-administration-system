@@ -1,7 +1,7 @@
 /* Dansk. FIRST DRAFT awaiting fluent review (governance/translation-review.md). Keys without "mobile." reuse the web UI's wording (da-001.json); the "mobile." keys, "status.other" and "modality.*" are new drafts. */
 "app.name" = "Patientadministrationssystem";
 "myAppointments.title" = "Mine aftaler";
-"myAppointments.empty" = "De har ingen aftaler.";
+"myAppointments.empty" = "Du har ingen aftaler.";
 "mobile.upcoming" = "Kommende aftaler";
 "mobile.past" = "Tidligere aftaler";
 "mobile.when" = "Hvornår";
@@ -13,7 +13,7 @@
 "mobile.error.title" = "Noget gik galt";
 "mobile.error.unreachable" = "Aftaletjenesten kunne ikke nås. Kontrollér din forbindelse, og prøv igen.";
 "error.401" = "Log venligst ind for at fortsætte.";
-"error.403" = "De har ikke adgang til denne side.";
+"error.403" = "Du har ikke adgang til denne side.";
 "error.502" = "En tjeneste, som denne side afhænger af, er ikke tilgængelig.";
 "status.proposed" = "Foreslået";
 "status.booked" = "Booket";

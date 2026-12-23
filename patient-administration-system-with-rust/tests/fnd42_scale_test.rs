@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 /// Columns that hold a row's id and that no lookup starts from, each with the reason. One that starts to be looked up
 /// needs an index and leaves this list.
-const NOT_LOOKED_UP: [(&str, &str); 37] = [
+const NOT_LOOKED_UP: [(&str, &str); 38] = [
     (
         "absence_appointments.appointment_id",
         "always with its absence, which leads the key",
@@ -94,6 +94,7 @@ const NOT_LOOKED_UP: [(&str, &str); 37] = [
         "subscription_deliveries.outbox_event_id",
         "always with its subscription, which leads the key",
     ),
+    ("person_merges_under_way.target_id", "read with its source"),
     ("support_flags.appointment_id", "written and shown"),
     ("transfers.from_bed_id", "written and shown"),
     ("transfers.to_bed_id", "written and shown"),

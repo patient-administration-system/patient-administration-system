@@ -421,7 +421,7 @@
   "work.priority.3": "Låg",
   "work.kind.call": "Ring patienten om tiden",
   "work.kind.follow_up": "Följ upp en uteblivd eller avbokad tid",
-  "work.kind.validation": "Kontrollera att patienten fortfarande behöver vänta",
+  "work.kind.validation": "Kontrollera om patienten fortfarande behöver vänta",
   "work.kind.needs_review": "Se över patientens kommunikationsbehov tillsammans med patienten",
   "work.kind.tolerance_alert": "Ett verksamhetsmått ligger utanför sin tolerans",
   "work.kind.absence_rebook": "Boka om tillsammans med patienten: vårdgivaren eller rummet är inte tillgängligt",

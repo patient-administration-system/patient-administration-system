@@ -66,6 +66,7 @@ mod batches;
 mod billing;
 mod master;
 mod scheduling;
+mod unfinished_merge;
 pub use adt::*;
 pub use adt_changes::*;
 pub use batches::*;

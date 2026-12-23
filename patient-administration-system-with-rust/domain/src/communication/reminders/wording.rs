@@ -228,7 +228,7 @@ const TABLE: &[(&str, Words)] = &[
             r#"Olá {{ patient.name.given | default(value="") }}, ficou disponível uma consulta em {{ offer.when }}. O senhor ou a senhora pediu para ser avisado. É sua se a aceitar nos próximos {{ offer.minutes }} minutos: {{ offer_url }}"#,
             r#"Olá {{ patient.name.given | default(value="") }}, não recebemos resposta sobre a sua consulta em {{ appointment.when }}. Responda Y para confirmar, N para cancelar ou R para alterar.{% if reply_url %} Ou toque em: {{ reply_url }}{% endif %}"#,
             r#"Consulta amanhã"#,
-            r#"Lembrete: a sua consulta é em {{ appointment.when }}. Responda HELP se precisar de falar connosco."#,
+            r#"Lembrete: a sua consulta é em {{ appointment.when }}. Responda HELP se precisar de ajuda."#,
             r#"A sua consulta mudou de horário"#,
             r#"Olá {{ patient.name.given | default(value="") }}, o horário da sua consulta mudou. Agora é em {{ appointment.when }}. Responda Y para confirmar, N para cancelar ou R para alterar.{% if reply_url %} Ou toque em: {{ reply_url }}{% endif %}"#,
         ],

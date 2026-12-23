@@ -16,7 +16,7 @@
     <string name="mobile_error_unreachable">अपॉइंटमेंट सेवा तक नहीं पहुँचा जा सका। अपना कनेक्शन जाँचें और फिर कोशिश करें।</string>
     <string name="error_401">जारी रखने के लिए कृपया साइन इन करें।</string>
     <string name="error_403">आपको इस पृष्ठ तक पहुँच की अनुमति नहीं है।</string>
-    <string name="error_502">इस पृष्ठ पर निर्भर एक सेवा उपलब्ध नहीं है।</string>
+    <string name="error_502">यह पृष्ठ जिस सेवा पर निर्भर है, वह उपलब्ध नहीं है।</string>
     <string name="status_proposed">प्रस्तावित</string>
     <string name="status_booked">बुक किया गया</string>
     <string name="status_arrived">पहुँच गए</string>

@@ -7,7 +7,8 @@ public enum Messages {
     public static let locales = ["en", "cy", "ar", "de", "es", "fr", "hi", "zh", "ru", "bn", "id", "ja", "ko", "sw", "sv", "nl", "vi", "pt", "ur", "da", "it"]
 
     /// The text for `key` in the person's preferred language that has a catalogue, falling back to English, then to the key.
-    /// The locale is chosen here, not by the app bundle, so a host app need not list the package's languages.
+    /// The locale is chosen here, not by the app bundle. The app lists the languages too (`App/PASMobile-Info.plist`): iOS
+    /// takes the direction of the layout from that list (FND-112).
     public static func text(_ key: String) -> String {
         text(key, locale: current) ?? text(key, locale: "en") ?? key
     }

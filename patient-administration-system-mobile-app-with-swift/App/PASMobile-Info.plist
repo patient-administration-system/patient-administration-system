@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The languages of the catalogues, which are in the package's bundle, where iOS does not look for them. Without this
+	     list iOS takes the app for an English one and lays Arabic and Urdu out left to right (FND-112). -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>cy</string>
+		<string>ar</string>
+		<string>de</string>
+		<string>es</string>
+		<string>fr</string>
+		<string>hi</string>
+		<string>zh</string>
+		<string>ru</string>
+		<string>bn</string>
+		<string>id</string>
+		<string>ja</string>
+		<string>ko</string>
+		<string>sw</string>
+		<string>sv</string>
+		<string>nl</string>
+		<string>vi</string>
+		<string>pt</string>
+		<string>ur</string>
+		<string>da</string>
+		<string>it</string>
+	</array>
+</dict>
+</plist>

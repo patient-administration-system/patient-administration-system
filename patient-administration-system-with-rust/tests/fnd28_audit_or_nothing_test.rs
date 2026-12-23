@@ -28,8 +28,14 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 /// Tables whose rows are not a change to a record: a claim that stops one request from being applied twice, given back when
-/// it fails, and the times shown to a patient, of which only the one they take is a change.
-const NOT_RECORDS: &[&str] = &["reply_tokens", "hl7_inbound_messages", "rebook_offers"];
+/// it fails, the times shown to a patient, of which only the one they take is a change, and the note that lets a merge be
+/// finished when the message is sent again.
+const NOT_RECORDS: &[&str] = &[
+    "reply_tokens",
+    "hl7_inbound_messages",
+    "rebook_offers",
+    "person_merges_under_way",
+];
 
 /// The routes this test does not call.
 const NOT_CALLED: &[(&str, &str)] = &[
@@ -1529,10 +1535,10 @@ impl Run {
             &sch(&format!("{next_day}0900")),
         )
         .await;
-        // Person-service merges them first, and cannot do so twice: the control is about another pair.
+        // FND-117: person-service has merged them by the time our part fails, and the same message again finishes it.
         let ok = |s: u16, t: &str| s < 300 && t.contains("MSA|AA");
         let mut accepted = false;
-        for (from, first) in [("H1", true), ("H2", false)] {
+        for (from, first) in [("H1", true), ("H1", false)] {
             let body = hl7("ADT^A40", "H3", &format!("MRG|{from}^^^HOSP^MR\r"));
             let (uri, kind) = ("/api/hl7/v2/merge", "application/hl7-v2");
             if first {

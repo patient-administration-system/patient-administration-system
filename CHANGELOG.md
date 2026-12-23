@@ -14,6 +14,9 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **An HL7 merge that failed on our side can be sent again** (FND-117, FR-257; migration 103). Person-service had merged the two by then, so the retired number was found nowhere and the message was refused for good.
+- **The iPhone app lays out Arabic and Urdu right to left** (FND-112).
+- **Translations that said something else are corrected** (FND-114), and each language speaks to people in one form. Danish pages now say "du", as the text messages do. A fluent speaker has still to read them; `governance/translation-review.md` lists what to read first.
 - **The operator pages say who looked, and never do a thing twice by accident** (FND-94, FND-96, FND-98, FR-277). A page that shows a person has the PAS record it first (new: `POST /api/audit/reads`) and shows nobody when that fails. `PAS_DASHBOARD_USER_HEADER` names the header in which the sign-in proxy puts the person. **When upgrading:** the operator pages need `PAS_API_URL` and a token that may write, for reading too. A form whose answer was lost says so, and asking again does it once.
 - **A request with an `Idempotency-Key` goes on when its caller stops waiting** (FND-96). It was stopped, and the key answered `409` for a day.
 - **Pages speak the reader's language all the way through** (FND-52, FND-53, FND-54, FND-55, FND-56, FND-111, FR-276). Statuses, history entries, reasons and report groups are words, not codes such as `no_show`. A reply link opens with an old session cookie. The Android app shows dates in all 21 languages and finds its Indonesian words. The 86 new strings are first drafts in every language but English.

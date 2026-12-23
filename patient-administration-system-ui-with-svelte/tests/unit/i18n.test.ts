@@ -313,3 +313,35 @@ describe("direction", () => {
     expect(LOCALES.filter(isRtl)).toEqual(["ar-001", "ar-dz", "ar-eg", "ur-001"]);
   });
 });
+
+/** The other form of address of each language, which its catalogue does not use (governance/translation-review.md). */
+const OTHER_FORM: Record<string, RegExp> = {
+  // "dem" and "deres" are "them" and "their"; with a capital they are the formal "you".
+  da: /(^|[^\p{L}])(Dem|Deres)(?!\p{L})/u,
+  de: word("du|dein|deine|dir|dich"),
+  es: word("tú|tu|tus|ti"),
+  fr: word("tu|ton|tes|toi"),
+  id: word("kamu|kau"),
+  it: word("tu|tuo|tua|tuoi|tue"),
+  nl: word("je|jij|jouw"),
+  pt: word("você|vocês"),
+  ru: word("ты|тебя|тебе|твой|твоя|твои"),
+  sv: word("ni|er|ert|era"),
+  vi: word("bạn"),
+  zh: /你/u,
+};
+function word(forms: string): RegExp {
+  return new RegExp(`(^|[^\\p{L}])(${forms})(?!\\p{L})`, "iu");
+}
+
+it("speaks to people in one form in each language (FND-114)", () => {
+  const mixed: string[] = [];
+  for (const locale of LOCALES) {
+    const other = OTHER_FORM[locale.split("-")[0]!];
+    if (!other) continue;
+    for (const [key, text] of Object.entries(CATALOGUES[locale]!)) {
+      if (other.test(text)) mixed.push(`${locale} ${key}: ${text}`);
+    }
+  }
+  expect(mixed).toEqual([]);
+});

@@ -421,7 +421,7 @@
   "work.priority.3": "低",
   "work.kind.call": "就预约给患者打电话",
   "work.kind.follow_up": "跟进错过或取消的预约",
-  "work.kind.validation": "核实患者仍需等候",
+  "work.kind.validation": "核实患者是否仍需等候",
   "work.kind.needs_review": "与患者一起复核其沟通需求",
   "work.kind.tolerance_alert": "某项服务指标超出容差",
   "work.kind.absence_rebook": "与患者重新预约：临床医生或诊室不可用",

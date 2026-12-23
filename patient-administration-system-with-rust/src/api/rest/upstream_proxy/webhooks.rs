@@ -245,6 +245,11 @@ pub(crate) async fn apply_person_merge(
                 return Ok(false);
             }
             let (src, dst) = (outcome.source_id, outcome.target_id);
+            txn.run(crate::db::sql::Stmt::new(
+                "DELETE FROM person_merges_under_way WHERE source_id = $1",
+                [src.into()],
+            ))
+            .await?;
             let stamped = updated_at_tables(txn).await?;
             let touch = |table: &str| touch(&stamped, table);
             end_duplicate_cover(txn, src, dst, &ctx).await?;

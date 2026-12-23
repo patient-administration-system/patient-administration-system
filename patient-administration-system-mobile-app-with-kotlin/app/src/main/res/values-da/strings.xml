@@ -3,7 +3,7 @@
 <resources>
     <string name="app_name">Patientadministrationssystem</string>
     <string name="myAppointments_title">Mine aftaler</string>
-    <string name="myAppointments_empty">De har ingen aftaler.</string>
+    <string name="myAppointments_empty">Du har ingen aftaler.</string>
     <string name="mobile_upcoming">Kommende aftaler</string>
     <string name="mobile_past">Tidligere aftaler</string>
     <string name="mobile_when">Hvornår</string>
@@ -15,7 +15,7 @@
     <string name="mobile_error_title">Noget gik galt</string>
     <string name="mobile_error_unreachable">Aftaletjenesten kunne ikke nås. Kontrollér din forbindelse, og prøv igen.</string>
     <string name="error_401">Log venligst ind for at fortsætte.</string>
-    <string name="error_403">De har ikke adgang til denne side.</string>
+    <string name="error_403">Du har ikke adgang til denne side.</string>
     <string name="error_502">En tjeneste, som denne side afhænger af, er ikke tilgængelig.</string>
     <string name="status_proposed">Foreslået</string>
     <string name="status_booked">Booket</string>
