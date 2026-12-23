@@ -9,6 +9,8 @@ declare global {
     // never sees a token.
     interface Locals {
       oidc: import("#lib/server/oidc-session.js").OidcSession | null;
+      // The person has a session, but the sign-in service did not answer when it had to be renewed (FND-40).
+      signInFault?: boolean;
       // The locale of this request: from the URL prefix, else negotiated. Always set by `hooks.server.ts`.
       locale: import("#lib/locales.js").Locale;
       // This request's id, carried to the PAS API as `X-Request-Id`. Always set by `hooks.server.ts`.

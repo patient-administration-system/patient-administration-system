@@ -22,7 +22,16 @@ type FetchFn = typeof fetch;
 /** Why a step failed. The code is safe to log; messages never carry tokens. */
 export class OidcError extends Error {
   constructor(
-    public readonly code: "metadata" | "issuer_mismatch" | "token_endpoint" | "id_token" | "jwks" | "state" | "denied",
+    public readonly code:
+      | "metadata"
+      | "issuer_mismatch"
+      | "token_endpoint"
+      // The provider said no to this grant, as opposed to being out of order.
+      | "refused"
+      | "id_token"
+      | "jwks"
+      | "state"
+      | "denied",
     message: string,
   ) {
     super(message);
@@ -190,7 +199,8 @@ function sameString(a: string, b: string): boolean {
 export interface IdTokenExpectation {
   issuer: string;
   audience: string;
-  nonce: string;
+  /** What the sign-in was started with; `null` for a token from a refresh, which need carry none (OIDC Core 12.2). */
+  nonce: string | null;
   tenantId?: string;
   /** Seconds since the epoch; injectable for tests. */
   now?: number;
@@ -251,7 +261,7 @@ export function verifyIdToken(idToken: string, keys: Jwk[], expect: IdTokenExpec
   if (typeof claims.nbf === "number" && claims.nbf - skew > now) {
     throw new OidcError("id_token", "not yet valid");
   }
-  if (typeof claims.nonce !== "string" || !sameString(claims.nonce, expect.nonce)) {
+  if (expect.nonce !== null && (typeof claims.nonce !== "string" || !sameString(claims.nonce, expect.nonce))) {
     throw new OidcError("id_token", "wrong nonce");
   }
   if (typeof claims.sub !== "string" || claims.sub === "") {
@@ -262,6 +272,9 @@ export function verifyIdToken(idToken: string, keys: Jwk[], expect: IdTokenExpec
   }
   return claims;
 }
+
+/** How long the token endpoint may take before it counts as out of order. */
+const TOKEN_TIMEOUT_MS = 8_000;
 
 async function tokenRequest(
   fetchFn: FetchFn,
@@ -280,12 +293,18 @@ async function tokenRequest(
         accept: "application/json",
       },
       body,
+      // Less than a refresh may hold its lock (`REFRESH_LOCK_MS`): one refresh token is never used twice.
+      signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
     });
   } catch {
     throw new OidcError("token_endpoint", "the token endpoint could not be reached");
   }
-  if (!res.ok) throw new OidcError("token_endpoint", `token endpoint answered ${res.status}`);
-  const tokens = (await res.json()) as Partial<TokenResponse>;
+  if (!res.ok) {
+    // A 4xx is the provider saying no (RFC 6749 5.2), but for the two that say "not now".
+    const no = res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429;
+    throw new OidcError(no ? "refused" : "token_endpoint", `token endpoint answered ${res.status}`);
+  }
+  const tokens = (await res.json().catch(() => ({}))) as Partial<TokenResponse>;
   if (typeof tokens.access_token !== "string") {
     throw new OidcError("token_endpoint", "no access token in the response");
   }

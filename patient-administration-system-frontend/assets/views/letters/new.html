@@ -32,6 +32,8 @@
 
   {% if templates | length == 0 %}
     <div class="alert" role="status">No active letter templates — create one via <code class="code">POST /api/letter-templates</code> on the PAS Axum server.</div>
+  {% elif patients_unreachable %}
+    {% include "patients/_unreachable.html" %}
   {% else %}
     <form class="form s-form-grid" method="post" action="/letters/new">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

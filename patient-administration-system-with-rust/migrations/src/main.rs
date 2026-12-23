@@ -125,6 +125,9 @@ async fn run(
             }
         }
     }
+    for rule in migration::unkept_rules(&pool).await? {
+        println!("warning: older rows do not keep a rule: {rule} (see operations/runbook.md)");
+    }
     println!("ok");
     Ok(())
 }

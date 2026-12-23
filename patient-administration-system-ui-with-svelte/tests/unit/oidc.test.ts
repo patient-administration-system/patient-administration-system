@@ -63,6 +63,13 @@ describe("verifyIdToken", () => {
     expect(c.roles).toEqual(["staff"]);
   });
 
+  it("asks for no nonce of a token from a refresh, and for everything else", () => {
+    const refreshed = { ...EXPECT, nonce: null };
+    expect(verifyIdToken(token({ nonce: undefined }), [KEY.jwk], refreshed).sub).toBe("kc-1");
+    expect(refusal(() => verifyIdToken(token({ nonce: undefined }), [KEY.jwk], EXPECT))).toMatch(/nonce/);
+    expect(refusal(() => verifyIdToken(token({ iss: "https://other" }), [KEY.jwk], refreshed))).toMatch(/issuer/);
+  });
+
   it("accepts an audience list that includes us when azp matches, and refuses missing or wrong azp", () => {
     expect(verifyIdToken(token({ aud: ["other", CLIENT], azp: CLIENT }), [KEY.jwk], EXPECT).sub).toBe("kc-1");
     expect(refusal(() => verifyIdToken(token({ aud: ["other", CLIENT] }), [KEY.jwk], EXPECT))).toMatch(
@@ -203,10 +210,18 @@ describe("the token endpoint", () => {
   });
 
   it("fails closed on an error, a reply with no access token, or no answer", async () => {
-    for (const f of [answering(400, { error: "invalid_grant" }), answering(200, { id_token: "x" }), unreachable]) {
-      await expect(refreshTokens(f as unknown as typeof fetch, META, CFG, "rt")).rejects.toMatchObject({
-        code: "token_endpoint",
-      });
+    const cases = [
+      // The provider said no...
+      [answering(400, { error: "invalid_grant" }), "refused"],
+      [answering(401, "not JSON"), "refused"],
+      // ...or could not say (FND-40).
+      [answering(429, {}), "token_endpoint"],
+      [answering(503, {}), "token_endpoint"],
+      [answering(200, { id_token: "x" }), "token_endpoint"],
+      [unreachable, "token_endpoint"],
+    ] as const;
+    for (const [f, code] of cases) {
+      await expect(refreshTokens(f as unknown as typeof fetch, META, CFG, "rt")).rejects.toMatchObject({ code });
     }
   });
 });

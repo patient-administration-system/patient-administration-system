@@ -66,6 +66,20 @@ pub async fn down(pool: &PgPool, steps: u32) -> Result<(), MigrateError> {
     axa_postgres_sqlx::revert(pool, &MIGRATOR, steps).await
 }
 
+/// The rules that rows stored before them do not keep, as `table: rule` (FND-106). New and changed rows keep them. Once
+/// the old rows are put right, `ALTER TABLE … VALIDATE CONSTRAINT …` settles it.
+///
+/// # Errors
+///
+/// Fails on a database error.
+pub async fn unkept_rules(pool: &PgPool) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT conrelid::regclass || ': ' || conname FROM pg_constraint WHERE NOT convalidated ORDER BY 1",
+    )
+    .fetch_all(pool)
+    .await
+}
+
 /// Every migration, oldest first, with whether it has run.
 ///
 /// # Errors
@@ -86,12 +100,12 @@ mod tests {
             .iter()
             .filter(|m| !m.migration_type.is_down_migration())
             .collect();
-        assert_eq!(ups.len(), 101);
+        assert_eq!(ups.len(), 102);
         let downs = MIGRATOR
             .iter()
             .filter(|m| m.migration_type.is_down_migration())
             .count();
-        assert_eq!(downs, 95);
+        assert_eq!(downs, 96);
         assert!(ups[..6].iter().all(|m| !m.migration_type.is_reversible()));
         assert!(ups[6..].iter().all(|m| m.migration_type.is_reversible()));
     }
@@ -107,13 +121,13 @@ mod tests {
             .expect("connect to PostgreSQL");
 
         up(&pool).await.expect("apply pending migrations");
-        up_to(&pool, 20_261_223_000_101)
+        up_to(&pool, 20_261_223_000_102)
             .await
             .expect("apply through the newest migration");
         let statuses = status(&pool).await.expect("read migration status");
 
-        assert_eq!(statuses.len(), 101);
+        assert_eq!(statuses.len(), 102);
         assert!(statuses.iter().all(|migration| migration.applied));
-        assert_eq!(statuses.last().unwrap().version, 20_261_223_000_101);
+        assert_eq!(statuses.last().unwrap().version, 20_261_223_000_102);
     }
 }

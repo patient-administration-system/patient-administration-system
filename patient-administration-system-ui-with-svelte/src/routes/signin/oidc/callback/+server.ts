@@ -5,13 +5,13 @@
 import type { RequestHandler } from "./$types";
 import { error, redirect } from "@sveltejs/kit";
 import { oidcConfig, oidcOptions } from "#lib/server/config.js";
-import { OidcError, exchangeCode, verifyIdToken } from "#lib/server/oidc.js";
+import { OidcError, exchangeCode } from "#lib/server/oidc.js";
 import {
   OIDC_COOKIE,
   OIDC_COOKIE_OPTIONS,
   OIDC_TX_COOKIE,
   providerMetadata,
-  signingKeys,
+  verifiedClaims,
 } from "#lib/server/oidc-session.js";
 import { sessions } from "#lib/server/session-store-instance.js";
 import { DEFAULT_LOCALE, localizePath, normalizeLocale } from "#lib/locales.js";
@@ -53,14 +53,7 @@ export const GET: RequestHandler = async ({ url, cookies, fetch, locals }) => {
     });
     if (!tokens.id_token) throw new OidcError("id_token", "no ID token");
     const expect = { issuer: meta.issuer, audience: cfg.clientId, nonce: tx!.nonce, tenantId: cfg.tenantId };
-    let claims;
-    try {
-      claims = verifyIdToken(tokens.id_token, await signingKeys(fetch, meta), expect);
-    } catch (e) {
-      // A key may have rotated since the key set was cached: re-read once.
-      if (!(e instanceof OidcError) || e.message !== "no matching signing key") throw e;
-      claims = verifyIdToken(tokens.id_token, await signingKeys(fetch, meta, true), expect);
-    }
+    const claims = await verifiedClaims(fetch, meta, tokens.id_token, expect);
     session = await sessions().createSession({
       accessToken: tokens.access_token,
       refreshToken: tokens.refresh_token,

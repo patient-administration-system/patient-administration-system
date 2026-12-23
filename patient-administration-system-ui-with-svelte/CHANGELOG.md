@@ -15,6 +15,10 @@
 - A dark theme for staff and patients (NFR-30, UI-4). With no choice made, the page follows the browser's light or dark setting, from the first paint and when it changes. A theme menu on every page offers Follow this device, Light and Dark; the choice is kept in a `theme` cookie for a year, outlives signing out, and works with no script. Every route passes the axe audit in both. The four strings are first drafts in every locale but English.
 
 ### Fixed
+- The schedule and the calendar say in words that a visit was cancelled, missed or completed (FND-36), and a patient search that stops short says so (FND-38).
+- The home page's rides and the patient's messages show the clinic's time, not the server's (FND-39). The lint refuses a date formatted without a zone.
+- A fault at the identity provider no longer signs people out (NFR-50, FND-40). Only a refusal ends a session. A session is refreshed once at a time, across replicas, and using a page no longer writes its tokens back.
+- A role taken away at the identity provider is gone at the next refresh, not at the next sign-in (NFR-50, FND-41).
 - Escape closes the language menu and returns the focus to its heading. A keyboard user who opened it used to have to pass every language to get out. Found by the new keyboard tests of the header menus (`signed-in-keyboard.spec.ts`).
 - A page loads only its own language: English, the fallback, is in the bundle, and the page's language is loaded before it renders (on the server by the request hook, in the browser by the root layout's load). All ten catalogues used to ship in one chunk, about 70 KB gzipped, and the privacy page's text pushed it past the 50 KB budget, failing CI's UI job since f344feb.
 - Signing out with `OIDC_END_SESSION=true` left the person on the page looking signed in, though the session had ended: the CSP's `form-action 'self'` blocked the redirect to the identity provider, and the provider refused the localised return address. The provider's origin is now allowed in `form-action`, and the return address is the bare `/signin`, which a deployment registers once.

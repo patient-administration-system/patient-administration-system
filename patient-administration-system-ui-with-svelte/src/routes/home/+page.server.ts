@@ -1,6 +1,7 @@
 import type { PageServerLoad } from "./$types";
 import { requireStaff } from "#lib/server/guard.js";
 import { navFor } from "#lib/access.js";
+import { requireClinicTimeZone } from "#lib/server/config.js";
 import { openSuspicions, transportNotBooked } from "#lib/server/pas.js";
 import { fromPas, signedInFetch } from "#lib/server/route.js";
 
@@ -20,6 +21,8 @@ export const load: PageServerLoad = async ({ locals, fetch }) => {
   const past = first.rows.filter((s) => s.target_status === "past").length;
   return {
     tiles,
+    // A ride's time is the clinic's (FND-39). With no ride no time is shown, and the zone is not needed (NFR-41).
+    timeZone: rides.rows.length > 0 ? requireClinicTimeZone() : "UTC",
     past,
     pastIsMore: first.next !== null && past === first.rows.length,
     rides: rides.rows,

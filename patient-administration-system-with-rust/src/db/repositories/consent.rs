@@ -70,41 +70,21 @@ impl ConsentRepository {
 // --- conversion helpers ---
 
 pub(crate) fn consent_type_to_str(t: ConsentType) -> &'static str {
-    match t {
-        ConsentType::DataProcessing => "data_processing",
-        ConsentType::DataSharing => "data_sharing",
-        ConsentType::Marketing => "marketing",
-        ConsentType::Research => "research",
-        ConsentType::EmergencyAccess => "emergency_access",
-    }
+    t.as_str()
 }
 
 pub(crate) fn consent_type_from_str(s: &str) -> Result<ConsentType> {
-    match s {
-        "data_processing" => Ok(ConsentType::DataProcessing),
-        "data_sharing" => Ok(ConsentType::DataSharing),
-        "marketing" => Ok(ConsentType::Marketing),
-        "research" => Ok(ConsentType::Research),
-        "emergency_access" => Ok(ConsentType::EmergencyAccess),
-        other => Err(Error::internal(format!("unknown consent type: {other}"))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown consent type: {s}")))
 }
 
 pub(crate) fn consent_status_to_str(s: ConsentStatus) -> &'static str {
-    match s {
-        ConsentStatus::Active => "active",
-        ConsentStatus::Revoked => "revoked",
-        ConsentStatus::Expired => "expired",
-    }
+    s.as_str()
 }
 
 pub(crate) fn consent_status_from_str(s: &str) -> Result<ConsentStatus> {
-    match s {
-        "active" => Ok(ConsentStatus::Active),
-        "revoked" => Ok(ConsentStatus::Revoked),
-        "expired" => Ok(ConsentStatus::Expired),
-        other => Err(Error::internal(format!("unknown consent status: {other}"))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown consent status: {s}")))
 }
 
 fn to_row(c: &Consent) -> consent::Model {

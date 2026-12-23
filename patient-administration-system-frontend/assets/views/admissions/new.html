@@ -21,6 +21,8 @@
 
   {% if beds | length == 0 %}
     <div class="alert" role="status">No available beds — every bed is currently occupied, reserved, cleaning, or out of service.</div>
+  {% elif patients_unreachable %}
+    {% include "patients/_unreachable.html" %}
   {% elif patients | length == 0 %}
     <div class="alert" role="status">No patients yet — create one via <code class="code">POST /api/patients</code> on the PAS Axum server.</div>
   {% else %}

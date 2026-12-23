@@ -101,13 +101,13 @@ impl RecurrenceRule {
     }
 }
 
-/// Status of an appointment series. Individual occurrence statuses live
-/// on the [`Appointment`](crate::models::appointment::Appointment) rows themselves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SeriesStatus {
-    Active,
-    Cancelled,
+crate::string_enum! {
+    /// Status of an appointment series. Individual occurrence statuses live
+    /// on the [`Appointment`](crate::models::appointment::Appointment) rows themselves.
+    pub enum SeriesStatus {
+        Active = "active",
+        Cancelled = "cancelled",
+    }
 }
 
 /// The series record. A series row plus N appointment rows are written

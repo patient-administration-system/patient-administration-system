@@ -535,7 +535,11 @@ pub async fn merge(
                 target_id: r.person_id,
             };
             if let Err(e) = crate::api::rest::upstream_proxy::apply_person_merge(
-                &state.db, event_id, "hl7_a40", &outcome, &r.audit,
+                &state.db,
+                event_id,
+                crate::api::rest::upstream_proxy::HL7_A40,
+                &outcome,
+                &r.audit,
             )
             .await
             {

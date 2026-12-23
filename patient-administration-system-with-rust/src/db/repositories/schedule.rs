@@ -11,11 +11,12 @@ use crate::{Error, Result};
 pub struct ScheduleRepository;
 
 /// String constants used for the polymorphic `owner_kind` column.
-pub(crate) mod owner_kind {
+pub mod owner_kind {
     pub const PRACTITIONER: &str = "practitioner";
     pub const BED: &str = "bed";
     pub const ROOM: &str = "room";
     pub const EQUIPMENT: &str = "equipment";
+    pub const NAMES: [&str; 4] = [PRACTITIONER, BED, ROOM, EQUIPMENT];
 }
 
 impl ScheduleRepository {
@@ -88,8 +89,19 @@ impl ScheduleRepository {
     /// column — invariant §5.3 restricts soft delete to patients,
     /// encounters, and appointments. Returns `Error::NotFound` when
     /// the row is missing. Used by `DELETE /fhir/Schedule/{id}`
-    /// (v0.21).
+    /// (v0.21). A schedule that has slots stays: they would belong to nothing (FND-106).
     pub async fn delete<C: Conn>(conn: &C, id: Uuid) -> Result<()> {
+        let slots = conn
+            .one(Stmt::new(
+                "SELECT 1 AS one FROM slots WHERE schedule_id = $1 LIMIT 1",
+                [id.into()],
+            ))
+            .await?;
+        if slots.is_some() {
+            return Err(Error::conflict(format!(
+                "schedule {id} has slots; delete them first, or make the schedule inactive"
+            )));
+        }
         let r = conn
             .run(Stmt::new(
                 "DELETE FROM schedules WHERE id = $1",

@@ -56,6 +56,12 @@ fn event_id_of(body: &MergeWebhookBody) -> Uuid {
     })
 }
 
+/// Where a merge can come from, as `upstream_inbox.source` keeps it (QUAL-28).
+pub const MERGE_SOURCES: [&str; 3] = [PERSON_SERVICE, WORKER_SERVICE, HL7_A40];
+pub(crate) const PERSON_SERVICE: &str = "person_service";
+pub(crate) const WORKER_SERVICE: &str = "worker_service";
+pub(crate) const HL7_A40: &str = "hl7_a40";
+
 async fn record_inbox_tx(
     txn: &crate::db::sql::Txn,
     event_id: Uuid,
@@ -537,8 +543,7 @@ pub async fn person_merged_webhook(
         target_id: body.target_id,
     };
     let applied =
-        match apply_person_merge(&state.db, event_id, "person_service", &outcome, &audit_ctx).await
-        {
+        match apply_person_merge(&state.db, event_id, PERSON_SERVICE, &outcome, &audit_ctx).await {
             Ok(b) => b,
             Err(e) => return error_to_response(e),
         };
@@ -602,8 +607,7 @@ pub async fn worker_merged_webhook(
         target_id: body.target_id,
     };
     let applied =
-        match apply_worker_merge(&state.db, event_id, "worker_service", &outcome, &audit_ctx).await
-        {
+        match apply_worker_merge(&state.db, event_id, WORKER_SERVICE, &outcome, &audit_ctx).await {
             Ok(b) => b,
             Err(e) => return error_to_response(e),
         };

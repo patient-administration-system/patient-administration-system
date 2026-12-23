@@ -1,6 +1,7 @@
 import type { PageServerLoad } from "./$types";
 import { requireProofedPatient } from "#lib/server/guard.js";
 import { isCursor, portalMessages } from "#lib/server/pas.js";
+import { requireClinicTimeZone } from "#lib/server/config.js";
 import { fromPas, signedInFetch } from "#lib/server/route.js";
 
 // Portal messages are the secure channel: SMS and email only say "you have a message"
@@ -12,5 +13,5 @@ export const load: PageServerLoad = async ({ locals, fetch, url }) => {
   const page = await fromPas(portalMessages(signedInFetch(fetch, locals), personId, isCursor(older) ? older : null), {
     notFound: true,
   });
-  return { messages: page.rows, olderCursor: page.next };
+  return { timeZone: requireClinicTimeZone(), messages: page.rows, olderCursor: page.next };
 };

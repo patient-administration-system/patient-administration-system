@@ -41,6 +41,7 @@
 //! [lily]: https://github.com/LilyDesignSystem/lily
 
 pub mod app;
+pub mod clinic_time;
 pub mod controllers;
 pub mod csrf;
 pub mod models;

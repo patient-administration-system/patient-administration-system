@@ -48,15 +48,15 @@ impl AppointmentStatus {
     }
 }
 
-/// Reason an appointment was cancelled.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum CancellationReason {
-    PatientRequest,
-    ProviderRequest,
-    NoShow,
-    Rescheduled,
-    Other,
+crate::string_enum! {
+    /// Reason an appointment was cancelled.
+    pub enum CancellationReason {
+        PatientRequest = "patient_request",
+        ProviderRequest = "provider_request",
+        NoShow = "no_show",
+        Rescheduled = "rescheduled",
+        Other = "other",
+    }
 }
 
 /// How the appointment is held (CAP-14).

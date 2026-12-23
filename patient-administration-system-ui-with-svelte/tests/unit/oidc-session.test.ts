@@ -1,5 +1,6 @@
 // @vitest-environment node
 // Sessions and login transactions in memory, token refresh, and the provider caches (QUAL-19).
+import { createSign, generateKeyPairSync } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   OidcStore,
@@ -165,6 +166,71 @@ describe("accessTokenFor", () => {
     const f = vi.fn(async () => new Response("{}", { status: 400 })) as unknown as typeof fetch;
     await expect(accessTokenFor(store, refused, deps(f))).resolves.toBeNull();
     expect(mem.get(refused.id)).toBeNull();
+  });
+
+  // FND-40: a fault at the provider is not a refusal.
+  it("keeps the session through a fault, and asks again at the next request", async () => {
+    const s = mem.createSession({ ...NEW, expiresInSeconds: 20 });
+    let up = false;
+    const f = vi.fn(async () =>
+      up ? new Response(JSON.stringify({ access_token: "at2" })) : new Response("", { status: 503 }),
+    ) as unknown as typeof fetch;
+    await expect(accessTokenFor(store, s, deps(f)), "its token is still good").resolves.toBe("at");
+    clock.t += 20_000;
+    await expect(accessTokenFor(store, s, deps(f)), "and now it has run out").rejects.toMatchObject({
+      code: "token_endpoint",
+    });
+    expect(mem.get(s.id)).not.toBeNull();
+    up = true;
+    await expect(accessTokenFor(store, s, deps(f))).resolves.toBe("at2");
+  });
+
+  it("refreshes once for ten requests at the same time", async () => {
+    const s = mem.createSession({ ...NEW, expiresInSeconds: 20 });
+    const f = vi.fn(
+      async () => new Response(JSON.stringify({ access_token: "at2", refresh_token: "rt2" })),
+    ) as unknown as typeof fetch;
+    const tokens = await Promise.all(Array.from({ length: 10 }, () => accessTokenFor(store, s, deps(f))));
+    expect(new Set(tokens)).toEqual(new Set(["at2"]));
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+// FND-41: the roles are the ones the provider names now, not at sign-in.
+describe("roles at a refresh", () => {
+  const KEYS = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const JWK = { ...KEYS.publicKey.export({ format: "jwk" }), kid: "k1", use: "sig" };
+  const { clock, store: mem } = clocked();
+  const store = new MemorySessionStore(mem);
+  const idToken = (claims: Record<string, unknown>) => {
+    const part = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    const signed = `${part({ alg: "RS256", kid: "k1" })}.${part({ iss: META.issuer, aud: "c", sub: "kc-1", exp: clock.t / 1000 + 300, ...claims })}`;
+    return `${signed}.${createSign("RSA-SHA256").update(signed).sign(KEYS.privateKey).toString("base64url")}`;
+  };
+  const refreshedWith = async (token: string) => {
+    resetOidcCaches();
+    const s = mem.createSession({ ...NEW, expiresInSeconds: 0 });
+    const f = vi.fn(async (url: string) =>
+      Response.json(url === META.jwks_uri ? { keys: [JWK] } : { access_token: "at2", id_token: token }),
+    ) as unknown as typeof fetch;
+    const got = await accessTokenFor(store, s, { fetchFn: f, cfg: CFG, meta: META, now: () => clock.t });
+    return { got, roles: s.user.roles, stored: mem.get(s.id) };
+  };
+
+  it("drop a role that was taken away", async () => {
+    const { got, roles, stored } = await refreshedWith(idToken({ realm_access: { roles: ["patient"] } }));
+    expect(got).toBe("at2");
+    expect(roles).toEqual(["patient"]);
+    expect(stored?.user.roles).toEqual(["patient"]);
+  });
+
+  it("end the session when the answer is about somebody else, or is not signed by the provider", async () => {
+    const good = idToken({});
+    for (const bad of [idToken({ sub: "kc-2" }), good.slice(0, -8) + "AAAAAAAA", "not a token"]) {
+      const { got, stored } = await refreshedWith(bad);
+      expect(got).toBeNull();
+      expect(stored).toBeNull();
+    }
   });
 });
 

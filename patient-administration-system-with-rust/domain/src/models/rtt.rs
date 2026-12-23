@@ -4,12 +4,12 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RTTStatus {
-    Active,
-    Paused,
-    Stopped,
+crate::string_enum! {
+    pub enum RTTStatus {
+        Active = "active",
+        Paused = "paused",
+        Stopped = "stopped",
+    }
 }
 
 impl RTTStatus {
@@ -45,13 +45,13 @@ impl RTTStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RTTEventKind {
-    Started,
-    Paused,
-    Resumed,
-    Stopped,
+crate::string_enum! {
+    pub enum RTTEventKind {
+        Started = "started",
+        Paused = "paused",
+        Resumed = "resumed",
+        Stopped = "stopped",
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]

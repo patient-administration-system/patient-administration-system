@@ -7,6 +7,7 @@ import {
   appointmentGantt,
   ganttRange,
   scheduleWindow,
+  shownIn,
   patientRows,
   personName,
   statusKey,
@@ -46,7 +47,7 @@ describe("appointmentEvents", () => {
   it("marks fulfilled as done and falls back to a generic title", () => {
     const [e] = appointmentEvents([appt("a", "2026-10-20T09:30:00Z", "fulfilled")], en);
     expect(e?.done).toBe(true);
-    expect(e?.title).toBe("09:30 Appointment");
+    expect(e?.title).toBe("09:30 Appointment – Completed");
   });
   it("formats dates and times in the configured clinic time zone across DST and midnight", () => {
     const [summer] = appointmentEvents(
@@ -105,7 +106,28 @@ describe("statusKey", () => {
   });
 });
 
+describe("shownIn", () => {
+  it("shows an instant on the clinic's clock, whatever the server's is (FND-39)", () => {
+    expect(shownIn("Europe/London", "en-GB", "2026-07-15T08:30:00Z")).toBe("15 Jul 2026, 09:30");
+    expect(shownIn("Europe/London", "en-GB", "2026-07-15T23:30:00Z", "date")).toBe("16 Jul 2026");
+  });
+});
+
 describe("appointmentGantt", () => {
+  it("says in words that a visit was cancelled or missed, and nothing for one that is booked (FND-36)", () => {
+    const at = "2026-10-20T09:00:00Z";
+    const labels = (translate: typeof en) =>
+      appointmentGantt([appt("a", at, "booked"), appt("b", at, "cancelled"), appt("c", at, "no_show")], translate)
+        .filter((x) => x.parentId)
+        .map((x) => x.label);
+    expect(labels(en)).toEqual([
+      "09:00 Appointment",
+      "09:00 Appointment – Cancelled",
+      "09:00 Appointment – Did not attend",
+    ]);
+    expect(labels(cy)[1]).toBe(`09:00 Apwyntiad – ${cy("status.cancelled")}`);
+  });
+
   it("groups appointments under one parent per day, in time order", () => {
     const tasks = appointmentGantt(
       [appt("b", "2026-10-20T11:00:00Z"), appt("a", "2026-10-20T09:00:00Z"), appt("c", "2026-10-21T09:00:00Z")],

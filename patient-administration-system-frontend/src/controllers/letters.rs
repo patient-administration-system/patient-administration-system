@@ -42,7 +42,9 @@ pub async fn new_form(
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "templates": templates,
-            "patients": patients,
+            "patients_unreachable": patients.is_none(),
+            // RCA-DECL-1: a list that could not be read is shown as such, by `patients_unreachable`.
+            "patients": patients.unwrap_or(Vec::new()),
             "patients_limit": PICKER_PATIENTS,
             "csrf_token": csrf_token,
             "error": serde_json::Value::Null,
@@ -123,7 +125,9 @@ pub async fn submit(
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "templates": templates,
-            "patients": patients,
+            "patients_unreachable": patients.is_none(),
+            // RCA-DECL-1: a list that could not be read is shown as such, by `patients_unreachable`.
+            "patients": patients.unwrap_or(Vec::new()),
             "patients_limit": PICKER_PATIENTS,
             "csrf_token": csrf_token,
             "error": error,

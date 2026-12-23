@@ -13,7 +13,9 @@ import {
   discover,
   randomToken,
   refreshTokens,
+  verifyIdToken,
   type IdTokenClaims,
+  type IdTokenExpectation,
   type Jwk,
   type OidcConfig,
   type ProviderMetadata,
@@ -97,13 +99,18 @@ export function buildSession(p: NewSession, t: number): OidcSession {
     accessExpiresAt: t + (p.expiresInSeconds ?? 300) * 1000,
     expiresAt: t + p.sessionSeconds * 1000,
     lastSeenAt: t,
-    user: {
-      sub: p.claims.sub,
-      name: displayName(p.claims),
-      email: p.claims.email,
-      roles: rolesOf(p.claims),
-      personId: typeof p.claims.person_id === "string" ? p.claims.person_id : undefined,
-    },
+    user: userOf(p.claims),
+  };
+}
+
+/** The person a set of ID-token claims describes. */
+function userOf(claims: IdTokenClaims): OidcSession["user"] {
+  return {
+    sub: claims.sub,
+    name: displayName(claims),
+    email: claims.email,
+    roles: rolesOf(claims),
+    personId: typeof claims.person_id === "string" ? claims.person_id : undefined,
   };
 }
 
@@ -184,6 +191,11 @@ export class OidcStore {
     return s;
   }
 
+  /** The session as stored, without marking it used. */
+  read(id: string): OidcSession | null {
+    return this.sessions.get(id) ?? null;
+  }
+
   delete(id: string | null | undefined): void {
     if (id) this.sessions.delete(id);
   }
@@ -199,38 +211,131 @@ export const oidcStore = new OidcStore();
 /** Refresh a little before the access token expires. */
 export const REFRESH_MARGIN_MS = 30_000;
 
+/** Refreshes in flight in this process, by session: whoever comes second waits for the first one's answer. */
+const refreshing = new Map<string, Promise<string | null>>();
+
+interface RefreshDeps {
+  fetchFn: FetchFn;
+  cfg: OidcConfig;
+  meta: ProviderMetadata;
+  now?: () => number;
+  /** Waits before asking the store again whether another replica has finished. */
+  wait?: (ms: number) => Promise<void>;
+}
+
 /**
- * A usable access token for the session, refreshing it when it is about to
- * expire. A session that cannot be refreshed is ended and `null` is returned,
- * so the caller treats the person as signed out.
+ * A usable access token for the session, refreshing it when it is about to expire.
+ *
+ * `null` when the provider refused the refresh, or there is nothing to refresh with: the session is ended and the
+ * person is signed out. A fault at the provider is not a refusal (FND-40): the session stays, and the token it has is
+ * returned while that is still good; after that {@link OidcError} is thrown, and the next request tries again.
+ *
+ * One refresh runs at a time for each session, in this process and, with a shared store, in all of them.
  */
 export async function accessTokenFor(
   store: SessionStore,
   session: OidcSession,
-  deps: {
-    fetchFn: FetchFn;
-    cfg: OidcConfig;
-    meta: ProviderMetadata;
-    now?: () => number;
-  },
+  deps: RefreshDeps,
 ): Promise<string | null> {
-  const now = (deps.now ?? Date.now)();
-  if (session.accessExpiresAt - REFRESH_MARGIN_MS > now) return session.accessToken;
-  if (!session.refreshToken) {
-    await store.delete(session.id);
-    return null;
+  const now = deps.now ?? Date.now;
+  if (session.accessExpiresAt - REFRESH_MARGIN_MS > now()) return session.accessToken;
+  let running = refreshing.get(session.id);
+  if (!running) {
+    running = refreshOnce(store, session, deps, now).finally(() => refreshing.delete(session.id));
+    refreshing.set(session.id, running);
   }
   try {
-    const t = await refreshTokens(deps.fetchFn, deps.meta, deps.cfg, session.refreshToken);
-    session.accessToken = t.access_token;
-    if (t.refresh_token) session.refreshToken = t.refresh_token;
-    session.accessExpiresAt = now + (t.expires_in ?? 300) * 1000;
-    // A shared store holds its own copy: write the refreshed tokens back.
-    await store.save(session);
-    return session.accessToken;
-  } catch {
-    await store.delete(session.id);
-    return null;
+    const token = await running;
+    if (token !== null) await adopt(store, session);
+    return token;
+  } catch (e) {
+    if (session.accessExpiresAt > now()) return session.accessToken;
+    throw e;
+  }
+}
+
+/** Take what a refresh stored into this request's own copy of the session. */
+async function adopt(store: SessionStore, session: OidcSession): Promise<void> {
+  const stored = await store.read(session.id);
+  if (stored && stored !== session) Object.assign(session, stored, { lastSeenAt: session.lastSeenAt });
+}
+
+const WAIT_MS = 100;
+/** How long one refresh may hold the session's lock in a shared store. */
+export const REFRESH_LOCK_MS = 10_000;
+
+async function refreshOnce(
+  store: SessionStore,
+  session: OidcSession,
+  deps: RefreshDeps,
+  now: () => number,
+): Promise<string | null> {
+  const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  for (let waited = 0; !(await store.lockRefresh(session.id)); waited += WAIT_MS) {
+    // Another replica is refreshing. Its answer is in the store when it is done.
+    if (waited >= REFRESH_LOCK_MS) throw new OidcError("token_endpoint", "another refresh did not finish");
+    await wait(WAIT_MS);
+  }
+  try {
+    const current = await store.read(session.id);
+    if (!current) return null; // signed out meanwhile
+    if (current.accessExpiresAt - REFRESH_MARGIN_MS > now()) return current.accessToken;
+    if (!current.refreshToken) {
+      await store.delete(current.id);
+      return null;
+    }
+    try {
+      const t = await refreshTokens(deps.fetchFn, deps.meta, deps.cfg, current.refreshToken);
+      const user = t.id_token ? await userFrom(t.id_token, current, deps) : current.user;
+      Object.assign(current, {
+        accessToken: t.access_token,
+        refreshToken: t.refresh_token ?? current.refreshToken,
+        idToken: t.id_token ?? current.idToken,
+        accessExpiresAt: now() + (t.expires_in ?? 300) * 1000,
+        user,
+      });
+    } catch (e) {
+      // Refused, or an answer about somebody else or that nobody signed: the session ends. Anything else is a fault.
+      if (!(e instanceof OidcError) || (e.code !== "refused" && e.code !== "id_token")) throw e;
+      await store.delete(current.id);
+      return null;
+    }
+    await store.save(current);
+    return current.accessToken;
+  } finally {
+    await store.unlockRefresh(session.id);
+  }
+}
+
+/**
+ * The person as the provider describes them now, from the ID token that came with a refresh, so that a role taken away
+ * is gone at the next refresh and not at the next sign-in (FND-41). A provider that sends no ID token with a refresh
+ * leaves the roles as they were at sign-in; the API still goes by the access token.
+ */
+async function userFrom(idToken: string, session: OidcSession, deps: RefreshDeps): Promise<OidcSession["user"]> {
+  const claims = await verifiedClaims(deps.fetchFn, deps.meta, idToken, {
+    issuer: deps.meta.issuer,
+    audience: deps.cfg.clientId,
+    nonce: null,
+    tenantId: deps.cfg.tenantId,
+    ...(deps.now ? { now: Math.floor(deps.now() / 1000) } : {}),
+  });
+  if (claims.sub !== session.user.sub) throw new OidcError("id_token", "the refresh is for somebody else");
+  return userOf(claims);
+}
+
+/** The claims of an ID token that verifies. A key may have rotated since the key set was cached: it is re-read once. */
+export async function verifiedClaims(
+  fetchFn: FetchFn,
+  meta: ProviderMetadata,
+  idToken: string,
+  expect: IdTokenExpectation,
+): Promise<IdTokenClaims> {
+  try {
+    return verifyIdToken(idToken, await signingKeys(fetchFn, meta), expect);
+  } catch (e) {
+    if (!(e instanceof OidcError) || e.message !== "no matching signing key") throw e;
+    return verifyIdToken(idToken, await signingKeys(fetchFn, meta, true), expect);
   }
 }
 

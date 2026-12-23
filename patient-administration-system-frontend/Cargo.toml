@@ -44,7 +44,8 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 
 # Utilities.
 uuid = { version = "1.29", features = ["v4", "serde"] }
-jiff = { version = "1", features = ["serde"] }
+# The time zone rules are in the binary, as in the PAS, so that an image with none installed still knows the clinic's.
+jiff = { version = "1", features = ["serde", "tzdb-bundle-always"] }
 jiff-sqlx = { version = "1", features = ["postgres", "serde"] }
 thiserror = "2.0"
 # A warning when a dashboard panel cannot read the database.

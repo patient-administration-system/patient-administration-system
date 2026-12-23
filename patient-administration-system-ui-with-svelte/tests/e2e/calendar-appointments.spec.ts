@@ -46,6 +46,19 @@ test("the agenda still lists an appointment with its fields", async ({ page }) =
   await expect(page.getByText("Reasonable adjustments")).toHaveCount(1);
 });
 
+test("the schedule and the agenda say in words that a visit was cancelled or missed (FND-36)", async ({ page }) => {
+  await keycloakLogin(page, "admin");
+  await page.goto("/en-001/schedule");
+  const chart = page.locator(".chart-scroll");
+  await expect(chart).toContainText("Hip review – Cancelled");
+  await expect(chart).toContainText("Eye test – Did not attend");
+  await expect(chart).not.toContainText("Knee review –");
+  await page.goto("/en-001/appointments");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Agenda" }).click();
+  await expect(page.getByText("Hip review – Cancelled").first()).toBeVisible();
+});
+
 test("the schedule still renders the 28-day grid when empty", async ({ page, request }) => {
   const mockOrigin = `http://127.0.0.1:${process.env.MOCK_PORT ?? 4181}`;
   await keycloakLogin(page, "admin");

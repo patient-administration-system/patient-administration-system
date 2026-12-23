@@ -36,6 +36,10 @@ test("each page with a cut list says so, and how many it shows", async ({ page, 
   await page.goto(`/en-001/history?patient=${PATIENT}`);
   await expect(page.getByTestId("list-cut")).toHaveText(text);
 
+  // A person not found in a list that was cut short may still be registered (FND-38).
+  await page.goto("/en-001/patients?q=smith");
+  await expect(page.getByTestId("list-cut")).toHaveText(text);
+
   // Once for the service and ward tables, and once for the open alerts.
   await page.goto("/en-001/tolerances");
   await expect(page.getByTestId("list-cut")).toHaveCount(2);

@@ -42,13 +42,13 @@ impl Schedule {
     }
 }
 
-/// The status of a slot in a schedule.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SlotStatus {
-    Free,
-    Busy,
-    BlockedOut,
+crate::string_enum! {
+    /// The status of a slot in a schedule.
+    pub enum SlotStatus {
+        Free = "free",
+        Busy = "busy",
+        BlockedOut = "blocked_out",
+    }
 }
 
 impl SlotStatus {

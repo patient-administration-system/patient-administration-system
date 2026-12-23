@@ -85,18 +85,12 @@ impl AppointmentSeriesRepository {
 // --- conversions ---
 
 fn series_status_to_str(s: SeriesStatus) -> &'static str {
-    match s {
-        SeriesStatus::Active => "active",
-        SeriesStatus::Cancelled => "cancelled",
-    }
+    s.as_str()
 }
 
 fn series_status_from_str(s: &str) -> Result<SeriesStatus> {
-    match s {
-        "active" => Ok(SeriesStatus::Active),
-        "cancelled" => Ok(SeriesStatus::Cancelled),
-        other => Err(Error::internal(format!("unknown series status: {other}"))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown series status: {s}")))
 }
 
 fn to_row(s: &AppointmentSeries) -> Result<appointment_series::Model> {

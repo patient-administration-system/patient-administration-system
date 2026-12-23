@@ -18,6 +18,7 @@ use axum_extra::extract::cookie::CookieJar;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::clinic_time::Clock;
 use crate::csrf;
 use crate::models::{
     patient::{PICKER_PATIENTS, list_active_patients},
@@ -75,8 +76,7 @@ pub async fn submit(
             Some(serde_json::json!({
                 "appointment_id": out.id,
                 "person_id": out.person_id,
-                "start": out.start_datetime,
-                "end": out.end_datetime,
+                "when": Clock::of_the_clinic().span(out.start_datetime, out.end_datetime),
                 "status": out.status,
             })),
         ),
@@ -94,9 +94,10 @@ async fn render_form(
     result: Option<serde_json::Value>,
 ) -> Result<Response> {
     let schedules = list_active_schedules(&ctx.db).await.map_err(Error::wrap)?;
+    let clock = Clock::of_the_clinic();
     let mut labeled: Vec<LabeledSlot> = Vec::new();
     for s in &schedules {
-        let slots = list_free_slots(&ctx.db, s.id, SLOT_HORIZON_DAYS)
+        let slots = list_free_slots(&ctx.db, s.id, SLOT_HORIZON_DAYS, &clock)
             .await
             .map_err(Error::wrap)?;
         for slot in slots {
@@ -112,7 +113,10 @@ async fn render_form(
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "slots": labeled,
-            "patients": patients,
+            "time_zone": clock.name,
+            "patients_unreachable": patients.is_none(),
+            // RCA-DECL-1: a list that could not be read is shown as such, by `patients_unreachable`.
+            "patients": patients.unwrap_or(Vec::new()),
             "patients_limit": PICKER_PATIENTS,
             "horizon_days": SLOT_HORIZON_DAYS,
             "csrf_token": csrf_token,

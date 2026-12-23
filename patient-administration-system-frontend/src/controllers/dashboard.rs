@@ -8,6 +8,7 @@
 //! A panel that cannot read the database says so (`*_unreachable`), and logs a warning, rather than showing
 //! a zero or an empty table: "0 unpublished" and "no wards" read as all clear while the database is down.
 
+use crate::clinic_time::Clock;
 use crate::tpl::json;
 use crate::views::Views;
 use axa::prelude::*;
@@ -53,6 +54,7 @@ pub async fn index(
     Extension(v): Extension<Views>,
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
+    let clock = Clock::of_the_clinic();
     // At once, so that a database that does not answer costs one connect timeout, not three.
     let (wards, unpublished, audit) =
         tokio::join!(load_wards(&ctx), load_unpublished(&ctx), load_audit(&ctx));
@@ -61,7 +63,8 @@ pub async fn index(
         "dashboard/index.html",
         json!({
             "version": env!("CARGO_PKG_VERSION"),
-            "rendered_at": jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M:%S UTC").to_string(),
+            "rendered_at": format!("{} {}", clock.to_the_second(jiff::Timestamp::now()), clock.name),
+            "time_zone": clock.name,
             "refresh_seconds": REFRESH_SECONDS,
             "wards_unreachable": wards.is_none(),
             // RCA-DECL-1: an unreachable source is shown as empty, and `*_unreachable` says so on the page.
@@ -109,7 +112,12 @@ pub async fn audit_fragment(
     let audit = load_audit(&ctx).await;
     v.render(
         "dashboard/_audit.html",
-        json!({ "audit_unreachable": audit.is_none(), "audit": audit.unwrap_or(Vec::new()) }),
+        json!({
+            "audit_unreachable": audit.is_none(),
+            // RCA-DECL-1: an unreachable source is shown as empty, and `audit_unreachable` says so on the page.
+            "audit": audit.unwrap_or(Vec::new()),
+            "time_zone": Clock::of_the_clinic().name,
+        }),
     )
 }
 
@@ -170,10 +178,11 @@ async fn load_wards(ctx: &AppContext) -> Option<Vec<WardRow>> {
 
 async fn load_audit(ctx: &AppContext) -> Option<Vec<AuditRow>> {
     let rows = unreachable("audit", list_recent_audit(&ctx.db, 10).await)?;
+    let clock = Clock::of_the_clinic();
     let rows = rows
         .into_iter()
         .map(|m| AuditRow {
-            at_short: m.at.to_jiff().strftime("%Y-%m-%d %H:%M:%S").to_string(),
+            at_short: clock.to_the_second(m.at.to_jiff()),
             entity_type: m.entity_type,
             action: m.action,
             user_id: m.user_id,

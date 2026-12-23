@@ -71,7 +71,7 @@ async fn first_contact_is_recorded_once_and_the_report_and_queue_describe_it() {
     )
     .await;
     let untriaged = encounter(&state.db, "emergency", "arrived", base).await;
-    let outpatient = encounter(&state.db, "ambulatory", "arrived", base).await;
+    let outpatient = encounter(&state.db, "outpatient", "arrived", base).await;
     for e in [within, past, waiting] {
         triage(&svc, e, "very_urgent", base).await;
     }

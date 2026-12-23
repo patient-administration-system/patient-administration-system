@@ -273,45 +273,21 @@ impl LetterRepository {
 // --- conversion helpers ---
 
 pub(crate) fn delivery_channel_to_str(c: DeliveryChannel) -> &'static str {
-    match c {
-        DeliveryChannel::Print => "print",
-        DeliveryChannel::Email => "email",
-        DeliveryChannel::Sms => "sms",
-        DeliveryChannel::AppleMessages => "apple_messages",
-        DeliveryChannel::WhatsApp => "whatsapp",
-        DeliveryChannel::Portal => "portal",
-    }
+    c.as_str()
 }
 
 pub(crate) fn delivery_channel_from_str(s: &str) -> Result<DeliveryChannel> {
-    match s {
-        "print" => Ok(DeliveryChannel::Print),
-        "email" => Ok(DeliveryChannel::Email),
-        "sms" => Ok(DeliveryChannel::Sms),
-        "apple_messages" => Ok(DeliveryChannel::AppleMessages),
-        "whatsapp" => Ok(DeliveryChannel::WhatsApp),
-        "portal" => Ok(DeliveryChannel::Portal),
-        other => Err(Error::internal(format!(
-            "unknown delivery channel: {other}"
-        ))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown delivery channel: {s}")))
 }
 
 pub(crate) fn letter_status_to_str(s: LetterStatus) -> &'static str {
-    match s {
-        LetterStatus::Pending => "pending",
-        LetterStatus::Sent => "sent",
-        LetterStatus::Failed => "failed",
-    }
+    s.as_str()
 }
 
 pub(crate) fn letter_status_from_str(s: &str) -> Result<LetterStatus> {
-    match s {
-        "pending" => Ok(LetterStatus::Pending),
-        "sent" => Ok(LetterStatus::Sent),
-        "failed" => Ok(LetterStatus::Failed),
-        other => Err(Error::internal(format!("unknown letter status: {other}"))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown letter status: {s}")))
 }
 
 fn template_to_row(t: &LetterTemplate) -> Result<letter_template::Model> {

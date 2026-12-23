@@ -158,7 +158,9 @@ const paged = <T>(data: T, url?: URL) => {
 };
 const STAMP = "2026-10-01T00:00:00Z";
 const appointment = (
-  a: Pick<S["Appointment"], "id" | "start_datetime" | "end_datetime"> & { reason: string | null },
+  a: Pick<S["Appointment"], "id" | "start_datetime" | "end_datetime"> & { reason: string | null } & Partial<
+      Pick<S["Appointment"], "status">
+    >,
 ): S["Appointment"] => ({ person_id: PATIENT, status: "booked", created_at: STAMP, updated_at: STAMP, ...a });
 const linkOutcome = (status: S["LinkStatus"], extra: Partial<S["LinkOutcome"]> = {}): S["LinkOutcome"] => ({
   status,
@@ -461,8 +463,9 @@ http
                   status: "sent",
                   rendered_subject: "Your appointment letter",
                   rendered_body: "Please bring your medication list.",
-                  created_at: "2026-10-18T09:00:00Z",
-                  updated_at: "2026-10-18T09:00:00Z",
+                  // Half past midnight on the 16th by the clinic's clock (FND-39).
+                  created_at: "2026-07-15T23:30:00Z",
+                  updated_at: "2026-07-15T23:30:00Z",
                 },
               ]
             : [],
@@ -511,7 +514,8 @@ http
     }
     if (url.pathname === "/api/appointments") {
       if (emptyAppointments) return res.end(envelope([]));
-      // Two appointments in the coming days, so the calendar and the schedule chart have content.
+      // Appointments in the coming days, so the calendar and the schedule chart have content: two booked, and one
+      // cancelled and one missed, which the pages must say in words (FND-36).
       const at = (days: number, hour: number) => {
         const d = new Date(Date.now() + days * 86_400_000);
         d.setUTCHours(hour, 0, 0, 0);
@@ -530,6 +534,20 @@ http
             start_datetime: at(3, 14),
             end_datetime: at(3, 15),
             reason: null,
+          }),
+          appointment({
+            id: "66666666-6666-4666-8666-666666666601",
+            start_datetime: at(3, 16),
+            end_datetime: at(3, 17),
+            reason: "Hip review",
+            status: "cancelled",
+          }),
+          appointment({
+            id: "66666666-6666-4666-8666-666666666602",
+            start_datetime: at(3, 17),
+            end_datetime: at(3, 18),
+            reason: "Eye test",
+            status: "no_show",
           }),
         ]),
       );
@@ -950,7 +968,8 @@ http
           booking_id: "56565656-5656-4565-8565-565656565656",
           appointment_id: "57575757-5757-4575-8575-575757575757",
           person_id: PATIENT,
-          appointment_start: "2026-12-01T09:30:00Z",
+          // In summer, so that a time in UTC shows as an hour early (FND-39).
+          appointment_start: "2027-07-14T08:30:00Z",
           status: "no_provider",
         },
         {
@@ -1117,9 +1136,7 @@ http
       );
     }
     if (url.pathname === "/api/patients") {
-      return res.end(
-        envelope([{ id: PATIENT, name: { given: ["Ada"], family: "Lovelace" }, birth_date: "1815-12-10" }]),
-      );
+      return res.end(paged([{ id: PATIENT, name: { given: ["Ada"], family: "Lovelace" }, birth_date: "1815-12-10" }]));
     }
     // FR-248: the messaging pause, one row, as the API keeps it. A reason of 1 to 500 characters is required.
     if (url.pathname === "/api/admin/messaging/pause") {

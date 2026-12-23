@@ -8,32 +8,32 @@ use jiff::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Category of consent granted by a patient.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ConsentType {
-    /// Consent for general data processing.
-    DataProcessing,
-    /// Consent for sharing data with third parties.
-    DataSharing,
-    /// Consent for marketing communications.
-    Marketing,
-    /// Consent for research use of data.
-    Research,
-    /// Consent for emergency access to data.
-    EmergencyAccess,
+crate::string_enum! {
+    /// Category of consent granted by a patient.
+    pub enum ConsentType {
+        /// Consent for general data processing.
+        DataProcessing = "data_processing",
+        /// Consent for sharing data with third parties.
+        DataSharing = "data_sharing",
+        /// Consent for marketing communications.
+        Marketing = "marketing",
+        /// Consent for research use of data.
+        Research = "research",
+        /// Consent for emergency access to data.
+        EmergencyAccess = "emergency_access",
+    }
 }
 
-/// Lifecycle state of a [`Consent`] record.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ConsentStatus {
-    /// Consent is active and may be relied upon.
-    Active,
-    /// Consent was explicitly revoked by the patient.
-    Revoked,
-    /// Consent has reached its `expiry_date`.
-    Expired,
+crate::string_enum! {
+    /// Lifecycle state of a [`Consent`] record.
+    pub enum ConsentStatus {
+        /// Consent is active and may be relied upon.
+        Active = "active",
+        /// Consent was explicitly revoked by the patient.
+        Revoked = "revoked",
+        /// Consent has reached its `expiry_date`.
+        Expired = "expired",
+    }
 }
 
 /// A consent record granted by a patient.

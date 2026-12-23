@@ -291,7 +291,16 @@ async fn the_database_refuses_a_second_active_bed_and_the_migration_names_old_du
         .id;
     const ADD: &str = "INSERT INTO bed_assignments (id, encounter_id, bed_id, assigned_at, created_at, updated_at) \
         VALUES (gen_random_uuid(), $1, $2, now(), now(), now())";
-    for (e, b) in [(enc, b2), (Uuid::new_v4(), b1)] {
+    // Another patient's encounter: a real one, so that only the bed is in the way.
+    let other = Uuid::new_v4();
+    s.db.run(Stmt::new(
+        "INSERT INTO encounters (id, person_id, class, status, period_start, created_at, updated_at) \
+         VALUES ($1, gen_random_uuid(), 'inpatient', 'in_progress', now(), now(), now())",
+        [other.into()],
+    ))
+    .await
+    .unwrap();
+    for (e, b) in [(enc, b2), (other, b1)] {
         assert!(
             s.db.run(Stmt::new(ADD, [e.into(), b.into()]))
                 .await
@@ -308,8 +317,7 @@ async fn the_database_refuses_a_second_active_bed_and_the_migration_names_old_du
                     "DROP INDEX ux_bed_assignments_active_bed".to_string(),
                 ))
                 .await?;
-                txn.run(Stmt::new(ADD, [Uuid::new_v4().into(), b1.into()]))
-                    .await?;
+                txn.run(Stmt::new(ADD, [other.into(), b1.into()])).await?;
                 txn.run(Stmt::text(check.to_string())).await?;
                 Ok(())
             })

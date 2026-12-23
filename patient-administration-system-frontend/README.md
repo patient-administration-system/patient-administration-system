@@ -93,6 +93,7 @@ All write flows (POST endpoints) go through the PAS Axum API so audit + outbox e
 | `BINDING` | `localhost`; `0.0.0.0` in production | The address to listen on |
 | `PAS_DASHBOARD_BEHIND_SIGN_IN` | unset | These pages have no sign-in. In production, `start` refuses an address other than loopback unless this is `true`: set it only when a sign-in proxy, or a network only operators reach, stands in front (DASH-1) |
 | `PAS_API_URL` | `http://localhost:8080` | Base URL for the PAS Axum API — every write flow routes through it |
+| `PAS_TIMEZONE` | unset: UTC, named on the page | The clinic's IANA time zone, the same as the PAS API's. Times on the pages are on this clock. A name that is not a time zone stops the server at start |
 | `PAS_COOKIE_SECURE` | follows the environment | The `pas_csrf` cookie carries the `Secure` flag (HTTPS-only) everywhere production-like, and not in development or test, so plaintext-HTTP localhost works. `1` / `true` / `yes` turns it on and `0` / `false` / `no` turns it off, whatever the environment. |
 
 Run `patient-administration-system-frontend check` with a deployment's settings before starting it. It prints what the service will use, needs no database, and fails on a setting that makes no sense.

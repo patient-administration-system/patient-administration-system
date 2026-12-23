@@ -6,6 +6,7 @@ import {
   OIDC_COOKIE,
   OIDC_COOKIE_OPTIONS,
   REFRESH_MARGIN_MS,
+  OidcError,
   accessTokenFor,
   providerMetadata,
 } from "#lib/server/oidc-session.js";
@@ -64,6 +65,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   if (activeSession && activeSession.accessExpiresAt - REFRESH_MARGIN_MS <= Date.now()) {
     const cfg = oidcConfig();
     if (cfg) {
+      // Deciding it here, for every page, means a revoked account or role ends at the next refresh.
       try {
         const meta = await providerMetadata(event.fetch, cfg.issuer);
         const token = await accessTokenFor(sessions(), activeSession, {
@@ -75,11 +77,14 @@ export const handle: Handle = async ({ event, resolve }) => {
           event.locals.oidc = null;
           event.cookies.delete(OIDC_COOKIE, OIDC_COOKIE_OPTIONS);
         }
-      } catch {
-        // Provider unreachable for refresh: end this session rather than keeping a stale token.
-        await sessions().delete(activeSession.id);
-        event.locals.oidc = null;
-        event.cookies.delete(OIDC_COOKIE, OIDC_COOKIE_OPTIONS);
+      } catch (e) {
+        // A fault is not a refusal (FND-40): the session stays, and the next request tries again. A token that has
+        // run out opens nothing meanwhile: a page that needs a signed-in person says the service is not available.
+        console.warn(`oidc refresh failed: ${e instanceof OidcError ? `${e.code}: ${e.message}` : "unexpected"}`);
+        if (activeSession.accessExpiresAt <= Date.now()) {
+          event.locals.oidc = null;
+          event.locals.signInFault = true;
+        }
       }
     }
   }

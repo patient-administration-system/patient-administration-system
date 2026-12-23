@@ -48,15 +48,14 @@ pub const PICKER_PATIENTS: u32 = 200;
 pub const LISTED_PATIENTS: u32 = 100;
 
 /// List active patients (capped at `limit`) from `person-service`.
-/// Returns an empty list on transport / status / parse failure so the
-/// dashboard / picker pages can still render a useful skeleton when
-/// the upstream is briefly unavailable.
-pub async fn list_active_patients(limit: u32) -> Vec<PatientCard> {
+/// `None`, and a warning, when it cannot be read: the page must say so, since a page that says "No patients yet"
+/// invites staff to register someone who is registered already (FND-93).
+pub async fn list_active_patients(limit: u32) -> Option<Vec<PatientCard>> {
     match person_api::list_persons(limit).await {
-        Ok(persons) => persons.into_iter().map(person_to_card).collect(),
+        Ok(persons) => Some(persons.into_iter().map(person_to_card).collect()),
         Err(e) => {
-            tracing::warn!(error = %e, "list_active_patients: person-service unavailable; returning empty");
-            Vec::new()
+            tracing::warn!(error = %e, "the patient list could not be read from person-service");
+            None
         }
     }
 }

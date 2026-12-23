@@ -244,8 +244,11 @@ async fn a_direct_fhir_write_commits_with_its_audit_row_and_event_or_not_at_all(
     let s = common::build_state(&common::database_url().unwrap()).await;
     let schedule = common::new_schedule(&s.db).await.id;
     let slot = common::free_slot(&s.db, schedule, 5).await.id;
+    // One with no slots, which may be deleted (FND-106).
+    let bare = common::new_schedule(&s.db).await.id;
     let slot_uri = format!("/fhir/Slot/{slot}");
     let schedule_uri = format!("/fhir/Schedule/{schedule}");
+    let bare_uri = format!("/fhir/Schedule/{bare}");
     let empty = serde_json::json!({});
     let (audits, schedules, slots) = (
         count(&s, "audit_log").await,
@@ -276,7 +279,7 @@ async fn a_direct_fhir_write_commits_with_its_audit_row_and_event_or_not_at_all(
         )
         .await,
         send(&s, "DELETE", &slot_uri, empty.clone()).await,
-        send(&s, "DELETE", &schedule_uri, empty.clone()).await,
+        send(&s, "DELETE", &bare_uri, empty.clone()).await,
     ];
     s.db.batch("ALTER TABLE outbox_events DROP CONSTRAINT fhir2_refuse_events")
         .await

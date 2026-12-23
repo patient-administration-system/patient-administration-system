@@ -54,6 +54,8 @@ export default defineConfig({
         PORT: String(PORT),
         HOST: "127.0.0.1",
         PROTOCOL_HEADER: "x-forwarded-proto",
+        // The server's own clock is not the clinic's: a page that follows it shows the wrong hour (FND-39).
+        TZ: "UTC",
         PAS_TIMEZONE: "Europe/London",
         PAS_API_URL: `http://127.0.0.1:${MOCK_PORT}`,
         PAS_API_TOKEN_FILE: `${ISSUER_DIR}/service.token`,

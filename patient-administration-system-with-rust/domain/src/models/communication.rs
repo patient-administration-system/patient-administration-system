@@ -4,35 +4,34 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// How a letter should reach its recipient.
-///
-/// - `Print` — render and store; an external process picks up the body and
-///   produces the physical mail. The PAS never flips status on its own;
-///   `POST /api/letters/{id}/sent` is the manual signal.
-/// - `Email` — render and store; same manual-flip semantics as `Print`.
-/// - `Sms` — render and store. As of v0.8, when an enabled
-///   the server's `communication::SmsProvider` is wired (`PAS_SMS_PROVIDER=log`
-///   or a consumer-supplied provider), `CommunicationService::generate_letter`
-///   also auto-dispatches the message to the patient's first
-///   `ContactPoint { system: Phone }` and flips status to `Sent` on success
-///   or `Failed` on error. When the configured provider is
-///   the server's `communication::NoopSmsProvider` (the default), the letter
-///   stays `Pending` — the same behavior as `Print` and `Email`.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum DeliveryChannel {
-    Print,
-    Email,
-    Sms,
-    /// Apple Messages for Business; recipient is the patient's phone or email.
-    AppleMessages,
-    /// WhatsApp Business; recipient is the patient's phone number.
-    #[serde(rename = "whatsapp")]
-    WhatsApp,
-    /// Secure patient portal. The message is stored and is readable only after
-    /// the patient signs in; nothing clinical leaves the system. Counts as
-    /// delivered the moment it is stored.
-    Portal,
+crate::string_enum! {
+    /// How a letter should reach its recipient.
+    ///
+    /// - `Print` — render and store; an external process picks up the body and
+    ///   produces the physical mail. The PAS never flips status on its own;
+    ///   `POST /api/letters/{id}/sent` is the manual signal.
+    /// - `Email` — render and store; same manual-flip semantics as `Print`.
+    /// - `Sms` — render and store. As of v0.8, when an enabled
+    ///   the server's `communication::SmsProvider` is wired (`PAS_SMS_PROVIDER=log`
+    ///   or a consumer-supplied provider), `CommunicationService::generate_letter`
+    ///   also auto-dispatches the message to the patient's first
+    ///   `ContactPoint { system: Phone }` and flips status to `Sent` on success
+    ///   or `Failed` on error. When the configured provider is
+    ///   the server's `communication::NoopSmsProvider` (the default), the letter
+    ///   stays `Pending` — the same behavior as `Print` and `Email`.
+    pub enum DeliveryChannel {
+        Print = "print",
+        Email = "email",
+        Sms = "sms",
+        /// Apple Messages for Business; recipient is the patient's phone or email.
+        AppleMessages = "apple_messages",
+        /// WhatsApp Business; recipient is the patient's phone number.
+        WhatsApp = "whatsapp",
+        /// Secure patient portal. The message is stored and is readable only after
+        /// the patient signs in; nothing clinical leaves the system. Counts as
+        /// delivered the moment it is stored.
+        Portal = "portal",
+    }
 }
 
 crate::string_enum! {
@@ -105,12 +104,12 @@ crate::string_enum! {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum LetterStatus {
-    Pending,
-    Sent,
-    Failed,
+crate::string_enum! {
+    pub enum LetterStatus {
+        Pending = "pending",
+        Sent = "sent",
+        Failed = "failed",
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]

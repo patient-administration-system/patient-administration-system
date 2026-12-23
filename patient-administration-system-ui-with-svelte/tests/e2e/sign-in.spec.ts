@@ -44,6 +44,7 @@ test("a patient signs in and sees only their own appointments", async ({ page, r
   // Secure portal messages: shown after sign-in, fetched for the token's own person id only.
   await page.getByRole("link", { name: "My messages" }).click();
   await expect(page.getByRole("heading", { name: "Your appointment letter" })).toBeVisible();
+  await expect(page.locator("time"), "the clinic's day, not the server's").toHaveText(/16/);
   const asked2: string[] = await (await request.get(`${MOCK_URL}/__requests`)).json();
   expect(asked2).toContain("/api/patients/00000000-0000-0000-0000-000000000000/letters?channel=portal");
 

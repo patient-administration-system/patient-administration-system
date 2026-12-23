@@ -196,51 +196,21 @@ impl EncounterRepository {
 // --- conversion helpers ---
 
 pub(crate) fn encounter_class_to_str(c: EncounterClass) -> &'static str {
-    match c {
-        EncounterClass::Outpatient => "outpatient",
-        EncounterClass::Inpatient => "inpatient",
-        EncounterClass::Emergency => "emergency",
-        EncounterClass::DayCase => "day_case",
-        EncounterClass::HomeCare => "home_care",
-        EncounterClass::Virtual => "virtual",
-    }
+    c.as_str()
 }
 
 pub(crate) fn encounter_class_from_str(s: &str) -> Result<EncounterClass> {
-    match s {
-        "outpatient" => Ok(EncounterClass::Outpatient),
-        "inpatient" => Ok(EncounterClass::Inpatient),
-        "emergency" => Ok(EncounterClass::Emergency),
-        "day_case" => Ok(EncounterClass::DayCase),
-        "home_care" => Ok(EncounterClass::HomeCare),
-        "virtual" => Ok(EncounterClass::Virtual),
-        other => Err(Error::internal(format!("unknown encounter class: {other}"))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown encounter class: {s}")))
 }
 
 pub(crate) fn encounter_status_to_str(s: EncounterStatus) -> &'static str {
-    match s {
-        EncounterStatus::Planned => "planned",
-        EncounterStatus::Arrived => "arrived",
-        EncounterStatus::InProgress => "in_progress",
-        EncounterStatus::OnLeave => "on_leave",
-        EncounterStatus::Finished => "finished",
-        EncounterStatus::Cancelled => "cancelled",
-    }
+    s.as_str()
 }
 
 pub(crate) fn encounter_status_from_str(s: &str) -> Result<EncounterStatus> {
-    match s {
-        "planned" => Ok(EncounterStatus::Planned),
-        "arrived" => Ok(EncounterStatus::Arrived),
-        "in_progress" => Ok(EncounterStatus::InProgress),
-        "on_leave" => Ok(EncounterStatus::OnLeave),
-        "finished" => Ok(EncounterStatus::Finished),
-        "cancelled" => Ok(EncounterStatus::Cancelled),
-        other => Err(Error::internal(format!(
-            "unknown encounter status: {other}"
-        ))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown encounter status: {s}")))
 }
 
 /// One page of encounters for a bulk export (OEMR-7): changed by `until` and, when `since` is given, after it;

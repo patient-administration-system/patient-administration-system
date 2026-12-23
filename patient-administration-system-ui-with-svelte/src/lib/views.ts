@@ -62,6 +62,18 @@ export function startOfCivilDayIn(zone: string, day: string): Date {
 /** The instant at which today (on the clock of `zone`, at `now`) began: local midnight, as a `Date`. */
 export const startOfDayIn = (zone: string, now: number): Date => startOfCivilDayIn(zone, todayIn(zone, now));
 
+/**
+ * An instant as a person reads it, in their language and on the clock of `zone` (the clinic's): a date, with the time
+ * unless `date` is asked for alone. Pages use this, or name a `timeZone` themselves: without one the text would follow
+ * the server's clock and then the browser's (FND-39; the lint refuses it).
+ */
+export const shownIn = (zone: string, locale: string, iso: string, parts: "date" | "dateTime" = "dateTime"): string =>
+  new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    ...(parts === "dateTime" ? { timeStyle: "short" as const } : {}),
+    timeZone: zone,
+  }).format(new Date(iso));
+
 /** An IANA time zone name the runtime knows, or `null`. */
 export function knownZone(zone: string | undefined): string | null {
   const z = (zone ?? "").trim();
@@ -78,6 +90,7 @@ const DAY_MS = 86_400_000;
 
 /** The civil date `n` days after `day` (`YYYY-MM-DD`). */
 const addDays = (day: string, n: number): string =>
+  // eslint-disable-next-line no-restricted-syntax -- a civil date, not an instant
   new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 
 /** How many civil days the staff schedule covers (FR-10). */
@@ -146,6 +159,15 @@ export function adjustmentsText(a: AdjustmentsLike, t: Translate): string {
   return a.adjustments.map((x) => t(`adjustment.${x.code}`)).join("; ");
 }
 
+/**
+ * What a visit is called on the schedule and the calendar: its time and reason, and its status in words unless it is
+ * simply booked, so that a cancelled or missed visit is never taken for one to prepare for (FND-36).
+ */
+function visitLabel(a: AppointmentLike, t: Translate, zone: string): string {
+  const label = `${timeOf(a.start_datetime, zone)} ${a.reason?.trim() || t("appointments.generic")}`;
+  return a.status === "booked" ? label : `${label} – ${t(statusKey(a.status))}`;
+}
+
 export function appointmentEvents(
   rows: AppointmentLike[],
   t: Translate,
@@ -160,7 +182,7 @@ export function appointmentEvents(
     return {
       id: a.id,
       date: dayOf(a.start_datetime, zone),
-      title: `${timeOf(a.start_datetime, zone)} ${a.reason?.trim() || t("appointments.generic")}`,
+      title: visitLabel(a, t, zone),
       done: a.status === "fulfilled",
       values: {
         time: `${timeOf(a.start_datetime, zone)}–${timeOf(a.end_datetime, zone)}`,
@@ -180,7 +202,7 @@ export function appointmentGantt(rows: AppointmentLike[], t: Translate, zone = "
     const d = dayOf(a.start_datetime, zone);
     tasks.push({
       id: a.id,
-      label: `${timeOf(a.start_datetime, zone)} ${a.reason?.trim() || t("appointments.generic")}`,
+      label: visitLabel(a, t, zone),
       start: d,
       end: d,
       parentId: `day:${d}`,

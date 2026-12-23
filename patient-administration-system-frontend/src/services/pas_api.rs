@@ -157,8 +157,8 @@ pub struct BookSlotResult {
     pub id: Uuid,
     pub person_id: Uuid,
     pub slot_id: Option<Uuid>,
-    pub start_datetime: String,
-    pub end_datetime: String,
+    pub start_datetime: jiff::Timestamp,
+    pub end_datetime: jiff::Timestamp,
     pub status: String,
 }
 

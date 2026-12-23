@@ -4,50 +4,29 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Clinical priority for a waitlist entry.
-///
-/// Variant order is meaningful: `Routine` is the lowest priority and
-/// `Emergency` is the highest. `PartialOrd`/`Ord` are derived, so comparisons
-/// respect the declaration order — that is,
-/// `Routine < Urgent < TwoWeekWait < Emergency`.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum Priority {
-    Routine,
-    Urgent,
-    TwoWeekWait,
-    Emergency,
-}
-
-impl Priority {
-    /// Every priority, lowest first.
-    pub const ALL: [Self; 4] = [
-        Self::Routine,
-        Self::Urgent,
-        Self::TwoWeekWait,
-        Self::Emergency,
-    ];
-
-    /// The stored and sent word, as `suspected_conditions.booking_priority` keeps it (QUAL-28).
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Routine => "routine",
-            Self::Urgent => "urgent",
-            Self::TwoWeekWait => "two_week_wait",
-            Self::Emergency => "emergency",
-        }
+crate::string_enum! {
+    /// Clinical priority for a waitlist entry.
+    ///
+    /// Variant order is meaningful: `Routine` is the lowest priority and
+    /// `Emergency` is the highest. `PartialOrd`/`Ord` are derived, so comparisons
+    /// respect the declaration order — that is,
+    /// `Routine < Urgent < TwoWeekWait < Emergency`.
+    #[derive(PartialOrd, Ord)]
+    pub enum Priority {
+        Routine = "routine",
+        Urgent = "urgent",
+        TwoWeekWait = "two_week_wait",
+        Emergency = "emergency",
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum WaitlistStatus {
-    Waiting,
-    Booked,
-    Removed,
-    Treated,
+crate::string_enum! {
+    pub enum WaitlistStatus {
+        Waiting = "waiting",
+        Booked = "booked",
+        Removed = "removed",
+        Treated = "treated",
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

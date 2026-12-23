@@ -347,26 +347,12 @@ pub(crate) fn appointment_status_from_str(s: &str) -> Result<AppointmentStatus> 
 }
 
 pub(crate) fn cancellation_reason_to_str(c: CancellationReason) -> &'static str {
-    match c {
-        CancellationReason::PatientRequest => "patient_request",
-        CancellationReason::ProviderRequest => "provider_request",
-        CancellationReason::NoShow => "no_show",
-        CancellationReason::Rescheduled => "rescheduled",
-        CancellationReason::Other => "other",
-    }
+    c.as_str()
 }
 
 pub(crate) fn cancellation_reason_from_str(s: &str) -> Result<CancellationReason> {
-    match s {
-        "patient_request" => Ok(CancellationReason::PatientRequest),
-        "provider_request" => Ok(CancellationReason::ProviderRequest),
-        "no_show" => Ok(CancellationReason::NoShow),
-        "rescheduled" => Ok(CancellationReason::Rescheduled),
-        "other" => Ok(CancellationReason::Other),
-        other => Err(Error::internal(format!(
-            "unknown cancellation reason: {other}"
-        ))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown cancellation reason: {s}")))
 }
 
 /// The snake_case wire name of a unit-variant enum, as stored in a text column.

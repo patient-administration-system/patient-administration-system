@@ -48,7 +48,7 @@ async function book(slotId: string, reason: string): Promise<void> {
 test.beforeAll(async () => {
   const schedule = sql(
     `INSERT INTO schedules (id, owner_kind, owner_id, service_type, active, created_at, updated_at)
-     VALUES (gen_random_uuid(), 'Practitioner', gen_random_uuid(), 'qual20', true, now(), now()) RETURNING id`,
+     VALUES (gen_random_uuid(), 'practitioner', gen_random_uuid(), 'qual20', true, now(), now()) RETURNING id`,
   );
   // One soon (on the calendar's current view) and one a few days ahead (on the four-week schedule).
   await book(slot(schedule, 1), `${tag} soon`);

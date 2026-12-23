@@ -3,10 +3,10 @@
   import { t } from "#lib/i18n.svelte.js";
   import { localizePath } from "#lib/locales.js";
   import { i18n } from "#lib/i18n.svelte.js";
+  import { shownIn } from "#lib/views.js";
 
   let { data }: { data: PageData } = $props();
-  const when = (iso: string) =>
-    new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  const when = (iso: string) => shownIn(data.timeZone, i18n.locale, iso);
 </script>
 
 <svelte:head><title>{t("home.title")} – {t("app.name")}</title></svelte:head>

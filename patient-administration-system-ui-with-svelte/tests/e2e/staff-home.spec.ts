@@ -32,6 +32,7 @@ test("the home page alerts staff to rides nobody booked, each linked to the pati
   await expect(alert).toContainText("Rides to arrange by hand: 2. No ride is booked for these upcoming appointments.");
   const ride = alert.locator('li[data-appointment="57575757-5757-4575-8575-575757575757"]');
   await expect(ride).toContainText("no transport provider is set up");
+  await expect(ride, "the clinic's time, not the server's").toContainText("9:30");
   await expect(ride.getByRole("link", { name: "Open the patient's record" })).toHaveAttribute(
     "href",
     /\/en-001\/enquiry\?patient=/,

@@ -205,60 +205,30 @@ impl BillingRepository {
 // --- enum conversions ---
 
 pub(crate) fn account_status_to_str(s: AccountStatus) -> &'static str {
-    match s {
-        AccountStatus::Open => "open",
-        AccountStatus::Closed => "closed",
-    }
+    s.as_str()
 }
 
 pub(crate) fn account_status_from_str(s: &str) -> Result<AccountStatus> {
-    match s {
-        "open" => Ok(AccountStatus::Open),
-        "closed" => Ok(AccountStatus::Closed),
-        other => Err(Error::internal(format!("unknown account status: {other}"))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown account status: {s}")))
 }
 
 pub(crate) fn invoice_status_to_str(s: InvoiceStatus) -> &'static str {
-    match s {
-        InvoiceStatus::Draft => "draft",
-        InvoiceStatus::Finalized => "finalized",
-        InvoiceStatus::Paid => "paid",
-        InvoiceStatus::PartiallyPaid => "partially_paid",
-        InvoiceStatus::Void => "void",
-    }
+    s.as_str()
 }
 
 pub(crate) fn invoice_status_from_str(s: &str) -> Result<InvoiceStatus> {
-    match s {
-        "draft" => Ok(InvoiceStatus::Draft),
-        "finalized" => Ok(InvoiceStatus::Finalized),
-        "paid" => Ok(InvoiceStatus::Paid),
-        "partially_paid" => Ok(InvoiceStatus::PartiallyPaid),
-        "void" => Ok(InvoiceStatus::Void),
-        other => Err(Error::internal(format!("unknown invoice status: {other}"))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown invoice status: {s}")))
 }
 
 pub(crate) fn payment_method_to_str(m: PaymentMethod) -> &'static str {
-    match m {
-        PaymentMethod::Cash => "cash",
-        PaymentMethod::Card => "card",
-        PaymentMethod::BankTransfer => "bank_transfer",
-        PaymentMethod::Insurance => "insurance",
-        PaymentMethod::Other => "other",
-    }
+    m.as_str()
 }
 
 pub(crate) fn payment_method_from_str(s: &str) -> Result<PaymentMethod> {
-    match s {
-        "cash" => Ok(PaymentMethod::Cash),
-        "card" => Ok(PaymentMethod::Card),
-        "bank_transfer" => Ok(PaymentMethod::BankTransfer),
-        "insurance" => Ok(PaymentMethod::Insurance),
-        "other" => Ok(PaymentMethod::Other),
-        other => Err(Error::internal(format!("unknown payment method: {other}"))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown payment method: {s}")))
 }
 
 // --- struct conversions ---

@@ -136,20 +136,12 @@ impl SlotRepository {
 // --- conversion helpers ---
 
 pub(crate) fn slot_status_to_str(s: SlotStatus) -> &'static str {
-    match s {
-        SlotStatus::Free => "free",
-        SlotStatus::Busy => "busy",
-        SlotStatus::BlockedOut => "blocked_out",
-    }
+    s.as_str()
 }
 
 pub(crate) fn slot_status_from_str(s: &str) -> Result<SlotStatus> {
-    match s {
-        "free" => Ok(SlotStatus::Free),
-        "busy" => Ok(SlotStatus::Busy),
-        "blocked_out" => Ok(SlotStatus::BlockedOut),
-        other => Err(Error::internal(format!("unknown slot status: {other}"))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown slot status: {s}")))
 }
 
 /// One page of slots for a bulk export (OEMR-7): changed by `until` and, when `since` is given, after it;

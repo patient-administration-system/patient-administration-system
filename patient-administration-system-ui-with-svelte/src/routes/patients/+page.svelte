@@ -2,6 +2,7 @@
   import DataGrid from "@lilydesignsystem/svelte-data-grid";
   import type { DataGridColumn } from "@lilydesignsystem/svelte-data-grid";
   import type { PageData } from "./$types";
+  import ListCut from "#lib/ListCut.svelte";
   import { i18n, t } from "#lib/i18n.svelte.js";
   import { localizePath } from "#lib/locales.js";
 
@@ -34,6 +35,8 @@
   {#if data.rows.length === 0}
     <p>{t("patients.none", { q: data.q })}</p>
   {:else}
+    <!-- Before the list: someone who does not find a person here must know that the search was cut short (FND-38). -->
+    <ListCut at={data.cutAt} />
     <DataGrid
       label={t("patients.gridLabel")}
       {columns}

@@ -18,57 +18,36 @@ use jiff::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Lifecycle status of a coverage row. Mirrors FHIR R5
-/// `Coverage.status`. Serialised snake_case on the wire.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum CoverageStatus {
-    /// In force.
-    Active,
-    /// No longer in force. Set when the patient's plan ends, the policy
-    /// is cancelled, or the operator retires the row.
-    Cancelled,
-    /// Pending — captured but not yet effective. Useful when a new
-    /// plan is keyed before its start date.
-    Draft,
-    /// Operator marked the row a mistake. Equivalent to "never existed"
-    /// from a clinical / billing perspective; the row itself is kept
-    /// for audit.
-    EnteredInError,
-}
-
-impl CoverageStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            CoverageStatus::Active => "active",
-            CoverageStatus::Cancelled => "cancelled",
-            CoverageStatus::Draft => "draft",
-            CoverageStatus::EnteredInError => "entered_in_error",
-        }
+crate::string_enum! {
+    /// Lifecycle status of a coverage row. Mirrors FHIR R5
+    /// `Coverage.status`. Serialised snake_case on the wire.
+    pub enum CoverageStatus {
+        /// In force.
+        Active = "active",
+        /// No longer in force. Set when the patient's plan ends, the policy
+        /// is cancelled, or the operator retires the row.
+        Cancelled = "cancelled",
+        /// Pending — captured but not yet effective. Useful when a new
+        /// plan is keyed before its start date.
+        Draft = "draft",
+        /// Operator marked the row a mistake. Equivalent to "never existed"
+        /// from a clinical / billing perspective; the row itself is kept
+        /// for audit.
+        EnteredInError = "entered_in_error",
     }
 }
 
-/// What kind of coverage this row represents. Deliberately coarse;
-/// finer-grained product type (medical / dental / vision / …) is left
-/// to the payer-supplied `payor_name` + `policy_number` strings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum CoverageKind {
-    /// Third-party payer (commercial insurance, Medicare/Medicaid, …).
-    Insurance,
-    /// Patient pays directly — no third party.
-    SelfPay,
-    /// Anything else (worker's-comp, charity, research grant, …).
-    Other,
-}
-
-impl CoverageKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            CoverageKind::Insurance => "insurance",
-            CoverageKind::SelfPay => "self_pay",
-            CoverageKind::Other => "other",
-        }
+crate::string_enum! {
+    /// What kind of coverage this row represents. Deliberately coarse;
+    /// finer-grained product type (medical / dental / vision / …) is left
+    /// to the payer-supplied `payor_name` + `policy_number` strings.
+    pub enum CoverageKind {
+        /// Third-party payer (commercial insurance, Medicare/Medicaid, …).
+        Insurance = "insurance",
+        /// Patient pays directly — no third party.
+        SelfPay = "self_pay",
+        /// Anything else (worker's-comp, charity, research grant, …).
+        Other = "other",
     }
 }
 

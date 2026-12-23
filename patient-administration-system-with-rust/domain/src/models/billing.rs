@@ -8,46 +8,46 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Lifecycle state of a patient billing [`Account`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum AccountStatus {
-    /// Account is open and can receive new charges.
-    Open,
-    /// Account is closed; no further charges may be posted.
-    Closed,
+crate::string_enum! {
+    /// Lifecycle state of a patient billing [`Account`].
+    pub enum AccountStatus {
+        /// Account is open and can receive new charges.
+        Open = "open",
+        /// Account is closed; no further charges may be posted.
+        Closed = "closed",
+    }
 }
 
-/// Lifecycle state of an [`Invoice`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum InvoiceStatus {
-    /// Invoice is being assembled; charges may be added.
-    Draft,
-    /// Invoice is final; charges are immutable.
-    Finalized,
-    /// Invoice has been paid in full.
-    Paid,
-    /// Invoice has been partially paid.
-    PartiallyPaid,
-    /// Invoice was voided and is no longer collectible.
-    Void,
+crate::string_enum! {
+    /// Lifecycle state of an [`Invoice`].
+    pub enum InvoiceStatus {
+        /// Invoice is being assembled; charges may be added.
+        Draft = "draft",
+        /// Invoice is final; charges are immutable.
+        Finalized = "finalized",
+        /// Invoice has been paid in full.
+        Paid = "paid",
+        /// Invoice has been partially paid.
+        PartiallyPaid = "partially_paid",
+        /// Invoice was voided and is no longer collectible.
+        Void = "void",
+    }
 }
 
-/// Means by which a [`Payment`] was tendered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum PaymentMethod {
-    /// Cash tender.
-    Cash,
-    /// Credit/debit card.
-    Card,
-    /// Bank/wire transfer.
-    BankTransfer,
-    /// Insurance payment.
-    Insurance,
-    /// Any other payment method.
-    Other,
+crate::string_enum! {
+    /// Means by which a [`Payment`] was tendered.
+    pub enum PaymentMethod {
+        /// Cash tender.
+        Cash = "cash",
+        /// Credit/debit card.
+        Card = "card",
+        /// Bank/wire transfer.
+        BankTransfer = "bank_transfer",
+        /// Insurance payment.
+        Insurance = "insurance",
+        /// Any other payment method.
+        Other = "other",
+    }
 }
 
 /// A patient billing account.

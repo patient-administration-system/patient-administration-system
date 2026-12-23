@@ -40,7 +40,9 @@ pub async fn new_form(
         "admissions/new.html",
         json!({
             "version": env!("CARGO_PKG_VERSION"),
-            "patients": patients,
+            "patients_unreachable": patients.is_none(),
+            // RCA-DECL-1: a list that could not be read is shown as such, by `patients_unreachable`.
+            "patients": patients.unwrap_or(Vec::new()),
             "patients_limit": PICKER_PATIENTS,
             "total_beds": total_beds,
             "beds": beds,
@@ -95,7 +97,9 @@ pub async fn submit(
         "admissions/new.html",
         json!({
             "version": env!("CARGO_PKG_VERSION"),
-            "patients": patients,
+            "patients_unreachable": patients.is_none(),
+            // RCA-DECL-1: a list that could not be read is shown as such, by `patients_unreachable`.
+            "patients": patients.unwrap_or(Vec::new()),
             "patients_limit": PICKER_PATIENTS,
             "total_beds": total_beds,
             "beds": beds,

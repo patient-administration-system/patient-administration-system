@@ -442,6 +442,25 @@ pub fn is_unique_violation(error: &Error) -> bool {
     matches!(error, Error::Database(e) if axa_postgres_sqlx::is_unique_violation(e))
 }
 
+/// A row that names a record that is not there (a foreign key) is the caller's mistake, not the server's (FND-106):
+/// the error that says which column. Every other error is returned as it came.
+pub fn or_unknown_record(error: Error) -> Error {
+    let Error::Database(sqlx::Error::Database(e)) = &error else {
+        return error;
+    };
+    if !e.is_foreign_key_violation() {
+        return error;
+    }
+    let column = e
+        .constraint()
+        .zip(e.table())
+        .and_then(|(rule, table)| rule.strip_prefix(&format!("fk_{table}_")));
+    Error::validation(match column {
+        Some(column) => format!("{column} names a record that does not exist"),
+        None => "the request names a record that does not exist".to_string(),
+    })
+}
+
 /// Did the server reject the statement itself (a check constraint, say), rather than the connection fail?
 pub fn is_rejected_statement(error: &Error) -> bool {
     matches!(error, Error::Database(sqlx::Error::Database(_)))

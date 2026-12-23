@@ -307,6 +307,7 @@ Read from the environment, with defaults in `src/app.rs` and in axa.
 |---|---|---|---|
 | `DB_URL` | In production | the local PAS database | PostgreSQL connection string. Same DB as the PAS Axum binary, which reads it as `DATABASE_URL`. Production refuses to boot without it. |
 | `PAS_API_URL` | No | `http://localhost:8080` | Base URL for the PAS Axum API — every write flow routes through it |
+| `PAS_TIMEZONE` | No | unset: UTC, named on the page | The clinic's IANA time zone, as the PAS API has it; times on the pages are on this clock (FR-275) |
 | `PAS_COOKIE_SECURE` | No | unset (off) | Set to `1` / `true` / `TRUE` / `yes` / `YES` in production so the `pas_csrf` cookie carries `Secure` (HTTPS-only). Off in dev. |
 | `APP_ENV` | No | `development` | `production` or `staging` also turn on HSTS, the 60-second request timeout and JSON logs. `LOCO_ENV` is not read. |
 | `PORT` | No | `1241` | The port to listen on |

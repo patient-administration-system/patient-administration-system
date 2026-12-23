@@ -6,6 +6,8 @@ use serde::Serialize;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::clinic_time::Clock;
+
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct ScheduleRow {
     pub id: Uuid,
@@ -32,10 +34,7 @@ struct SlotRecord {
 pub struct FreeSlotRow {
     pub id: Uuid,
     pub schedule_id: Uuid,
-    /// ISO 8601 with no fractional seconds — easy to display + parse.
-    pub start_iso: String,
-    pub end_iso: String,
-    /// Human-friendly label for the picker, e.g. `"Mon 2026-05-25 09:00 → 09:30"`.
+    /// For the picker, on the clinic's clock: `Mon 2026-05-25 09:00 → 09:30`.
     pub label: String,
 }
 
@@ -44,6 +43,7 @@ pub async fn list_free_slots(
     db: &PgPool,
     schedule_id: Uuid,
     days: i64,
+    clock: &Clock,
 ) -> Result<Vec<FreeSlotRow>, sqlx::Error> {
     let now = Timestamp::now();
     let horizon = days
@@ -66,22 +66,7 @@ pub async fn list_free_slots(
         .map(|m| FreeSlotRow {
             id: m.id,
             schedule_id: m.schedule_id,
-            label: format!(
-                "{} {} → {}",
-                m.start_datetime.to_jiff().strftime("%a %Y-%m-%d"),
-                m.start_datetime.to_jiff().strftime("%H:%M"),
-                m.end_datetime.to_jiff().strftime("%H:%M"),
-            ),
-            start_iso: m
-                .start_datetime
-                .to_jiff()
-                .strftime("%Y-%m-%dT%H:%M:%S%:z")
-                .to_string(),
-            end_iso: m
-                .end_datetime
-                .to_jiff()
-                .strftime("%Y-%m-%dT%H:%M:%S%:z")
-                .to_string(),
+            label: clock.span(m.start_datetime.to_jiff(), m.end_datetime.to_jiff()),
         })
         .collect())
 }

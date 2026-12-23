@@ -4,9 +4,11 @@
 {% block content %}
 
 <div class="panel" role="region" aria-label="Patient list">
-  <h2>Patients <span class="s-aside">{{ patients | length }} active</span></h2>
+  <h2>Patients{% if not patients_unreachable %} <span class="s-aside">{{ patients | length }} active</span>{% endif %}</h2>
 
-  {% if patients | length == 0 %}
+  {% if patients_unreachable %}
+    {% include "patients/_unreachable.html" %}
+  {% elif patients | length == 0 %}
     <div class="alert" role="status">No patients yet — create one via <code class="code">POST /api/patients</code> on the PAS Axum server.</div>
   {% else %}
     {% if patients | length >= patients_limit %}

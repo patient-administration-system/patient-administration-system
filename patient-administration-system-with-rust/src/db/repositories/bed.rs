@@ -260,24 +260,12 @@ impl BedRepository {
 // --- conversion helpers ---
 
 pub(crate) fn bed_status_to_str(s: BedStatus) -> &'static str {
-    match s {
-        BedStatus::Available => "available",
-        BedStatus::Occupied => "occupied",
-        BedStatus::Reserved => "reserved",
-        BedStatus::OutOfService => "out_of_service",
-        BedStatus::Cleaning => "cleaning",
-    }
+    s.as_str()
 }
 
 pub(crate) fn bed_status_from_str(s: &str) -> Result<BedStatus> {
-    match s {
-        "available" => Ok(BedStatus::Available),
-        "occupied" => Ok(BedStatus::Occupied),
-        "reserved" => Ok(BedStatus::Reserved),
-        "out_of_service" => Ok(BedStatus::OutOfService),
-        "cleaning" => Ok(BedStatus::Cleaning),
-        other => Err(Error::internal(format!("unknown bed status: {other}"))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown bed status: {s}")))
 }
 
 fn to_row(b: &Bed) -> bed::Model {

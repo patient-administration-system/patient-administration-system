@@ -65,7 +65,7 @@ fn answer(request: &str) -> (u16, String) {
         )
     } else if path.contains("/book") {
         format!(
-            r#"{{"id":"{id}","person_id":"{SUCCEEDS}","slot_id":null,"start_datetime":"2030-01-01T09:00:00Z","end_datetime":"2030-01-01T09:30:00Z","status":"booked"}}"#
+            r#"{{"id":"{id}","person_id":"{SUCCEEDS}","slot_id":null,"start_datetime":"2030-07-01T08:30:00Z","end_datetime":"2030-07-01T09:00:00Z","status":"booked"}}"#
         )
     } else if path.contains("/api/letters/generate") {
         format!(
@@ -190,6 +190,11 @@ async fn each_form_shows_what_the_pas_answered() {
                         );
                     }
                     _ => assert!(!body.contains("data-status=\"error\""), "{path}: {body}"),
+                }
+                // FND-92: a booking is confirmed with its time, on the clinic's clock.
+                if path == "/appointments/new" && person == SUCCEEDS {
+                    let said = "Mon 2030-07-01 09:30 → 10:00 (Europe/London)";
+                    assert!(body.contains(said), "{body}");
                 }
             }
         }
@@ -451,6 +456,72 @@ async fn the_pages_render_the_rows_the_database_holds() {
             sqlx::query(sql).bind(format!("svc-{tag}")).execute(&ctx.db).await.unwrap();
         }
         assert!(rtt.contains(&format!("svc-{tag}")), "{rtt}");
+    })
+    .await;
+}
+
+/// FND-92: the slots offered are on the clinic's clock, and the page and the audit panel name it. A zone that is never
+/// UTC, so that the test means the same in every season.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+#[serial]
+async fn the_booking_form_offers_times_on_the_clinics_clock() {
+    let url = peer().await;
+    let before = std::env::var("PAS_TIMEZONE").ok();
+    // SAFETY: serialized with the other tests that set it, and set before the service reads it.
+    unsafe {
+        std::env::set_var("PERSON_SERVICE_URL", &url);
+        std::env::set_var("PAS_TIMEZONE", "Asia/Kolkata");
+    }
+    request::<App, _, _>(|request, ctx| async move {
+        let (_, tag) = some_of_everything(&ctx.db).await;
+        let expected: String = sqlx::query_scalar(
+            "SELECT to_char(l.start_datetime AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') \
+             FROM slots l JOIN schedules s ON s.id = l.schedule_id WHERE s.service_type = $1",
+        )
+        .bind(format!("svc-{tag}"))
+        .fetch_one(&ctx.db)
+        .await
+        .unwrap();
+        let page = request.get("/appointments/new").await.text();
+        let offered = page
+            .lines()
+            .find(|line| line.contains(&format!("svc-{tag}")))
+            .expect("the slot is offered");
+        assert!(offered.contains(&expected), "{offered} is not {expected}");
+        assert!(page.contains("Times are in Asia/Kolkata."));
+        let audit = request.get("/dashboard/audit").await.text();
+        assert!(audit.contains("When (Asia/Kolkata)") || audit.contains("No audit entries yet"));
+    })
+    .await;
+    // SAFETY: restore.
+    unsafe {
+        match before {
+            Some(zone) => std::env::set_var("PAS_TIMEZONE", zone),
+            None => std::env::remove_var("PAS_TIMEZONE"),
+        }
+    }
+}
+
+/// FND-93: when person-service does not answer, every page that needs its list says so, and none says that there are
+/// no patients, which invites staff to register someone again.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+#[serial]
+async fn a_patient_list_that_cannot_be_read_is_not_shown_as_no_patients() {
+    // SAFETY: serialized with the other tests that set it. Nothing listens on port 1.
+    unsafe { std::env::set_var("PERSON_SERVICE_URL", "http://127.0.0.1:1") };
+    request::<App, _, _>(|request, ctx| async move {
+        some_of_everything(&ctx.db).await;
+        sqlx::query("INSERT INTO letter_templates (id, name, subject, body_tera, required_variables, active, created_at, updated_at) VALUES ($1, $2, 's', 'b', '[]'::jsonb, true, now(), now())")
+            .bind(Uuid::new_v4()).bind(format!("t-{}", Uuid::new_v4())).execute(&ctx.db).await.unwrap();
+        for path in ["/patients", "/admissions/new", "/appointments/new", "/letters/new"] {
+            let response = request.get(path).await;
+            response.assert_status_ok();
+            let page = response.text();
+            assert!(page.contains("The patient list cannot be read"), "{path}: {page}");
+            assert!(!page.contains("No patients yet"), "{path}: {page}");
+        }
     })
     .await;
 }

@@ -1,7 +1,7 @@
 -- Rows for the restore drill (QUAL-23), so it compares data and not an empty schema ("0 = 0").
 -- Synthetic and free of personal data; for a throwaway CI database only. Idempotent.
 INSERT INTO schedules (id, owner_kind, owner_id, service_type, active, created_at, updated_at)
-SELECT ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid, 'Practitioner', gen_random_uuid(),
+SELECT ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid, 'practitioner', gen_random_uuid(),
        'drill-' || i, i % 2 = 0, now(), now()
   FROM generate_series(1, 5) i
 ON CONFLICT (id) DO NOTHING;

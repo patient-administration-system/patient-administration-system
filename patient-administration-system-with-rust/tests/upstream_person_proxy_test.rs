@@ -63,6 +63,39 @@ async fn test_get_patient_returns_seeded_person() {
     assert_eq!(env["data"]["name"]["family"], serde_json::json!("Doe"));
 }
 
+/// FND-38: a search says whether more people match than it shows. person-service gives no total, so the PAS asks it for
+/// one more than it answers with.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_search_says_when_more_people_match_than_it_shows() {
+    let Some(url) = common::database_url() else {
+        return;
+    };
+    let stub = Arc::new(StubPersonClient::new());
+    for _ in 0..51 {
+        stub.insert(person_with_id(Uuid::new_v4(), "Doe"));
+    }
+    let state = common::build_state(&url).await.with_person_client(stub);
+    let app = patient_administration_system::api::rest::router(state);
+    for (limit, returned, truncated) in [(50, 50, true), (51, 51, false)] {
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/patients?q=doe&limit={limit}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let answer = body_json(resp).await;
+        assert_eq!(answer["data"].as_array().map(Vec::len), Some(returned));
+        assert_eq!(answer["meta"]["returned"], returned, "{}", answer["meta"]);
+        assert_eq!(answer["meta"]["truncated"], truncated, "{}", answer["meta"]);
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn test_get_unknown_patient_returns_404() {

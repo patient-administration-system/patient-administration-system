@@ -7,9 +7,11 @@ import { isAdmin, isAggregatesOnly, isStaff, patientScope } from "../access";
 import { localizePath, type Locale } from "../locales";
 import { identityProofed, type FetchFn } from "./pas";
 
-type Locals = { oidc: OidcSession | null; locale: Locale };
+type Locals = { oidc: OidcSession | null; locale: Locale; signInFault?: boolean };
 
 function signedIn(locals: Locals, returnTo: string): OidcSession {
+  // Still signed in, but nobody can say so for now: not a sign-in page, where the person would start again (FND-40).
+  if (!locals.oidc && locals.signInFault) error(502, "The sign-in service is not available");
   if (!locals.oidc) {
     // The page to come back to is remembered in the reader's own language.
     redirect(

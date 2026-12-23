@@ -8,6 +8,8 @@ crate follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The booking form offers and confirms slots on the clinic's clock (`PAS_TIMEZONE`) and names it, as do the audit panel and the footer (FR-275, FND-92). They were in UTC, and only the footer said so. **Set `PAS_TIMEZONE` to the API's value.** A name that is not a time zone stops the server at start.
+- When person-service does not answer, the patient list and the three forms say that the list cannot be read (FR-275, FND-93). They said "No patients yet" and invited staff to register someone.
 - A list that stops short says so (FR-256, TST-11): the bed picker, the RTT cockpit, the patient pickers and the patient list. The cockpit shows the true number of pathways, not 500, and no longer says "all within threshold" when it has not shown them all.
 - The RTT cockpit flags a breach as soon as the clock passes the target, not a week later, and keeps the earlier start when one is repeated, as the PAS does (FR-253).
 

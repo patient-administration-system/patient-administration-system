@@ -51,7 +51,7 @@ fn fhir_of<T: serde::Serialize>(kind: &str, value: T) -> FhirResult {
 /// Map any [`Error`] to a status + OperationOutcome. Text from the database or another service stays in the log, under a
 /// reference the caller gets (NFR-18).
 fn error_to_response(err: impl Into<Error>) -> (StatusCode, Json<OperationOutcome>) {
-    let err: Error = err.into();
+    let err = crate::db::sql::or_unknown_record(err.into());
     let (status, code) = match &err {
         Error::NotFound(_) => (StatusCode::NOT_FOUND, "not-found"),
         Error::Validation(_) | Error::Fhir(_) => (StatusCode::BAD_REQUEST, "invalid"),

@@ -157,8 +157,10 @@ pub async fn search_practitioners(
     let ctx = user_context_from_headers(&headers);
     // RCA-DECL-1: an absent search text is blank.
     let query = q.q.unwrap_or(String::new());
-    match client.search(&query, q.limit, &ctx).await {
-        Ok(workers) => ok_json(workers),
+    // One more than asked for, to say in `meta` whether there are more (NFR-23).
+    let one_more = q.limit.checked_add(1).unwrap_or(q.limit);
+    match client.search(&query, one_more, &ctx).await {
+        Ok(workers) => ok_page(workers, i64::from(q.limit)),
         Err(e) => error_to_response(e),
     }
 }

@@ -50,6 +50,13 @@ describe("signed out", () => {
   });
 });
 
+describe("signed in, but the sign-in service is out of order", () => {
+  it("says a service is not available, and does not send the person to sign in again (FND-40)", async () => {
+    const t = await thrown(() => requireStaff({ ...locals(null), signInFault: true }, "/waitlist"));
+    expect(t.status).toBe(502);
+  });
+});
+
 describe("roles", () => {
   it("lets staff and administrators into staff pages, and nobody else", async () => {
     expect(requireStaff(locals({ roles: ["staff"] }), "/x").user.sub).toBe("kc-1");

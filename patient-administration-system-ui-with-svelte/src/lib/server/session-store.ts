@@ -11,6 +11,7 @@
 
 import {
   OidcStore,
+  REFRESH_LOCK_MS,
   buildSession,
   type LoginTransaction,
   type NewSession,
@@ -26,7 +27,12 @@ export interface SessionStore {
   createSession(p: NewSession): Promise<OidcSession>;
   /** The live session for a cookie value (and mark it used), or `null`. */
   get(id: string | null | undefined): Promise<OidcSession | null>;
-  /** Write a changed session back (refreshed tokens). */
+  /** The session as stored, without marking it used; `null` when it is gone. Throws when the store cannot be asked. */
+  read(id: string): Promise<OidcSession | null>;
+  /** Claim the one refresh a session may have at a time (FND-40); `false` when somebody else has it. */
+  lockRefresh(id: string): Promise<boolean>;
+  unlockRefresh(id: string): Promise<void>;
+  /** Write a changed session back (refreshed tokens). Only the holder of the refresh lock writes. */
   save(session: OidcSession): Promise<void>;
   delete(id: string | null | undefined): Promise<void>;
   /** Whether this session id ended because it was idle; asking forgets it. */
@@ -50,6 +56,14 @@ export class MemorySessionStore implements SessionStore {
   async get(id: string | null | undefined): Promise<OidcSession | null> {
     return this.inner.get(id);
   }
+  async read(id: string): Promise<OidcSession | null> {
+    return this.inner.read(id);
+  }
+  async lockRefresh(): Promise<boolean> {
+    // One process, and `accessTokenFor` already runs one refresh at a time in it.
+    return true;
+  }
+  async unlockRefresh(): Promise<void> {}
   async save(): Promise<void> {
     // The session object is the stored one.
   }
@@ -66,7 +80,15 @@ export class MemorySessionStore implements SessionStore {
 
 /** Writes to Redis for "used" at most this often per session (the idle timeout is not that fine). */
 const TOUCH_EVERY_MS = 10_000;
-const KEY = { session: "pas:sess:", tx: "pas:tx:", idle: "pas:idle:", rate: "pas:txrate:" } as const;
+const KEY = {
+  session: "pas:sess:",
+  /** When a session was last used, in a key of its own: a page must never write a session's tokens (FND-40). */
+  seen: "pas:seen:",
+  refresh: "pas:refresh:",
+  tx: "pas:tx:",
+  idle: "pas:idle:",
+  rate: "pas:txrate:",
+} as const;
 
 /** Random identifiers made by `randomToken` (base64url). Anything else is not one of ours. */
 const TOKEN = /^[A-Za-z0-9_-]{20,128}$/;
@@ -128,9 +150,10 @@ export class RedisSessionStore implements SessionStore {
 
   async get(id: string | null | undefined): Promise<OidcSession | null> {
     if (!id || !TOKEN.test(id)) return null;
-    let raw;
+    let raw, seen;
     try {
       raw = await this.redis.command("GET", KEY.session + id);
+      seen = await this.redis.command("GET", KEY.seen + id);
     } catch (e) {
       // Redis unreachable: treat the person as signed out rather than failing the page.
       console.error(`session store unavailable: ${(e as Error).message}`);
@@ -143,6 +166,7 @@ export class RedisSessionStore implements SessionStore {
       await this.delete(id);
       return null;
     }
+    if (typeof seen === "string") s.lastSeenAt = Math.max(s.lastSeenAt, Number(seen) || 0);
     const t = this.now();
     if (s.expiresAt <= t) {
       await this.delete(id);
@@ -155,9 +179,25 @@ export class RedisSessionStore implements SessionStore {
     }
     if (t - s.lastSeenAt >= TOUCH_EVERY_MS) {
       s.lastSeenAt = t;
-      await this.redis.command("SET", KEY.session + id, JSON.stringify(s), "XX", "KEEPTTL");
+      await this.redis.command("SET", KEY.seen + id, String(t), "EX", Math.ceil((s.expiresAt - t) / 1000));
     }
     return s;
+  }
+
+  async read(id: string): Promise<OidcSession | null> {
+    if (!TOKEN.test(id)) return null;
+    const raw = await this.redis.command("GET", KEY.session + id);
+    return typeof raw === "string" ? parse<OidcSession>(raw) : null;
+  }
+
+  async lockRefresh(id: string): Promise<boolean> {
+    if (!TOKEN.test(id)) throw new Error("not a session id");
+    // The lock ends by itself, so a replica that stops in the middle does not hold a session for ever.
+    return (await this.redis.command("SET", KEY.refresh + id, "1", "NX", "PX", REFRESH_LOCK_MS)) === "OK";
+  }
+
+  async unlockRefresh(id: string): Promise<void> {
+    if (TOKEN.test(id)) await this.redis.command("DEL", KEY.refresh + id);
   }
 
   async save(session: OidcSession): Promise<void> {
@@ -166,7 +206,7 @@ export class RedisSessionStore implements SessionStore {
   }
 
   async delete(id: string | null | undefined): Promise<void> {
-    if (id && TOKEN.test(id)) await this.redis.command("DEL", KEY.session + id);
+    if (id && TOKEN.test(id)) await this.redis.command("DEL", KEY.session + id, KEY.seen + id);
   }
 
   async endedIdle(id: string | null | undefined): Promise<boolean> {

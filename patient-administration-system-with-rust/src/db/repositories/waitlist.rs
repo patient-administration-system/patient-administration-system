@@ -139,29 +139,17 @@ pub(crate) fn priority_to_str(p: Priority) -> &'static str {
 }
 
 pub(crate) fn priority_from_str(s: &str) -> Result<Priority> {
-    Priority::ALL
-        .into_iter()
-        .find(|p| p.as_str() == s)
-        .ok_or_else(|| Error::internal(format!("unknown priority: {s}")))
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown priority: {s}")))
 }
 
 pub(crate) fn waitlist_status_to_str(s: WaitlistStatus) -> &'static str {
-    match s {
-        WaitlistStatus::Waiting => "waiting",
-        WaitlistStatus::Booked => "booked",
-        WaitlistStatus::Removed => "removed",
-        WaitlistStatus::Treated => "treated",
-    }
+    s.as_str()
 }
 
 pub(crate) fn waitlist_status_from_str(s: &str) -> Result<WaitlistStatus> {
-    match s {
-        "waiting" => Ok(WaitlistStatus::Waiting),
-        "booked" => Ok(WaitlistStatus::Booked),
-        "removed" => Ok(WaitlistStatus::Removed),
-        "treated" => Ok(WaitlistStatus::Treated),
-        other => Err(Error::internal(format!("unknown waitlist status: {other}"))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown waitlist status: {s}")))
 }
 
 fn to_row(e: &WaitlistEntry) -> waitlist_entry::Model {

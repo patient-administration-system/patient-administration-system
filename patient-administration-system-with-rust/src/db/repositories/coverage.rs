@@ -159,22 +159,13 @@ impl CoverageRepository {
 // --- conversions ---
 
 fn status_from_str(s: &str) -> Result<CoverageStatus> {
-    match s {
-        "active" => Ok(CoverageStatus::Active),
-        "cancelled" => Ok(CoverageStatus::Cancelled),
-        "draft" => Ok(CoverageStatus::Draft),
-        "entered_in_error" => Ok(CoverageStatus::EnteredInError),
-        other => Err(Error::internal(format!("unknown coverage status: {other}"))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown coverage status: {s}")))
 }
 
 fn kind_from_str(s: &str) -> Result<CoverageKind> {
-    match s {
-        "insurance" => Ok(CoverageKind::Insurance),
-        "self_pay" => Ok(CoverageKind::SelfPay),
-        "other" => Ok(CoverageKind::Other),
-        other => Err(Error::internal(format!("unknown coverage kind: {other}"))),
-    }
+    s.parse()
+        .map_err(|_| Error::internal(format!("unknown coverage kind: {s}")))
 }
 
 fn to_row(c: &Coverage) -> coverage::Model {

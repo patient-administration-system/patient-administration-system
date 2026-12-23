@@ -8,22 +8,22 @@ use uuid::Uuid;
 
 use crate::models::Address;
 
-/// Bed status enum. Drives the bed-lifecycle state machine.
-///
-/// Valid transitions:
-/// - Available → Occupied | Reserved | OutOfService
-/// - Occupied → Cleaning | OutOfService
-/// - Cleaning → Available | OutOfService
-/// - Reserved → Occupied | Available | OutOfService
-/// - OutOfService → Available
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum BedStatus {
-    Available,
-    Occupied,
-    Reserved,
-    OutOfService,
-    Cleaning,
+crate::string_enum! {
+    /// Bed status enum. Drives the bed-lifecycle state machine.
+    ///
+    /// Valid transitions:
+    /// - Available → Occupied | Reserved | OutOfService
+    /// - Occupied → Cleaning | OutOfService
+    /// - Cleaning → Available | OutOfService
+    /// - Reserved → Occupied | Available | OutOfService
+    /// - OutOfService → Available
+    pub enum BedStatus {
+        Available = "available",
+        Occupied = "occupied",
+        Reserved = "reserved",
+        OutOfService = "out_of_service",
+        Cleaning = "cleaning",
+    }
 }
 
 impl BedStatus {

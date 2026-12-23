@@ -14,13 +14,15 @@
 
   {% if result %}
     <div class="alert s-result-ok" role="status" data-status="ok">
-      <strong>Booked</strong> — appointment <code class="code">{{ result.appointment_id }}</code> ·
+      <strong>Booked</strong> — {{ result.when }} ({{ time_zone }}) · appointment <code class="code">{{ result.appointment_id }}</code> ·
       <a href="/patients/{{ result.person_id }}">view patient</a> · status <span class="badge" data-status="ok">{{ result.status }}</span>
     </div>
   {% endif %}
 
   {% if slots | length == 0 %}
     <div class="alert" role="status">No free slots in the next {{ horizon_days }} days — generate some via <code class="code">POST /api/schedules/{id}/slots/bulk</code> on the PAS Axum server.</div>
+  {% elif patients_unreachable %}
+    {% include "patients/_unreachable.html" %}
   {% elif patients | length == 0 %}
     <div class="alert" role="status">No patients yet — create one via <code class="code">POST /api/patients</code>.</div>
   {% else %}
@@ -34,7 +36,7 @@
             <option value="{{ s.id }}">{{ s.label }}</option>
           {% endfor %}
         </select>
-        <span class="s-muted-small">{{ slots | length }} free slot{% if slots | length != 1 %}s{% endif %} across all active schedules in the next {{ horizon_days }} days.</span>
+        <span class="s-muted-small">{{ slots | length }} free slot{% if slots | length != 1 %}s{% endif %} across all active schedules in the next {{ horizon_days }} days. Times are in {{ time_zone }}.</span>
       </div>
 
       <div class="field">

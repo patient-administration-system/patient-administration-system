@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PageData } from "./$types";
-  import { t } from "#lib/i18n.svelte.js";
+  import { i18n, t } from "#lib/i18n.svelte.js";
+  import { shownIn } from "#lib/views.js";
   let { data }: { data: PageData } = $props();
 </script>
 
@@ -17,7 +18,7 @@
     {#each data.messages as m (m.id)}
       <li>
         <h2>{m.rendered_subject}</h2>
-        <p><time datetime={m.created_at}>{m.created_at.slice(0, 10)}</time></p>
+        <p><time datetime={m.created_at}>{shownIn(data.timeZone, i18n.locale, m.created_at, "date")}</time></p>
         <p>{m.rendered_body}</p>
       </li>
     {/each}

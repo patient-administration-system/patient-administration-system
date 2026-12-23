@@ -31,6 +31,30 @@ export default ts.config(
     },
   },
   {
+    // A time shown without a zone follows the server's clock, and then the browser's; a cut-off timestamp is UTC. Both
+    // told people the wrong hour or day (PA-13, UI-5, FND-39). Use `shownIn`, `dayOf` or `timeOf` from `#lib/views.js`.
+    files: ["src/**/*.ts", "src/**/*.svelte"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "NewExpression[callee.object.name='Intl'][callee.property.name='DateTimeFormat']:not(:has(Property[key.name='timeZone']))",
+          message: "Name the time zone, or use shownIn() from #lib/views.js (FND-39).",
+        },
+        {
+          selector: "CallExpression[callee.property.name=/^toLocale(Date|Time)String$/]",
+          message: "This follows the server's clock: use shownIn() from #lib/views.js (FND-39).",
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name=/^(slice|substring)$/][arguments.0.value=0]:matches([arguments.1.value=10], [arguments.1.value=16])",
+          message: "A cut-off timestamp is in UTC: use shownIn() or dayOf() from #lib/views.js (FND-39).",
+        },
+      ],
+    },
+  },
+  {
     // SvelteKit's own declarations: the empty interfaces are where an app adds its types.
     files: ["src/app.d.ts"],
     rules: { "@typescript-eslint/no-empty-object-type": "off" },

@@ -16,53 +16,53 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// The administrative classification of an encounter.
-///
-/// FHIR-aligned but kept narrow for v0.1.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum EncounterClass {
-    /// Ambulatory clinic visit; patient is not admitted.
-    Outpatient,
-    /// Patient is formally admitted to a bed.
-    Inpatient,
-    /// Emergency department attendance.
-    Emergency,
-    /// Same-day admission and discharge (planned).
-    DayCase,
-    /// Care delivered in the patient's home.
-    HomeCare,
-    /// Telehealth/video/phone consultation.
-    Virtual,
+crate::string_enum! {
+    /// The administrative classification of an encounter.
+    ///
+    /// FHIR-aligned but kept narrow for v0.1.
+    pub enum EncounterClass {
+        /// Ambulatory clinic visit; patient is not admitted.
+        Outpatient = "outpatient",
+        /// Patient is formally admitted to a bed.
+        Inpatient = "inpatient",
+        /// Emergency department attendance.
+        Emergency = "emergency",
+        /// Same-day admission and discharge (planned).
+        DayCase = "day_case",
+        /// Care delivered in the patient's home.
+        HomeCare = "home_care",
+        /// Telehealth/video/phone consultation.
+        Virtual = "virtual",
+    }
 }
 
-/// Lifecycle status of an encounter.
-///
-/// The valid transitions are:
-///
-/// - `Planned`    -> `Arrived` | `Cancelled`
-/// - `Arrived`    -> `InProgress` | `Cancelled`
-/// - `InProgress` -> `OnLeave` | `Finished` | `Cancelled`
-/// - `OnLeave`    -> `InProgress` | `Finished` | `Cancelled`
-/// - `Finished`   -> (terminal)
-/// - `Cancelled`  -> (terminal)
-///
-/// A same-state transition (e.g. `Arrived -> Arrived`) is invalid.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum EncounterStatus {
-    /// Encounter is scheduled but the patient has not yet arrived.
-    Planned,
-    /// Patient has arrived; care has not yet begun.
-    Arrived,
-    /// Care is actively being delivered.
-    InProgress,
-    /// Patient is temporarily away (e.g. day leave during inpatient stay).
-    OnLeave,
-    /// Encounter has concluded normally.
-    Finished,
-    /// Encounter was cancelled before completion.
-    Cancelled,
+crate::string_enum! {
+    /// Lifecycle status of an encounter.
+    ///
+    /// The valid transitions are:
+    ///
+    /// - `Planned`    -> `Arrived` | `Cancelled`
+    /// - `Arrived`    -> `InProgress` | `Cancelled`
+    /// - `InProgress` -> `OnLeave` | `Finished` | `Cancelled`
+    /// - `OnLeave`    -> `InProgress` | `Finished` | `Cancelled`
+    /// - `Finished`   -> (terminal)
+    /// - `Cancelled`  -> (terminal)
+    ///
+    /// A same-state transition (e.g. `Arrived -> Arrived`) is invalid.
+    pub enum EncounterStatus {
+        /// Encounter is scheduled but the patient has not yet arrived.
+        Planned = "planned",
+        /// Patient has arrived; care has not yet begun.
+        Arrived = "arrived",
+        /// Care is actively being delivered.
+        InProgress = "in_progress",
+        /// Patient is temporarily away (e.g. day leave during inpatient stay).
+        OnLeave = "on_leave",
+        /// Encounter has concluded normally.
+        Finished = "finished",
+        /// Encounter was cancelled before completion.
+        Cancelled = "cancelled",
+    }
 }
 
 impl EncounterStatus {
