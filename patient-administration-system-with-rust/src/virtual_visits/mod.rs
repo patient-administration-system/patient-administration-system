@@ -22,6 +22,7 @@
 //! Not built here: the video-visit provider and its join link (an interface to whichever video-visit
 //! service a deployment uses). Until one is connected nothing reports a failure by itself; a person does.
 
+use crate::communication::ladder::CallReason;
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use serde::Serialize;
@@ -278,11 +279,7 @@ impl VirtualVisitService {
                     a.modality = Modality::Phone;
                     a.updated_at = jiff::Timestamp::now();
                     let a = AppointmentRepository::update(txn, &a).await?;
-                    txn.run(Stmt::new("INSERT INTO staff_call_tasks (id, appointment_id, person_id, reason, due_at) \
-                         VALUES ($1,$2,$3,'video_failed', now()) ON CONFLICT (appointment_id, reason) DO NOTHING",
-                        [Uuid::new_v4().into(), a.id.into(), a.person_id.into()],
-                    ))
-.await?;
+                    crate::follow_up::ask_for_call(txn, a.id, a.person_id, CallReason::VideoFailed, jiff::Timestamp::now()).await?;
                     AuditLogRepository::log(
                         txn,
                         "appointment",

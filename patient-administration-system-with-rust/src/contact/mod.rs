@@ -17,6 +17,8 @@
 //!   Ownership is what `verify_mobile` records, and the PAS does not itself send the verification
 //!   code (that needs a carrier, NOT-3).
 
+pub(crate) mod merge;
+
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Pool, Stmt};
 use jiff::Timestamp;

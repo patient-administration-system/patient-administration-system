@@ -593,8 +593,13 @@ async fn a_ride_the_stand_in_made_up_is_unconfirmed_and_an_upcoming_one_gets_a_c
             .await
             .unwrap();
     }
-    // Migration 75 again: every statement in it can run twice.
-    let sql = include_str!("../migrations/sql/20261128000075_transport_no_provider.up.sql");
+    // Migration 75 again: every statement in it can run twice. Since migration 95 only one *open* call is allowed for an
+    // appointment and reason, which its last clause has to name.
+    let sql = include_str!("../migrations/sql/20261128000075_transport_no_provider.up.sql")
+        .replace(
+            "ON CONFLICT (appointment_id, reason) DO NOTHING",
+            "ON CONFLICT (appointment_id, reason) WHERE handled_at IS NULL DO NOTHING",
+        );
     let body: String = sql
         .lines()
         .filter(|l| !l.starts_with("--"))

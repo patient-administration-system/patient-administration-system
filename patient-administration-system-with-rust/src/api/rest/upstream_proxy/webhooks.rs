@@ -14,8 +14,6 @@ pub struct MergeWebhookBody {
 
 pub(super) const SIG_HEADER: &str = "x-upstream-signature";
 
-pub(super) const EVENT_ID_HEADER: &str = "x-upstream-event-id";
-
 /// Verify HMAC-SHA256 signature `sha256=<hex>` over `body` keyed by `secret`.
 /// Constant-time comparison via the `hmac::Mac::verify_slice` path.
 pub(super) fn verify_hmac(secret: &[u8], body: &[u8], header_value: &str) -> Result<(), Error> {
@@ -47,17 +45,15 @@ pub(super) fn hex_decode(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// The event id the sender put in its header. An absent header means the id derived from the body is used; a
-/// header that is present and not an id is refused, never replaced by the derived one (RCA-IN-3, RCA-IN-5).
-fn event_id_header(headers: &HeaderMap, derived: Uuid) -> Result<Uuid, Error> {
-    let Some(value) = headers.get(EVENT_ID_HEADER) else {
-        return Ok(derived);
-    };
-    value
-        .to_str()
-        .ok()
-        .and_then(|s| Uuid::parse_str(s).ok())
-        .ok_or_else(|| Error::validation(format!("{EVENT_ID_HEADER} is not an id")))
+/// The id under which a merge is applied once: the one in the signed body, or else one made from the pair. An id in a
+/// header is not used, because the signature does not cover it: a replay under another header would look new (FND-50).
+fn event_id_of(body: &MergeWebhookBody) -> Uuid {
+    body.event_id.unwrap_or_else(|| {
+        Uuid::new_v5(
+            &Uuid::NAMESPACE_OID,
+            format!("{}|{}", body.source_id, body.target_id).as_bytes(),
+        )
+    })
 }
 
 async fn record_inbox_tx(
@@ -143,6 +139,87 @@ async fn audit_merge_rows(
     Ok(())
 }
 
+/// End each active cover of the retired record that the surviving one also has, because one person can have a policy in
+/// force only once (FND-77). It moves with the rest as an ended one. An account it was attached to keeps its cover.
+async fn end_duplicate_cover(
+    txn: &crate::db::sql::Txn,
+    src: Uuid,
+    dst: Uuid,
+    ctx: &crate::db::repositories::audit::UserContext,
+) -> Result<(), Error> {
+    use crate::db::row::RowExt;
+    let ended = txn
+        .all(crate::db::sql::Stmt::new(
+            "UPDATE coverages s SET status = 'cancelled', updated_at = now(), \
+               end_date = GREATEST(s.start_date, LEAST(COALESCE(s.end_date, current_date), current_date)) \
+             FROM coverages t \
+             WHERE s.person_id = $2 AND s.status = 'active' AND t.person_id = $1 AND t.status = 'active' \
+               AND t.payor_name = s.payor_name AND t.policy_number = s.policy_number \
+             RETURNING s.id, s.account_id, t.id AS kept_id",
+            [dst.into(), src.into()],
+        ))
+        .await?;
+    for row in ended {
+        let (id, kept): (Uuid, Uuid) = (row.col("id")?, row.col("kept_id")?);
+        txn.run(crate::db::sql::Stmt::new(
+            "UPDATE coverages SET account_id = $2, updated_at = now() WHERE id = $1 AND account_id IS NULL AND $2 IS NOT NULL",
+            [kept.into(), row.col::<Option<Uuid>>("account_id")?.into()],
+        ))
+        .await?;
+        crate::db::repositories::audit::AuditLogRepository::log(
+            txn,
+            "coverage",
+            id,
+            "end_duplicate_on_merge",
+            Some(serde_json::json!({ "status": "active", "person_id": src })),
+            Some(serde_json::json!({ "status": "cancelled", "same_policy_as": kept })),
+            ctx,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// Move what a retired record refused to the surviving one. Where both have a row, the refusal wins: one still in force on
+/// either record is in force afterwards. How many rows moved.
+async fn move_refusals(
+    txn: &crate::db::sql::Txn,
+    table: &'static str,
+    what: &'static str,
+    src: Uuid,
+    dst: Uuid,
+) -> Result<u64, Error> {
+    let subjects = || {
+        [
+            format!("person:{dst}").into(),
+            format!("person:{src}").into(),
+        ]
+    };
+    txn.run(crate::db::sql::Stmt::new(
+        format!(
+            "UPDATE {table} t SET resumed_at = NULL WHERE t.subject = $1 AND t.resumed_at IS NOT NULL \
+               AND EXISTS (SELECT 1 FROM {table} s WHERE s.subject = $2 AND s.{what} = t.{what} AND s.resumed_at IS NULL)"
+        ),
+        subjects(),
+    ))
+    .await?;
+    txn.run(crate::db::sql::Stmt::new(
+        format!(
+            "DELETE FROM {table} s WHERE s.subject = $2 \
+               AND EXISTS (SELECT 1 FROM {table} t WHERE t.subject = $1 AND t.{what} = s.{what})"
+        ),
+        subjects(),
+    ))
+    .await?;
+    let moved = txn
+        .run(crate::db::sql::Stmt::new(
+            format!("UPDATE {table} SET subject = $1 WHERE subject = $2"),
+            subjects(),
+        ))
+        .await?;
+    Ok(moved.rows_affected())
+}
+
 /// Rewrite every PAS-owned `person_id`, `proxy_person_id`, and `message_optouts` subject referencing
 /// the merge source to point at the merge target, in one DB transaction together with
 /// `upstream_inbox` deduplication so a failed merge rolls back cleanly and can be retried.
@@ -163,6 +240,8 @@ pub(crate) async fn apply_person_merge(
             let (src, dst) = (outcome.source_id, outcome.target_id);
             let stamped = updated_at_tables(txn).await?;
             let touch = |table: &str| touch(&stamped, table);
+            end_duplicate_cover(txn, src, dst, &ctx).await?;
+            crate::contact::merge::merge_profiles(txn, src, dst, &ctx).await?;
             for table in PLAIN_PERSON_TABLES {
                 let r = txn
                     .run(crate::db::sql::Stmt::new(
@@ -175,6 +254,13 @@ pub(crate) async fn apply_person_merge(
                     .await?;
                 audit_merge_rows(txn, table, src, dst, r.rows_affected(), &ctx).await?;
             }
+            // An opt-in to WhatsApp taken back on the retired record after it was given on the other is taken back.
+            txn.run(crate::db::sql::Stmt::new(
+                "UPDATE whatsapp_optins t SET withdrawn_at = s.withdrawn_at FROM whatsapp_optins s \
+                 WHERE t.person_id = $1 AND s.person_id = $2 AND t.withdrawn_at IS NULL AND s.withdrawn_at > t.opted_in_at",
+                [dst.into(), src.into()],
+            ))
+            .await?;
             for table in PK_PERSON_TABLES {
                 let r = txn
                     .run(crate::db::sql::Stmt::new(
@@ -267,29 +353,14 @@ pub(crate) async fn apply_person_merge(
             let total_proxy = r1.rows_affected().checked_add(r2.rows_affected()).unwrap_or(u64::MAX);
             audit_merge_rows(txn, "proxy_authorities", src, dst, total_proxy, &ctx).await?;
 
-            // NFR-15: preserve STOP opt-outs conservatively across merges (`subject = 'person:<uuid>'`).
-            let src_subj = format!("person:{src}");
-            let dst_subj = format!("person:{dst}");
-            txn.run(crate::db::sql::Stmt::new(
-                "UPDATE message_optouts t SET resumed_at = NULL \
-                 WHERE t.subject = $1 AND t.resumed_at IS NOT NULL \
-                   AND EXISTS (SELECT 1 FROM message_optouts s WHERE s.subject = $2 AND s.channel = t.channel AND s.resumed_at IS NULL)",
-                [dst_subj.clone().into(), src_subj.clone().into()],
-            ))
-            .await?;
-            txn.run(crate::db::sql::Stmt::new(
-                "DELETE FROM message_optouts s WHERE s.subject = $2 \
-                 AND EXISTS (SELECT 1 FROM message_optouts t WHERE t.subject = $1 AND t.channel = s.channel)",
-                [dst_subj.clone().into(), src_subj.clone().into()],
-            ))
-            .await?;
-            let r = txn
-                .run(crate::db::sql::Stmt::new(
-                    "UPDATE message_optouts SET subject = $1 WHERE subject = $2",
-                    [dst_subj.into(), src_subj.into()],
-                ))
-                .await?;
-            audit_merge_rows(txn, "message_optouts", src, dst, r.rows_affected(), &ctx).await?;
+            // NFR-15: a STOP, or a refusal of surveys or experiments, by either record holds after the merge.
+            for (table, what) in [
+                ("message_optouts", "channel"),
+                ("message_kind_refusals", "kind"),
+            ] {
+                let rows = move_refusals(txn, table, what, src, dst).await?;
+                audit_merge_rows(txn, table, src, dst, rows, &ctx).await?;
+            }
 
             Ok(true)
         })
@@ -344,11 +415,14 @@ async fn apply_worker_merge(
                 ("admissions", "admitting_worker_id"),
                 ("discharges", "discharging_worker_id"),
                 ("referrals", "referring_worker_id"),
+                ("staff_absences", "owner_id"),
             ] {
                 let sql = crate::db::sql::Stmt::new(
                     format!(
-                        "UPDATE {table} SET {column} = $1{} WHERE {column} = $2",
-                        touch(&stamped, table)
+                        "UPDATE {table} SET {column} = $1{} WHERE {column} = $2{}",
+                        touch(&stamped, table),
+                        // The id of a room is not a worker's.
+                        if column == "owner_id" { " AND owner_kind = 'practitioner'" } else { "" }
                     ),
                     [outcome.target_id.into(), outcome.source_id.into()],
                 );
@@ -394,6 +468,7 @@ async fn apply_worker_merge(
                 )
                 .await?;
             }
+            crate::absences::apply_after_merge(txn, outcome.target_id).await?;
             Ok(true)
         })
     })
@@ -447,20 +522,7 @@ pub async fn person_merged_webhook(
         return error_to_response(Error::validation("self-merge: source_id == target_id"));
     }
 
-    // 3. Dedupe via upstream_inbox.
-    let event_id = body.event_id.unwrap_or_else(|| {
-        // Best-effort: when no event_id header / body field is supplied,
-        // synthesize a deterministic id from the merge pair so a retry
-        // with the same payload is still treated as a duplicate.
-        Uuid::new_v5(
-            &Uuid::NAMESPACE_OID,
-            format!("{}|{}", body.source_id, body.target_id).as_bytes(),
-        )
-    });
-    let event_id = match event_id_header(&headers, event_id) {
-        Ok(id) => id,
-        Err(e) => return error_to_response(e),
-    };
+    let event_id = event_id_of(&body);
     // 3. Dedupe via upstream_inbox and propagate to PAS-owned rows in one transaction so a failure rolls back both.
     let audit_ctx = crate::db::repositories::audit::UserContext {
         user_id: Some("person-service".to_string()),
@@ -526,16 +588,7 @@ pub async fn worker_merged_webhook(
     if body.source_id == body.target_id {
         return error_to_response(Error::validation("self-merge: source_id == target_id"));
     }
-    let event_id = body.event_id.unwrap_or_else(|| {
-        Uuid::new_v5(
-            &Uuid::NAMESPACE_OID,
-            format!("{}|{}", body.source_id, body.target_id).as_bytes(),
-        )
-    });
-    let event_id = match event_id_header(&headers, event_id) {
-        Ok(id) => id,
-        Err(e) => return error_to_response(e),
-    };
+    let event_id = event_id_of(&body);
     let audit_ctx = crate::db::repositories::audit::UserContext {
         user_id: Some("worker-service".to_string()),
         user_ip: None,

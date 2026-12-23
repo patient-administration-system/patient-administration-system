@@ -17,6 +17,7 @@
 //! - The reply is applied through the same write-back as a text reply (CAP-2), so rules, audit and
 //!   idempotency are shared.
 
+use crate::communication::ladder::CallReason;
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Pool, Stmt};
 use std::sync::Arc;
@@ -227,7 +228,7 @@ impl View {
 /// claim older than two minutes whose outcome was never recorded was cut off (a crash or a database error
 /// between the claim and the change), so the link counts as unused and may be claimed again. Running the
 /// action again is safe: a confirm or a cancel goes through the write-back under the link's own message id
-/// (`link-<hash>`), which applies at most once, and a reschedule request adds its staff task only once. A
+/// (`link-<hash>`), which applies at most once, and a reschedule request adds no second call while one is waiting. A
 /// rebooking choice is not recovered this way (its claim stays used; see `choose`).
 const USED_UP: &str = "consumed_at IS NOT NULL AND NOT ( \
      consumed_at < now() - interval '2 minutes' \
@@ -235,7 +236,8 @@ const USED_UP: &str = "consumed_at IS NOT NULL AND NOT ( \
            AND NOT EXISTS (SELECT 1 FROM inbound_replies i WHERE i.message_id = 'link-' || reply_tokens.token_hash)) \
        OR (consumed_action = 'reschedule' \
            AND NOT EXISTS (SELECT 1 FROM staff_call_tasks t WHERE t.appointment_id = reply_tokens.appointment_id \
-                           AND t.reason = 'reschedule_request'))))";
+                           AND t.reason = 'reschedule_request' \
+                           AND (t.handled_at IS NULL OR t.handled_at >= reply_tokens.consumed_at)))))";
 
 struct Row {
     appointment_id: Uuid,
@@ -449,12 +451,14 @@ impl ReplyLinks {
 
     /// Leads to rebook options (CAP-5); until then a person finds the new time. The appointment stands.
     async fn request_reschedule(&self, row: &Row, view: &View, when: &str) -> Result<LinkOutcome> {
-        self.db
-            .run(Stmt::new("INSERT INTO staff_call_tasks (id, appointment_id, person_id, reason, due_at) VALUES ($1,$2,$3,'reschedule_request', now()) \
-                 ON CONFLICT (appointment_id, reason) DO NOTHING",
-                [Uuid::new_v4().into(), row.appointment_id.into(), row.person_id.into()],
-            ))
-.await?;
+        crate::follow_up::ask_for_call(
+            &self.db,
+            row.appointment_id,
+            row.person_id,
+            CallReason::RescheduleRequest,
+            Timestamp::now(),
+        )
+        .await?;
         Ok(view.out(
             LinkStatus::RescheduleRequested,
             messages::text(view.lang, Kind::NeedsStaff, when, self.help_line.as_deref()),

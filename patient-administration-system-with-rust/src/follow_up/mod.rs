@@ -38,6 +38,30 @@ fn due_after() -> Result<SignedDuration> {
     Ok(SignedDuration::from_hours(env::int("PAS_FOLLOW_UP_HOURS")?))
 }
 
+/// Ask a person to phone about an appointment. While a call for the same reason is waiting this changes nothing; once that
+/// one is closed, a new request is a new call (FR-58, FR-214).
+pub(crate) async fn ask_for_call<C: Conn>(
+    conn: &C,
+    appointment_id: Uuid,
+    person_id: Uuid,
+    reason: crate::communication::ladder::CallReason,
+    due: Timestamp,
+) -> Result<()> {
+    conn.run(Stmt::new(
+        "INSERT INTO staff_call_tasks (id, appointment_id, person_id, reason, due_at) VALUES ($1,$2,$3,$4,$5) \
+         ON CONFLICT (appointment_id, reason) WHERE handled_at IS NULL DO NOTHING",
+        [
+            Uuid::new_v4().into(),
+            appointment_id.into(),
+            person_id.into(),
+            reason.as_str().into(),
+            due.into(),
+        ],
+    ))
+    .await?;
+    Ok(())
+}
+
 /// What a task says when nobody told us the service.
 pub(crate) const SERVICE_UNKNOWN: &str = "unknown";
 

@@ -9660,6 +9660,11 @@ export interface components {
       data?: {
         accessibility_needs: string[];
         /**
+         * @description What two merged records of the patient said differently, and nobody has checked yet: `mobile`,
+         *     `alternate_contact`, `preferred_channel`, `preferred_language`, `interpreter`, `accessibility_needs`.
+         */
+        merge_differences: string[];
+        /**
          * Format: date-time
          * @description `None` when the needs were never reviewed.
          */
@@ -11950,6 +11955,11 @@ export interface components {
     };
     DueReview: {
       accessibility_needs: string[];
+      /**
+       * @description What two merged records of the patient said differently, and nobody has checked yet: `mobile`,
+       *     `alternate_contact`, `preferred_channel`, `preferred_language`, `interpreter`, `accessibility_needs`.
+       */
+      merge_differences: string[];
       /**
        * Format: date-time
        * @description `None` when the needs were never reviewed.

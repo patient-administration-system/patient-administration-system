@@ -8684,6 +8684,13 @@
                   },
                   "type": "array"
                 },
+                "merge_differences": {
+                  "description": "What two merged records of the patient said differently, and nobody has checked yet: `mobile`,\n`alternate_contact`, `preferred_channel`, `preferred_language`, `interpreter`, `accessibility_needs`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "needs_reviewed_at": {
                   "description": "`None` when the needs were never reviewed.",
                   "format": "date-time",
@@ -8700,7 +8707,8 @@
               "required": [
                 "person_id",
                 "accessibility_needs",
-                "needs_reviewed_at"
+                "needs_reviewed_at",
+                "merge_differences"
               ],
               "type": "object"
             },
@@ -15336,6 +15344,13 @@
             },
             "type": "array"
           },
+          "merge_differences": {
+            "description": "What two merged records of the patient said differently, and nobody has checked yet: `mobile`,\n`alternate_contact`, `preferred_channel`, `preferred_language`, `interpreter`, `accessibility_needs`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "needs_reviewed_at": {
             "description": "`None` when the needs were never reviewed.",
             "format": "date-time",
@@ -15352,7 +15367,8 @@
         "required": [
           "person_id",
           "accessibility_needs",
-          "needs_reviewed_at"
+          "needs_reviewed_at",
+          "merge_differences"
         ],
         "type": "object"
       },

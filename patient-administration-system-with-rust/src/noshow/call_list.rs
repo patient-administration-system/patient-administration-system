@@ -21,9 +21,19 @@ impl NoShowService {
     /// Today's call list: the top few by probability among booked appointments in the next
     /// [`call_horizon_days`], as many as the clinic can phone ([`call_capacity`]) less what is still open.
     /// Matching the list to capacity, not to a probability cut-off, is deliberate (see [`band`]). It adds a task
-    /// for a person to ring; it never touches a booking. Idempotent: an appointment is listed once.
+    /// for a person to ring; it never touches a booking. Idempotent: an appointment is listed once, also after its call
+    /// is closed. Calls left open for appointments that are past or not going ahead are closed first (FR-134).
     pub async fn refresh_call_list(&self) -> Result<u64> {
         self.require_active().await?;
+        // A call about an appointment that is over, or not going ahead, is not work, and takes the place of one that is.
+        self.db
+            .run(Stmt::text(
+                "UPDATE staff_call_tasks t SET handled_at = now(), handled_by = 'system' \
+                 WHERE t.reason = 'high_risk' AND t.handled_at IS NULL \
+                   AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.id = t.appointment_id \
+                                    AND a.status = 'booked' AND a.deleted_at IS NULL AND a.start_datetime > now())",
+            ))
+            .await?;
         let r = self
             .db
             .run(Stmt::new("INSERT INTO staff_call_tasks (id, appointment_id, person_id, reason, due_at) \
@@ -36,7 +46,7 @@ impl NoShowService {
                    AND NOT EXISTS (SELECT 1 FROM staff_call_tasks t WHERE t.appointment_id = a.id AND t.reason = 'high_risk') \
                  ORDER BY n.probability DESC, a.start_datetime \
                  LIMIT GREATEST(0, $2::bigint - (SELECT count(*) FROM staff_call_tasks WHERE reason = 'high_risk' AND handled_at IS NULL)) \
-                 ON CONFLICT (appointment_id, reason) DO NOTHING",
+                 ON CONFLICT (appointment_id, reason) WHERE handled_at IS NULL DO NOTHING",
                 [
                     i32::try_from(call_horizon_days()?)
                         .map_err(|_| Error::internal("PAS_NOSHOW_CALL_HORIZON_DAYS does not fit"))?

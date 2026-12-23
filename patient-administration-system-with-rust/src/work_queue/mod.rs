@@ -258,9 +258,10 @@ impl WorkQueueService {
                         .unwrap_or(now);
                 self.db
                     .all(Stmt::new(
-                        "SELECT person_id FROM patient_communication_profiles \
-                         WHERE cardinality(accessibility_needs) > 0 \
-                           AND (needs_reviewed_at IS NULL OR needs_reviewed_at < $1)",
+                        format!(
+                            "SELECT person_id FROM patient_communication_profiles WHERE {}",
+                            crate::needs_review::DUE
+                        ),
                         [cutoff.into()],
                     ))
                     .await?

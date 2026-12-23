@@ -22,6 +22,7 @@
 //! Not built: the real provider (none is chosen), and telling the patient the pick-up window in a message.
 //! The window is recorded on the booking and readable at `GET /api/appointments/{id}/transport`.
 
+use crate::communication::ladder::CallReason;
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Pool, Stmt, Transact};
 use std::sync::Arc;
@@ -363,14 +364,15 @@ impl TransportService {
     }
 
     async fn call_task(&self, appt: Uuid, person: Uuid) {
-        self
-            .db
-            .run(Stmt::new("INSERT INTO staff_call_tasks (id, appointment_id, person_id, reason, due_at) \
-                 VALUES ($1,$2,$3,'transport_failed', now()) ON CONFLICT (appointment_id, reason) DO NOTHING",
-                [Uuid::new_v4().into(), appt.into(), person.into()],
-            ))
-            .await
-.log_error("call task for a failed transport booking");
+        crate::follow_up::ask_for_call(
+            &self.db,
+            appt,
+            person,
+            CallReason::TransportFailed,
+            Timestamp::now(),
+        )
+        .await
+        .log_error("call task for a failed transport booking");
     }
 
     async fn set_status(&self, id: Uuid, status: BookingStatus, error: Option<&str>) -> Result<()> {

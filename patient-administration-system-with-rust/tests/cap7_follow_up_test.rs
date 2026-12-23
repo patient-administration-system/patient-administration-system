@@ -567,3 +567,35 @@ impl W {
         r.reject_reason.as_deref() == Some(HELD_FOR_STAFF)
     }
 }
+
+/// FND-79: staff rang, got no answer and closed the call. The patient cancels again, and is phoned again.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_second_request_after_the_call_was_closed_is_a_new_call() {
+    let w = world().await;
+    w.list().await;
+    let a = w.book(Uuid::new_v4()).await;
+    let calls = async || {
+        w.s.db
+            .all(Stmt::new(
+                "SELECT id, handled_at IS NULL AS open FROM staff_call_tasks WHERE appointment_id = $1 AND reason = 'urgent_pathway' ORDER BY created_at",
+                [a.id.into()],
+            ))
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| (r.col::<Uuid>("id").unwrap(), r.col::<bool>("open").unwrap()))
+            .collect::<Vec<_>>()
+    };
+    assert!(w.patient_cancels(&a).await);
+    assert!(w.patient_cancels(&a).await);
+    let first = calls().await;
+    assert_eq!(first.len(), 1, "one waiting call is enough");
+    let done =
+        w.s.ladder
+            .complete_call(first[0].0, "no_answer", Some("Nurse B"));
+    assert!(done.await.unwrap());
+    assert!(w.patient_cancels(&a).await);
+    let now = calls().await;
+    assert_eq!(now.iter().map(|c| c.1).collect::<Vec<_>>(), [false, true]);
+}

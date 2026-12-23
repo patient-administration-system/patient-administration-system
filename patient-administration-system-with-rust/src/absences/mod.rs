@@ -152,6 +152,38 @@ async fn lock_window(
     Ok(())
 }
 
+/// Two records of one practitioner are now one: what either was away for holds for the slots and appointments of both.
+/// Frees nothing and changes no appointment; the work queue lists what it adds on its next run.
+pub(crate) async fn apply_after_merge(txn: &Txn, practitioner: Uuid) -> Result<()> {
+    let slots: Vec<Uuid> = txn
+        .all(Stmt::new(
+            "SELECT s.id FROM slots s JOIN schedules h ON h.id = s.schedule_id \
+             WHERE h.owner_kind = 'practitioner' AND h.owner_id = $1 AND s.status = 'free' AND s.end_datetime > now() \
+               AND EXISTS (SELECT 1 FROM staff_absences sa WHERE sa.owner_kind = 'practitioner' AND sa.owner_id = $1 \
+                            AND sa.withdrawn_at IS NULL AND sa.starts_at < s.end_datetime AND sa.ends_at > s.start_datetime) \
+             ORDER BY s.id FOR UPDATE OF s",
+            [practitioner.into()],
+        ))
+        .await?
+        .iter()
+        .map(|r| r.col("id"))
+        .collect::<Result<_>>()?;
+    block_free(txn, &slots).await?;
+    txn.run(Stmt::new(
+        "INSERT INTO absence_appointments (id, absence_id, appointment_id) \
+         SELECT gen_random_uuid(), sa.id, a.id FROM staff_absences sa \
+           JOIN appointments a ON a.start_datetime < sa.ends_at AND a.end_datetime > sa.starts_at \
+         WHERE sa.owner_kind = 'practitioner' AND sa.owner_id = $1 AND sa.withdrawn_at IS NULL AND sa.ends_at > now() \
+           AND a.deleted_at IS NULL AND a.status = 'booked' \
+           AND (a.worker_id = $1 OR a.slot_id IN (SELECT s.id FROM slots s JOIN schedules h ON h.id = s.schedule_id \
+                                                   WHERE h.owner_kind = 'practitioner' AND h.owner_id = $1)) \
+           AND NOT EXISTS (SELECT 1 FROM absence_appointments x WHERE x.absence_id = sa.id AND x.appointment_id = a.id)",
+        [practitioner.into()],
+    ))
+    .await?;
+    Ok(())
+}
+
 pub struct AbsenceService {
     db: Pool,
 }

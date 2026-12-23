@@ -15,6 +15,7 @@
 //! additionally requires the reply to name both the appointment and the patient and refuses a
 //! mismatch, so one patient's message cannot touch another's appointment.
 
+use crate::communication::ladder::CallReason;
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Pool, Stmt, Transact, Txn};
 use jiff::Timestamp;
@@ -497,11 +498,14 @@ impl WriteBackService {
             .is_some()
             || crate::suspicions::appointment_is_held_by_a_suspicion(txn, appt.id).await?
         {
-            txn.run(Stmt::new("INSERT INTO staff_call_tasks (id, appointment_id, person_id, reason, due_at) \
-                 VALUES ($1,$2,$3,'urgent_pathway', now()) ON CONFLICT (appointment_id, reason) DO NOTHING",
-                [Uuid::new_v4().into(), appt.id.into(), appt.person_id.into()],
-            ))
-.await?;
+            crate::follow_up::ask_for_call(
+                txn,
+                appt.id,
+                appt.person_id,
+                CallReason::UrgentPathway,
+                Timestamp::now(),
+            )
+            .await?;
             Self::audit(txn, &appt, "cancel_held", req, ctx).await?;
             return Ok(Decision::rejected(HELD_FOR_STAFF, Some(appt)));
         }

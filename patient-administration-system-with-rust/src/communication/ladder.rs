@@ -425,13 +425,14 @@ impl LadderService {
                 }
                 Step::Call => {
                     // Already phoned about the time it had before a move: phoned again about this one.
-                    self.db
-                        .run(Stmt::new("INSERT INTO staff_call_tasks (id, appointment_id, person_id, reason, due_at) VALUES ($1,$2,$3,'silent',$4) \
-                             ON CONFLICT (appointment_id, reason) DO UPDATE SET due_at = $4, handled_at = NULL, handled_by = NULL, call_outcome = NULL \
-                             WHERE staff_call_tasks.handled_at IS NOT NULL",
-                            [Uuid::new_v4().into(), a.id.into(), a.person_id.into(), planned.into()],
-                        ))
-.await?;
+                    crate::follow_up::ask_for_call(
+                        &self.db,
+                        a.id,
+                        a.person_id,
+                        CallReason::Silent,
+                        planned,
+                    )
+                    .await?;
                     self.log(a.id, step, planned, None, None, StepOutcome::CallTask, None)
                         .await?;
                     report.call_tasks += 1;
