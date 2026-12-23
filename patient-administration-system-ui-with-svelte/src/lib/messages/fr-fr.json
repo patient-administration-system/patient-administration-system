@@ -427,6 +427,7 @@
   "work.kind.absence_rebook": "Reprogrammer avec le patient : le clinicien ou la salle n'est pas disponible",
   "work.kind.no_outcome": "Enregistrer l'issue d'un rendez-vous terminé",
   "work.kind.follow_up_overdue": "Planifier un suivi qui a dépassé sa date cible",
+  "work.kind.overlapping_visits": "Régler avec le patient deux rendez-vous à la même heure : un autre système a réservé l'un d'eux",
   "work.kind.unreached": "Essayer d'appeler le patient : il n'a répondu à aucun de nos envois",
   "work.claim": "Le prendre",
   "work.release": "Le rendre",

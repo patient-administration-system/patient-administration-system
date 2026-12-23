@@ -140,12 +140,12 @@ mod tests {
             .iter()
             .filter(|m| !m.migration_type.is_down_migration())
             .collect();
-        assert_eq!(ups.len(), 103);
+        assert_eq!(ups.len(), 104);
         let downs = MIGRATOR
             .iter()
             .filter(|m| m.migration_type.is_down_migration())
             .count();
-        assert_eq!(downs, 97);
+        assert_eq!(downs, 98);
         assert!(ups[..6].iter().all(|m| !m.migration_type.is_reversible()));
         assert!(ups[6..].iter().all(|m| m.migration_type.is_reversible()));
     }
@@ -161,13 +161,13 @@ mod tests {
             .expect("connect to PostgreSQL");
 
         up(&pool).await.expect("apply pending migrations");
-        up_to(&pool, 20_261_223_000_103)
+        up_to(&pool, 20_261_223_000_104)
             .await
             .expect("apply through the newest migration");
         let statuses = status(&pool).await.expect("read migration status");
 
-        assert_eq!(statuses.len(), 103);
+        assert_eq!(statuses.len(), 104);
         assert!(statuses.iter().all(|migration| migration.applied));
-        assert_eq!(statuses.last().unwrap().version, 20_261_223_000_103);
+        assert_eq!(statuses.last().unwrap().version, 20_261_223_000_104);
     }
 }

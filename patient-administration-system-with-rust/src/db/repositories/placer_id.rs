@@ -30,6 +30,17 @@ impl PlacerIdRepository {
         .transpose()
     }
 
+    /// Did another system book this appointment here, under an id of its own?
+    pub async fn is_from_outside<C: Conn>(conn: &C, appointment: Uuid) -> Result<bool> {
+        let n = conn
+            .count(Stmt::new(
+                "SELECT count(*) AS n FROM appointment_placer_ids WHERE appointment_id = $1",
+                [appointment.into()],
+            ))
+            .await?;
+        Ok(n > 0)
+    }
+
     /// Keep the id for a new appointment. An id whose earlier appointment was cancelled may be used again.
     ///
     /// # Errors

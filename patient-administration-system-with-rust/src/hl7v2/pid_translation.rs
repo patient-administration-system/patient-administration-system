@@ -436,6 +436,80 @@ pub fn scheduled_service(message: &crate::hl7v2::Message) -> Option<String> {
         .find(|text| !text.is_empty())
 }
 
+/// The longest place or clinician kept, in characters.
+const MAX_WHERE_OR_WHOM: usize = 250;
+
+/// Where a scheduling message says the visit is and whom it is with, as text to read (WPAS-27).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WhereAndWhom {
+    /// The first location resource (AIL-3): its description, or else its room, point of care and building.
+    pub place: Option<String>,
+    /// The first person resource (AIP-3): the name, or else the sender's id for them.
+    pub clinician_name: Option<String>,
+}
+
+impl WhereAndWhom {
+    /// Put what the message says on the appointment. What it leaves out says nothing, and stays as it was.
+    pub fn onto(self, a: &mut crate::models::appointment::Appointment) {
+        if self.place.is_some() {
+            a.place = self.place;
+        }
+        if self.clinician_name.is_some() {
+            a.clinician_name = self.clinician_name;
+        }
+    }
+}
+
+/// AIL and AIP of a scheduling message. AIG is not read: what kind of thing it names is a code each site chooses.
+///
+/// # Errors
+/// `Validation` when a text is too long to keep.
+pub fn where_and_whom(message: &crate::hl7v2::Message) -> crate::Result<WhereAndWhom> {
+    // The first resource that this message does not take away (segment action code `D`).
+    let first = |name: &str| {
+        message
+            .segments
+            .iter()
+            .find(|s| s.name == name && s.raw(2).trim() != "D")
+    };
+    // The parts that say something; `""` is HL7's way to write that there is nothing.
+    let parts = |s: &Segment, wanted: &[usize]| -> Vec<String> {
+        wanted
+            .iter()
+            .map(|c| unescape_value(s.component_text(3, *c).trim()))
+            .filter(|t| !t.trim().is_empty() && t != "\"\"")
+            .collect()
+    };
+    let kept = |field: &str, words: Vec<String>, between: &str| {
+        let text = words.join(between);
+        if text.chars().count() > MAX_WHERE_OR_WHOM {
+            return Err(crate::Error::validation(format!("{field} is too long")));
+        }
+        Ok((!text.is_empty()).then_some(text))
+    };
+    let mut found = WhereAndWhom::default();
+    if let Some(ail) = first("AIL") {
+        let described = parts(ail, &[9]);
+        let words = if described.is_empty() {
+            parts(ail, &[2, 1, 7])
+        } else {
+            described
+        };
+        found.place = kept("AIL-3", words, ", ")?;
+    }
+    if let Some(aip) = first("AIP") {
+        // Prefix, given and family name.
+        let named = parts(aip, &[6, 3, 2]);
+        let words = if named.is_empty() {
+            parts(aip, &[1])
+        } else {
+            named
+        };
+        found.clinician_name = kept("AIP-3", words, " ")?;
+    }
+    Ok(found)
+}
+
 pub fn parse_sch(sch: &Segment) -> Sch {
     let placer = {
         let raw_text = sch.raw(1);

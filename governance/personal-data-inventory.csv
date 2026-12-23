@@ -511,6 +511,8 @@ referrals,updated_at,none,"Not personal data (structure, status, timestamps, pla
 appointments,referral_id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 appointments,moved_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 appointments,service_type,health,"Administrative care information (why, where, what service, outcome)",record
+appointments,place,health,"Administrative care information (why, where, what service, outcome)",record
+appointments,clinician_name,staff-identifier,Name to the patient whom a visit that another system booked is with,record
 message_receipts,id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 message_receipts,letter_id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 message_receipts,event,none,"Not personal data (structure, status, timestamps, places, templates)",record

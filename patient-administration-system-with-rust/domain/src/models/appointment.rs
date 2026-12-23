@@ -294,6 +294,13 @@ pub struct Appointment {
     /// A short label for where the patient is now (CORE-4), set when a person moves them.
     #[serde(default)]
     pub current_room: Option<String>,
+    /// Where the visit is, as the system that booked it wrote it (WPAS-27). None for a visit booked here.
+    #[serde(default)]
+    pub place: Option<String>,
+    /// Whom the visit is with, as the system that booked it wrote it (WPAS-27): a name to read, not a worker the
+    /// PAS knows (`worker_id`).
+    #[serde(default)]
+    pub clinician_name: Option<String>,
     /// Derived from status and notice; never stored, so it cannot disagree with them.
     #[serde(default)]
     pub release_class: Option<ReleaseClass>,
@@ -332,6 +339,8 @@ impl Appointment {
             arrived_at: None,
             completed_at: None,
             current_room: None,
+            place: None,
+            clinician_name: None,
             release_class: None,
             deleted_at: None,
             created_at: now,

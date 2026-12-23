@@ -427,6 +427,7 @@
   "work.kind.absence_rebook": "Maak met de patiënt een nieuwe afspraak: de behandelaar of kamer is niet beschikbaar",
   "work.kind.no_outcome": "Leg de uitkomst vast van een afspraak die voorbij is",
   "work.kind.follow_up_overdue": "Plan een vervolgafspraak die over de streefdatum heen is",
+  "work.kind.overlapping_visits": "Los twee afspraken op hetzelfde tijdstip op met de patiënt: een ander systeem heeft er een geboekt",
   "work.kind.unreached": "Probeer de patiënt te bellen: op niets wat we stuurden is gereageerd",
   "work.claim": "Nemen",
   "work.release": "Teruggeven",

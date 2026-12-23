@@ -1068,6 +1068,13 @@
                   }
                 ]
               },
+              "clinician_name": {
+                "description": "Whom the visit is with, as the system that booked it wrote it (WPAS-27): a name to read, not a worker the\nPAS knows (`worker_id`).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "completed_at": {
                 "description": "When the visit was completed (CORE-4). Stamped by complete.",
                 "format": "date-time",
@@ -1162,6 +1169,13 @@
               "person_id": {
                 "format": "uuid",
                 "type": "string"
+              },
+              "place": {
+                "description": "Where the visit is, as the system that booked it wrote it (WPAS-27). None for a visit booked here.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "reason": {
                 "type": [
@@ -7650,6 +7664,13 @@
                     }
                   ]
                 },
+                "clinician_name": {
+                  "description": "Whom the visit is with, as the system that booked it wrote it (WPAS-27): a name to read, not a worker the\nPAS knows (`worker_id`).",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "completed_at": {
                   "description": "When the visit was completed (CORE-4). Stamped by complete.",
                   "format": "date-time",
@@ -7744,6 +7765,13 @@
                 "person_id": {
                   "format": "uuid",
                   "type": "string"
+                },
+                "place": {
+                  "description": "Where the visit is, as the system that booked it wrote it (WPAS-27). None for a visit booked here.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "reason": {
                   "type": [
@@ -13219,6 +13247,13 @@
               }
             ]
           },
+          "clinician_name": {
+            "description": "Whom the visit is with, as the system that booked it wrote it (WPAS-27): a name to read, not a worker the\nPAS knows (`worker_id`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "completed_at": {
             "description": "When the visit was completed (CORE-4). Stamped by complete.",
             "format": "date-time",
@@ -13313,6 +13348,13 @@
           "person_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "place": {
+            "description": "Where the visit is, as the system that booked it wrote it (WPAS-27). None for a visit booked here.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reason": {
             "type": [

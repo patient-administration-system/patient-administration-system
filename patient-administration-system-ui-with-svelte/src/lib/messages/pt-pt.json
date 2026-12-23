@@ -427,6 +427,7 @@
   "work.kind.absence_rebook": "Remarcar com o doente: o profissional ou a sala não está disponível",
   "work.kind.no_outcome": "Registar o resultado de uma consulta que já terminou",
   "work.kind.follow_up_overdue": "Marcar um seguimento que já passou da data prevista",
+  "work.kind.overlapping_visits": "Resolver com o doente duas consultas à mesma hora: outro sistema marcou uma delas",
   "work.kind.unreached": "Tentar telefonar ao doente: nada do que enviámos teve resposta",
   "work.claim": "Ficar com ele",
   "work.release": "Devolver",

@@ -427,6 +427,7 @@
   "work.kind.absence_rebook": "Panga upya pamoja na mgonjwa: mhudumu au chumba hakipatikani",
   "work.kind.no_outcome": "Rekodi matokeo ya miadi iliyokwisha",
   "work.kind.follow_up_overdue": "Panga ufuatiliaji uliopita tarehe yake lengwa",
+  "work.kind.overlapping_visits": "Suluhisha na mgonjwa miadi miwili ya wakati mmoja: mfumo mwingine uliweka mmoja",
   "work.kind.unreached": "Jaribu kumpigia mgonjwa simu: hakuna tulichotuma kilichojibiwa",
   "work.claim": "Kichukue",
   "work.release": "Kirudishe",

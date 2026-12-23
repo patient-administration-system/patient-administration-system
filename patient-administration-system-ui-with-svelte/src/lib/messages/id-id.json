@@ -427,6 +427,7 @@
   "work.kind.absence_rebook": "Jadwalkan ulang bersama pasien: dokter atau ruangan tidak tersedia",
   "work.kind.no_outcome": "Catat hasil janji temu yang sudah berakhir",
   "work.kind.follow_up_overdue": "Pesan tindak lanjut yang sudah melewati tanggal targetnya",
+  "work.kind.overlapping_visits": "Selesaikan bersama pasien dua janji temu pada waktu yang sama: salah satunya dibuat oleh sistem lain",
   "work.kind.unreached": "Coba hubungi pasien lewat telepon: tidak satu pun kiriman kami dijawab",
   "work.claim": "Ambil",
   "work.release": "Kembalikan",

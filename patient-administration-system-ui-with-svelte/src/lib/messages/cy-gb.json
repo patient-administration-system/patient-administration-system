@@ -427,6 +427,7 @@
   "work.kind.absence_rebook": "Aildrefnu gyda'r claf: nid yw'r clinigydd neu'r ystafell ar gael",
   "work.kind.no_outcome": "Cofnodi canlyniad apwyntiad sydd wedi dod i ben",
   "work.kind.follow_up_overdue": "Trefnu apwyntiad dilynol sydd wedi mynd heibio i’w ddyddiad targed",
+  "work.kind.overlapping_visits": "Datrys dau apwyntiad ar yr un pryd gyda'r claf: system arall a drefnodd un ohonynt",
   "work.kind.unreached": "Ceisio ffonio'r claf: does dim ateb i ddim a anfonwyd gennym",
   "work.claim": "Ei gymryd",
   "work.release": "Ei roi'n ôl",

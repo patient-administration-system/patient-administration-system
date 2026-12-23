@@ -427,6 +427,7 @@
   "work.kind.absence_rebook": "患者と予約を取り直す：担当者または部屋が利用できません",
   "work.kind.no_outcome": "終了した予約の結果を記録する",
   "work.kind.follow_up_overdue": "目標日を過ぎたフォローアップを予約する",
+  "work.kind.overlapping_visits": "同じ時間に重なった2件の予約を患者と調整する：1件は別のシステムで予約されたものです",
   "work.kind.unreached": "患者に電話する：こちらから送ったものに返答がありません",
   "work.claim": "受け取る",
   "work.release": "戻す",

@@ -318,6 +318,23 @@ impl WorkQueueService {
                     ))
                     .await?
             }
+            // Two live visits of one patient that share time, the one booked last standing for both (WPAS-27). Since the
+            // later of the two came to be where it is.
+            WorkKind::OverlappingVisits => {
+                self.db
+                    .all(Stmt::new(
+                        "SELECT a.id, a.person_id, a.start_datetime, \
+                                max(GREATEST(a.created_at, a.moved_at, b.moved_at)) AS since \
+                         FROM appointments a JOIN appointments b ON b.person_id = a.person_id \
+                          AND (b.created_at, b.id) < (a.created_at, a.id) \
+                          AND b.start_datetime < a.end_datetime AND b.end_datetime > a.start_datetime \
+                         WHERE a.deleted_at IS NULL AND a.status = 'booked' AND a.start_datetime > $1 \
+                           AND b.deleted_at IS NULL AND b.status IN ('booked','arrived') \
+                         GROUP BY a.id, a.person_id, a.start_datetime",
+                        [now.into()],
+                    ))
+                    .await?
+            }
             WorkKind::Unreached => {
                 let from = now
                     .checked_sub(jiff::SignedDuration::from_hours(UNREACHED_DAYS * 24))
@@ -389,6 +406,23 @@ impl WorkQueueService {
                     person_id: r.col("person_id")?,
                     subject_kind: Some(SubjectKind::Appointment),
                     subject_id: r.col("appointment_id")?,
+                    due: Some(due),
+                    since,
+                    priority: kind.priority(),
+                }
+            }
+            // Due a working day after the two came to overlap, or before the visit if that is sooner.
+            WorkKind::OverlappingVisits => {
+                let id: Uuid = r.col("id")?;
+                let since: Timestamp = r.col("since")?;
+                let starts: Timestamp = r.col("start_datetime")?;
+                let due = due_after(since, kind.working_days(), self.calendar()?, self.tz()?)?
+                    .min(starts);
+                Open {
+                    source_id: id,
+                    person_id: r.col("person_id")?,
+                    subject_kind: Some(SubjectKind::Appointment),
+                    subject_id: Some(id),
                     due: Some(due),
                     since,
                     priority: kind.priority(),

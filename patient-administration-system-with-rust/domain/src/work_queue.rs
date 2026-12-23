@@ -40,6 +40,10 @@ crate::string_enum! {
         /// changes no order or offer (NFR-11); it closes when the entry is booked, leaves the list, or is given a
         /// later target.
         FollowUpOverdue = "follow_up_overdue",
+        /// Two visits of one patient at the same time (WPAS-27), which only a booking from another system can make:
+        /// settle with the patient which one stands. Nothing was cancelled; the item closes when one of the two is
+        /// moved, cancelled or attended, or the visit has begun.
+        OverlappingVisits = "overlapping_visits",
     }
 }
 
@@ -83,6 +87,7 @@ impl WorkKind {
             | WorkKind::Unreached
             | WorkKind::AbsenceRebook
             | WorkKind::NoOutcome
+            | WorkKind::OverlappingVisits
             | WorkKind::FollowUpOverdue => "booking",
             WorkKind::Validation => "validation",
             WorkKind::NeedsReview => "communication",
@@ -98,6 +103,7 @@ impl WorkKind {
             | WorkKind::FollowUp
             | WorkKind::AbsenceRebook
             | WorkKind::NoOutcome
+            | WorkKind::OverlappingVisits
             | WorkKind::FollowUpOverdue => 1,
             WorkKind::Unreached => 2,
             WorkKind::Validation | WorkKind::NeedsReview => 10,
@@ -107,7 +113,9 @@ impl WorkKind {
     /// The default priority. A call about an urgent pathway is raised by the caller ([`call_priority`]).
     pub fn priority(self) -> i16 {
         match self {
-            WorkKind::ToleranceAlert | WorkKind::AbsenceRebook => HIGH,
+            WorkKind::ToleranceAlert | WorkKind::AbsenceRebook | WorkKind::OverlappingVisits => {
+                HIGH
+            }
             WorkKind::Call
             | WorkKind::FollowUp
             | WorkKind::Unreached
@@ -131,6 +139,9 @@ impl WorkKind {
             }
             WorkKind::NoOutcome => "Record the outcome of an appointment that has ended",
             WorkKind::FollowUpOverdue => "Book a follow-up that is past its target date",
+            WorkKind::OverlappingVisits => {
+                "Settle two visits at the same time with the patient: another system booked one"
+            }
         }
     }
 

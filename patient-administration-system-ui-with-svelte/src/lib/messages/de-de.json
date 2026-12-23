@@ -427,6 +427,7 @@
   "work.kind.absence_rebook": "Mit der Patientin oder dem Patienten neu buchen: Behandler oder Raum ist nicht verfügbar",
   "work.kind.no_outcome": "Ergebnis eines beendeten Termins erfassen",
   "work.kind.follow_up_overdue": "Nachsorgetermin buchen, dessen Zieldatum überschritten ist",
+  "work.kind.overlapping_visits": "Zwei gleichzeitige Termine mit der Patientin oder dem Patienten klären: einen hat ein anderes System gebucht",
   "work.kind.unreached": "Die Patientin oder den Patienten anrufen: auf unsere Nachrichten kam keine Antwort",
   "work.claim": "Übernehmen",
   "work.release": "Zurückgeben",

@@ -260,13 +260,7 @@ impl LadderService {
 
         let zone = crate::inbound::messages::timezone()?;
         let mut extra = serde_json::json!({
-            "appointment": {
-                "id": a.id,
-                "start": a.start_datetime.to_string(),
-                "end": a.end_datetime.to_string(),
-                "when": crate::inbound::messages::when_in(a.start_datetime, &template.locale, zone.clone()),
-                "reason": a.reason,
-            }
+            "appointment": super::templates::appointment_values(a, &template.locale)?,
         });
         let (mut deferred, mut opted_out, mut retry) = (false, false, false);
         let mut link_minted = false;

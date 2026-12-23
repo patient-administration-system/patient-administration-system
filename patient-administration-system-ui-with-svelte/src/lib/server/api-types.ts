@@ -7043,6 +7043,11 @@ export interface components {
         cancelled_at?: string | null;
         cancelled_by?: components["schemas"]["CancelledBy"] | null;
         /**
+         * @description Whom the visit is with, as the system that booked it wrote it (WPAS-27): a name to read, not a worker the
+         *     PAS knows (`worker_id`).
+         */
+        clinician_name?: string | null;
+        /**
          * Format: date-time
          * @description When the visit was completed (CORE-4). Stamped by complete.
          */
@@ -7081,6 +7086,8 @@ export interface components {
         notice_days?: number | null;
         /** Format: uuid */
         person_id: string;
+        /** @description Where the visit is, as the system that booked it wrote it (WPAS-27). None for a visit booked here. */
+        place?: string | null;
         reason?: string | null;
         release_class?: components["schemas"]["ReleaseClass"] | null;
         /**
@@ -9349,6 +9356,11 @@ export interface components {
         cancelled_at?: string | null;
         cancelled_by?: components["schemas"]["CancelledBy"] | null;
         /**
+         * @description Whom the visit is with, as the system that booked it wrote it (WPAS-27): a name to read, not a worker the
+         *     PAS knows (`worker_id`).
+         */
+        clinician_name?: string | null;
+        /**
          * Format: date-time
          * @description When the visit was completed (CORE-4). Stamped by complete.
          */
@@ -9387,6 +9399,8 @@ export interface components {
         notice_days?: number | null;
         /** Format: uuid */
         person_id: string;
+        /** @description Where the visit is, as the system that booked it wrote it (WPAS-27). None for a visit booked here. */
+        place?: string | null;
         reason?: string | null;
         release_class?: components["schemas"]["ReleaseClass"] | null;
         /**
@@ -11165,6 +11179,11 @@ export interface components {
       cancelled_at?: string | null;
       cancelled_by?: components["schemas"]["CancelledBy"] | null;
       /**
+       * @description Whom the visit is with, as the system that booked it wrote it (WPAS-27): a name to read, not a worker the
+       *     PAS knows (`worker_id`).
+       */
+      clinician_name?: string | null;
+      /**
        * Format: date-time
        * @description When the visit was completed (CORE-4). Stamped by complete.
        */
@@ -11203,6 +11222,8 @@ export interface components {
       notice_days?: number | null;
       /** Format: uuid */
       person_id: string;
+      /** @description Where the visit is, as the system that booked it wrote it (WPAS-27). None for a visit booked here. */
+      place?: string | null;
       reason?: string | null;
       release_class?: components["schemas"]["ReleaseClass"] | null;
       /**

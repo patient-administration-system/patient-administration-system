@@ -294,13 +294,7 @@ impl ReminderService {
     ) -> Result<Tried> {
         let zone = crate::inbound::messages::timezone()?;
         let extra = serde_json::json!({
-            "appointment": {
-                "id": a.id,
-                "start": a.start_datetime.to_string(),
-                "end": a.end_datetime.to_string(),
-                "when": crate::inbound::messages::when_in(a.start_datetime, &template.locale, zone.clone()),
-                "reason": a.reason,
-            }
+            "appointment": super::templates::appointment_values(a, &template.locale)?,
         });
         let mut deferred = false;
         let mut opted_out = false;

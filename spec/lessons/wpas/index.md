@@ -103,7 +103,7 @@ Two-way text, WhatsApp and reply links with single-use tokens; Welsh and English
 
 F1 and F2 are the ones that matter most: they are patient-safety faults in general, and certain to bite where seven organisations issue their own numbers. FR-198 already does this correctly in the *outbound* direction.
 
-**Since then (2026-12-18):** F1 and F2 are fixed (FR-257, queued as WPAS-23) and F4 (FR-258, WPAS-25). F3 and the scheduling half of F5 are fixed (FR-259, WPAS-24); `ADT^A31` is taken (FR-260, WPAS-28); F6 and F7 are queued as WPAS-27. The numbers WPAS-10 and WPAS-11 in `tasks.md` are other work, not the proposals below.
+**Since then (2026-12-18):** F1 and F2 are fixed (FR-257, queued as WPAS-23) and F4 (FR-258, WPAS-25). F3 and the scheduling half of F5 are fixed (FR-259, WPAS-24); `ADT^A31` is taken (FR-260, WPAS-28); F6 and F7 are fixed as far as FR-279 says (2026-12-23, WPAS-27). The numbers WPAS-10 and WPAS-11 in `tasks.md` are other work, not the proposals below.
 
 ### Gaps in waiting times [C] against the April 2025 rules [P]
 
