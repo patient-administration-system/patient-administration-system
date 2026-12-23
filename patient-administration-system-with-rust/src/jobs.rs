@@ -395,6 +395,24 @@ mod tests {
             .expect("the signal is seen");
     }
 
+    /// A run that cannot renew its lease stops when the lease runs out, because another may start then.
+    #[tokio::test]
+    async fn a_run_whose_lease_cannot_be_renewed_stops_when_the_lease_ends() {
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        db.close().await;
+        let lease = Duration::from_millis(300);
+        let began = tokio::time::Instant::now();
+        tokio::time::timeout(
+            Duration::from_secs(10),
+            lease_lost(&db, "fnd69", uuid::Uuid::new_v4(), lease),
+        )
+        .await
+        .expect("it stops");
+        assert!(began.elapsed() >= lease, "not at the first failure");
+    }
+
     /// FND-67: the grace is for all jobs together, not for each in turn.
     #[tokio::test]
     async fn stopping_waits_once_for_all_the_jobs() {

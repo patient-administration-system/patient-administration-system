@@ -145,6 +145,16 @@ pub async fn time_zone_guard_middleware(req: Request, next: Next) -> Response {
 mod tests {
     use super::*;
 
+    /// Even text that is not HL7 gets an answer its sender can read.
+    #[tokio::test]
+    async fn something_that_is_not_hl7_is_still_answered_with_an_ae() {
+        let body = to_bytes(hl7_refusal(b"not hl7 \xff").into_body(), MAX_BODY)
+            .await
+            .unwrap();
+        let ack = String::from_utf8(body.to_vec()).unwrap();
+        assert!(ack.starts_with("MSH|") && ack.contains("MSA|AE|"), "{ack}");
+    }
+
     #[test]
     fn a_time_is_told_from_a_date_a_number_and_a_sentence() {
         for yes in [

@@ -95,3 +95,26 @@ pub async fn resume<C: Conn>(conn: &C) -> Result<Option<Pause>> {
         })),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_pause_needs_a_reason_that_fits_and_a_person() {
+        // Refused before the database is asked: this pool answers nothing.
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        db.close().await;
+        let long = "x".repeat(MAX_REASON_CHARS + 1);
+        for (by, reason, why) in [
+            ("Dr A", " ", "a reason is needed"),
+            ("Dr A", long.as_str(), "longer than"),
+            (" ", "wrong wording", "no identity"),
+        ] {
+            let e = pause(&db, by, reason).await.unwrap_err();
+            assert!(e.to_string().contains(why), "{e}");
+        }
+    }
+}

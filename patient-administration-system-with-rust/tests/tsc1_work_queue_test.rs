@@ -485,6 +485,15 @@ async fn reminders_are_the_owners_items_past_due_or_due_by_the_end_of_the_workin
         "due before the end of the working day"
     );
     assert!(r.due_by > Timestamp::now());
+    // Read after the day's work is over, they are for the end of the next working day.
+    let evening = "2027-03-02T20:00:00Z".parse::<Timestamp>().unwrap(); // a Tuesday
+    let r = svc.reminders(&who, evening).await.unwrap();
+    assert!(r.due_by > evening, "{}", r.due_by);
+    assert!(
+        r.due_by < evening + SignedDuration::from_hours(48),
+        "{}",
+        r.due_by
+    );
     // Someone else's reminders are not these.
     assert!(
         svc.reminders("someone-else", Timestamp::now())

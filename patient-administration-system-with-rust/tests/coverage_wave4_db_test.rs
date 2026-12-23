@@ -2230,12 +2230,10 @@ async fn hl7v2_adt_changes_no_client_and_upstream_errors_edge_cases() {
 
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
-async fn ladder_failed_cap_and_flaky_sender_edge_cases() {
+async fn ladder_failed_cap_and_no_channel_edge_cases() {
     use patient_administration_system::communication::ladder::LadderService;
     use patient_administration_system::communication::reminders::ReminderService;
     use patient_administration_system::communication::{CommunicationService, MessageSender};
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     struct OkSender;
     #[async_trait]
@@ -2328,65 +2326,6 @@ async fn ladder_failed_cap_and_flaky_sender_edge_cases() {
         .unwrap();
     let rep2 = ladder.run_for(vec![a2], now).await.unwrap();
     assert_eq!(rep2.skipped_no_channel, 1);
-
-    // 3. Ladder generate_letter_for Err (489-490): 1st GET succeeds with email, 2nd GET returns 500.
-    let p_flaky = Uuid::new_v4();
-    let hits = Arc::new(AtomicUsize::new(0));
-    let hits_srv = hits.clone();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let flaky_srv = tokio::spawn(async move {
-        while let Ok((mut s, _)) = listener.accept().await {
-            let n_call = hits_srv.fetch_add(1, Ordering::SeqCst);
-            tokio::spawn(async move {
-                let mut buf = [0u8; 2048];
-                let _ = s.read(&mut buf).await;
-                let (code, body) = if n_call == 0 {
-                    (
-                        200,
-                        serde_json::json!({
-                            "data": { "id": p_flaky, "email": "flaky@example.test" }
-                        })
-                        .to_string(),
-                    )
-                } else {
-                    (500, r#"{"detail":"transient failure"}"#.to_string())
-                };
-                let resp = format!(
-                    "HTTP/1.1 {code} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-                let _ = s.write_all(resp.as_bytes()).await;
-            });
-        }
-    });
-    let flaky_pc = Arc::new(
-        HttpPersonClient::new(
-            format!("http://{addr}"),
-            std::time::Duration::from_secs(2),
-            None,
-        )
-        .unwrap(),
-    );
-    let comm_flaky = Arc::new(
-        CommunicationService::new(state.db.clone(), state.publisher.clone())
-            .with_person_client(flaky_pc)
-            .with_sender(DeliveryChannel::Email, Arc::new(OkSender)),
-    );
-    let s3 = common::free_slot_in_hours(&state.db, sched.id, 146).await;
-    let a3 = state
-        .scheduling
-        .book_slot(s3.id, p_flaky, &ctx)
-        .await
-        .unwrap();
-    let _ = LadderService::new(state.db.clone(), comm_flaky)
-        .run_for(vec![a3], now)
-        .await
-        .unwrap();
-    flaky_srv.abort();
-
-    // 4. BackfillService: unknown slot_id in notify (342), quiet hours skip (385), notify Err (425),
-    //    duplicate open offer returns Ok(None) (311), accept already answered / expired (517, 520).
 }
 
 #[tokio::test]

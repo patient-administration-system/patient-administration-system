@@ -614,6 +614,12 @@ async fn a_booking_made_elsewhere_is_followed_by_the_senders_own_id() {
     let changed = send("S14", "schedule-modify", "77^NORTH", "", "").await;
     assert_eq!(code(&changed), "AA", "{changed:?}");
 
+    // An issuer with an OID is known by it, whatever name comes with it.
+    let by_oid = uuid_in(&book("77^WEST^1.2.3^ISO", "20271205093000").await).unwrap();
+    let ended = send("S15", "schedule-cancel", "77^WEST-2^1.2.3^ISO", "", "").await;
+    assert_eq!(code(&ended), "AA", "{ended:?}");
+    assert_eq!(state(&by_oid).await.0, "cancelled");
+
     // Another issuer's 77 is nobody's here; two ids that disagree are refused; a stranger's SCH-2 is not ours.
     let east = send("S15", "schedule-cancel", "77^EAST", "", "").await;
     assert!(east.contains("appointment in SCH-1 not found"), "{east:?}");

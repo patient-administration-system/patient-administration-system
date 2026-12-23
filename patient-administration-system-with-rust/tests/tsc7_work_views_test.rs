@@ -199,6 +199,14 @@ async fn a_view_is_seen_by_its_maker_and_by_the_role_it_is_shared_with_and_only_
         ),
         "only its maker shares it"
     );
+    let long = "r".repeat(101);
+    assert!(
+        matches!(
+            svc.share_view(mine.id, &ann, Some(&long), &ctx(&ann)).await,
+            Err(patient_administration_system::Error::Validation(_))
+        ),
+        "no sign-in gives a role as long as that"
+    );
     let shared = svc
         .share_view(mine.id, &ann, Some(&role), &ctx(&ann))
         .await
