@@ -728,7 +728,7 @@ mod tests {
                 .contains("MSA|AE|")
         );
 
-        // worker_has_identifier without identifiers + apply_staff_item unsupported event code.
+        // worker_has_identifier without identifiers + check_staff_items unsupported event code.
         let bare_worker = Worker {
             id: Uuid::new_v4(),
             data: serde_json::Map::new(),
@@ -758,7 +758,7 @@ mod tests {
             existing: None,
         };
         assert!(
-            master::apply_staff_item(&ok_wc, &full_item, &up)
+            master::check_staff_items(&ok_wc, std::slice::from_ref(&full_item), &up)
                 .await
                 .is_err()
         );

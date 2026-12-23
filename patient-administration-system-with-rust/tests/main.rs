@@ -61,6 +61,7 @@ mod fhir_r4_reads_test;
 mod fhir_samples_dump_test;
 mod fnd12_lost_updates_test;
 mod fnd1_stay_events_test;
+mod fnd27_character_sets_test;
 mod fnd2_local_time_test;
 mod fnd3_beds_test;
 mod fnd7_moves_test;

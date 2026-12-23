@@ -2782,6 +2782,7 @@ dependencies = [
  "csv",
  "dotenvy",
  "ed25519-dalek 3.0.0",
+ "encoding_rs",
  "er7",
  "fhir",
  "hmac",

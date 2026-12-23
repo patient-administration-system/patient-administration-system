@@ -9,12 +9,13 @@
 //!   first identifier becomes the upstream's MRN, with its issuer (component 4) as
 //!   `assigner` and, for an OID, `system`; additional identifiers
 //!   are not mapped (only the first repetition is read).
-//! - **PID-5** (Patient Name): `family^given^middle^suffix^prefix`.
+//! - **PID-5** (Patient Name): `family^given^middle^suffix^prefix`; of several (`~`) the legal one (type `L`), or else
+//!   the first.
 //! - **PID-7** (Date of Birth): `YYYYMMDD` → `birth_date` (ISO 8601).
 //! - **PID-8** (Sex): `M`/`F`/`O`/`U` → `male` / `female` / `other` /
 //!   `unknown` (the upstream's lowercase convention).
-//! - **PID-11** (Address): `line1^line2^city^state^zip^country` (single
-//!   address; repetitions ignored at this surface).
+//! - **PID-11** (Address): `line1^line2^city^state^zip^country` ; of several
+//!   the home address (type `H`), or else the first.
 //! - **PID-13** (Phone): `(area)number` → telecom entry with
 //!   `system = "phone"`.
 //!
@@ -57,6 +58,24 @@ fn said(raw: &str) -> String {
     }
 }
 
+/// One value of a field that may repeat (`~`): the first whose type (component 7 of a name or an address) is `kind`, or
+/// else the first that says anything (FND-25).
+fn repetition<'a>(field: &'a str, kind: &str) -> &'a str {
+    let said = || {
+        field
+            .split('~')
+            .filter(|r| !r.trim_matches(['^', ' ']).is_empty())
+    };
+    said()
+        .find(|r| {
+            r.split('^')
+                .nth(6)
+                .is_some_and(|k| k.trim().eq_ignore_ascii_case(kind))
+        })
+        .or_else(|| said().next())
+        .unwrap_or("")
+}
+
 /// PID-7 as `YYYY-MM-DD`, when it holds a whole date.
 pub fn birth_date_of(pid: &Segment) -> Option<String> {
     let text = pid.raw(7);
@@ -96,7 +115,8 @@ pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
     }
 
     // PID-5: name.
-    let name_raw = pid.raw(5);
+    let names = pid.raw(5);
+    let name_raw = repetition(&names, "L");
     if !name_raw.is_empty() {
         let mut parts = name_raw.split('^');
         let family = said(parts.next().unwrap_or(""));
@@ -155,7 +175,8 @@ pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
     }
 
     // PID-11: address (single).
-    let addr_raw = pid.raw(11);
+    let addresses = pid.raw(11);
+    let addr_raw = repetition(&addresses, "H");
     if !addr_raw.is_empty() {
         let mut parts = addr_raw.split('^');
         let line1 = said(parts.next().unwrap_or(""));
@@ -515,8 +536,8 @@ pub fn parse_mfe_stf(mfe: &Segment, stf: &Segment) -> crate::Result<StaffItem> {
             unescape_value(alt)
         }
     };
-    let name_raw = stf.raw(3);
-    let mut parts = name_raw.split('^');
+    let names = stf.raw(3);
+    let mut parts = repetition(&names, "L").split('^');
     let family = said(parts.next().unwrap_or(""));
     let given = said(parts.next().unwrap_or(""));
     let middle_raw = said(parts.next().unwrap_or(""));
@@ -702,6 +723,36 @@ mod tests {
     }
 
     use super::*;
+
+    /// FND-25: `Jones^Ann~Smith^Ann` was one name, with "Ann~Smith" as the first name.
+    #[test]
+    fn of_repeated_names_and_addresses_one_is_read() {
+        let person = |name: &str, address: &str| {
+            let m = crate::hl7v2::parse_message(&format!(
+                "MSH|^~\\&|S|F|R|F|20261117||ADT^A28|X|P|2.5\rPID|1||9||{name}||||||{address}\r"
+            ))
+            .unwrap();
+            pid_to_person_create(m.segment("PID").unwrap()).fields
+        };
+        for (name, family) in [
+            ("Jones^Ann~Smith^Ann", "Jones"),
+            ("Jones^Ann^^^^^M~Smith^Ann^^^^^L", "Smith"),
+            ("~Smith^Ann", "Smith"),
+            ("^^~Smith^Ann^^^^^M", "Smith"),
+        ] {
+            let fields = person(name, "");
+            assert_eq!(fields["name"]["family"], family, "{name}");
+            assert_eq!(fields["name"]["given"], json!(["Ann"]), "{name}");
+        }
+        for (address, line) in [
+            ("1 Mill Lane^^Town~2 High St^^City", "1 Mill Lane"),
+            ("1 Mill Lane^^Town^^^^B~2 High St^^City^^^^H", "2 High St"),
+        ] {
+            let fields = person("Jones^Ann", address);
+            assert_eq!(fields["addresses"][0]["line1"], line, "{address}");
+        }
+        assert!(!person("~", "~").contains_key("name"));
+    }
 
     fn ft1_with_set_id(set_id: &str) -> Segment {
         seg(

@@ -29,6 +29,7 @@
 //! is the field separator itself; field 2 is the encoding characters
 //! (`^~\&`).
 
+pub mod charset;
 pub mod dedupe;
 pub mod encode;
 pub mod listener;

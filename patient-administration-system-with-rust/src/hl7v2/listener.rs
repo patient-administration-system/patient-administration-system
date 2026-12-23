@@ -319,7 +319,10 @@ where
 /// Decide which HTTP endpoint to route a frame to, call the router, and
 /// return the response body (which is the ACK envelope).
 async fn dispatch_frame(router: &Router, frame: &[u8]) -> String {
-    let body_str = String::from_utf8_lossy(frame).into_owned();
+    let body_str = match crate::hl7v2::charset::decode(frame) {
+        Ok(text) => text.into_owned(),
+        Err(no) => return no.ack,
+    };
     // Only the redacted text is ever logged (NFR-33): the header, with every other field masked.
     tracing::debug!(target: "pas::hl7v2::mllp", message = %crate::hl7v2::redact::redact(&body_str), "MLLP frame");
     // Every ACK this listener builds itself answers the message it got (NFR-31), when it can be read.

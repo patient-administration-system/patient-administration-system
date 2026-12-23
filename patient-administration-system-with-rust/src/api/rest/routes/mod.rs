@@ -98,10 +98,14 @@ pub fn router(state: AppState) -> Router {
         .merge(support())
         .merge(reporting())
         .merge(records())
-        .merge(hl7v2().route_layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            super::hl7_dedupe::hl7_dedupe_middleware,
-        )))
+        .merge(
+            hl7v2()
+                .route_layer(axum::middleware::from_fn_with_state(
+                    state.clone(),
+                    super::hl7_dedupe::hl7_dedupe_middleware,
+                ))
+                .route_layer(axum::middleware::from_fn(hl7::read_character_set)),
+        )
         // Dashboard (/dashboard + 4 fragment routes) is mounted from
         // `main.rs` as a sibling router that merges in at boot time —
         // it isn't part of this REST table.

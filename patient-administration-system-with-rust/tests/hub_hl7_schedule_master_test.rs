@@ -268,6 +268,38 @@ fn mfn(w: &World, file: &str, event: &str, key: &str, row: &str) -> String {
     )
 }
 
+/// FND-59: a bad entry leaves the entries before it unapplied, so the corrected file can be sent whole.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_staff_file_with_a_bad_entry_applies_none_of_it() {
+    let w = world().await;
+    let id = |n: u8| format!("S{n}-{}", w.sender);
+    let entry = |event: &str, n: u8| {
+        let id = id(n);
+        format!("MFE|{event}||20261116|{id}\rSTF|{id}||Okafor^Ada||F|19800105|A\r")
+    };
+    let file = |entries: String| {
+        format!(
+            "MSH|^~\\&|{}|WARDS|PAS|HOSP|20261116120000||MFN^M02|{}|P|2.5\rMFI|PRA|||UPD|AL\r{entries}",
+            w.sender,
+            Uuid::new_v4().simple(),
+        )
+    };
+    let bad = file(entry("MAD", 1) + &entry("MUP", 2));
+    let ack = post(&w, "/api/hl7/v2/mfn-staff", &bad).await;
+    assert_eq!(code(&ack), "AE", "{ack:?}");
+    assert!(
+        ack.contains("entry 2") && ack.contains("no entry was applied"),
+        "{ack:?}"
+    );
+    assert!(w.workers.is_empty());
+    // An entry may be about someone an earlier one adds.
+    let good = file(entry("MAD", 1) + &entry("MAD", 2) + &entry("MUP", 2) + &entry("MDL", 1));
+    let ack = post(&w, "/api/hl7/v2/mfn-staff", &good).await;
+    assert_eq!(code(&ack), "AA", "{ack:?}");
+    assert_eq!(w.workers.len(), 1);
+}
+
 /// The same message as MFN^M05, the type `/api/hl7/v2/mfn-location` takes (DEV-4).
 fn to_locations(msg: &str) -> String {
     msg.replacen("||MFN^M02|", "||MFN^M05|", 1)

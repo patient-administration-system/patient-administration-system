@@ -34,6 +34,22 @@ pub struct PostChargeInput {
     pub appointment_id: Option<Uuid>,
 }
 
+/// Whether `account` can take `charge`: it is open, and in the same currency. A charge by REST and one by HL7 v2 ask the
+/// same (FND-58).
+pub(crate) fn check_account_takes(account: &Account, charge: &Charge) -> Result<()> {
+    if account.status != AccountStatus::Open {
+        return Err(Error::conflict("cannot post a charge to a closed account"));
+    }
+    if account.currency != charge.amount.currency {
+        return Err(Error::validation(format!(
+            "charge currency {} does not match account currency {}",
+            charge.amount.currency.0.as_str(),
+            account.currency.0.as_str()
+        )));
+    }
+    Ok(())
+}
+
 impl BillingService {
     pub fn new(db: Pool, publisher: Arc<dyn EventPublisher>) -> Self {
         Self { db, publisher }
@@ -133,19 +149,8 @@ impl BillingService {
             .db
             .in_txn::<_, Charge>(|txn| {
                 Box::pin(async move {
-                    let account = BillingRepository::find_account_by_id(txn, account_id)
-                        .await?
-                        .ok_or_else(|| Error::not_found(format!("account {account_id}")))?;
-                    if account.status != AccountStatus::Open {
-                        return Err(Error::conflict("cannot post a charge to a closed account"));
-                    }
-                    if account.currency != charge_clone.amount.currency {
-                        return Err(Error::validation(format!(
-                            "charge currency {} does not match account currency {}",
-                            charge_clone.amount.currency.0.as_str(),
-                            account.currency.0.as_str()
-                        )));
-                    }
+                    let account = BillingRepository::lock_account(txn, account_id).await?;
+                    check_account_takes(&account, &charge_clone)?;
                     let c = BillingRepository::create_charge(txn, &charge_clone).await?;
                     AuditLogRepository::log(
                         txn,
@@ -194,9 +199,8 @@ impl BillingService {
             .db
             .in_txn::<_, Invoice>(|txn| {
                 Box::pin(async move {
-                    let _account = BillingRepository::find_account_by_id(txn, account_id)
-                        .await?
-                        .ok_or_else(|| Error::not_found(format!("account {account_id}")))?;
+                    // Two invoices for one account are made one after the other, so the second sees what the first took.
+                    BillingRepository::lock_account(txn, account_id).await?;
                     let all_charges =
                         BillingRepository::list_charges_for_account(txn, account_id).await?;
                     let existing_invoices =

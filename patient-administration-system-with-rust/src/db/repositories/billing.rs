@@ -22,6 +22,18 @@ impl BillingRepository {
         Ok(a.clone())
     }
 
+    /// The account, with its row locked until the transaction ends: charges, invoices and closing take turns.
+    pub async fn lock_account<C: Conn>(conn: &C, id: Uuid) -> Result<Account> {
+        conn.one_as::<account::Model>(Stmt::new(
+            "SELECT * FROM accounts WHERE id = $1 FOR UPDATE",
+            [id.into()],
+        ))
+        .await?
+        .map(account_from_model)
+        .transpose()?
+        .ok_or_else(|| Error::not_found(format!("account {id}")))
+    }
+
     pub async fn find_open_account_for_patient<C: Conn>(
         conn: &C,
         person_id: Uuid,

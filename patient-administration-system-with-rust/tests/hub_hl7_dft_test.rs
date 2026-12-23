@@ -172,3 +172,45 @@ async fn a_message_that_cannot_be_posted_is_refused_and_posts_nothing() {
     );
     assert_eq!(code(&post(&w, &no_pid).await), "AE");
 }
+
+/// FND-58: the checks a charge by REST has. FND-57: two invoices at once cannot take the same charge.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_charge_the_account_cannot_take_is_refused_and_two_invoices_do_not_share_one() {
+    use patient_administration_system::db::repositories::audit::UserContext;
+    let w = world().await;
+    let code_of = format!("C3-{}", w.mrn);
+    let charge = |amount: &str| format!("FT1|1|||||CG|{code_of}^Consult|Consultation|||{amount}");
+    // Negative on a patient with no account yet: the account is not opened either.
+    let no = post(&w, &dft(&w, &[&charge("-5.00^GBP")])).await;
+    assert_eq!(code(&no), "AE", "{no:?}");
+    let ok = post(&w, &dft(&w, &[&charge("5.00^GBP")])).await;
+    assert_eq!(code(&ok), "AA", "{ok:?}");
+    for amount in ["5.00^EUR", "-5.00^GBP"] {
+        let no = post(
+            &w,
+            &dft(&w, &[&charge("1.00^GBP").replace("1.00^GBP", amount)]),
+        )
+        .await;
+        assert_eq!(code(&no), "AE", "{amount}: {no:?}");
+    }
+    assert_eq!(charges_for(&w, &code_of).await, 1);
+
+    let account = Uuid::parse_str(&ok.split("account=").nth(1).unwrap()[..36]).unwrap();
+    let id =
+        w.s.db
+            .one(Stmt::new(
+                "SELECT id FROM charges WHERE code = $1",
+                [code_of.clone().into()],
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+    let id: Uuid = patient_administration_system::db::row::RowExt::col(&id, "id").unwrap();
+    let ctx = UserContext::system();
+    let (a, b) = tokio::join!(
+        w.s.billing.finalize_invoice(account, vec![id], &ctx),
+        w.s.billing.finalize_invoice(account, vec![id], &ctx),
+    );
+    assert!(a.is_ok() != b.is_ok(), "one invoice: {a:?} {b:?}");
+}

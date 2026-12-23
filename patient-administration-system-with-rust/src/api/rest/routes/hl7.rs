@@ -88,3 +88,39 @@ pub(super) fn hl7v2() -> Router<AppState> {
         )
         .route("/api/hl7/v2/batch", post(handlers_hl7v2::batch))
 }
+
+/// A message in an older character set is read in it before anything else sees it, and one that cannot be read is
+/// answered with an AE (FR-271). The body goes on as UTF-8.
+pub(super) async fn read_character_set(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let (mut parts, body) = req.into_parts();
+    let bytes = match <axum::body::Bytes as axum::extract::FromRequest<()>>::from_request(
+        axum::extract::Request::from_parts(parts.clone(), body),
+        &(),
+    )
+    .await
+    {
+        Ok(bytes) => bytes,
+        Err(too_large) => return too_large.into_response(),
+    };
+    let text = match crate::hl7v2::charset::decode(&bytes) {
+        Ok(std::borrow::Cow::Borrowed(_)) => None,
+        Ok(std::borrow::Cow::Owned(text)) => Some(text),
+        Err(no) => {
+            return ([(axum::http::header::CONTENT_TYPE, "text/plain")], no.ack).into_response();
+        }
+    };
+    let body = match text {
+        Some(text) => {
+            // The length is of the bytes that came.
+            parts.headers.remove(axum::http::header::CONTENT_LENGTH);
+            axum::body::Body::from(text)
+        }
+        None => axum::body::Body::from(bytes),
+    };
+    next.run(axum::extract::Request::from_parts(parts, body))
+        .await
+}

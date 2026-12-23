@@ -36,9 +36,9 @@ pub async fn dft(
         .in_txn::<_, (uuid::Uuid, usize)>(|txn| {
             Box::pin(async move {
                 use crate::db::repositories::billing::BillingRepository;
-                let account_id =
+                let account =
                     match BillingRepository::find_open_account_for_patient(txn, person_id).await? {
-                        Some(a) => a.id,
+                        Some(a) => BillingRepository::lock_account(txn, a.id).await?,
                         None => {
                             let acct = Account::new(person_id, currency.clone());
                             let saved = BillingRepository::create_account(txn, &acct).await?;
@@ -54,9 +54,10 @@ pub async fn dft(
                                 &audit_clone,
                             )
                             .await?;
-                            saved.id
+                            saved
                         }
                     };
+                let account_id = account.id;
                 for ft1 in &parsed_clone {
                     let amount = ft1.amount.parse::<rust_decimal::Decimal>().map_err(|_| {
                         crate::Error::validation(format!(
@@ -70,6 +71,8 @@ pub async fn dft(
                     if let Some(at) = ft1.posted_at {
                         charge.posted_at = at;
                     }
+                    crate::validation::validate_charge(&charge)?;
+                    crate::billing::check_account_takes(&account, &charge)?;
                     let saved = BillingRepository::create_charge(txn, &charge).await?;
                     AuditLogRepository::log(
                         txn,
