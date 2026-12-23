@@ -37,6 +37,7 @@ pub struct BarrierBody {
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct RangeQuery {
     /// Start of the window of appointment starts. Required, with `to`, unless `updated_since` is given.
     pub from: Option<jiff::Timestamp>,
@@ -111,6 +112,7 @@ pub async fn list_appointments(
 }
 
 #[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct PatientAppointmentsQuery {
     /// `upcoming` (not yet started, soonest first), `past` (most recent first), or omit for all, earliest first.
     pub when: Option<String>,

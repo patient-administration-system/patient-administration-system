@@ -723,6 +723,25 @@ mod tests {
         );
     }
 
+    /// FND-91: a parameter said to be in the path is in the path. Without `parameter_in`, a query structure is
+    /// documented as path parameters, and a client made from the document never sends them.
+    #[test]
+    fn a_path_parameter_is_in_its_path() {
+        let doc = serde_json::to_value(ApiDoc::openapi()).expect("serialize");
+        let mut wrong = Vec::new();
+        for (path, methods) in doc["paths"].as_object().expect("paths") {
+            for (method, operation) in methods.as_object().expect("methods") {
+                for p in operation["parameters"].as_array().into_iter().flatten() {
+                    let name = p["name"].as_str().expect("a name");
+                    if p["in"] == "path" && !path.contains(&format!("{{{name}}}")) {
+                        wrong.push(format!("{method} {path}: {name}"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
     #[test]
     fn every_route_says_what_credential_it_needs() {
         let doc = serde_json::to_value(ApiDoc::openapi()).expect("serialize");

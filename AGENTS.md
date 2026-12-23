@@ -83,7 +83,7 @@ Before you push: all of the above is green. **After you push, check `gh run list
 - **Reply links and offers:** single-use hashed tokens; GET reads, POST acts.
 - **Consent first:** opt-outs and quiet hours (`PAS_QUIET_HOURS`) are enforced at the one choke point every message passes (`generate_letter_for`). Quiet hours hold a message whose `trigger` is not `manual`, so a new job that sends must name its own trigger.
 - **Nothing a carrier or the API says reaches an error page or a log.** The UI shows its own translated text; its server log gets only the method, the route with its values replaced (`routeOf`), the status, the problem's code and the request id, and the API's own log holds the detail. The log-only senders record that a message went, never to whom or what it said (PA-02, `tests/hub5_no_personal_data_leaks_test.rs`).
-- **Chaos tests** (`governance/chaos-testing.md`) hit every route with hostile input; no panic, no 500, no leak. Seeded: `PAS_CHAOS_SEED`. The API-input test refuses to run on a database not named like `pas_chaos` outside CI.
+- **Chaos tests** (`governance/chaos-testing.md`) hit every route with hostile input; no panic, no 500, no leak. Seeded: `PAS_CHAOS_SEED`. The API-input test makes a database of its own and drops it.
 
 ## Rust conventions
 

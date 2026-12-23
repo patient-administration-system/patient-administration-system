@@ -72,6 +72,7 @@ pub async fn create(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ListQuery {
     pub schedule_id: Option<Uuid>,
 }
@@ -293,6 +294,7 @@ pub async fn ring_fence(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ReportQuery {
     pub service_type: String,
     /// Start of the forward window; defaults to now.

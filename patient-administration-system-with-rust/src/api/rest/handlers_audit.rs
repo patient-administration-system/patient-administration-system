@@ -12,11 +12,13 @@ use crate::api::rest::handlers::{HandlerResult, error_to_response};
 use crate::db::repositories::audit::AuditLogRepository;
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct LimitQuery {
     pub limit: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct EntityQuery {
     pub entity_type: String,
     pub entity_id: Uuid,
@@ -157,6 +159,7 @@ pub async fn list_for_entity(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ActorQuery {
     /// The actor as the audit log recorded it: a token subject, or `svc:<service> for <person>`.
     pub user_id: Option<String>,
@@ -314,6 +317,7 @@ pub async fn list_local_for_person(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct BalpQuery {
     /// Start of the window (inclusive); defaults to 24 hours before `to`.
     pub from: Option<jiff::Timestamp>,
@@ -434,6 +438,7 @@ pub async fn export_balp(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ExportQuery {
     /// Start of the window (inclusive); defaults to the start of yesterday (UTC), or to `to` less 24 hours.
     pub from: Option<jiff::Timestamp>,

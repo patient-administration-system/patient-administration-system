@@ -21,6 +21,19 @@ pub fn database_url() -> Option<String> {
     )
 }
 
+/// `DATABASE_URL` with another database's name, for a test that makes its own.
+#[allow(
+    dead_code,
+    reason = "each test file uses only some of the shared helpers"
+)]
+pub fn with_database(url: &str, name: &str) -> String {
+    let (base, last) = url
+        .rsplit_once('/')
+        .expect("DATABASE_URL has a database name");
+    let query = last.split_once('?').map(|(_, q)| format!("?{q}"));
+    format!("{base}/{name}{}", query.unwrap_or_default())
+}
+
 #[allow(
     dead_code,
     reason = "each test file uses only some of the shared helpers"

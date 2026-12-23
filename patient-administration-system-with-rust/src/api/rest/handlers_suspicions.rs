@@ -199,6 +199,7 @@ pub async fn stop(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct OpenQuery {
     /// Only this condition (a code of the active profile).
     pub condition: Option<String>,
@@ -247,6 +248,7 @@ pub async fn open(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ReportQuery {
     /// First stop date counted (inclusive).
     pub from: Date,

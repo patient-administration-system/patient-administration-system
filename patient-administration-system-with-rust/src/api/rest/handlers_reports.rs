@@ -15,6 +15,7 @@ use crate::api::rest::handlers::{error_to_response, ok_json};
 use crate::reports::GroupBy;
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ActivityQuery {
     pub from: Option<Timestamp>,
     pub to: Option<Timestamp>,

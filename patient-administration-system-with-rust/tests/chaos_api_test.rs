@@ -10,8 +10,9 @@
 //! - never put a stack trace, SQL or a file path into a response.
 //!
 //! It is seeded: a failure prints `PAS_CHAOS_SEED` and the request that broke, and the same seed repeats it.
-//! `PAS_CHAOS_ITERATIONS` (default 2000) sets the length. Needs PostgreSQL; it refuses to run except on a database whose name contains "chaos", in CI, or with `PAS_CHAOS_ANY_DB=1`; run it on a throwaway database
-//! (`cargo test --test main chaos_api_test:: -- --ignored`), because it writes whatever the API lets it write.
+//! `PAS_CHAOS_ITERATIONS` (default 2000) sets the length. Needs PostgreSQL
+//! (`cargo test --test main chaos_api_test:: -- --ignored`). It writes whatever the API lets it write, so it makes
+//! a database of its own on that server and drops it at the end; the user of `DATABASE_URL` must be allowed to.
 
 use crate::common;
 
@@ -20,6 +21,8 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
+use patient_administration_system::db::connect;
+use patient_administration_system::db::sql::Conn;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -354,20 +357,32 @@ fn seed() -> u64 {
 }
 
 #[tokio::test]
-#[ignore = "chaos: requires PostgreSQL (DATABASE_URL), writes junk; run on a throwaway database"]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn no_route_panics_answers_500_or_leaks_internals_whatever_it_is_sent() {
-    // It writes junk. Run it only on a database made for it (a name containing "chaos"), in CI (a database made
-    // for the run), or when told it may (`PAS_CHAOS_ANY_DB=1`).
     let url = common::database_url().unwrap();
-    if !url.contains("chaos")
-        && std::env::var("CI").is_err()
-        && std::env::var("PAS_CHAOS_ANY_DB").is_err()
-    {
-        eprintln!(
-            "skipped: DATABASE_URL is not a chaos database (name it ...pas_chaos, or set PAS_CHAOS_ANY_DB=1)"
-        );
-        return;
-    }
+    let admin = connect(&url).await.unwrap();
+    let name = format!("pas_chaos_{}", uuid::Uuid::new_v4().simple());
+    admin
+        .batch(&format!("CREATE DATABASE {name}"))
+        .await
+        .unwrap();
+    let own = common::with_database(&url, &name);
+    let outcome = tokio::spawn(async move { monkey(&own).await }).await;
+    admin
+        .batch(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
+        .await
+        .unwrap();
+    let (seed, failures) = outcome.unwrap();
+    assert!(
+        failures.is_empty(),
+        "PAS_CHAOS_SEED={seed}\n{}",
+        failures.join("\n")
+    );
+}
+
+/// Send the hostile requests to an API on this empty database. The seed, and what broke.
+async fn monkey(url: &str) -> (u64, Vec<String>) {
+    migration::up(&connect(url).await.unwrap()).await.unwrap();
     let seed = seed();
     let iterations: usize = std::env::var("PAS_CHAOS_ITERATIONS")
         .ok()
@@ -379,7 +394,7 @@ async fn no_route_panics_answers_500_or_leaks_internals_whatever_it_is_sent() {
         "the route table was not read: {} routes",
         routes.len()
     );
-    let s = common::build_state(&url).await;
+    let s = common::build_state(url).await;
     let app = patient_administration_system::api::rest::router(s);
     let mut r = Rng(seed);
     let mut by_status = std::collections::BTreeMap::<u16, usize>::new();
@@ -419,11 +434,7 @@ async fn no_route_panics_answers_500_or_leaks_internals_whatever_it_is_sent() {
         }
     }
     eprintln!("chaos seed {seed}, {iterations} requests, statuses {by_status:?}");
-    assert!(
-        failures.is_empty(),
-        "PAS_CHAOS_SEED={seed}\n{}",
-        failures.join("\n")
-    );
+    (seed, failures)
 }
 
 #[test]

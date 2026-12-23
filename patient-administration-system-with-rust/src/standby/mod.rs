@@ -81,6 +81,7 @@ impl crate::db::sql::FromRow for ReleaseSummary {
 
 /// Optional tag filters a coordinator can apply to candidates.
 #[derive(Debug, Clone, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct CandidateFilter {
     pub language: Option<String>,
     pub needs_transport: Option<bool>,

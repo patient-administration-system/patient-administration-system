@@ -273,6 +273,11 @@ impl Jobs {
         self.handles.push((name, handle));
     }
 
+    /// The jobs started here, by name.
+    pub fn names(&self) -> Vec<&'static str> {
+        self.handles.iter().map(|(name, _)| *name).collect()
+    }
+
     /// Ask every job to stop after its current run and wait up to `grace` for them all together.
     pub async fn stop(self, grace: Duration) {
         let _ = self.stop.send(true);

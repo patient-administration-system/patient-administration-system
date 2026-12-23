@@ -11,11 +11,6 @@ use uuid::Uuid;
 const BEFORE: i64 = 20_261_128_000_075;
 const REPAIR: i64 = 20_261_205_000_076;
 
-fn with_database(url: &str, name: &str) -> String {
-    let (base, _) = url.rsplit_once('/').expect("a database name");
-    format!("{base}/{name}")
-}
-
 async fn appointment(
     pool: &PgPool,
     person: Uuid,
@@ -155,7 +150,9 @@ async fn a_moved_appointment_gets_its_referral_back_only_where_the_move_was_reco
         .execute(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
         .await
         .unwrap();
-    let pool = PgPool::connect(&with_database(&url, &name)).await.unwrap();
+    let pool = PgPool::connect(&common::with_database(&url, &name))
+        .await
+        .unwrap();
     check(&pool).await;
     pool.close().await;
     admin

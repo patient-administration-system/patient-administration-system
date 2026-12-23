@@ -120,6 +120,7 @@ pub struct Reviewed {
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct RequestsQuery {
     /// `booking` (default) or `person`.
     #[param(value_type = Option<crate::pifu::RequestRoute>)]
@@ -295,6 +296,7 @@ pub async fn review(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct UptakeQuery {
     /// The smallest cell shown; a caller may raise it above the configured minimum, never lower it.
     pub k: Option<i64>,

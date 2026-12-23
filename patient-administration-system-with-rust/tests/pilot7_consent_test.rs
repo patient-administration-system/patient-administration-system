@@ -348,7 +348,8 @@ async fn stop_sent_on_any_text_channel_stops_all_text_channels_but_not_email() {
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn quiet_hours_defer_the_reminder_without_losing_it() {
     let phone = e164(&number());
-    let (s, _person, log) = world(&phone, &format!("{}@example.test", Uuid::new_v4())).await;
+    let email = format!("{}@example.test", Uuid::new_v4());
+    let (s, _person, log) = world(&phone, &email).await;
     // A window around the clinic's current time, so the test passes at any hour.
     let now = Timestamp::now();
     let local = now.to_zoned_datetime(
@@ -367,16 +368,15 @@ async fn quiet_hours_defer_the_reminder_without_losing_it() {
         .await
         .unwrap();
     assert!(r.deferred_quiet_hours >= 1, "{r:?}");
-    assert!(
-        to(&log, &phone).is_empty(),
-        "nothing overnight: {:?}",
-        log.lock().unwrap()
-    );
+    // Nothing on any channel: the e-mail sender is there, and must not be used in its place.
+    let sent = log.lock().unwrap().clone();
+    assert!(sent.is_empty(), "sent overnight: {sent:?}");
 
     // Morning: the same appointment is reminded now. Deferral lost nothing.
     let r = scan(&s, None).await;
     assert!(r.sent >= 1, "{r:?}");
-    assert!(!to(&log, &phone).is_empty());
+    assert_eq!(to(&log, &phone).len(), 1, "{:?}", log.lock().unwrap());
+    assert!(to(&log, &email).is_empty(), "sent twice");
 }
 
 #[tokio::test]

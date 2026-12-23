@@ -64,6 +64,7 @@ pub async fn set_target(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct DelayQuery {
     /// The smallest cell shown; a caller may raise it above the configured minimum, never lower it.
     pub k: Option<i64>,

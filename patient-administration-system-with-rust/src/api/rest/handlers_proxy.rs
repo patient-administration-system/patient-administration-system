@@ -75,6 +75,7 @@ pub async fn grant(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ListQuery {
     /// Include expired and revoked authorities (default false).
     pub include_inactive: Option<bool>,
@@ -158,6 +159,7 @@ pub async fn revoke(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ActingQuery {
     /// The authenticated proxy, as the portal knows them.
     pub proxy_person_id: Uuid,

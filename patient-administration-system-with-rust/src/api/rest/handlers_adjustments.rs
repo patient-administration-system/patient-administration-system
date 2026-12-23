@@ -61,6 +61,7 @@ pub async fn record(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ListQuery {
     /// Include ended adjustments (default false: what staff need to act on).
     pub include_ended: Option<bool>,
@@ -123,6 +124,7 @@ pub async fn codes() -> HandlerResult {
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct IdsQuery {
     /// Comma-separated appointment ids, at most 500.
     pub ids: String,

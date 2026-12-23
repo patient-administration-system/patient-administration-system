@@ -146,6 +146,7 @@ pub async fn first_contact(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct WindowQuery {
     /// Start of the window (inclusive); defaults to 24 hours before `to`.
     pub from: Option<Timestamp>,

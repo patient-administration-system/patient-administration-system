@@ -2,6 +2,11 @@
 
 use axum::{
     Router,
+    http::{
+        HeaderValue, StatusCode,
+        header::{CONTENT_LENGTH, CONTENT_TYPE},
+    },
+    response::{IntoResponse, Response},
     routing::{get, post},
 };
 
@@ -11,26 +16,81 @@ use crate::api::rest::AppState;
 /// release without reading the body).
 pub const R5_CONTENT_TYPE: &str = "application/fhir+json; fhirVersion=5.0";
 
+/// The same for the R4 routes.
+const R4_CONTENT_TYPE: &str = "application/fhir+json; fhirVersion=4.0";
+
 /// The handlers answer with `Json(..)`, which is `application/json`. FHIR servers answer `application/fhir+json`
 /// (QUAL-39). The R4 routes set their own type and are left alone, as are non-JSON replies.
-async fn fhir_media_type(
-    req: axum::extract::Request,
-    next: axum::middleware::Next,
-) -> axum::response::Response {
+///
+/// A refusal made before the handler ran is made an `OperationOutcome` here (NFR-18, FND-91): Axum's own (an id that is
+/// not one, a body that is not JSON) is plain text that quotes the request and names types of this program, and a
+/// middleware's is a REST problem.
+async fn fhir_media_type(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
     let r4 = req.uri().path().starts_with("/fhir/r4/");
     let mut res = next.run(req).await;
+    let refusal = res.status().is_client_error() || res.status().is_server_error();
+    let kind = res.headers().get(CONTENT_TYPE).map(|v| v.as_bytes());
+    if refusal
+        && !kind
+            .is_some_and(|k| k.starts_with(b"application/fhir+json") || k == b"application/json")
+    {
+        return as_outcome(res, r4).await;
+    }
     if !r4
         && res
             .headers()
-            .get(axum::http::header::CONTENT_TYPE)
+            .get(CONTENT_TYPE)
             .is_some_and(|v| v == "application/json")
     {
-        res.headers_mut().insert(
-            axum::http::header::CONTENT_TYPE,
-            axum::http::HeaderValue::from_static(R5_CONTENT_TYPE),
-        );
+        res.headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static(R5_CONTENT_TYPE));
     }
     res
+}
+
+/// The longest refusal that is read again to be put into an `OperationOutcome`.
+const MAX_REFUSAL: usize = 64 * 1024;
+
+/// A refusal as an `OperationOutcome`, with its status and its other headers (`Allow`, `Retry-After`). The `detail` of a
+/// problem is written for the caller and is kept; any other text is not.
+async fn as_outcome(res: Response, r4: bool) -> Response {
+    let (mut parts, body) = res.into_parts();
+    let is_problem = parts
+        .headers
+        .get(CONTENT_TYPE)
+        .is_some_and(|v| v.as_bytes().starts_with(b"application/problem+json"));
+    let detail = match axum::body::to_bytes(body, MAX_REFUSAL).await {
+        Ok(bytes) if is_problem => serde_json::from_slice::<serde_json::Value>(&bytes)
+            .ok()
+            .and_then(|p| p.get("detail")?.as_str().map(str::to_owned)),
+        _ => None,
+    };
+    let (code, text) = match parts.status {
+        StatusCode::NOT_FOUND => ("not-found", "there is nothing at this address"),
+        StatusCode::METHOD_NOT_ALLOWED => {
+            ("not-supported", "this address does not take this method")
+        }
+        StatusCode::PAYLOAD_TOO_LARGE => ("too-long", "the body is too large"),
+        StatusCode::UNSUPPORTED_MEDIA_TYPE => (
+            "invalid",
+            "the body must be sent as application/fhir+json or application/json",
+        ),
+        StatusCode::CONFLICT => ("conflict", "the request conflicts with another"),
+        StatusCode::TOO_MANY_REQUESTS => ("throttled", "too many requests"),
+        s if s.is_server_error() => ("exception", "the request could not be completed"),
+        _ => (
+            "invalid",
+            "the id, a search parameter or the body could not be read",
+        ),
+    };
+    let text = detail.unwrap_or_else(|| text.to_owned());
+    let outcome = axum::Json(super::operation_outcome::error(code, text)).into_response();
+    let kind = if r4 { R4_CONTENT_TYPE } else { R5_CONTENT_TYPE };
+    parts.headers.remove(CONTENT_LENGTH);
+    parts
+        .headers
+        .insert(CONTENT_TYPE, HeaderValue::from_static(kind));
+    Response::from_parts(parts, outcome.into_body())
 }
 
 /// Build the FHIR R5 sub-router and attach the shared [`AppState`].

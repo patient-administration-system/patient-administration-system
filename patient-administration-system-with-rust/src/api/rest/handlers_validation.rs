@@ -133,6 +133,7 @@ pub async fn get(State(state): State<AppState>, Path(id): Path<Uuid>) -> Handler
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ItemsQuery {
     pub state: Option<String>,
     /// `ask_due`, `letter_due` or `decision_due`: what a person can act on now.
@@ -389,6 +390,7 @@ pub async fn reinstate(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ReportQuery {
     pub from: Option<Timestamp>,
     pub to: Option<Timestamp>,

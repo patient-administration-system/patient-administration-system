@@ -89,6 +89,7 @@ pub async fn withdraw(
 }
 
 #[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct AbsenceQuery {
     /// One practitioner or room.
     pub owner_id: Option<Uuid>,

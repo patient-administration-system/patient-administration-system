@@ -116,6 +116,7 @@ pub async fn verify_mobile(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct StaleQuery {
     pub older_than_days: Option<i64>,
 }

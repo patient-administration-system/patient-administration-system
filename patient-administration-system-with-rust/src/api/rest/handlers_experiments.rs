@@ -119,6 +119,7 @@ pub async fn stop(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ReadoutQuery {
     pub k: Option<i64>,
 }

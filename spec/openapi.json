@@ -24065,53 +24065,41 @@
           },
           {
             "description": "One practitioner or room.",
-            "in": "path",
+            "in": "query",
             "name": "owner_id",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "uuid",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "Only absences not withdrawn (default true).",
-            "in": "path",
+            "in": "query",
             "name": "active",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": "boolean"
             }
           },
           {
             "description": "Only absences that end after this instant.",
-            "in": "path",
+            "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "Only absences that start before this instant.",
-            "in": "path",
+            "in": "query",
             "name": "to",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -25445,7 +25433,7 @@
         "parameters": [
           {
             "description": "Comma-separated: specialty, language, age_band, deprivation_quintile, time_of_day, outcome, notice.",
-            "in": "path",
+            "in": "query",
             "name": "group_by",
             "required": true,
             "schema": {
@@ -25453,52 +25441,40 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "to",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "A larger `k` than the configured minimum; a smaller one is ignored.",
-            "in": "path",
+            "in": "query",
             "name": "k",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           },
           {
             "description": "`csv` for CSV; JSON otherwise.",
-            "in": "path",
+            "in": "query",
             "name": "format",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -25536,15 +25512,12 @@
         "operationId": "post_api_analytics_demographics_refresh",
         "parameters": [
           {
-            "in": "path",
+            "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -25636,7 +25609,7 @@
         "parameters": [
           {
             "description": "Which dataset the file was built from, for example `WIMD 2019 + ONSPD Aug 2026`.",
-            "in": "path",
+            "in": "query",
             "name": "dataset",
             "required": true,
             "schema": {
@@ -25644,7 +25617,7 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "loaded_by",
             "required": true,
             "schema": {
@@ -25687,7 +25660,7 @@
         "parameters": [
           {
             "description": "Comma-separated: notice_band, release_class, specialty, language, age_band, deprivation_quintile.",
-            "in": "path",
+            "in": "query",
             "name": "group_by",
             "required": true,
             "schema": {
@@ -25695,50 +25668,38 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "to",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "k",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "format",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -25905,27 +25866,21 @@
         "parameters": [
           {
             "description": "Start of the window of appointment starts. Required, with `to`, unless `updated_since` is given.",
-            "in": "path",
+            "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "to",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -26726,52 +26681,40 @@
           },
           {
             "description": "The actor as the audit log recorded it: a token subject, or `svc:<service> for <person>`.",
-            "in": "path",
+            "in": "query",
             "name": "user_id",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "The address the request came from, IPv4 or IPv6.",
-            "in": "path",
+            "in": "query",
             "name": "user_ip",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "Start of the window (inclusive); defaults to 24 hours before `to`.",
-            "in": "path",
+            "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "End of the window (exclusive); defaults to now.",
-            "in": "path",
+            "in": "query",
             "name": "to",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -26810,64 +26753,49 @@
         "parameters": [
           {
             "description": "Start of the window (inclusive); defaults to 24 hours before `to`.",
-            "in": "path",
+            "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "End of the window (exclusive); defaults to now.",
-            "in": "path",
+            "in": "query",
             "name": "to",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "entity_type",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "entity_id",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "uuid",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "At most 500; default 100.",
-            "in": "path",
+            "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -26922,7 +26850,7 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "entity_type",
             "required": true,
             "schema": {
@@ -26930,7 +26858,7 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "entity_id",
             "required": true,
             "schema": {
@@ -26974,28 +26902,22 @@
         "parameters": [
           {
             "description": "Start of the window (inclusive); defaults to the start of yesterday (UTC), or to `to` less 24 hours.",
-            "in": "path",
+            "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "End of the window (exclusive); defaults to `from` plus 24 hours.",
-            "in": "path",
+            "in": "query",
             "name": "to",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -27328,7 +27250,7 @@
         "operationId": "get_api_capacity_report",
         "parameters": [
           {
-            "in": "path",
+            "in": "query",
             "name": "service_type",
             "required": true,
             "schema": {
@@ -27337,41 +27259,32 @@
           },
           {
             "description": "Start of the forward window; defaults to now.",
-            "in": "path",
+            "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "End of the forward window; defaults to 28 days after `from`.",
-            "in": "path",
+            "in": "query",
             "name": "to",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "How far back demand and non-attendance are measured; defaults to 84 days.",
-            "in": "path",
+            "in": "query",
             "name": "lookback_days",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -27524,16 +27437,13 @@
           },
           {
             "description": "The review period in months (default 12).",
-            "in": "path",
+            "in": "query",
             "name": "months",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int32",
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -27590,15 +27500,12 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "older_than_days",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -27698,15 +27605,12 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "since_days",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -28415,15 +28319,12 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "k",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -29890,7 +29791,7 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "revoked_by",
             "required": true,
             "schema": {
@@ -30033,7 +29934,7 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "person_id",
             "required": true,
             "schema": {
@@ -30298,15 +30199,12 @@
           },
           {
             "description": "How far ahead to look, in hours (1 to 336, default 36: tomorrow's clinics, checked today).",
-            "in": "path",
+            "in": "query",
             "name": "within_hours",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -31145,27 +31043,21 @@
         "operationId": "get_api_noshow_evaluation",
         "parameters": [
           {
-            "in": "path",
+            "in": "query",
             "name": "days",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "k",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -31203,27 +31095,21 @@
         "operationId": "get_api_noshow_fairness_audit",
         "parameters": [
           {
-            "in": "path",
+            "in": "query",
             "name": "days",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "k",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -31262,7 +31148,7 @@
         "parameters": [
           {
             "description": "Comma-separated appointment ids, at most 500.",
-            "in": "path",
+            "in": "query",
             "name": "ids",
             "required": true,
             "schema": {
@@ -31694,27 +31580,21 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "weeks",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "repeat_days",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -32160,14 +32040,11 @@
           },
           {
             "description": "`upcoming` (not yet started, soonest first), `past` (most recent first), or omit for all, earliest first.",
-            "in": "path",
+            "in": "query",
             "name": "when",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -32870,15 +32747,12 @@
           },
           {
             "description": "At most 1000; default 200. The newest sends are listed.",
-            "in": "path",
+            "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -33094,14 +32968,11 @@
           },
           {
             "description": "`portal`, `email`, ... — omit for every channel.",
-            "in": "path",
+            "in": "query",
             "name": "channel",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -33422,14 +33293,11 @@
           },
           {
             "description": "Include expired and revoked authorities (default false).",
-            "in": "path",
+            "in": "query",
             "name": "include_inactive",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": "boolean"
             }
           }
         ],
@@ -33547,14 +33415,11 @@
           },
           {
             "description": "Include ended adjustments (default false: what staff need to act on).",
-            "in": "path",
+            "in": "query",
             "name": "include_ended",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": "boolean"
             }
           }
         ],
@@ -34345,18 +34210,11 @@
           },
           {
             "description": "`booking` (default) or `person`.",
-            "in": "path",
+            "in": "query",
             "name": "route",
-            "required": true,
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/RequestRoute"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/RequestRoute"
             }
           }
         ],
@@ -34934,15 +34792,12 @@
         "parameters": [
           {
             "description": "Rows to return, 1 to 500.",
-            "in": "path",
+            "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -35149,7 +35004,7 @@
           },
           {
             "description": "The authenticated proxy, as the portal knows them.",
-            "in": "path",
+            "in": "query",
             "name": "proxy_person_id",
             "required": true,
             "schema": {
@@ -35241,7 +35096,7 @@
         "parameters": [
           {
             "description": "Comma-separated appointment ids, at most 500.",
-            "in": "path",
+            "in": "query",
             "name": "ids",
             "required": true,
             "schema": {
@@ -35461,25 +35316,19 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "service",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -36084,51 +35933,39 @@
         "operationId": "get_api_reports_clinic_activity",
         "parameters": [
           {
-            "in": "path",
+            "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "to",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "`day` (default) or `schedule`.",
-            "in": "path",
+            "in": "query",
             "name": "group_by",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "`csv` for CSV; JSON otherwise.",
-            "in": "path",
+            "in": "query",
             "name": "format",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -36167,15 +36004,12 @@
         "parameters": [
           {
             "description": "The smallest cell shown; a caller may raise it above the configured minimum, never lower it.",
-            "in": "path",
+            "in": "query",
             "name": "k",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -36214,15 +36048,12 @@
         "parameters": [
           {
             "description": "The smallest cell shown; a caller may raise it above the configured minimum, never lower it.",
-            "in": "path",
+            "in": "query",
             "name": "k",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -36260,27 +36091,21 @@
         "operationId": "get_api_reports_validation_removals",
         "parameters": [
           {
-            "in": "path",
+            "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "to",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -36878,15 +36703,12 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "schedule_id",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "uuid",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -37151,39 +36973,30 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "to",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "`open`, `refilled` or `expired`.",
-            "in": "path",
+            "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -37230,36 +37043,27 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "language",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "needs_transport",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": "boolean"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "phone_only",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": "boolean"
             }
           }
         ],
@@ -37734,14 +37538,11 @@
         "operationId": "get_api_standby",
         "parameters": [
           {
-            "in": "path",
+            "in": "query",
             "name": "service_type",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -38209,26 +38010,20 @@
           },
           {
             "description": "Only this condition (a code of the active profile).",
-            "in": "path",
+            "in": "query",
             "name": "condition",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "Only this subtype.",
-            "in": "path",
+            "in": "query",
             "name": "subtype",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -38267,7 +38062,7 @@
         "parameters": [
           {
             "description": "First stop date counted (inclusive).",
-            "in": "path",
+            "in": "query",
             "name": "from",
             "required": true,
             "schema": {
@@ -38277,7 +38072,7 @@
           },
           {
             "description": "Last stop date counted (inclusive).",
-            "in": "path",
+            "in": "query",
             "name": "to",
             "required": true,
             "schema": {
@@ -38489,14 +38284,11 @@
           },
           {
             "description": "`true` for the alerts still open; the default is all of them.",
-            "in": "path",
+            "in": "query",
             "name": "open",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": "boolean"
             }
           }
         ],
@@ -38619,28 +38411,22 @@
         "operationId": "post_api_tolerances_evaluate",
         "parameters": [
           {
-            "in": "path",
+            "in": "query",
             "name": "days",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           },
           {
             "description": "How many readings to return in each of `by_service` and `by_ward` (1 to 500, default 500). A list that is\ncut keeps its worst readings, and `meta.truncated` says so; `readings` and `overall` are never cut.\nRows to return, 1 to 500.",
-            "in": "path",
+            "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -38678,28 +38464,22 @@
         "operationId": "get_api_tolerances_status",
         "parameters": [
           {
-            "in": "path",
+            "in": "query",
             "name": "days",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           },
           {
             "description": "How many readings to return in each of `by_service` and `by_ward` (1 to 500, default 500). A list that is\ncut keeps its worst readings, and `meta.truncated` says so; `readings` and `overall` are never cut.\nRows to return, 1 to 500.",
-            "in": "path",
+            "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -38746,25 +38526,19 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "service",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "ward",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -38939,28 +38713,22 @@
         "parameters": [
           {
             "description": "Start of the window (inclusive); defaults to 24 hours before `to`.",
-            "in": "path",
+            "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "End of the window (exclusive); defaults to now.",
-            "in": "path",
+            "in": "query",
             "name": "to",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "date-time",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -39249,39 +39017,30 @@
             }
           },
           {
-            "in": "path",
+            "in": "query",
             "name": "state",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "`ask_due`, `letter_due` or `decision_due`: what a person can act on now.",
-            "in": "path",
+            "in": "query",
             "name": "next",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "Rows to return, 1 to 500.",
-            "in": "path",
+            "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int64",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           }
         ],
@@ -39756,14 +39515,11 @@
         "parameters": [
           {
             "description": "The service. Required unless `updated_since` is given.",
-            "in": "path",
+            "in": "query",
             "name": "service",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -40410,63 +40166,48 @@
           },
           {
             "description": "One queue: `booking`, `communication`, `operations` or `validation`.",
-            "in": "path",
+            "in": "query",
             "name": "queue",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "`me` for the signed-in person's items, `none` for items nobody has, or a person's name.",
-            "in": "path",
+            "in": "query",
             "name": "owner",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "description": "Only items due before now.",
-            "in": "path",
+            "in": "query",
             "name": "overdue",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": "boolean"
             }
           },
           {
             "description": "Only items of this priority: 1 (high) to 3 (low).",
-            "in": "path",
+            "in": "query",
             "name": "priority",
-            "required": true,
+            "required": false,
             "schema": {
               "format": "int32",
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             }
           },
           {
             "description": "Only items of this kind: `call`, `follow_up`, `validation`, `needs_review`, `tolerance_alert` or `unreached`.",
-            "in": "path",
+            "in": "query",
             "name": "kind",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],

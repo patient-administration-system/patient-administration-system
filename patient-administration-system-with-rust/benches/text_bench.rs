@@ -11,7 +11,6 @@ use patient_administration_system::communication::templates::sample_sms;
 use patient_administration_system::contact::normalise_e164;
 use patient_administration_system::identifiers::{check, check_person_identifiers};
 use patient_administration_system::link_token::{hash, new_token};
-use patient_administration_system::observability::redact_path;
 use std::hint::black_box;
 
 const NHS_SYSTEM: &str = "https://fhir.nhs.uk/Id/nhs-number";
@@ -89,25 +88,7 @@ fn bench_sms(c: &mut Criterion) {
     });
 }
 
-fn bench_redact_and_tokens(c: &mut Criterion) {
-    let mut group = c.benchmark_group("redact_path");
-    for (name, path) in [
-        ("no_id", "/api/health"),
-        (
-            "one_uuid",
-            "/api/appointments/7c9e6679-7425-40de-944b-e07fc1f90ae7/cancel",
-        ),
-        (
-            "token_and_uuid",
-            "/r/4f1d2c3b4a5968778695a4b3c2d1e0f1/7c9e6679-7425-40de-944b-e07fc1f90ae7",
-        ),
-    ] {
-        group.bench_with_input(BenchmarkId::from_parameter(name), path, |b, p| {
-            b.iter(|| redact_path(black_box(p)));
-        });
-    }
-    group.finish();
-
+fn bench_tokens(c: &mut Criterion) {
     c.bench_function("link_token_new", |b| b.iter(new_token));
     let token = new_token();
     c.bench_function("link_token_hash", |b| b.iter(|| hash(black_box(&token))));
@@ -118,6 +99,6 @@ criterion_group!(
     bench_identifiers,
     bench_phone,
     bench_sms,
-    bench_redact_and_tokens
+    bench_tokens
 );
 criterion_main!(benches);

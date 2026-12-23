@@ -121,13 +121,13 @@ mod tests {
             .expect("connect to PostgreSQL");
 
         up(&pool).await.expect("apply pending migrations");
-        up_to(&pool, 20_261_223_000_102)
+        up_to(&pool, 20_261_223_000_103)
             .await
             .expect("apply through the newest migration");
         let statuses = status(&pool).await.expect("read migration status");
 
-        assert_eq!(statuses.len(), 102);
+        assert_eq!(statuses.len(), 103);
         assert!(statuses.iter().all(|migration| migration.applied));
-        assert_eq!(statuses.last().unwrap().version, 20_261_223_000_102);
+        assert_eq!(statuses.last().unwrap().version, 20_261_223_000_103);
     }
 }

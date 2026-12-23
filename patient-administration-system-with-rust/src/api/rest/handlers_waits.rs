@@ -50,6 +50,7 @@ pub async fn patient_waits(State(state): State<AppState>, Path(id): Path<Uuid>) 
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct DueQuery {
     pub weeks: Option<i64>,
     pub repeat_days: Option<i64>,

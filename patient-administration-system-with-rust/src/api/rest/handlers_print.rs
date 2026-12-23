@@ -13,6 +13,7 @@ use crate::api::rest::AppState;
 use crate::api::rest::handlers::{HandlerResult, error_to_response, ok_json, request_audit_ctx};
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct QueueQuery {
     /// Rows to return, 1 to 500.
     #[param(value_type = Option<i64>)]

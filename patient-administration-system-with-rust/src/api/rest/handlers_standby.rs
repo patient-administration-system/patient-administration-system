@@ -36,6 +36,7 @@ pub async fn add_standby(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ListStandbyQuery {
     pub service_type: Option<String>,
 }
@@ -157,6 +158,7 @@ pub async fn book_from_standby(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ReleasesQuery {
     pub from: Option<Timestamp>,
     pub to: Option<Timestamp>,

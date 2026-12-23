@@ -120,6 +120,7 @@ pub async fn confirm(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct UnconfirmedQuery {
     /// How far ahead to look, in hours (1 to 336, default 36: tomorrow's clinics, checked today).
     pub within_hours: Option<i64>,

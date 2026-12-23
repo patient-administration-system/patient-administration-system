@@ -11,11 +11,6 @@ use sqlx::{Connection, Executor, PgConnection, PgPool};
 /// The migration before the one that drops the old record.
 const BEFORE_THE_DROP: i64 = 20261110000060;
 
-fn with_database(url: &str, name: &str) -> String {
-    let (base, _) = url.rsplit_once('/').expect("a database name");
-    format!("{base}/{name}")
-}
-
 async fn with_empty_database<F: AsyncFnOnce(&PgPool)>(work: F) {
     let url = common::database_url().unwrap();
     let name = format!("pas_seaorm1_{}", uuid::Uuid::new_v4().simple());
@@ -24,7 +19,9 @@ async fn with_empty_database<F: AsyncFnOnce(&PgPool)>(work: F) {
         .execute(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
         .await
         .unwrap();
-    let pool = PgPool::connect(&with_database(&url, &name)).await.unwrap();
+    let pool = PgPool::connect(&common::with_database(&url, &name))
+        .await
+        .unwrap();
     work(&pool).await;
     pool.close().await;
     admin

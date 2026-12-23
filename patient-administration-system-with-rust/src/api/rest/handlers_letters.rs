@@ -229,6 +229,7 @@ pub async fn list_templates(State(state): State<AppState>) -> HandlerResult {
 }
 
 #[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct PatientLettersQuery {
     /// `portal`, `email`, ... — omit for every channel.
     pub channel: Option<String>,

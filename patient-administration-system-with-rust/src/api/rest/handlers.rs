@@ -48,6 +48,7 @@ pub fn error_to_response(err: impl Into<Error>) -> HandlerResult {
 
 /// The `?limit=` of a list request (see [`crate::paging`]).
 #[derive(Debug, Default, serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct LimitQuery {
     pub limit: Option<i64>,
 }

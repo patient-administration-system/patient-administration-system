@@ -14,6 +14,7 @@ use crate::db::repositories::audit::AuditLogRepository;
 use crate::db::repositories::outbox::{DeadLetterRepository, OutboxRepository};
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct LimitQuery {
     pub limit: Option<i64>,
 }

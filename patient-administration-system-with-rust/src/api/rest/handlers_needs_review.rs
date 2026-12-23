@@ -47,6 +47,7 @@ pub async fn record_review(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct DueQuery {
     /// The review period in months (default 12).
     pub months: Option<u32>,

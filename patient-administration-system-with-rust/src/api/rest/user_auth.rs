@@ -630,6 +630,7 @@ pub async fn user_auth_middleware(
     mut req: Request,
     next: Next,
 ) -> Response {
+    use crate::observability::logged_route;
     let path = req.uri().path().to_string();
     if auth.is_open(&path) {
         return next.run(req).await;
@@ -656,7 +657,7 @@ pub async fn user_auth_middleware(
         Err(Denied::Forbidden(m)) => return refuse(StatusCode::FORBIDDEN, "forbidden", &m),
     };
     if let Err(Denied::Forbidden(reason)) = auth.authorize(&principal, req.method(), &path) {
-        tracing::info!(target: "pas::auth", "refused {} {path}: {reason}", req.method());
+        tracing::info!(target: "pas::auth", "refused {} {}: {reason}", req.method(), logged_route(req.extensions()));
         return refuse(
             StatusCode::FORBIDDEN,
             "forbidden",
@@ -668,7 +669,7 @@ pub async fn user_auth_middleware(
         && acts_for_aggregates_only(req.headers())
         && !aggregates_only_may(req.method(), &path)
     {
-        tracing::info!(target: "pas::auth", "refused {} {path}: the service acts for an aggregates-only person", req.method());
+        tracing::info!(target: "pas::auth", "refused {} {}: the service acts for an aggregates-only person", req.method(), logged_route(req.extensions()));
         return refuse(
             StatusCode::FORBIDDEN,
             "forbidden",

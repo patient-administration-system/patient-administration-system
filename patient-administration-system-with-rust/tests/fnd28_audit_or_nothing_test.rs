@@ -1616,15 +1616,6 @@ impl Run {
     }
 }
 
-/// `DATABASE_URL` with its database name replaced.
-fn with_database(url: &str, name: &str) -> String {
-    let (base, last) = url
-        .rsplit_once('/')
-        .expect("DATABASE_URL has a database name");
-    let query = last.split_once('?').map(|(_, q)| format!("?{q}"));
-    format!("{base}/{name}{}", query.unwrap_or_default())
-}
-
 async fn run(url: &str) -> Vec<String> {
     let db = connect(url).await.unwrap();
     migration::up(&db).await.unwrap();
@@ -1736,7 +1727,7 @@ async fn no_route_keeps_a_change_whose_audit_row_is_refused() {
         .batch(&format!("CREATE DATABASE {name}"))
         .await
         .unwrap();
-    let own = with_database(&url, &name);
+    let own = common::with_database(&url, &name);
     let problems = tokio::spawn(async move { run(&own).await }).await;
     admin
         .batch(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))

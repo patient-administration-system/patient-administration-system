@@ -10,6 +10,7 @@ use crate::api::rest::AppState;
 use crate::api::rest::handlers::{HandlerResult, error_to_response, ok};
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct DisclosureQuery {
     /// At most 1000; default 200. The newest sends are listed.
     pub limit: Option<i64>,

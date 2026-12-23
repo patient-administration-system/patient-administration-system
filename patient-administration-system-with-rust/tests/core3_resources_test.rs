@@ -319,3 +319,47 @@ async fn a_series_racing_a_slot_booking_cannot_double_book() {
         assert_eq!(live_appointments(&s, person).await, 1);
     }
 }
+
+/// FND-70: a series is read back with its appointments, alone and in the patient's list.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_series_is_read_back_with_its_appointments() {
+    use patient_administration_system::models::appointment_series::{
+        Frequency, RecurrenceEnd, RecurrenceRule,
+    };
+    use patient_administration_system::scheduling::series::CreateSeriesInput;
+    let s = state().await;
+    let person = Uuid::new_v4();
+    let input = CreateSeriesInput {
+        person_id: person,
+        worker_id: None,
+        service_type: "x".into(),
+        start_datetime: when(),
+        duration_minutes: 30,
+        rule: RecurrenceRule {
+            frequency: Frequency::Daily,
+            interval: 1,
+            by_weekday: None,
+            end: RecurrenceEnd::Count { count: 3 },
+        },
+        reason: None,
+    };
+    let made = s.series.create(input, &sys()).await.unwrap();
+    let read = s.series.get_with_occurrences(made.series.id).await.unwrap();
+    let read = read.expect("the series");
+    assert_eq!(read.series.id, made.series.id);
+    let ids = |list: &[patient_administration_system::models::appointment::Appointment]| {
+        list.iter()
+            .map(|a| a.id)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    assert_eq!(read.appointments.len(), 3);
+    assert_eq!(ids(&read.appointments), ids(&made.appointments));
+    let listed = s.series.list_by_patient(person).await.unwrap();
+    assert_eq!(
+        listed.iter().map(|l| l.id).collect::<Vec<_>>(),
+        [made.series.id]
+    );
+    let nobody = s.series.get_with_occurrences(Uuid::new_v4()).await.unwrap();
+    assert!(nobody.is_none());
+}

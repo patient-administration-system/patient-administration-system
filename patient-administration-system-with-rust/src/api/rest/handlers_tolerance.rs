@@ -90,6 +90,7 @@ pub async fn set(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ScopeQuery {
     pub service: Option<String>,
     pub ward: Option<String>,
@@ -129,6 +130,7 @@ pub async fn reset(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct StatusQuery {
     pub days: Option<i64>,
     /// How many readings to return in each of `by_service` and `by_ward` (1 to 500, default 500). A list that is
@@ -191,6 +193,7 @@ pub async fn evaluate(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct AlertsQuery {
     /// `true` for the alerts still open; the default is all of them.
     pub open: Option<bool>,

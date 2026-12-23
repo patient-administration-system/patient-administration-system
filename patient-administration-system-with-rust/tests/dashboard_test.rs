@@ -19,13 +19,7 @@ use tower::ServiceExt;
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn dashboard_renders_html_against_live_db() {
-    let url = match common::database_url() {
-        Some(u) => u,
-        None => {
-            eprintln!("DATABASE_URL not set; skipping dashboard_renders_html_against_live_db");
-            return;
-        }
-    };
+    let url = common::database_url().unwrap();
     let db = connect(&url).await.expect("connect");
     migration::up(&db).await.expect("migrate");
 

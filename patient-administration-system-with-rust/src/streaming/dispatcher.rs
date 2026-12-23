@@ -206,15 +206,18 @@ mod tests {
     use super::*;
     use crate::streaming::InMemoryEventPublisher;
 
+    /// A tick that cannot read the outbox says so: it does not answer "nothing was due".
     #[tokio::test]
-    async fn test_tick_returns_zero_on_unreachable_db() {
-        // We can't easily exercise tick() without a live DB. Just confirm the
-        // function signature compiles and a misconfigured connection short-
-        // circuits via Error rather than panicking. (Real coverage is in the
-        // integration suite where DATABASE_URL is set.)
-        let publisher: Arc<dyn EventPublisher> = Arc::new(InMemoryEventPublisher::new());
-        // Skipped: requires a database connection — out of scope here.
-        let _ = (publisher, BATCH_SIZE);
+    async fn a_tick_without_a_database_is_an_error_and_publishes_nothing() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let sent = Arc::new(InMemoryEventPublisher::new());
+        let publisher: Arc<dyn EventPublisher> = sent.clone();
+        let error = tick(&pool, &publisher, 3).await.expect_err("no database");
+        assert!(matches!(error, Error::Database(_)), "{error}");
+        assert!(sent.events().await.is_empty());
     }
 
     #[test]
@@ -278,7 +281,11 @@ mod backoff_tests {
             Arc::new(crate::streaming::InMemoryEventPublisher::new());
         let handle = tokio::spawn(run(pool, publisher, Duration::from_secs(60), 3));
         tokio::time::sleep(Duration::from_millis(25)).await;
+        assert!(
+            !handle.is_finished(),
+            "an error must not end the dispatcher"
+        );
         handle.abort();
-        let _ = handle.await;
+        assert!(handle.await.unwrap_err().is_cancelled());
     }
 }

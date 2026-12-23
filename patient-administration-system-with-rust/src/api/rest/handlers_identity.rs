@@ -60,6 +60,7 @@ pub async fn record(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct RevokeQuery {
     pub revoked_by: String,
 }
@@ -112,6 +113,7 @@ pub async fn get(State(state): State<AppState>, Path(subject): Path<String>) -> 
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct CheckQuery {
     pub person_id: Uuid,
 }

@@ -822,24 +822,101 @@ mod tests {
         Config::from_env().unwrap()
     }
 
-    #[test]
-    fn cors_is_permissive_without_origins_and_restricted_with_them() {
+    /// A pool that answers every query with an error, so a test needs no PostgreSQL.
+    async fn closed_pool() -> patient_administration_system::db::sql::Pool {
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        db.close().await;
+        db
+    }
+
+    /// The whole application, as the server builds it, for requests from one address.
+    async fn whole_app(
+        cfg: &Config,
+        db: &patient_administration_system::db::sql::Pool,
+    ) -> axum::Router {
+        let state = build_state(db, sms_provider(cfg), None, None);
+        build_app(cfg, state)
+            .await
+            .unwrap()
+            .layer(axum::extract::connect_info::MockConnectInfo(
+                "127.0.0.1:9".parse::<SocketAddr>().unwrap(),
+            ))
+    }
+
+    /// Wait until each job has ended a run in this process.
+    async fn until_each_ran(jobs: &Jobs) {
+        use patient_administration_system::metrics::{JobHealth, job_health};
+        for name in jobs.names() {
+            let mut tries = 0;
+            while job_health(name) == JobHealth::Unknown {
+                tries += 1;
+                assert!(tries < 600, "{name} did not run in 30 seconds");
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        }
+    }
+
+    /// The status and the `access-control-allow-origin` of the answer.
+    async fn ask(
+        app: &axum::Router,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+    ) -> (u16, Option<String>) {
+        use tower::ServiceExt;
+        let mut request = axum::http::Request::builder().method(method).uri(path);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let request = request.body(axum::body::Body::empty()).unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let origin = response.headers().get("access-control-allow-origin");
+        let origin = origin.map(|v| v.to_str().unwrap().to_string());
+        (response.status().as_u16(), origin)
+    }
+
+    #[tokio::test]
+    async fn cors_is_permissive_without_origins_and_restricted_with_them() {
+        let _env = Env::set(&[]);
+        let db = closed_pool().await;
         let mut cfg = config();
+        cfg.api_token = None;
+        let from = |origin| [("origin", origin), ("access-control-request-method", "PUT")];
         cfg.cors_origins = vec![];
-        let _ = cors_layer(&cfg);
-        cfg.cors_origins = vec![
-            "https://portal.example".into(),
-            "not a header value\n".into(),
-        ];
-        let _ = cors_layer(&cfg);
+        let app = whole_app(&cfg, &db).await;
+        let any = ask(&app, "GET", "/api/health", &from("https://other.example")).await;
+        assert_eq!(any, (200, Some("*".into())));
+
+        cfg.cors_origins = vec!["https://portal.example".into()];
+        let app = whole_app(&cfg, &db).await;
+        // OPTIONS is what a browser asks first; it reads the header, not the status.
+        for method in ["GET", "OPTIONS"] {
+            let named = ask(&app, method, "/api/health", &from("https://portal.example")).await;
+            assert_eq!(
+                named,
+                (200, Some("https://portal.example".into())),
+                "{method}"
+            );
+            for refused in ["https://other.example", "http://portal.example", "null"] {
+                let (_, origin) = ask(&app, method, "/api/health", &from(refused)).await;
+                assert_eq!(origin, None, "{method} from {refused}");
+            }
+        }
     }
 
     #[test]
     fn the_sms_provider_follows_the_name_and_unknown_names_send_nothing() {
         let mut cfg = config();
-        for name in ["log", "none", "", "twilio"] {
+        for (name, sends) in [
+            ("log", true),
+            ("none", false),
+            ("", false),
+            ("twilio", false),
+        ] {
             cfg.pas_sms_provider = name.into();
-            let _ = sms_provider(&cfg);
+            assert_eq!(sms_provider(&cfg).is_enabled(), sends, "{name:?}");
         }
     }
 
@@ -931,17 +1008,26 @@ mod tests {
         let mut cfg = config();
         cfg.pas_webhook_url = None;
         cfg.hl7v2_outbound_peer = None;
-        publisher_chain(&cfg, &db, None, None).unwrap();
-        cfg.pas_webhook_url = Some("http://127.0.0.1:1/hook".into());
-        cfg.pas_webhook_secret = Some("secret".into());
-        publisher_chain(&cfg, &db, None, None).unwrap();
-        cfg.hl7v2_outbound_peer = Some("127.0.0.1:1".into());
         cfg.person_service_url = Some("http://127.0.0.1:1".into());
         cfg.worker_service_url = Some("http://127.0.0.1:2".into());
         let (person, worker) = upstream_clients(&cfg).unwrap();
-        publisher_chain(&cfg, &db, person.as_ref(), worker.as_ref()).unwrap();
+        // Who an admission would be sent to.
+        let reached = |cfg: &Config| {
+            publisher_chain(cfg, &db, person.as_ref(), worker.as_ref())
+                .unwrap()
+                .recipients("EncounterAdmitted")
+        };
+        assert!(reached(&cfg).is_empty());
+        cfg.pas_webhook_url = Some("http://127.0.0.1:1/hook".into());
+        cfg.pas_webhook_secret = Some("secret".into());
+        assert_eq!(reached(&cfg), ["webhook http://127.0.0.1:1"]);
+        cfg.hl7v2_outbound_peer = Some("127.0.0.1:3".into());
+        assert_eq!(
+            reached(&cfg),
+            ["webhook http://127.0.0.1:1", "hl7v2 127.0.0.1:3"]
+        );
         cfg.pas_webhook_url = None;
-        publisher_chain(&cfg, &db, person.as_ref(), worker.as_ref()).unwrap();
+        assert_eq!(reached(&cfg), ["hl7v2 127.0.0.1:3"]);
     }
 
     #[tokio::test]
@@ -958,7 +1044,20 @@ mod tests {
         cfg.person_service_url = Some("http://127.0.0.1:1".into());
         cfg.worker_service_url = Some("http://127.0.0.1:2".into());
         let (person, worker) = upstream_clients(&cfg).unwrap();
-        let _ = build_state(&db, sms_provider(&cfg), person, worker);
+        cfg.pas_sms_provider = "none".into();
+        let state = build_state(&db, sms_provider(&cfg), person, worker);
+        assert!(state.person_client.is_some() && state.worker_client.is_some());
+        let messages = &state.communication;
+        assert_eq!(messages.portal_base_url(), Some("https://portal.example"));
+        use patient_administration_system::models::communication::DeliveryChannel as To;
+        for (channel, sends) in [
+            (To::Email, true),
+            (To::AppleMessages, true),
+            (To::WhatsApp, false),
+            (To::Sms, false),
+        ] {
+            assert_eq!(messages.channel_ready(channel), sends, "{channel:?}");
+        }
     }
 
     #[test]
@@ -988,11 +1087,7 @@ mod tests {
 
     #[tokio::test]
     async fn closed_pool_exercises_job_error_paths_per_user_auth_and_prod_cursor_warning() {
-        let db = sqlx::postgres::PgPoolOptions::new()
-            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
-            .expect("lazy pool");
-        db.close().await;
-
+        let db = closed_pool().await;
         let cfg = config();
         let publisher: Publisher =
             Arc::new(patient_administration_system::streaming::InMemoryEventPublisher::new());
@@ -1026,29 +1121,52 @@ mod tests {
                 ("PAS_PASETO_KEYS_JSON", &keys_json),
                 ("PAS_PASETO_KEYS_REFRESH_SECS", "60"),
             ]);
-            let app = build_app(&cfg, state.clone()).await.expect("per-user app");
-            drop(app);
+            let app = whole_app(&cfg, &db).await;
+            assert_eq!(ask(&app, "GET", "/api/work-items", &[]).await.0, 401);
+            let forged = [("authorization", "Bearer v4.public.bm90IGEgdG9rZW4")];
+            assert_eq!(ask(&app, "GET", "/api/work-items", &forged).await.0, 401);
+            assert_eq!(ask(&app, "GET", "/api/health", &[]).await.0, 200);
         }
 
         // Spawn every background job against the closed pool so each job's error-logging
         // branch executes immediately without requiring PostgreSQL.
-        for vars in [
-            vec![
-                ("PAS_TOLERANCE_CHECK_MINUTES", "1"),
-                ("PAS_NOSHOW_SCORE", "true"),
-                ("PAS_BACKFILL_OFFERS", "true"),
-                ("PAS_REMINDER_LADDER", "true"),
-            ],
-            vec![
-                ("PAS_TOLERANCE_CHECK_MINUTES", "0"),
-                ("PAS_REMINDERS_ENABLED", "true"),
-                ("PAS_REMINDER_LEAD_HOURS", "24"),
-            ],
+        let always = [
+            "outbox",
+            "subscriptions",
+            "work-queue",
+            "bed-holds",
+            "transport",
+            "hl7-dedupe-purge",
+            "exports",
+        ];
+        for (vars, switched_on) in [
+            (
+                vec![
+                    ("PAS_TOLERANCE_CHECK_MINUTES", "1"),
+                    ("PAS_NOSHOW_SCORE", "true"),
+                    ("PAS_BACKFILL_OFFERS", "true"),
+                    ("PAS_REMINDER_LADDER", "true"),
+                    ("PAS_REMINDERS_ENABLED", "true"),
+                ],
+                // The ladder takes the place of the single reminder.
+                vec!["tolerance", "noshow", "backfill", "ladder"],
+            ),
+            (
+                vec![
+                    ("PAS_TOLERANCE_CHECK_MINUTES", "0"),
+                    ("PAS_REMINDERS_ENABLED", "true"),
+                    ("PAS_REMINDER_LEAD_HOURS", "24"),
+                ],
+                vec!["reminders"],
+            ),
         ] {
             let _env = Env::set(&vars);
             let mut jobs = Jobs::new(db.clone());
             spawn_jobs(&mut jobs, &cfg, &db, &publisher, &state).expect("spawn jobs");
-            tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+            let started: std::collections::BTreeSet<_> = jobs.names().into_iter().collect();
+            assert_eq!(started, always.into_iter().chain(switched_on).collect());
+            // Each has tried its first run, though the database refuses it.
+            until_each_ran(&jobs).await;
             jobs.stop(std::time::Duration::from_secs(5)).await;
         }
 
@@ -1082,8 +1200,15 @@ mod tests {
             let _env = Env::set(&vars);
             let mut jobs = Jobs::new(db.clone());
             spawn_jobs(&mut jobs, &cfg, &db, &publisher, &state).unwrap();
-            // Each job runs at once, then waits for its interval.
-            tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+            // Each job runs at once, then waits for its interval; its record says how the run ended.
+            until_each_ran(&jobs).await;
+            let records = patient_administration_system::jobs::statuses(&db)
+                .await
+                .unwrap();
+            for name in jobs.names() {
+                let record = records.iter().find(|r| r.name == name).unwrap();
+                assert_eq!(record.last_outcome.as_deref(), Some("ran"), "{name}");
+            }
             jobs.stop(std::time::Duration::from_secs(60)).await;
         }
         let _env = Env::set(&[("PAS_TOLERANCE_CHECK_MINUTES", "18446744073709551615")]);
@@ -1131,6 +1256,11 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(response.status(), axum::http::StatusCode::OK, "{path}");
+            assert_eq!(
+                ask(&app, "GET", path, &[]).await.0,
+                401,
+                "{path} with no token"
+            );
         }
         {
             use patient_administration_system::config::{LOCKOUT_VAR, OLD_LOCKOUT_VAR};
@@ -1149,10 +1279,23 @@ mod tests {
     async fn the_mllp_listener_starts_only_when_a_bind_is_named() {
         let mut cfg = config();
         let app = axum::Router::new();
+        // A port that was free a moment ago.
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = free.local_addr().unwrap();
+        drop(free);
         cfg.hl7v2_mllp_bind = None;
         start_mllp(&cfg, &app).unwrap();
-        cfg.hl7v2_mllp_bind = Some("127.0.0.1:0".into());
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(tokio::net::TcpStream::connect(address).await.is_err());
+
+        cfg.hl7v2_mllp_bind = Some(address.to_string());
         start_mllp(&cfg, &app).unwrap();
+        let mut tries = 0;
+        while tokio::net::TcpStream::connect(address).await.is_err() {
+            tries += 1;
+            assert!(tries < 100, "nothing listens on {address}");
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
     }
 
     #[tokio::test]

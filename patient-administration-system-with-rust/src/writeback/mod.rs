@@ -250,7 +250,7 @@ impl WriteBackService {
                     index,
                     message_id,
                     result: None,
-                    error: Some(e.to_string()),
+                    error: Some(e.client_message()),
                 }),
             }
         }

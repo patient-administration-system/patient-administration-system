@@ -203,6 +203,10 @@ pub const NOT_EXPORTED: &[(&str, &str)] = &[
         "copies of changes already exported from their own tables, queued for delivery; what was sent where is the disclosure log (OEMR-3)",
     ),
     (
+        "person_merges_under_way",
+        "the ids of two records while they are being made one; the row goes when the merge is finished (FND-117)",
+    ),
+    (
         "outbox_dead_letters",
         "deliveries that failed, holding copies of changes already exported from their own tables (OEMR-3)",
     ),

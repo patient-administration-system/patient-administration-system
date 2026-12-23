@@ -83,12 +83,13 @@ fn hidden_cells(counts: &[i64], mut lines: Vec<Vec<usize>>, k: i64) -> Vec<bool>
     lines.retain(|line| sum_of(&mut line.iter().map(count)) >= k);
 
     let mut hidden: Vec<bool> = counts.iter().map(|n| *n < k).collect();
-    loop {
+    // Each round hides a cell or is the last, so there are never more rounds than cells, and one to see it is done.
+    for _ in 0..=counts.len() {
         // What the reader can work out: a line with one unknown cell gives it, which may settle another line.
         let mut unknown = hidden.clone();
         let mut leaks: Vec<&Vec<usize>> = Vec::new();
         let mut taught: Vec<&Vec<usize>> = Vec::new();
-        loop {
+        for _ in 0..=counts.len() {
             let mut learned = false;
             for line in &lines {
                 let mut left = line.iter().filter(|i| is(&unknown, i));
@@ -126,6 +127,8 @@ fn hidden_cells(counts: &[i64], mut lines: Vec<Vec<usize>>, k: i64) -> Vec<bool>
             return hidden;
         }
     }
+    // Not reached; were it, everything is withheld.
+    vec![true; counts.len()]
 }
 
 /// Hide the smallest cell still visible among `line`; false when there is none.
@@ -286,6 +289,17 @@ mod tests {
         for table in tables {
             assert!(!reader_learns_a_small_cell(table, 10), "{table:?}");
         }
+    }
+
+    /// A cell of exactly k may be known, so learning it is no reason to hide another (FND-70): the last 50 stays.
+    #[test]
+    fn learning_a_cell_of_exactly_k_hides_nothing_more() {
+        let table: &[&[i64]] = &[&[50, 10, 50], &[50, 1, 20]];
+        assert_eq!(
+            shown(&suppress_with_margins(two_way(table), 10)),
+            [None, None, Some(50), None, None, None]
+        );
+        assert!(!reader_learns_a_small_cell(table, 10));
     }
 
     /// Many small tables from a fixed sequence. The one excuse is a table with nothing left to hide.

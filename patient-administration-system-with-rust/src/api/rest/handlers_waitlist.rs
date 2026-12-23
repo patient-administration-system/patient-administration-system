@@ -21,6 +21,7 @@ pub struct WaitlistAddBody {
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ListByServiceQuery {
     /// The service. Required unless `updated_since` is given.
     pub service: Option<String>,

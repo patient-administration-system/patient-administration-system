@@ -19,6 +19,7 @@ use crate::api::rest::upstream_proxy::user_context_from_headers;
 use crate::db::repositories::audit::UserContext as RepoUserContext;
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct OutcomesQuery {
     /// Comma-separated: specialty, language, age_band, deprivation_quintile, time_of_day, outcome, notice.
     pub group_by: String,
@@ -96,6 +97,7 @@ pub struct DemographicsBody {
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct RefillQuery {
     /// Comma-separated: notice_band, release_class, specialty, language, age_band, deprivation_quintile.
     pub group_by: String,
@@ -217,6 +219,7 @@ pub struct Refreshed {
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct LookupQuery {
     /// Which dataset the file was built from, for example `WIMD 2019 + ONSPD Aug 2026`.
     pub dataset: String,
@@ -259,6 +262,7 @@ pub async fn load_deprivation_lookup(
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct RefreshQuery {
     pub limit: Option<i64>,
 }

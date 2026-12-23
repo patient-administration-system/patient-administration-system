@@ -12,6 +12,7 @@ use crate::api::rest::handlers::{HandlerResult, error_to_response, ok_json, requ
 use crate::work_queue::{Filter, WorkQueueService};
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct WorkQuery {
     /// One queue: `booking`, `communication`, `operations` or `validation`.
     pub queue: Option<String>,
