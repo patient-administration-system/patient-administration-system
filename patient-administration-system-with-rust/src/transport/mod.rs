@@ -653,6 +653,13 @@ impl TransportService {
             appointment_start: appt.start_datetime,
             appointment_end: appt.end_datetime,
         };
+        // The address leaves now, whatever the provider answers, so it is written down first (FR-239).
+        self.db
+            .run(Stmt::new(
+                "UPDATE transport_bookings SET asked_at = now() WHERE id = $1",
+                [id.into()],
+            ))
+            .await?;
         match client.book(&req).await {
             Ok(c) => {
                 self.complete_booked_or_cancel(

@@ -17,7 +17,8 @@
 //! helpers set it on every list whose rows carry a `person_id` (`handlers::ok_json_page`), so a new list is
 //! covered without being named here; the patient exports set it with the records they hold, or no count
 //! for XML, whose shape is the person-service's. A list of rows with no `person_id`, or a report of counts,
-//! writes nothing.
+//! writes nothing. Any other JSON answer under `/api` is looked into for a `person_id` at any depth
+//! ([`people_within`]), so the people inside a ward's overview or a slot's attendees are counted too.
 //!
 //! **Other FHIR reads.** Any other successful `GET` under `/fhir` (not the bulk export, which is pseudonymised and
 //! audits itself) is recorded by the `Patient/<uuid>` references in its body ([`people_in_fhir`]): one resource
@@ -145,7 +146,7 @@ pub fn records_in(body: &[u8]) -> Option<usize> {
     v.as_array().map(Vec::len)
 }
 
-/// Who a FHIR answer is about: the patients its resources refer to.
+/// Who an answer is about: the patients a FHIR body refers to, or those a body of the REST API names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FhirPeople {
     /// One resource, about this patient: its `subject` or `beneficiary`, else the only patient it names.
@@ -196,12 +197,57 @@ pub fn people_in_fhir(body: &[u8]) -> Option<FhirPeople> {
     })
 }
 
+/// Whom an answer of the REST API is about, by the `person_id`s anywhere in its `data`. `None` when there are none.
+pub fn people_within(body: &[u8]) -> Option<FhirPeople> {
+    fn collect(v: &serde_json::Value, found: &mut std::collections::BTreeSet<Uuid>) {
+        match v {
+            serde_json::Value::Object(m) => {
+                found.extend(person_in(v));
+                m.values().for_each(|v| collect(v, found));
+            }
+            serde_json::Value::Array(a) => a.iter().for_each(|v| collect(v, found)),
+            _ => {}
+        }
+    }
+    // Most answers name nobody; only one that says so is taken apart.
+    if !body
+        .windows(NAMES_A_PERSON.len())
+        .any(|w| w == NAMES_A_PERSON)
+    {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let data = v.get("data").unwrap_or(&v);
+    let mut found = std::collections::BTreeSet::new();
+    collect(data, &mut found);
+    if found.is_empty() {
+        return None;
+    }
+    Some(match (person_in(data), data.as_array()) {
+        (Some(patient), _) => FhirPeople::One(patient),
+        (None, Some(rows)) => FhirPeople::Listed(rows.len()),
+        (None, None) => FhirPeople::Listed(found.len()),
+    })
+}
+
+const NAMES_A_PERSON: &[u8] = b"\"person_id\"";
+
 /// Whether a read's body must be looked at to learn whom it is about: any FHIR read but the bulk export, whose
 /// files are pseudonymised and which audits itself (OEMR-7).
 fn fhir_read(method: &Method, path: &str) -> bool {
     (method == Method::GET || method == Method::HEAD)
         && path.starts_with("/fhir/")
         && !path.starts_with("/fhir/$export")
+}
+
+/// Is this a JSON answer of the REST API, whose body can say whom it is about?
+fn json_from_api(path: &str, res: &Response) -> bool {
+    path.starts_with("/api/")
+        && res
+            .headers()
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("application/json"))
 }
 
 /// The response with its body read, and the body, or the refusal when it cannot be read.
@@ -222,7 +268,8 @@ async fn with_body(res: Response) -> Result<(Response, axum::body::Bytes), Respo
     }
 }
 
-/// The largest search body read to count its records. A bigger one is recorded with no count.
+/// The largest body read to count its records or learn whom it is about. A bigger one is refused: no list of this service
+/// is that long, and the exports, which are, are not JSON lists.
 const MAX_COUNTED_BODY: usize = 32 * 1024 * 1024;
 
 /// The routes that read many patients' data at once, by exact path (OFH-2).
@@ -278,6 +325,7 @@ pub async fn read_audit_middleware(
     let target = patient_read_target(req.method(), &route, first_param.as_deref());
     let search = search_read_target(req.method(), req.uri().path(), req.uri().query());
     let fhir = fhir_read(req.method(), req.uri().path());
+    let path = req.uri().path().to_string();
     let ctx = request_audit_ctx(req.headers());
     let names = query_names(req.uri().query());
     let res = next.run(req).await;
@@ -302,13 +350,21 @@ pub async fn read_audit_middleware(
         .then(|| res.extensions().get::<PatientRead>().copied())
         .flatten();
     let mut res = res;
-    if fhir && target.is_none() && search.is_none() {
+    let unmarked = target.is_none() && search.is_none();
+    let look = fhir
+        || is_read && listed.is_none() && single_patient.is_none() && json_from_api(&path, &res);
+    if look && unmarked {
         let (again, bytes) = match with_body(res).await {
             Ok(r) => r,
             Err(refusal) => return refusal,
         };
         res = again;
-        match people_in_fhir(&bytes) {
+        let people = if fhir {
+            people_in_fhir(&bytes)
+        } else {
+            people_within(&bytes)
+        };
+        match people {
             Some(FhirPeople::One(patient)) => single_patient = Some(PatientRead(patient)),
             Some(FhirPeople::Listed(n)) => listed = Some(PeopleListed(Some(n))),
             None => {}
@@ -402,6 +458,31 @@ mod tests {
                 patient_read_target(&Method::GET, route, None),
                 Some(PatientNamed::Unreadable)
             );
+        }
+    }
+
+    /// FND-31: only the rows of a list were looked at, so people one level down were read unrecorded.
+    #[test]
+    fn people_are_found_at_any_depth_of_an_answer() {
+        let one = Uuid::parse_str(ID).unwrap();
+        for (body, want) in [
+            (
+                format!(r#"{{"data":{{"person_id":"{ID}"}}}}"#),
+                Some(FhirPeople::One(one)),
+            ),
+            (
+                format!(r#"{{"data":{{"slot":1,"attendees":[{{"person_id":"{ID}"}}]}}}}"#),
+                Some(FhirPeople::Listed(1)),
+            ),
+            (
+                format!(r#"{{"data":[{{"entry":{{"person_id":"{ID}"}}}},{{"entry":null}}]}}"#),
+                Some(FhirPeople::Listed(2)),
+            ),
+            (r#"{"data":[{"person_id":null}]}"#.to_string(), None),
+            (r#"{"data":{"beds":3}}"#.to_string(), None),
+            ("person_id".to_string(), None),
+        ] {
+            assert_eq!(people_within(body.as_bytes()), want, "{body}");
         }
     }
 

@@ -33,6 +33,24 @@ test("a link in a Welsh message opens in Welsh", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("lang", "cy-001");
 });
 
+// FND-37: loading a page writes a read of its patient, so it must wait until someone opens it.
+test("pointing at a link loads nothing", async ({ page }) => {
+  const t = token();
+  await page.goto(`/en-001/r/${t}`);
+  await page.getByRole("button", { name: "Cancel my appointment" }).click();
+  const link = page.getByRole("link", { name: "No, keep my appointment" });
+  await expect(link).toBeVisible();
+  const loads: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("__data.json")) loads.push(r.url());
+  });
+  await link.hover();
+  await page.waitForTimeout(300);
+  expect(loads).toEqual([]);
+  await link.click();
+  await expect(page.getByRole("button", { name: "Confirm that I am coming" })).toBeVisible();
+});
+
 test("confirming works once and then the link is used up", async ({ page, request }) => {
   const t = token();
   await page.goto(`/en-001/r/${t}`);

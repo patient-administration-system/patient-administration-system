@@ -5,10 +5,10 @@ The block below is generated from the repository by [`scripts/generate-status.sh
 <!-- status:begin -->
 | Measure | Count |
 |---|---|
-| Rust test functions (server, domain, HL7 v2 codec, migrations, front-end) | 1914 |
-| of which `#[ignore]`d (need PostgreSQL) | 775 |
+| Rust test functions (server, domain, HL7 v2 codec, migrations, front-end) | 1925 |
+| of which `#[ignore]`d (need PostgreSQL) | 779 |
 | Server route registrations | 355 |
-| Migrations | 96 |
+| Migrations | 97 |
 | UI page routes | 20 |
 | UI unit test files | 29 |
 | UI browser spec files | 27 |
@@ -16,6 +16,6 @@ The block below is generated from the repository by [`scripts/generate-status.sh
 | Functional requirements | 268 |
 | Non-functional requirements | 47 |
 | Requirements marked not yet tested or not yet built | 7 |
-| Tasks done | 371 |
-| Tasks open | 140 |
+| Tasks done | 381 |
+| Tasks open | 130 |
 <!-- status:end -->

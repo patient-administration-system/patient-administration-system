@@ -131,6 +131,43 @@ pub fn is_blocked_ip(ip: IpAddr, allow_loopback: bool) -> bool {
     }
 }
 
+/// The addresses of `host`, or why nothing may be sent to it.
+async fn resolve_checked(
+    host: &str,
+    port: u16,
+    allow_loopback: bool,
+) -> std::result::Result<Vec<std::net::SocketAddr>, String> {
+    let addrs: Vec<_> = tokio::net::lookup_host((host, port))
+        .await
+        .map_err(|e| format!("could not resolve the endpoint host: {e}"))?
+        .collect();
+    if addrs.is_empty() {
+        return Err("endpoint host resolved to no addresses".to_string());
+    }
+    if addrs.iter().any(|a| is_blocked_ip(a.ip(), allow_loopback)) {
+        return Err(
+            "endpoint resolved to a private, link-local or reserved IP address".to_string(),
+        );
+    }
+    Ok(addrs)
+}
+
+/// The delivery client's name lookup. The check is on the very addresses it connects to, so a name that gives a public
+/// address when it is checked and a private one a moment later is refused too (FND-51).
+struct CheckedDns;
+
+impl reqwest::dns::Resolve for CheckedDns {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let host = name.as_str();
+            // The client puts its own port in.
+            let addrs = resolve_checked(host, 0, is_explicit_loopback_host(Some(host))).await?;
+            let addrs: reqwest::dns::Addrs = Box::new(addrs.into_iter());
+            Ok(addrs)
+        })
+    }
+}
+
 fn is_explicit_loopback_host(host: Option<&str>) -> bool {
     matches!(host, Some("localhost" | "127.0.0.1" | "[::1]"))
 }
@@ -321,6 +358,7 @@ impl SubscriptionService {
                 reqwest::Client::builder()
                     .timeout(Duration::from_secs(secs))
                     .redirect(reqwest::redirect::Policy::none())
+                    .dns_resolver(CheckedDns)
                     .build()
                     .map_err(|e| {
                         tracing::error!("the subscription delivery client could not be built: {e}")
@@ -561,21 +599,8 @@ impl SubscriptionService {
             .port_or_known_default()
             .ok_or_else(|| "endpoint has no known port".to_string())?;
         let lookup_host = host.trim_start_matches('[').trim_end_matches(']');
-        let addrs = tokio::net::lookup_host((lookup_host, port))
-            .await
-            .map_err(|e| format!("could not resolve the endpoint host: {e}"))?;
-        let mut saw_any = false;
-        for addr in addrs {
-            saw_any = true;
-            if is_blocked_ip(addr.ip(), allow_loopback) {
-                return Err(
-                    "endpoint resolved to a private, link-local or reserved IP address".to_string(),
-                );
-            }
-        }
-        if !saw_any {
-            return Err("endpoint host resolved to no addresses".to_string());
-        }
+        // Asked here for a reason that can be shown; asked again, by the client, for the address it connects to.
+        resolve_checked(lookup_host, port, allow_loopback).await?;
         let bytes = serde_json::to_vec(body)
             .map_err(|_| "could not encode the notification".to_string())?;
         let client = self
@@ -629,6 +654,18 @@ mod tests {
         assert_eq!(topic_of("WaitlistAdded"), Some("waiting-list"));
         assert_eq!(topic_of("ChargePosted"), None);
         assert_eq!(topic_of("EncounterAdmitted"), None);
+    }
+
+    /// FND-51: the check was on one lookup and the connection on another.
+    #[tokio::test]
+    async fn the_client_refuses_a_private_address_when_it_connects() {
+        use reqwest::dns::Resolve;
+        use std::str::FromStr;
+        let lookup = |name: &str| CheckedDns.resolve(reqwest::dns::Name::from_str(name).unwrap());
+        assert!(lookup("localhost").await.is_ok());
+        // The same machine under a name that was not allowed.
+        let refused = lookup("localhost.").await.err().map(|e| e.to_string());
+        assert!(refused.is_some_and(|e| e.contains("private")));
     }
 
     #[test]

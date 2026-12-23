@@ -57,6 +57,12 @@ impl UserContext {
     }
 }
 
+/// A call to an upstream that got no answer, or not all of it. The address is left out: its query is what someone searched
+/// for, and its path can hold a patient's number (NFR-33).
+fn unreachable(what: &str, e: reqwest::Error) -> crate::Error {
+    crate::Error::upstream(format!("{what}: {}", e.without_url()))
+}
+
 /// One audit-log entry as returned by an upstream `/api/{persons,workers}/{id}/audit`
 /// query. Kept deliberately loose — the upstream's exact shape may evolve.
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]

@@ -19,8 +19,9 @@ use crate::Result;
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Stmt, Transact};
 
-/// One table read for the export. `rows` picks the person's rows, with `$1` the person's id and `$2` the
-/// `person:<id>` subject the messaging tables use. `withheld` names columns left out because they are a credential,
+/// One table read for the export. `rows` picks the person's rows, with `$1` the person's id, and `$2` and `$3` the
+/// subjects the messaging tables hold a choice against: the person and each of their addresses, and patterns for a number
+/// that cannot be put in one form. `withheld` names columns left out because they are a credential,
 /// not a record about the person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Source {
@@ -45,6 +46,22 @@ const fn through(table: &'static str, rows: &'static str) -> Source {
     }
 }
 
+const OF_SUBJECT: &str = "t.subject = ANY($2) OR t.subject LIKE ANY($3)";
+
+/// The rows of `audit_log` about the person or about a record of theirs.
+const AUDIT_OF_PERSON: &str = "t.entity_id = $1 \
+    OR t.entity_id IN (SELECT id FROM appointments WHERE person_id = $1) \
+    OR t.entity_id IN (SELECT id FROM encounters WHERE person_id = $1) \
+    OR t.entity_id IN (SELECT id FROM referrals WHERE person_id = $1) \
+    OR t.entity_id IN (SELECT id FROM waitlist_entries WHERE person_id = $1) \
+    OR t.entity_id IN (SELECT id FROM rtt_pathways WHERE person_id = $1) \
+    OR t.entity_id IN (SELECT id FROM generated_letters WHERE person_id = $1) \
+    OR t.entity_id IN (SELECT id FROM accounts WHERE person_id = $1) \
+    OR t.entity_id IN (SELECT id FROM coverages WHERE person_id = $1) \
+    OR t.entity_id IN (SELECT id FROM consents WHERE person_id = $1) \
+    OR t.entity_id IN (SELECT id FROM support_flags WHERE person_id = $1) \
+    OR t.entity_id IN (SELECT id FROM standby_entries WHERE person_id = $1)";
+
 /// Every table the export reads, in the order the answer lists them.
 pub const SOURCES: &[Source] = &[
     by_person("person_demographics"),
@@ -57,8 +74,8 @@ pub const SOURCES: &[Source] = &[
     by_person("interpreter_requests"),
     by_person("identity_proofings"),
     by_person("whatsapp_optins"),
-    through("message_optouts", "t.subject = $2"),
-    through("message_kind_refusals", "t.subject = $2"),
+    through("message_optouts", OF_SUBJECT),
+    through("message_kind_refusals", OF_SUBJECT),
     by_person("referrals"),
     by_person("suspected_conditions"),
     by_person("rtt_pathways"),
@@ -70,7 +87,17 @@ pub const SOURCES: &[Source] = &[
     by_person("still_needed_checks"),
     by_person("validation_items"),
     by_person("standby_entries"),
-    by_person("slot_offers"),
+    Source {
+        table: "slot_offers",
+        rows: "t.person_id = $1",
+        withheld: &["token_hash"],
+    },
+    Source {
+        table: "slot_releases",
+        rows: "t.appointment_id IN (SELECT a.id FROM appointments a WHERE a.person_id = $1)",
+        // Another patient's appointment.
+        withheld: &["refilled_by_appointment_id"],
+    },
     by_person("slot_proposals"),
     by_person("appointment_series"),
     by_person("appointments"),
@@ -80,6 +107,18 @@ pub const SOURCES: &[Source] = &[
     ),
     through(
         "appointment_placer_ids",
+        "t.appointment_id IN (SELECT a.id FROM appointments a WHERE a.person_id = $1)",
+    ),
+    through(
+        "reminder_steps",
+        "t.appointment_id IN (SELECT a.id FROM appointments a WHERE a.person_id = $1)",
+    ),
+    through(
+        "absence_appointments",
+        "t.appointment_id IN (SELECT a.id FROM appointments a WHERE a.person_id = $1)",
+    ),
+    through(
+        "message_experiment_assignments",
         "t.appointment_id IN (SELECT a.id FROM appointments a WHERE a.person_id = $1)",
     ),
     by_person("rebook_offers"),
@@ -133,6 +172,10 @@ pub const SOURCES: &[Source] = &[
         "message_receipts",
         "t.letter_id IN (SELECT g.id FROM generated_letters g WHERE g.person_id = $1)",
     ),
+    through(
+        "print_batch_letters",
+        "t.letter_id IN (SELECT g.id FROM generated_letters g WHERE g.person_id = $1)",
+    ),
     by_person("inbound_texts"),
     by_person("inbound_replies"),
     Source {
@@ -143,10 +186,7 @@ pub const SOURCES: &[Source] = &[
     by_person("work_items"),
     by_person("record_holds"),
     by_person("retention_dispositions"),
-    through(
-        "audit_log",
-        "t.entity_type = 'patient' AND t.entity_id = $1",
-    ),
+    through("audit_log", AUDIT_OF_PERSON),
 ];
 
 /// Tables that name a person but are not in the export, and why. A table goes here only by decision.
@@ -174,7 +214,15 @@ pub fn table_of(source: &Source) -> &'static str {
 }
 
 /// The statement that reads one source: its rows as one JSON array, oldest first.
-pub fn statement(source: &Source, person: Uuid) -> Stmt {
+pub fn statement(source: &Source, person: Uuid, addresses: &[String]) -> Stmt {
+    let mut subjects = Vec::new();
+    let mut endings = Vec::new();
+    let whole = std::iter::once(None).chain(addresses.iter().map(|a| Some(a.as_str())));
+    for address in whole {
+        let (exact, ending) = crate::communication::consent::subjects(person, address);
+        subjects.extend(exact);
+        endings.extend(ending);
+    }
     let row = source
         .withheld
         .iter()
@@ -188,23 +236,43 @@ pub fn statement(source: &Source, person: Uuid) -> Stmt {
             table = table_of(source),
             rows = source.rows,
         ),
-        [person.into(), format!("person:{person}").into()],
+        [person.into(), subjects.into(), endings.into()],
     )
 }
 
-/// What this service holds about `person`, read in one snapshot so the tables agree with each other.
-pub async fn export(db: &crate::db::sql::Pool, person: Uuid) -> Result<Value> {
+/// The person's numbers and email addresses that this service holds: the mobile in their profile, and those they have
+/// texted from.
+async fn own_addresses<C: Conn>(conn: &C, person: Uuid) -> Result<Vec<String>> {
+    conn.all(Stmt::new(
+        "SELECT mobile_e164 AS a FROM patient_communication_profiles WHERE person_id = $1 AND mobile_e164 IS NOT NULL \
+         UNION SELECT from_e164 FROM inbound_texts WHERE person_id = $1",
+        [person.into()],
+    ))
+    .await?
+    .iter()
+    .map(|r| r.col("a"))
+    .collect()
+}
+
+/// What this service holds about `person`, read in one snapshot so the tables agree with each other. `addresses` are the
+/// numbers and email addresses person-service has for them: a STOP can be held against one of those alone.
+pub async fn export(
+    db: &crate::db::sql::Pool,
+    person: Uuid,
+    mut addresses: Vec<String>,
+) -> Result<Value> {
     db.in_txn(|txn| {
         Box::pin(async move {
             txn.run(Stmt::text(
                 "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
             ))
             .await?;
+            addresses.extend(own_addresses(txn, person).await?);
             let mut tables = Map::new();
             let mut counts = Map::new();
             let mut total: usize = 0;
             for source in SOURCES {
-                let row = txn.one(statement(source, person)).await?;
+                let row = txn.one(statement(source, person, &addresses)).await?;
                 let rows: Value = match row {
                     Some(r) => r.col("rows")?,
                     None => Value::Array(Vec::new()),
@@ -308,6 +376,21 @@ mod tests {
     }
 
     #[test]
+    fn a_column_that_holds_a_secret_is_withheld() {
+        let inventory = inventory();
+        for s in SOURCES {
+            for (c, _) in &inventory[table_of(s)] {
+                let secret = ["hash", "token", "secret"].iter().any(|w| c.contains(w));
+                assert!(
+                    !secret || s.withheld.contains(&c.as_str()),
+                    "{}.{c} looks like a credential and is exported",
+                    s.table
+                );
+            }
+        }
+    }
+
+    #[test]
     fn each_source_is_named_once() {
         let mut seen = BTreeSet::new();
         for s in SOURCES {
@@ -318,7 +401,7 @@ mod tests {
     #[test]
     fn a_withheld_column_is_taken_out_of_the_row() {
         let s = SOURCES.iter().find(|s| s.table == "reply_tokens").unwrap();
-        let sql = format!("{:?}", statement(s, Uuid::nil()));
+        let sql = format!("{:?}", statement(s, Uuid::nil(), &[]));
         assert!(sql.contains("(to_jsonb(t) - 'token_hash')"), "{sql}");
     }
 }

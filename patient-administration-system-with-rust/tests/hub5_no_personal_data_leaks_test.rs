@@ -222,6 +222,35 @@ async fn the_marker_reaches_no_response_and_no_log_line() {
     assert!(leaks.is_empty(), "the marker leaked:\n{}", leaks.join("\n"));
 }
 
+/// FND-33: the error of a failed call to person-service held its address, with the search or the patient's number in it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_search_reaches_no_log_line_while_person_service_is_down() {
+    use patient_administration_system::upstream::HttpPersonClient;
+    let logs = logs();
+    let client = HttpPersonClient::new(
+        "http://127.0.0.1:1".into(),
+        std::time::Duration::from_secs(2),
+        None,
+    )
+    .unwrap();
+    let state = common::build_state(&common::database_url().unwrap())
+        .await
+        .with_person_client(Arc::new(client));
+    for path in [
+        format!("/api/patients/search?q={NEEDLE}&family={NEEDLE}"),
+        format!("/fhir/Patient?name={NEEDLE}&identifier={NEEDLE}"),
+    ] {
+        let answer = call(&state, "GET", &path, "application/json", String::new()).await;
+        assert!(answer.starts_with('5'), "{path}: {answer}");
+        assert!(!answer.contains(NEEDLE), "{path}: {answer}");
+    }
+    let text = String::from_utf8_lossy(&logs.lock().unwrap()).into_owned();
+    let leaks: Vec<&str> = text.lines().filter(|l| l.contains(NEEDLE)).collect();
+    assert!(leaks.is_empty(), "{}", leaks.join("\n"));
+    assert!(text.contains("transport: "), "the failure itself is logged");
+}
+
 /// PA-02: the log-only senders a development deployment switches on record that a message went, never to whom
 /// or what it said.
 #[tokio::test]

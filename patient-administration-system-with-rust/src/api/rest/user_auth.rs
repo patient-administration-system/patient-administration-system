@@ -340,6 +340,20 @@ pub fn audit_identity(claims: &Claims, on_behalf_of: Option<&str>) -> String {
         .collect()
 }
 
+/// `id` as a header can carry it: a letter outside ASCII, and the percent sign, are percent-encoded, so `Siân` is
+/// recorded as `Si%C3%A2n` and no two people get one name (NFR-16).
+fn header_text(id: &str) -> String {
+    let mut out = String::with_capacity(id.len());
+    for b in id.bytes() {
+        if b == b'%' || !(b' '..=b'~').contains(&b) {
+            out.push_str(&format!("%{b:02X}"));
+        } else {
+            out.push(char::from(b));
+        }
+    }
+    out
+}
+
 /// Where an authenticated request came from, as the audit log will record it (NFR-44).
 ///
 /// A caller writes its own `X-User-Ip` and `X-User-Agent`, so for anyone but a trusted service they are
@@ -525,6 +539,12 @@ fn is_service(claims: &Claims) -> bool {
 /// identity proofing writes) belong to the project administrator.
 /// Reading tolerances and running the tolerance check stay open to any caller the policy lets in.
 pub fn administrator_only(method: &Method, path: &str) -> bool {
+    // A HEAD says whether the page is there and how long it is, so it is for whoever may GET it.
+    let method = if *method == Method::HEAD {
+        &Method::GET
+    } else {
+        method
+    };
     let rest = path.trim_end_matches('/');
     let tolerance = rest
         .strip_prefix("/api/tolerances/")
@@ -660,13 +680,17 @@ pub async fn user_auth_middleware(
         let behalf = req
             .headers()
             .get(ON_BEHALF_OF)
-            .and_then(|v| v.to_str().ok())
-            .map(String::from);
+            .map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned());
         let id = audit_identity(claims, behalf.as_deref());
-        req.headers_mut().remove(USER_ID);
-        if let Ok(v) = HeaderValue::from_str(&id) {
-            req.headers_mut().insert(USER_ID, v);
-        }
+        // Without this header the caller's own word would be taken, so a request that cannot have it goes no further.
+        let Ok(v) = HeaderValue::from_str(&header_text(&id)) else {
+            return refuse(
+                StatusCode::UNAUTHORIZED,
+                "unauthorized",
+                "invalid or expired credentials",
+            );
+        };
+        req.headers_mut().insert(USER_ID, v);
         let peer = req.extensions().get::<IpAddr>().copied();
         set_origin(req.headers_mut(), peer, is_service(claims));
     }
@@ -971,6 +995,10 @@ mod tests {
             (Method::GET, "/fhir/$export-file/abc/1"),
         ] {
             assert!(administrator_only(&m, p), "{m} {p}");
+            // FND-49: a HEAD on the same page went through.
+            if m == Method::GET {
+                assert!(administrator_only(&Method::HEAD, p), "HEAD {p}");
+            }
         }
         for (m, p) in [
             (Method::GET, "/api/tolerances"),

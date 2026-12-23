@@ -32,7 +32,7 @@ pub use patient_administration_system_domain::communication::consent::{
 /// held against the number in E.164, but person-service may hold `07700 900123` or `447700900123` (FR-49). When the
 /// number cannot be put in E.164, because `PAS_DEFAULT_COUNTRY_CODE` is not set, any opt-out for a number that ends
 /// the same way counts: better a message not sent than one sent after STOP.
-fn subjects(person: Uuid, address: Option<&str>) -> (Vec<String>, Option<String>) {
+pub(crate) fn subjects(person: Uuid, address: Option<&str>) -> (Vec<String>, Option<String>) {
     let mut exact = vec![person_subject(person)];
     let Some(address) = address else {
         return (exact, None);

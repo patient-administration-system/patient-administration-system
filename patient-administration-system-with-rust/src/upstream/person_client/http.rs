@@ -89,12 +89,12 @@ pub(super) async fn send_envelope<T: serde::de::DeserializeOwned>(
     let resp = rb
         .send()
         .await
-        .map_err(|e| Error::upstream(format!("transport: {e}")))?;
+        .map_err(|e| crate::upstream::unreachable("transport", e))?;
     let status = resp.status();
     let body = resp
         .text()
         .await
-        .map_err(|e| Error::upstream(format!("read body: {e}")))?;
+        .map_err(|e| crate::upstream::unreachable("read body", e))?;
     let env: UpstreamEnvelope<T> = serde_json::from_str(&body).map_err(|e| {
         Error::upstream(format!(
             "malformed envelope ({status}): {e}; body bytes={}",
@@ -118,7 +118,7 @@ pub(super) async fn send_envelope_unit(rb: reqwest::RequestBuilder) -> Result<()
     let resp = rb
         .send()
         .await
-        .map_err(|e| Error::upstream(format!("transport: {e}")))?;
+        .map_err(|e| crate::upstream::unreachable("transport", e))?;
     let status = resp.status();
     if status.is_success() {
         return Ok(());
@@ -127,7 +127,7 @@ pub(super) async fn send_envelope_unit(rb: reqwest::RequestBuilder) -> Result<()
     let body = resp
         .text()
         .await
-        .map_err(|e| Error::upstream(format!("read body: {e}")))?;
+        .map_err(|e| crate::upstream::unreachable("read body", e))?;
     if let Ok(env) = serde_json::from_str::<UpstreamEnvelope<serde_json::Value>>(&body)
         && let Some(err) = env.error
     {
@@ -275,7 +275,7 @@ impl PersonClient for HttpPersonClient {
         let resp = rb
             .send()
             .await
-            .map_err(|e| Error::upstream(format!("transport: {e}")))?;
+            .map_err(|e| crate::upstream::unreachable("transport", e))?;
         let status = resp.status();
         let content_type = resp
             .headers()
@@ -286,7 +286,7 @@ impl PersonClient for HttpPersonClient {
         let body = resp
             .bytes()
             .await
-            .map_err(|e| Error::upstream(format!("read body: {e}")))?
+            .map_err(|e| crate::upstream::unreachable("read body", e))?
             .to_vec();
         if !status.is_success() {
             return Err(Error::upstream(format!(

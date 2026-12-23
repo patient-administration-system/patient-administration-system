@@ -209,7 +209,8 @@ fn publisher_chain(
     let mut children: Vec<Publisher> = Vec::new();
     if let Some(url) = cfg.pas_webhook_url.clone() {
         tracing::info!(
-            "Webhook publisher configured: url={url}, hmac_signing={}, timeout={}s",
+            "Webhook publisher configured: receiver={}, hmac_signing={}, timeout={}s",
+            patient_administration_system::disclosures::origin(&url),
             cfg.pas_webhook_secret.is_some(),
             cfg.pas_webhook_timeout_secs
         );

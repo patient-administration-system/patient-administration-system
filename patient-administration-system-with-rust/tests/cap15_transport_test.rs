@@ -759,3 +759,36 @@ async fn cancelling_while_provider_booking_is_in_flight_cancels_the_ride() {
     run_case(false).await;
     run_case(true).await;
 }
+
+/// FND-110: the list looked for the provider's reference, which a refused request never gets.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn an_address_sent_to_a_provider_that_refused_is_a_disclosure() {
+    for refused in [true, false] {
+        let w = world(true).await;
+        *w.rec.fail_book.lock().unwrap() = refused;
+        w.entitle().await;
+        let a = w.book().await;
+        w.confirm(a.id).await;
+        let log = patient_administration_system::disclosures::list(&w.s.db, w.person, 50)
+            .await
+            .unwrap();
+        let rides: Vec<_> = log["disclosures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|d| d["path"] == "transport")
+            .collect();
+        assert_eq!(rides.len(), 1, "{log}");
+        assert_eq!(rides[0]["kind"], if refused { "failed" } else { "booked" });
+    }
+    // With no address on record nothing was asked, and nothing left.
+    let w = world(false).await;
+    w.entitle().await;
+    let a = w.book().await;
+    w.confirm(a.id).await;
+    let log = patient_administration_system::disclosures::list(&w.s.db, w.person, 50)
+        .await
+        .unwrap();
+    assert!(!log.to_string().contains("\"transport\""), "{log}");
+}

@@ -539,7 +539,10 @@ pub async fn merge(
             )
             .await
             {
-                return ae(&r.inbound, &format!("local merge propagation failed: {e}"));
+                return ae(
+                    &r.inbound,
+                    &format!("local merge propagation failed: {}", client_text(&e)),
+                );
             }
             aa(
                 &r.inbound,

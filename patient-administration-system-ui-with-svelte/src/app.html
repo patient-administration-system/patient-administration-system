@@ -11,7 +11,8 @@
     </script>
     %sveltekit.head%
   </head>
-  <body data-sveltekit-preload-data="hover">
+  <!-- On a tap, not on pointing: loading a patient's page writes a read of that patient in the audit log (FR-190). -->
+  <body data-sveltekit-preload-data="tap">
     <div class="app-root">%sveltekit.body%</div>
   </body>
 </html>

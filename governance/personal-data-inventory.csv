@@ -477,6 +477,7 @@ transport_bookings,provider_ref,none,"Not personal data (structure, status, time
 transport_bookings,window_start,none,"Not personal data (structure, status, timestamps, places, templates)",record
 transport_bookings,window_end,none,"Not personal data (structure, status, timestamps, places, templates)",record
 transport_bookings,last_error,none,"Not personal data (structure, status, timestamps, places, templates)",record
+transport_bookings,asked_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 transport_bookings,created_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 transport_bookings,updated_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 person_demographics,person_id,identifier,Link a record to a person held by person-service,record

@@ -166,11 +166,104 @@ async fn the_export_holds_the_persons_rows_and_never_anyone_elses() {
 async fn a_person_with_nothing_held_gets_every_table_empty() {
     let state = common::build_state(&common::database_url().unwrap()).await;
     let nobody = Uuid::new_v4();
-    let export = patient_administration_system::subject_access::export(&state.db, nobody)
-        .await
-        .expect("every source statement runs against the schema");
+    let export =
+        patient_administration_system::subject_access::export(&state.db, nobody, Vec::new())
+            .await
+            .expect("every source statement runs against the schema");
     assert_eq!(export["total"], 0);
     for (table, rows) in export["tables"].as_object().unwrap() {
         assert_eq!(rows.as_array().map(Vec::len), Some(0), "{table}");
     }
+}
+
+/// FND-29: an offer's token hash was in the export, and a STOP held against a number alone, the audit of the profile and
+/// of the person's own records, and some tables that hang off an appointment or a letter were not.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn what_is_held_by_number_by_appointment_and_by_letter_is_in_the_export() {
+    use patient_administration_system::upstream::{Person, StubPersonClient};
+    let me = Uuid::new_v4();
+    let digits = Uuid::new_v4().as_u128() % 1_000_000_000;
+    let (listed, texted) = (format!("+447{digits:09}"), format!("+446{digits:09}"));
+    let stub = std::sync::Arc::new(StubPersonClient::new());
+    let mut data = serde_json::Map::new();
+    data.insert(
+        "telecom".into(),
+        serde_json::json!([{ "system": "phone", "value": listed }]),
+    );
+    stub.insert(Person { id: me, data });
+    let state = common::build_state(&common::database_url().unwrap())
+        .await
+        .with_person_client(stub);
+    let db = &state.db;
+    let (appointment, letter) = (Uuid::new_v4(), Uuid::new_v4());
+    let run = async |sql: &str, values: Vec<patient_administration_system::db::sql::Param>| {
+        db.run(Stmt::new(sql, values)).await.expect("insert");
+    };
+    run(
+        "INSERT INTO appointments (id, person_id, status, start_datetime, end_datetime, created_at, updated_at) \
+         VALUES ($1, $2, 'cancelled', now(), now() + interval '1 hour', now(), now())",
+        vec![appointment.into(), me.into()],
+    )
+    .await;
+    run(
+        "INSERT INTO reminder_steps (id, appointment_id, step, planned_for, outcome) VALUES ($1, $2, 'main', now(), 'sent')",
+        vec![Uuid::new_v4().into(), appointment.into()],
+    )
+    .await;
+    run(
+        "INSERT INTO generated_letters (id, template_id, person_id, rendered_subject, rendered_body, channel, created_at, updated_at) \
+         VALUES ($1, $1, $2, 's', 'b', 'print', now(), now())",
+        vec![letter.into(), me.into()],
+    )
+    .await;
+    run(
+        "INSERT INTO inbound_texts (id, message_id, from_e164, person_id, body, intent, outcome, received_at) VALUES (gen_random_uuid(), $1, $2, $3, 'STOP', 'stop', 'stop', now())",
+        vec![Uuid::new_v4().to_string().into(), texted.clone().into(), me.into()],
+    )
+    .await;
+    for number in [&listed, &texted] {
+        run(
+            "INSERT INTO message_optouts (id, subject, channel, source) VALUES ($1, $2, 'sms', 'reply_stop')",
+            vec![Uuid::new_v4().into(), format!("address:{number}").into()],
+        )
+        .await;
+    }
+    for (kind, id) in [("communication_profile", me), ("appointment", appointment)] {
+        run(
+            "INSERT INTO audit_log (id, at, entity_type, entity_id, action) VALUES ($1, now(), $2, $3, 'test')",
+            vec![Uuid::new_v4().into(), kind.into(), id.into()],
+        )
+        .await;
+    }
+    let export =
+        patient_administration_system::subject_access::export(db, me, vec![listed.clone()])
+            .await
+            .unwrap();
+    for (table, n) in [
+        ("message_optouts", 2),
+        ("reminder_steps", 1),
+        ("audit_log", 2),
+        ("inbound_texts", 1),
+        ("generated_letters", 1),
+    ] {
+        assert_eq!(
+            export["counts"][table], n,
+            "{table}: {}",
+            export["tables"][table]
+        );
+    }
+    assert_eq!(export["withheld_columns"]["slot_offers"][0], "token_hash");
+    // The route asks person-service for the number itself.
+    let res = router(state.clone())
+        .oneshot(
+            Request::get(format!("/api/patients/{me}/subject-access"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let bytes = to_bytes(res.into_body(), 64 << 20).await.unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["data"]["counts"]["message_optouts"], 2);
 }

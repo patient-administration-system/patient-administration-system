@@ -1449,3 +1449,71 @@ async fn triage_audit_analytics_and_fhir_r4_error_branches_return_safe_responses
         assert!(text.contains("MSA|AE|"), "register -> {text}");
     }
 }
+
+/// FND-32: the FHIR routes and the HL7 merge gave out the text of a database error.
+#[tokio::test]
+async fn a_fhir_database_error_is_a_reference_and_not_its_text() {
+    let state = closed_state(true).await;
+    let app = fhir_router(state.clone()).merge(router(state));
+    let id = Uuid::new_v4();
+    let slot = serde_json::json!({
+        "resourceType": "Slot", "id": id, "status": "busy",
+        "schedule": { "reference": format!("Schedule/{id}") },
+        "start": "2027-01-05T09:00:00Z", "end": "2027-01-05T09:30:00Z",
+    });
+    let bundle = serde_json::json!({
+        "resourceType": "Bundle", "type": "batch",
+        "entry": [{ "resource": slot, "request": { "method": "POST", "url": "Slot" } }],
+    });
+    let mut cases = vec![
+        (
+            "POST".to_string(),
+            "/fhir/Slot".to_string(),
+            slot.to_string(),
+        ),
+        ("POST".into(), "/fhir".into(), bundle.to_string()),
+    ];
+    for path in [
+        "/fhir/Encounter?_lastUpdated=ge2026-11-01T00:00:00Z".into(),
+        format!("/fhir/Encounter/{id}"),
+        "/fhir/Appointment?_lastUpdated=ge2026-11-01T00:00:00Z".into(),
+        format!("/fhir/Appointment/{id}"),
+        format!("/fhir/Schedule/{id}"),
+        format!("/fhir/Slot/{id}"),
+        format!("/fhir/Location/{id}"),
+        format!("/fhir/Flag?patient=Patient/{id}"),
+        "/fhir/Coverage?_lastUpdated=ge2026-11-01T00:00:00Z".into(),
+        format!("/fhir/Coverage/{id}"),
+        format!("/fhir/r4/Appointment/{id}"),
+        format!("/fhir/r4/Encounter/{id}"),
+        format!("/fhir/r4/ServiceRequest/{id}"),
+    ] {
+        cases.push(("GET".into(), path, String::new()));
+    }
+    let mut wrong = Vec::new();
+    for (method, path, body) in cases {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method.as_str())
+                    .uri(&path)
+                    .header("content-type", "application/fhir+json")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        // The R4 reads have a fixed text of their own.
+        let fixed = text.contains("Database error (reference ")
+            || path.starts_with("/fhir/r4/") && text.contains("the resource could not be read");
+        if !fixed || text.contains("pool") {
+            wrong.push(format!("{method} {path}: {text}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

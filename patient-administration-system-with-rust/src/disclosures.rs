@@ -201,15 +201,15 @@ pub async fn list<C: Conn>(conn: &C, person: Uuid, limit: i64) -> Result<Value> 
     }
     for r in conn
         .all(Stmt::new(
-            "SELECT id, status, created_at FROM transport_bookings \
-             WHERE person_id = $1 AND provider_ref IS NOT NULL ORDER BY created_at DESC LIMIT $2",
+            "SELECT id, status, asked_at FROM transport_bookings \
+             WHERE person_id = $1 AND asked_at IS NOT NULL ORDER BY asked_at DESC LIMIT $2",
             [person.into(), limit.into()],
         ))
         .await?
     {
         let id: Uuid = r.col("id")?;
         let status: String = r.col("status")?;
-        let at: jiff::Timestamp = r.col("created_at")?;
+        let at: jiff::Timestamp = r.col("asked_at")?;
         out.push((
             at,
             entry(

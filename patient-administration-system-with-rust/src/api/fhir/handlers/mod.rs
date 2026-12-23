@@ -29,7 +29,6 @@ use super::operation_outcome::{self, OperationOutcome};
 
 type FhirResult = Result<Json<Value>, (StatusCode, Json<OperationOutcome>)>;
 
-/// Map any [`Error`] to a status + OperationOutcome.
 /// A resource as JSON. One that cannot be serialized is a logged `500`, never a silent `null`.
 fn json_of<T: serde::Serialize>(value: T) -> FhirResult {
     serde_json::to_value(value).map(Json).map_err(|e| {
@@ -49,6 +48,8 @@ fn fhir_of<T: serde::Serialize>(kind: &str, value: T) -> FhirResult {
     }
 }
 
+/// Map any [`Error`] to a status + OperationOutcome. Text from the database or another service stays in the log, under a
+/// reference the caller gets (NFR-18).
 fn error_to_response(err: impl Into<Error>) -> (StatusCode, Json<OperationOutcome>) {
     let err: Error = err.into();
     let (status, code) = match &err {
@@ -60,7 +61,7 @@ fn error_to_response(err: impl Into<Error>) -> (StatusCode, Json<OperationOutcom
     };
     (
         status,
-        Json(operation_outcome::error(code, err.to_string())),
+        Json(operation_outcome::error(code, err.client_message())),
     )
 }
 

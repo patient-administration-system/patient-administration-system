@@ -102,7 +102,7 @@ impl Refusal {
             }
             _ => (StatusCode::INTERNAL_SERVER_ERROR, "exception"),
         };
-        Self::new(status, code, err.to_string())
+        Self::new(status, code, err.client_message())
     }
 
     fn at(self, index: usize) -> Self {

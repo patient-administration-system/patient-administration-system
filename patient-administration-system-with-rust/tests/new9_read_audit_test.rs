@@ -447,3 +447,58 @@ async fn a_read_is_recorded_however_the_id_in_the_path_is_written() {
         }
     }
 }
+
+/// FND-31: a list whose people are one level down, or that does not use the list helper, is recorded too.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn people_inside_an_answer_are_audited_too() {
+    use patient_administration_system::db::repositories::audit::UserContext;
+    use patient_administration_system::standby::StandbyInput;
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let app = router(state.clone());
+    let ctx = UserContext::system();
+    let person = Uuid::new_v4();
+    let service = format!("svc-{}", Uuid::new_v4());
+    let schedule = common::new_schedule_for(&state.db, &service).await.id;
+    let slot = common::free_slot(&state.db, schedule, 5).await;
+    state
+        .scheduling
+        .book_slot(slot.id, person, &ctx)
+        .await
+        .unwrap();
+    state
+        .standby
+        .add(
+            StandbyInput {
+                person_id: person,
+                service_type: service.clone(),
+                short_notice_ok: true,
+                language: None,
+                needs_transport: false,
+                phone_only: false,
+            },
+            &ctx,
+        )
+        .await
+        .unwrap();
+    for (uri, route) in [
+        (
+            format!("/api/slots/{}/attendees", slot.id),
+            "/api/slots/{id}/attendees",
+        ),
+        (format!("/api/standby?service={service}"), "/api/standby"),
+    ] {
+        let user = format!("auditor-{}", Uuid::new_v4());
+        let req = Request::get(&uri)
+            .header("x-user-id", &user)
+            .body(Body::empty())
+            .unwrap();
+        let (status, _, body) = call(&app, req).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        assert!(String::from_utf8_lossy(&body).contains(&person.to_string()));
+        let rows = search_rows(&state.db, &user).await;
+        assert_eq!(rows.len(), 1, "{uri}: {rows:?}");
+        assert_eq!(rows[0]["route"], route);
+        assert!(rows[0]["returned"].as_u64().unwrap() >= 1);
+    }
+}

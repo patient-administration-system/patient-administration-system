@@ -154,12 +154,12 @@ async fn send_envelope<T: serde::de::DeserializeOwned>(rb: reqwest::RequestBuild
     let resp = rb
         .send()
         .await
-        .map_err(|e| Error::upstream(format!("transport: {e}")))?;
+        .map_err(|e| super::unreachable("transport", e))?;
     let status = resp.status();
     let body = resp
         .text()
         .await
-        .map_err(|e| Error::upstream(format!("read body: {e}")))?;
+        .map_err(|e| super::unreachable("read body", e))?;
     let env: UpstreamEnvelope<T> = serde_json::from_str(&body).map_err(|e| {
         Error::upstream(format!(
             "malformed envelope ({status}): {e}; body bytes={}",
@@ -181,7 +181,7 @@ async fn send_envelope_unit(rb: reqwest::RequestBuilder) -> Result<()> {
     let resp = rb
         .send()
         .await
-        .map_err(|e| Error::upstream(format!("transport: {e}")))?;
+        .map_err(|e| super::unreachable("transport", e))?;
     let status = resp.status();
     if status.is_success() {
         return Ok(());
@@ -189,7 +189,7 @@ async fn send_envelope_unit(rb: reqwest::RequestBuilder) -> Result<()> {
     let body = resp
         .text()
         .await
-        .map_err(|e| Error::upstream(format!("read body: {e}")))?;
+        .map_err(|e| super::unreachable("read body", e))?;
     if let Ok(env) = serde_json::from_str::<UpstreamEnvelope<serde_json::Value>>(&body)
         && let Some(err) = env.error
     {

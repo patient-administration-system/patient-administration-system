@@ -175,7 +175,7 @@ async fn each_outbound_path_shows_its_send_with_recipient_and_time_and_no_conten
     // A ride asked of the provider, and one that never left (no provider).
     for (status, reference) in [("booked", Some("RIDE-1")), ("no_provider", None)] {
         db.run(Stmt::new(
-            "INSERT INTO transport_bookings (id, appointment_id, person_id, status, provider_ref) VALUES ($1, $2, $3, $4, $5)",
+            "INSERT INTO transport_bookings (id, appointment_id, person_id, status, provider_ref, asked_at) VALUES ($1, $2, $3, $4, $5, CASE WHEN $5::text IS NOT NULL THEN now() END)",
             [Uuid::new_v4().into(), Uuid::new_v4().into(), me.into(), status.into(), reference.map(String::from).into()],
         ))
         .await

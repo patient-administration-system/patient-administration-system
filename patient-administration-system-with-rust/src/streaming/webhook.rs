@@ -85,6 +85,8 @@ impl WebhookEventPublisher {
         crate::tls::ensure_provider();
         let client = reqwest::Client::builder()
             .timeout(timeout)
+            // An answer that sends the event elsewhere is not followed: a receiver must not choose who gets it.
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| Error::Streaming(format!("build reqwest client: {e}")))?;
         Ok(Self {
@@ -218,7 +220,11 @@ impl EventPublisher for WebhookEventPublisher {
             .send()
             .await
             .map_err(|e| Error::DeliveryDeferred {
-                message: format!("webhook POST to {}: {e}", self.url),
+                message: format!(
+                    "webhook POST to {}: {}",
+                    crate::disclosures::origin(&self.url),
+                    e.without_url()
+                ),
                 retry_after_secs: None,
             })?;
         let retry_after = resp
@@ -226,7 +232,11 @@ impl EventPublisher for WebhookEventPublisher {
             .get(reqwest::header::RETRY_AFTER)
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
-        classify(&self.url, resp.status().as_u16(), retry_after.as_deref())
+        classify(
+            &crate::disclosures::origin(&self.url),
+            resp.status().as_u16(),
+            retry_after.as_deref(),
+        )
     }
 
     /// Every event goes to the one URL; only its origin is named.
@@ -238,15 +248,16 @@ impl EventPublisher for WebhookEventPublisher {
 /// What a webhook's answer means for the outbox (NFR-32). A 2xx is delivered. A status a retry cannot change
 /// (400, 404, 409, 410, 413, 415, 422) is rejected and dead-lettered at once. Anything else (408, 429, 5xx, a
 /// 401 or 403 while credentials are fixed, an odd status) is deferred, with `Retry-After` in seconds when the
-/// receiver gave one. The receiver's body is not kept: it may echo the event (NFR-33).
-pub fn classify(url: &str, status: u16, retry_after: Option<&str>) -> Result<()> {
+/// receiver gave one. The receiver's body is not kept: it may echo the event (NFR-33). `origin` is the address without its
+/// path and query, which can hold a token (NFR-14): the message is stored, logged and shown.
+pub fn classify(origin: &str, status: u16, retry_after: Option<&str>) -> Result<()> {
     match status {
         200..=299 => Ok(()),
         400 | 404 | 409 | 410 | 413 | 415 | 422 => Err(Error::DeliveryRejected(format!(
-            "webhook POST to {url} returned {status}"
+            "webhook POST to {origin} returned {status}"
         ))),
         _ => Err(Error::DeliveryDeferred {
-            message: format!("webhook POST to {url} returned {status}"),
+            message: format!("webhook POST to {origin} returned {status}"),
             retry_after_secs: retry_after.and_then(|v| v.trim().parse::<u64>().ok()),
         }),
     }
@@ -543,5 +554,47 @@ mod tests {
             .await
             .expect_err("transport failure must surface as Err");
         assert!(matches!(err, Error::DeliveryDeferred { .. }));
+    }
+
+    /// FND-34: the address was logged and stored whole, and many receivers put a token in it.
+    #[tokio::test]
+    async fn an_error_names_the_receiver_without_its_path_or_query() {
+        let recorder = std::sync::Arc::new(tokio::sync::Mutex::new(None));
+        let up = start_oneshot_server("HTTP/1.1 500 Internal Server Error", recorder).await;
+        for host in [up.to_string(), "127.0.0.1:1".to_string()] {
+            let url = format!("http://{host}/hook/PATH-TOKEN?key=QUERY-TOKEN");
+            let err = WebhookEventPublisher::new(url, None, Duration::from_secs(5))
+                .unwrap()
+                .publish(DomainEvent::new("PatientCreated", json!({})))
+                .await
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains(&format!("http://{host}")), "{err}");
+            assert!(!err.contains("TOKEN"), "{err}");
+        }
+    }
+
+    /// FND-51: a receiver could send the event on, to an address inside the network.
+    #[tokio::test]
+    async fn a_redirect_is_not_followed() {
+        let elsewhere = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let line: &'static str = Box::leak(
+            format!(
+                "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://{}/",
+                elsewhere.local_addr().unwrap()
+            )
+            .into_boxed_str(),
+        );
+        let recorder = std::sync::Arc::new(tokio::sync::Mutex::new(None));
+        let addr = start_oneshot_server(line, recorder).await;
+        let err =
+            WebhookEventPublisher::new(format!("http://{addr}/hook"), None, Duration::from_secs(5))
+                .unwrap()
+                .publish(DomainEvent::new("PatientCreated", json!({})))
+                .await
+                .unwrap_err();
+        assert!(matches!(err, Error::DeliveryDeferred { .. }), "{err:?}");
+        let asked = tokio::time::timeout(Duration::from_millis(200), elsewhere.accept()).await;
+        assert!(asked.is_err(), "nothing connected to the other address");
     }
 }

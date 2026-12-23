@@ -6,8 +6,10 @@ use axum::http::HeaderMap;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
+use crate::Error;
 use crate::api::rest::AppState;
 use crate::api::rest::handlers::{HandlerResult, error_to_response, ok, request_audit_ctx};
+use crate::api::rest::upstream_proxy::user_context_from_headers;
 use crate::db::repositories::audit::AuditLogRepository;
 
 /// `GET /api/patients/{id}/subject-access`: every row PAS holds about the person, one array per table, with the
@@ -31,7 +33,19 @@ pub async fn subject_access(
     Path(person): Path<Uuid>,
     headers: HeaderMap,
 ) -> HandlerResult {
-    let export = match crate::subject_access::export(&state.db, person).await {
+    // An opt-out can be held against a number alone. Without person-service the export would leave it out and not say so.
+    let addresses = match &state.person_client {
+        None => Vec::new(),
+        Some(client) => match client
+            .get(person, &user_context_from_headers(&headers))
+            .await
+        {
+            Ok(p) => addresses_in(&p.data),
+            Err(Error::NotFound(_)) => Vec::new(),
+            Err(e) => return error_to_response(e),
+        },
+    };
+    let export = match crate::subject_access::export(&state.db, person, addresses).await {
         Ok(v) => v,
         Err(e) => return error_to_response(e),
     };
@@ -69,4 +83,16 @@ pub async fn subject_access(
         return error_to_response(e);
     }
     ok(export)
+}
+
+/// The telephone numbers and email addresses in a record of person-service, whatever their state.
+fn addresses_in(person: &Map<String, Value>) -> Vec<String> {
+    person
+        .get("telecom")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|t| t.get("value").and_then(Value::as_str))
+        .map(str::to_string)
+        .collect()
 }

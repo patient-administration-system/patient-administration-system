@@ -45,6 +45,7 @@ struct Tok {
     iss: &'static str,
     aud: &'static str,
     exp_in: i64,
+    sub: String,
     attrs: Vec<(&'static str, &'static str)>,
 }
 
@@ -56,6 +57,7 @@ impl Default for Tok {
             iss: ISSUER,
             aud: AUDIENCE,
             exp_in: 300,
+            sub: "11111111-1111-1111-1111-111111111111".into(),
             attrs: vec![],
         }
     }
@@ -72,7 +74,7 @@ impl Tok {
             attrs.entry((*k).into()).or_default().push((*v).into());
         }
         let claims = Claims {
-            sub: "11111111-1111-1111-1111-111111111111".into(),
+            sub: self.sub.clone(),
             email: "nurse@example.test".into(),
             name: "Nurse".into(),
             iss: self.iss.into(),
@@ -453,6 +455,27 @@ async fn the_audit_identity_is_the_verified_subject_and_a_forged_header_is_disca
     );
     let (_, id) = call(&app, "POST", "/api/echo", Some(&t), &[]).await;
     assert_eq!(id, "11111111-1111-1111-1111-111111111111");
+}
+
+/// FND-48: a subject that no header can carry was dropped, and the caller's own X-On-Behalf-Of was taken in its place.
+#[tokio::test]
+async fn a_subject_outside_ascii_is_still_the_audit_identity() {
+    let app = app(per_user().await);
+    for (sub, want) in [
+        ("Siân", "Si%C3%A2n"),
+        ("100%", "100%25"),
+        ("a\u{7f}b", "ab"),
+    ] {
+        let token = Tok {
+            sub: sub.into(),
+            ..Tok::default()
+        }
+        .attr("access", "write")
+        .mint();
+        let forged = [("x-on-behalf-of", "ceo"), ("x-user-id", "ceo")];
+        let (_, id) = call(&app, "POST", "/api/echo", Some(&token), &forged).await;
+        assert_eq!(id, want, "{sub}");
+    }
 }
 
 #[tokio::test]
