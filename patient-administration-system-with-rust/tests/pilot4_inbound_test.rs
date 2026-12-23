@@ -53,6 +53,13 @@ async fn appointment(s: &AppState, person: Uuid, days: i64, reminded: bool) -> A
     let mut a = Appointment::new(person, start, start + SignedDuration::from_mins(30));
     a.status = AppointmentStatus::Booked;
     let a = AppointmentRepository::create(&s.db, &a).await.unwrap();
+    // It has no slot to say its service. Not known would count as listed for a phone call before a cancel (FR-71).
+    s.db.run(Stmt::new(
+        "UPDATE appointments SET service_type = 'pilot4-routine' WHERE id = $1",
+        [a.id.into()],
+    ))
+    .await
+    .unwrap();
     if reminded {
         s.db.run(Stmt::new("INSERT INTO generated_letters (id, template_id, person_id, appointment_id, rendered_subject, rendered_body, channel, status, sent_at, created_at, updated_at) \
              VALUES ($1,$2,$3,$4,'Reminder','Hello','sms','sent',now(),now(),now())",

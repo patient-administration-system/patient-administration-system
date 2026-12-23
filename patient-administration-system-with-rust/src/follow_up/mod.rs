@@ -38,42 +38,65 @@ fn due_after() -> Result<SignedDuration> {
     Ok(SignedDuration::from_hours(env::int("PAS_FOLLOW_UP_HOURS")?))
 }
 
-/// Is the appointment's service one a clinician has listed for human follow-up?
-pub(crate) async fn service_is_listed<C: Conn>(conn: &C, slot_id: Option<Uuid>) -> Result<bool> {
-    let Some(slot_id) = slot_id else {
-        return Ok(false);
+/// What a task says when nobody told us the service.
+pub(crate) const SERVICE_UNKNOWN: &str = "unknown";
+
+/// Keep the service of an appointment that has no slot to say it: a visit in a series, or a booking by HL7 v2 (FR-71).
+pub(crate) async fn set_service<C: Conn>(
+    conn: &C,
+    appointment_id: Uuid,
+    service_type: Option<&str>,
+) -> Result<()> {
+    let Some(service) = service_type.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(());
     };
-    Ok(conn
-        .one(Stmt::new(
-            "SELECT 1 AS ok FROM slots sl JOIN schedules sc ON sc.id = sl.schedule_id \
-             JOIN follow_up_policies p ON p.service_type = sc.service_type WHERE sl.id = $1",
-            [slot_id.into()],
-        ))
-        .await?
-        .is_some())
+    conn.run(Stmt::new(
+        "UPDATE appointments SET service_type = $2 WHERE id = $1",
+        [appointment_id.into(), service.into()],
+    ))
+    .await?;
+    Ok(())
 }
 
-/// Called inside the no-show transaction. Creates the task when the appointment's service is listed; a
+/// The appointment's service when a person must follow up a miss, or phone before a patient's own cancel is applied:
+/// one a clinician has listed, or [`SERVICE_UNKNOWN`] when it is not known, because it might be. The service is the
+/// clinic's, or for an appointment with no slot the one kept with it. Where no service is listed there is nothing an
+/// unknown one could be, so nobody is asked.
+pub(crate) async fn needs_a_person<C: Conn>(
+    conn: &C,
+    appointment_id: Uuid,
+) -> Result<Option<String>> {
+    let Some(row) = conn
+        .one(Stmt::new(
+            "SELECT x.service, EXISTS (SELECT 1 FROM follow_up_policies p WHERE p.service_type = x.service) AS listed, \
+               EXISTS (SELECT 1 FROM follow_up_policies) AS any_listed \
+             FROM (SELECT NULLIF(btrim(COALESCE(sc.service_type, a.service_type)), '') AS service \
+                     FROM appointments a LEFT JOIN slots sl ON sl.id = a.slot_id \
+                     LEFT JOIN schedules sc ON sc.id = sl.schedule_id WHERE a.id = $1) x",
+            [appointment_id.into()],
+        ))
+        .await?
+    else {
+        return Ok(None);
+    };
+    Ok(match row.col::<Option<String>>("service")? {
+        Some(service) => row.col::<bool>("listed")?.then_some(service),
+        None => row
+            .col::<bool>("any_listed")?
+            .then(|| SERVICE_UNKNOWN.to_string()),
+    })
+}
+
+/// Called inside the no-show transaction. Creates the task when the appointment's service is listed, or is not known; a
 /// second call for the same appointment does nothing.
 pub(crate) async fn on_no_show<C: Conn>(
     conn: &C,
     appt: &Appointment,
     ctx: &UserContext,
 ) -> Result<()> {
-    let Some(slot_id) = appt.slot_id else {
+    let Some(service) = needs_a_person(conn, appt.id).await? else {
         return Ok(());
     };
-    let Some(row) = conn
-        .one(Stmt::new(
-            "SELECT sc.service_type FROM slots sl JOIN schedules sc ON sc.id = sl.schedule_id \
-             JOIN follow_up_policies p ON p.service_type = sc.service_type WHERE sl.id = $1",
-            [slot_id.into()],
-        ))
-        .await?
-    else {
-        return Ok(());
-    };
-    let service: String = row.col("service_type")?;
     let id = Uuid::new_v4();
     let due = crate::time::plus(Timestamp::now(), due_after()?)?;
     let made = conn

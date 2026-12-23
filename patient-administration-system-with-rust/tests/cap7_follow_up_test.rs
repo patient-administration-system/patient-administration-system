@@ -442,3 +442,128 @@ async fn a_cancel_on_an_unlisted_service_goes_through() {
     let r = w.s.writeback.apply(req, &sys()).await.unwrap();
     assert_eq!(r.status, ReplyStatus::Applied);
 }
+
+/// FND-73: a visit in a series and a booking by HL7 have no slot to say their service.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn an_urgent_visit_with_no_slot_is_followed_up_and_its_cancel_is_held() {
+    use patient_administration_system::models::appointment_series::{
+        Frequency, RecurrenceEnd, RecurrenceRule,
+    };
+    use patient_administration_system::scheduling::CreateSeriesInput;
+    let mut w = world().await;
+    w.s = w.s.with_person_client(std::sync::Arc::new(
+        patient_administration_system::upstream::StubPersonClient::new(),
+    ));
+    w.list().await;
+    let start = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24 * 20);
+    let series = |service: String| CreateSeriesInput {
+        person_id: Uuid::new_v4(),
+        worker_id: None,
+        service_type: service,
+        start_datetime: start,
+        duration_minutes: 30,
+        rule: RecurrenceRule {
+            frequency: Frequency::Weekly,
+            interval: 1,
+            by_weekday: None,
+            end: RecurrenceEnd::Count { count: 2 },
+        },
+        reason: None,
+    };
+    let listed = w.s.series.create(series(w.service.clone()), &sys()).await;
+    let listed = listed.unwrap().appointments;
+    let unlisted = format!("routine-{}", Uuid::new_v4());
+    let unlisted = w.s.series.create(series(unlisted), &sys()).await;
+    let unlisted = unlisted.unwrap().appointments;
+    let by_text = format!("X9^{}", w.service);
+    // By message: the listed service as a code, as text only, one that is not listed, and none given.
+    let mut booked = Vec::new();
+    for service in [
+        w.service.as_str(),
+        &by_text.replace("X9", ""),
+        "routine^Routine",
+        "",
+    ] {
+        booked.push([w.by_message(service).await, w.by_message(service).await]);
+    }
+    let cases = [
+        ("series, listed", [&listed[0], &listed[1]], true),
+        ("series, not listed", [&unlisted[0], &unlisted[1]], false),
+        ("message, code", [&booked[0][0], &booked[0][1]], true),
+        ("message, text", [&booked[1][0], &booked[1][1]], true),
+        ("message, not listed", [&booked[2][0], &booked[2][1]], false),
+        ("message, not said", [&booked[3][0], &booked[3][1]], true),
+    ];
+    for (what, [missed, cancelled], asks_a_person) in cases {
+        w.s.scheduling
+            .mark_no_show(missed.id, &sys())
+            .await
+            .unwrap();
+        assert_eq!(
+            w.tasks_for(missed.id).await,
+            i64::from(asks_a_person),
+            "{what}"
+        );
+        let held = w.patient_cancels(cancelled).await;
+        assert_eq!(held, asks_a_person, "{what}");
+        assert_eq!(
+            common::call_is_open(&w.s.db, cancelled.id, "urgent_pathway").await,
+            asks_a_person,
+            "{what}"
+        );
+    }
+}
+
+impl W {
+    /// A booking by SIU^S12 for a new patient, with `service` in AIS-3.
+    async fn by_message(&self, service: &str) -> Appointment {
+        use axum::{
+            body::{Body, to_bytes},
+            http::Request,
+        };
+        use patient_administration_system::db::repositories::appointment::AppointmentRepository;
+        use tower::ServiceExt;
+        let start = (jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24 * 30))
+            .strftime("%Y%m%d%H%M%S+0000")
+            .to_string();
+        let id = Uuid::new_v4().simple();
+        let body = format!(
+            "MSH|^~\\&|EMR|CLINIC|PAS|HOSP|20260105||SIU^S12|{id}|P|2.5\r\
+             SCH|P-{id}||||||visit||30|min|^^^{start}\r\
+             PID|1||M{id}^^^HOSP^MR||Lovelace^Ada||19900115|F\r\
+             RGS|1\r\
+             AIS|1|A|{service}\r"
+        );
+        let req = Request::post("/api/hl7/v2/schedule-book")
+            .header("content-type", "application/hl7-v2")
+            .body(Body::from(body))
+            .unwrap();
+        let app = patient_administration_system::api::rest::router(self.s.clone());
+        let res = app.oneshot(req).await.unwrap();
+        let bytes = to_bytes(res.into_body(), 1 << 20).await.unwrap();
+        let ack = String::from_utf8(bytes.to_vec()).unwrap();
+        let at = ack.find("filler=").unwrap_or_else(|| panic!("{ack}")) + 7;
+        let id = Uuid::parse_str(&ack[at..at + 36]).unwrap();
+        let found = AppointmentRepository::find_by_id(&self.s.db, id).await;
+        found.unwrap().unwrap()
+    }
+
+    /// The patient cancels by reply. Whether it was held for a person.
+    async fn patient_cancels(&self, a: &Appointment) -> bool {
+        use patient_administration_system::writeback::{HELD_FOR_STAFF, ReplyAction, ReplyRequest};
+        let req = ReplyRequest {
+            message_id: format!("m-{}", Uuid::new_v4()),
+            action: ReplyAction::Cancel,
+            appointment_id: a.id,
+            person_id: a.person_id,
+            channel: Some("sms".into()),
+            barrier_code: None,
+            new_slot_id: None,
+            modality: None,
+            received_at: None,
+        };
+        let r = self.s.writeback.apply(req, &sys()).await.unwrap();
+        r.reject_reason.as_deref() == Some(HELD_FOR_STAFF)
+    }
+}

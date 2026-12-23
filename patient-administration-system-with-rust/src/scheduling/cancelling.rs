@@ -11,9 +11,8 @@ impl SchedulingService {
         details: CancelDetails,
         ctx: &UserContext,
     ) -> Result<Appointment> {
-        let mut appt = AppointmentRepository::find_by_id(txn, appointment_id)
-            .await?
-            .ok_or_else(|| Error::not_found(format!("appointment {appointment_id}")))?;
+        // Under its lock: the whole row is written back, so a change made since it was read would be undone (NFR-27).
+        let mut appt = AppointmentRepository::lock_if_current(txn, appointment_id, None).await?;
         appt.status = appt
             .status
             .try_transition_to(AppointmentStatus::Cancelled)?;
@@ -93,6 +92,9 @@ impl SchedulingService {
         let old = AppointmentRepository::find_by_id(txn, appointment_id)
             .await?
             .ok_or_else(|| Error::not_found(format!("appointment {appointment_id}")))?;
+        // The patient first and then the appointment, and before the new slot, in the order `book_inner` takes them.
+        AppointmentRepository::lock_patient(txn, old.person_id).await?;
+        let old = AppointmentRepository::lock_if_current(txn, appointment_id, None).await?;
         if !matches!(
             old.status,
             AppointmentStatus::Booked | AppointmentStatus::Proposed
@@ -102,8 +104,6 @@ impl SchedulingService {
                 old.status
             )));
         }
-        // Before the new slot is locked, in the order `book_inner` takes them.
-        AppointmentRepository::lock_patient(txn, old.person_id).await?;
         if old.slot_id == Some(new_slot_id) {
             return Err(Error::conflict(
                 "that is the slot the appointment is already in",

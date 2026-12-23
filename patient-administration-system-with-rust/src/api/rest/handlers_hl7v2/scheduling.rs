@@ -4,6 +4,7 @@ use super::*;
 use crate::db::repositories::appointment::AppointmentRepository;
 use crate::db::repositories::placer_id::{MAX_ISSUER, MAX_VALUE, PlacerId, PlacerIdRepository};
 use crate::db::sql::Transact;
+use crate::hl7v2::pid_translation::scheduled_service;
 
 /// The AE for a message with no usable start (FR-264).
 const NO_START: &str =
@@ -102,6 +103,7 @@ pub async fn schedule_book(
     };
     let person_id = r.person_id;
     let audit_clone = r.audit.clone();
+    let service = scheduled_service(&r.message);
     let result = state
         .db
         .in_txn::<_, Appointment>(|txn| {
@@ -122,6 +124,7 @@ pub async fn schedule_book(
                 if let Some(p) = &placer {
                     PlacerIdRepository::keep(txn, p, saved.id).await?;
                 }
+                crate::follow_up::set_service(txn, saved.id, service.as_deref()).await?;
                 crate::interpreter::on_booked(txn, &saved).await?;
                 AuditLogRepository::log(
                     txn,
@@ -327,32 +330,40 @@ pub async fn schedule_modify(
         Ok(id) => id,
         Err(e) => return ae(&r.inbound, &client_text(&e)),
     };
-    let existing = match AppointmentRepository::find_by_id(&state.db, filler).await {
-        Ok(Some(a)) => a,
-        Ok(None) => {
-            return ae(&r.inbound, "appointment in SCH-2 not found");
-        }
-        Err(e) => return ae(&r.inbound, &client_text(&e)),
-    };
-    if existing.person_id != r.person_id {
-        return ae(&r.inbound, "SCH-2 appointment does not match PID patient");
-    }
-    if matches!(
-        existing.status,
-        AppointmentStatus::Cancelled | AppointmentStatus::NoShow | AppointmentStatus::Fulfilled
-    ) {
-        return ae(
-            &r.inbound,
-            &format!("appointment {filler} is terminal ({:?})", existing.status),
-        );
-    }
-    let mut updated = existing.clone();
-    updated.reason = sch.reason.clone();
-    updated.updated_at = jiff::Timestamp::now();
+    // The appointment is read under its lock, so a cancellation that is being saved is waited for and then seen (NFR-27).
     // The change, its audit row and its event commit together, or none of them is kept (NFR-25).
-    if let Err(e) = async {
+    let refused = async {
         let txn = state.db.begin_txn().await?;
+        let existing = match AppointmentRepository::lock_if_current(&txn, filler, None).await {
+            Ok(a) => a,
+            Err(crate::Error::NotFound(_)) => {
+                return Ok(Some("appointment in SCH-2 not found".to_string()));
+            }
+            Err(e) => return Err(e),
+        };
+        if existing.person_id != r.person_id {
+            return Ok(Some(
+                "SCH-2 appointment does not match PID patient".to_string(),
+            ));
+        }
+        if matches!(
+            existing.status,
+            AppointmentStatus::Cancelled | AppointmentStatus::NoShow | AppointmentStatus::Fulfilled
+        ) {
+            return Ok(Some(format!(
+                "appointment {filler} is terminal ({:?})",
+                existing.status
+            )));
+        }
+        let mut updated = existing.clone();
+        // An empty SCH-7 says nothing about the reason; it does not remove it.
+        if let Some(reason) = sch.reason.clone() {
+            updated.reason = Some(reason);
+        }
+        updated.updated_at = jiff::Timestamp::now();
         let saved = AppointmentRepository::update(&txn, &updated).await?;
+        crate::follow_up::set_service(&txn, saved.id, scheduled_service(&r.message).as_deref())
+            .await?;
         AuditLogRepository::log(
             &txn,
             "appointment",
@@ -374,11 +385,13 @@ pub async fn schedule_modify(
         )
         .await?;
         txn.commit().await.map_err(crate::Error::Database)?;
-        Ok::<_, crate::Error>(())
+        Ok::<_, crate::Error>(None)
     }
-    .await
-    {
-        return ae(&r.inbound, &client_text(&e));
+    .await;
+    match refused {
+        Ok(None) => {}
+        Ok(Some(why)) => return ae(&r.inbound, &why),
+        Err(e) => return ae(&r.inbound, &client_text(&e)),
     }
     aa(&r.inbound, Some(&format!("modified filler={filler}")))
 }

@@ -91,7 +91,11 @@ impl SeriesService {
     /// to surface conflicts in the preview, but the *contract* of
     /// preview is "this is what `create` would attempt to insert".
     pub fn preview(&self, input: &CreateSeriesInput) -> Result<PreviewResult> {
-        let occurrences = compute_occurrences(&input.rule, input.start_datetime)?;
+        let occurrences = compute_occurrences(
+            &input.rule,
+            input.start_datetime,
+            &crate::inbound::messages::timezone()?,
+        )?;
         let total = occurrences.len();
         Ok(PreviewResult { occurrences, total })
     }
@@ -111,7 +115,11 @@ impl SeriesService {
         // the transaction. compute_occurrences re-validates internally,
         // but doing it twice is cheap and gives a cleaner error.
         input.rule.validate()?;
-        let occurrences_at = compute_occurrences(&input.rule, input.start_datetime)?;
+        let occurrences_at = compute_occurrences(
+            &input.rule,
+            input.start_datetime,
+            &crate::inbound::messages::timezone()?,
+        )?;
         if occurrences_at.is_empty() {
             return Err(Error::validation(
                 "recurrence rule produced zero occurrences (until-before-start?)",
@@ -174,6 +182,8 @@ impl SeriesService {
                         a.reason = series_clone.reason.clone();
                         a.series_id = Some(series_clone.id);
                         let saved = AppointmentRepository::create(txn, &a).await?;
+                        let service = Some(series_clone.service_type.as_str());
+                        crate::follow_up::set_service(txn, saved.id, service).await?;
                         crate::interpreter::on_booked(txn, &saved).await?;
                         appointments.push(saved);
                     }

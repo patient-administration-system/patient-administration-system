@@ -90,6 +90,13 @@ async fn world() -> World {
     let mut a = Appointment::new(person, start, start + SignedDuration::from_mins(30));
     a.status = AppointmentStatus::Booked;
     let appt = AppointmentRepository::create(&s.db, &a).await.unwrap();
+    // It has no slot to say its service. Not known would count as listed for a phone call before a cancel (FR-71).
+    s.db.run(Stmt::new(
+        "UPDATE appointments SET service_type = 'cap13-routine' WHERE id = $1",
+        [appt.id.into()],
+    ))
+    .await
+    .unwrap();
     World {
         s,
         person,

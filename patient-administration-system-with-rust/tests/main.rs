@@ -59,6 +59,7 @@ mod endpoint_smoke_test;
 mod fhir_bundle_write_test;
 mod fhir_r4_reads_test;
 mod fhir_samples_dump_test;
+mod fnd12_lost_updates_test;
 mod fnd1_stay_events_test;
 mod fnd2_local_time_test;
 mod fnd3_beds_test;

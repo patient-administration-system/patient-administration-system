@@ -405,6 +405,16 @@ pub struct Sch {
     pub start: Option<jiff::Timestamp>,
 }
 
+/// The service a scheduling message books: the universal service identifier of its first service resource (AIS-3), its
+/// code or else its text.
+pub fn scheduled_service(message: &crate::hl7v2::Message) -> Option<String> {
+    let ais = message.segment("AIS")?;
+    [1, 2]
+        .iter()
+        .map(|component| ais.component_text(3, *component).trim().to_string())
+        .find(|text| !text.is_empty())
+}
+
 pub fn parse_sch(sch: &Segment) -> Sch {
     let placer = {
         let raw_text = sch.raw(1);
