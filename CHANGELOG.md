@@ -14,6 +14,11 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+## 2026-12-23 - Release 0.54.0 (REL-7)
+
+- **Release 0.54.0 (REL-7):** server, domain and HL7 v2 crates `0.54.0`, migrations crate `0.6.0` (migrations 91 to 104). The fixes of the audit of 2026-12-22 ([`docs/audits/2026-12-22.md`](docs/audits/2026-12-22.md)). **Before upgrading,** read the notes marked "On upgrade", "When upgrading", "Breaking" and "Changed" below: migrations 91 and 102 look at the rows you have, some HL7 v2 messages that were accepted are now refused, and API clients should be generated again.
+- **Dependencies (DEP-11):** Rust packages to the newest that are two days old (`tokio` 1.55, `axa` 0.27.1, `fhir-r5` 4.2.8, `er7` 0.5.4 and others); in the web UI `svelte` 5.63, `@sveltejs/kit` 3.7 and four Lily components; `taiki-e/install-action` 2.91.3 (pull request 57).
+
 - **A limit in characters counts characters, in every script** (FND-120, NFR-26). The limits on a referral's reason, service and outside reference, a contact's name, a standby or follow-up service, a message template's name, receipts, message ids and a few more were counted in bytes, so text in Greek, Hindi or Japanese was refused as too long at a half or a third of the length allowed in English. **When upgrading:** the PAS now accepts longer text in those scripts than it did, up to the limit the API always stated.
 - **Security fix, subscriptions (FND-121).** A subscriber's address could carry a private IPv4 address inside an IPv6 one (NAT64 `64:ff9b::/96`, 6to4 `2002::/16`); on a network that translates those, the PAS could be made to post to a private machine. Such an address is refused now, as are `240.0.0.0/4`, `::/96`, `64:ff9b:1::/48`, Teredo and the IPv6 documentation range. **When upgrading:** a subscription to such an address stops being delivered, and its deliveries fail with the reason.
 - **A printed letter's address names the country** (FND-124, FR-111). The export for the mail house, and the address sent to a transport provider, left the country out even when the record had it, so a letter to another country could not arrive. It is the last part of the line, as the record writes it (a code such as `FR` stays a code).

@@ -217,9 +217,9 @@ dependencies = [
 
 [[package]]
 name = "axa"
-version = "0.27.0"
+version = "0.27.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12be0f657c730ad6918d1c4a60f156753efd5cb25e070b4112c2b974d3b9b4d8"
+checksum = "c72b2e0dd38cb663a7666d62d339e68209d672f76ee83f6afdd45c5250112e57"
 dependencies = [
  "async-trait",
  "axa-environment",
@@ -300,9 +300,9 @@ dependencies = [
 
 [[package]]
 name = "axa-test"
-version = "0.18.0"
+version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "471968bc6af35fbb3832997bd322927d5b2d383ac898f1fd75cee75d2f64c89d"
+checksum = "cf445b5d773ee79ef4b2e4eca2a8592f6ba16c59a1b0a9da206aff73d3831c36"
 dependencies = [
  "axa",
  "axum-test",
@@ -478,9 +478,9 @@ dependencies = [
 
 [[package]]
 name = "block-buffer"
-version = "0.12.2"
+version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7"
+checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
 dependencies = [
  "hybrid-array",
 ]
@@ -938,9 +938,9 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
 name = "crypto-common"
-version = "0.1.7"
+version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
+checksum = "1bfb12502f3fc46cca1bb51ac28df9d618d813cdc3d2f25b9fe775a34af26bb3"
 dependencies = [
  "generic-array",
  "typenum",
@@ -1094,7 +1094,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
 dependencies = [
  "block-buffer 0.10.4",
- "crypto-common 0.1.7",
+ "crypto-common 0.1.6",
 ]
 
 [[package]]
@@ -1103,7 +1103,7 @@ version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
- "block-buffer 0.12.2",
+ "block-buffer 0.12.3",
  "const-oid 0.10.3",
  "crypto-common 0.2.2",
  "ctutils",
@@ -1256,9 +1256,9 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "er7"
-version = "0.5.3"
+version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18b986fa55ba3e0a6243394e324a1bbfeb9098d786f2d0dc9a87f161c76f5e41"
+checksum = "a79bba49360c33cfee20439e8322fe218e817c45d16fb36f88f63d8128c05275"
 
 [[package]]
 name = "erased-serde"
@@ -1379,9 +1379,9 @@ dependencies = [
 
 [[package]]
 name = "fhir-r5"
-version = "4.2.7"
+version = "4.2.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b09f32569d6904b245572a2ad2a468fcad2b166a19768b3ae610dc9d8b975ddb"
+checksum = "13a457cba99e891badb231edc68027ca1427aa9c6a4d97146abe94e1b67fc585"
 dependencies = [
  "convert_case",
  "fhir-core",
@@ -1543,9 +1543,9 @@ dependencies = [
 
 [[package]]
 name = "generic-array"
-version = "0.14.7"
+version = "0.14.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
+checksum = "4bb6743198531e02858aeaea5398fcc883e71851fcbcb5a2f773e2fb6cb1edf2"
 dependencies = [
  "typenum",
  "version_check",
@@ -2351,9 +2351,9 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libm"
@@ -2764,7 +2764,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system"
-version = "0.53.0"
+version = "0.54.0"
 dependencies = [
  "assertables",
  "async-trait",
@@ -2821,7 +2821,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system-domain"
-version = "0.53.0"
+version = "0.54.0"
 dependencies = [
  "icu_calendar",
  "icu_datetime",
@@ -2866,7 +2866,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system-hl7v2"
-version = "0.53.0"
+version = "0.54.0"
 dependencies = [
  "er7",
  "jiff 1.1.1",
@@ -2892,7 +2892,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system-migrations"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "axa-environment",
  "axa-postgres-sqlx",
@@ -3784,9 +3784,9 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "smallvec"
-version = "1.16.6"
+version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 dependencies = [
  "serde",
 ]
@@ -4200,19 +4200,18 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokio"
-version = "1.54.2"
+version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
 dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
- "windows-sys 0.61.2",
+ "windows-link 0.101.0",
 ]
 
 [[package]]

@@ -5,6 +5,26 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-23
+
+The fixes of the audit of 2026-12-22, each described in the [workspace changelog](https://github.com/patient-administration-system/patient-administration-system/blob/main/CHANGELOG.md). In short:
+
+### Upgrade notes
+- Migrations 91 to 104 (crate `patient-administration-system-migrations` 0.6.0). Migration 91 stops, and lists them, if one bed has two patients or one stay has two beds. Migration 102 adds rules and keys: older rows that break one stay, and `pas-migrate` warns of them. Some build indexes and lock tables for writing meanwhile.
+- **Breaking (HL7 v2):** a time with no offset is local time in `PAS_TIMEZONE`, not UTC; PV1-3 must match the PAS's own ward, room and facility codes or be empty; a negative charge, one in another currency, and one with more decimal places than its currency has are refused.
+- **Breaking (webhooks):** a merge webhook's `event_id` is read from the signed body only.
+- **Breaking (API):** a FHIR search by `_lastUpdated` refuses `_offset`; an older REST cursor is refused with `updated_since`; an unknown parent is answered 400; a schedule that has slots cannot be deleted (409); an opt-out change and marking an inbound text as handled need a named person. Path parameters that `spec/openapi.json` listed wrongly are corrected, and `top_tenth_cutoff` can be `null`: generate clients again.
+- **Breaking (`pas-migrate`):** `down` undoes one migration (`down all` for all), and outside development `down` and `fresh` need `--database NAME`.
+
+### Safety, privacy and security
+- One patient in one bed; a STOP holds however the number is written; slots of someone who is away stay closed; urgent visits with no slot are followed up; a merge keeps what protects the patient.
+- Every change is written in one transaction with its audit row; reads, exports and disclosures record everyone they name; logs hold no search text or address.
+- A subscriber's address cannot hide a private one (FND-121); `rusty_paseto` 0.10.2 (RUSTSEC-2026-0714, not reachable here).
+
+### Changed
+- Business rules moved to `patient-administration-system-domain` and are re-exported at their old paths (QUAL-52). Removed: `set_status_and_reason`. `ToleranceService::money` answers the rate and the number of charges, with no rate when there is more than one currency.
+- Every crate denies the arithmetic lints of `spec/rust-checked-arithmetic/index.md` (RCA-1), and `spec/figures.md` declares each figure's unit, range and rounding.
+
 ## [0.53.0] - 2026-12-21
 
 ### Security

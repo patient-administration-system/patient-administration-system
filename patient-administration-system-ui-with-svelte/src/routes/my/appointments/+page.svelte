@@ -58,7 +58,7 @@
     {events}
     today={data.today}
     locale={i18n.locale}
-    {labels}
+    messages={labels}
     eventFields={fields}
   />
   <h2>{t("myAppointments.upcoming")}</h2>
