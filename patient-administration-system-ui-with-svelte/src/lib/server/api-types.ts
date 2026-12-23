@@ -14721,6 +14721,7 @@ export interface components {
        */
       total: number | null;
     };
+    /** @description One row of the audit log. */
     "audit.Entry": {
       action: string;
       /** Format: date-time */

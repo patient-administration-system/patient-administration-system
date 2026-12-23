@@ -16,11 +16,37 @@
 //! validator (6.10.4, with `ihe.iti.balp#1.1.4`) found that the first version had the client and server
 //! codes the wrong way round, and `scripts/validate-fhir.sh` now runs it over real exports.
 
-use patient_administration_system_domain::jsonx::at as json_at;
-use patient_administration_system_domain::jsonx::set as json_set;
+use crate::jsonx::at as json_at;
+use crate::jsonx::set as json_set;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use uuid::Uuid;
 
-use crate::db::entities::audit_log;
+/// One row of the audit log.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+#[schema(as = audit::Entry)]
+pub struct Entry {
+    pub id: Uuid,
+    pub entity_type: String,
+    pub entity_id: Uuid,
+    pub action: String,
+    #[schema(required = true)]
+    pub old_value: Option<serde_json::Value>,
+    #[schema(required = true)]
+    pub new_value: Option<serde_json::Value>,
+    #[schema(required = true)]
+    pub user_id: Option<String>,
+    #[schema(required = true)]
+    pub user_ip: Option<String>,
+    #[schema(required = true)]
+    pub user_agent: Option<String>,
+    #[schema(required = true)]
+    pub reason_code: Option<String>,
+    #[schema(required = true)]
+    pub context: Option<serde_json::Value>,
+    #[schema(value_type = String, format = DateTime)]
+    pub at: jiff::Timestamp,
+}
 
 const PROFILE_BASE: &str = "https://profiles.ihe.net/ITI/BALP/StructureDefinition/";
 const DCM: &str = "http://dicom.nema.org/resources/ontology/DCM";
@@ -60,7 +86,7 @@ enum Kind {
 }
 
 impl Kind {
-    fn of(row: &audit_log::Model) -> Self {
+    fn of(row: &Entry) -> Self {
         if row.action == "read" {
             return Self::Read;
         }
@@ -119,7 +145,7 @@ fn coding(system: &str, code: &str) -> Value {
 }
 
 /// A row as an `AuditEvent`. `server_address` is this server's machine name, when known.
-pub fn to_audit_event(row: &audit_log::Model, server_address: Option<&str>) -> Value {
+pub fn to_audit_event(row: &Entry, server_address: Option<&str>) -> Value {
     let kind = Kind::of(row);
     let is_patient = row.entity_type == "patient";
     let what = match resource_type(&row.entity_type) {
@@ -332,13 +358,8 @@ mod tests {
     use jiff::Timestamp;
     use uuid::Uuid;
 
-    fn row(
-        entity_type: &str,
-        action: &str,
-        old: Option<Value>,
-        new: Option<Value>,
-    ) -> audit_log::Model {
-        audit_log::Model {
+    fn row(entity_type: &str, action: &str, old: Option<Value>, new: Option<Value>) -> Entry {
+        Entry {
             id: Uuid::new_v4(),
             entity_type: entity_type.into(),
             entity_id: Uuid::new_v4(),
@@ -462,5 +483,150 @@ mod tests {
             "{v:?}"
         );
         assert!(v.contains(&"patient entity role 1".to_string()), "{v:?}");
+    }
+
+    /// The codes of the published profiles (`ihe.iti.balp#1.1.4`), written out: the maker and the checker share
+    /// `roles`, so neither would notice the two swapped.
+    #[test]
+    fn the_agents_carry_the_published_codes_for_each_action() {
+        let v = Some(json!({"a": 1}));
+        let dicom = "http://dicom.nema.org/resources/ontology/DCM";
+        let provenance = "http://terminology.hl7.org/CodeSystem/provenance-participant-type";
+        for (action, old, new, client, server) in [
+            ("read", None, None, "110152", (dicom, "110153")),
+            ("x", None, v.clone(), "110153", (dicom, "110152")),
+            ("x", v.clone(), v.clone(), "110153", (dicom, "110152")),
+            ("x", v.clone(), None, "110150", (provenance, "custodian")),
+        ] {
+            let e = to_audit_event(&row("patient", action, old, new), Some("pas-1"));
+            let code = |n: usize| e["agent"][n]["type"]["coding"][0].clone();
+            assert_eq!(code(0), json!({"system": dicom, "code": client}));
+            assert_eq!(code(1), json!({"system": server.0, "code": server.1}));
+        }
+    }
+
+    #[test]
+    fn each_constraint_is_checked_on_its_own() {
+        let good = to_audit_event(&row("patient", "read", None, None), Some("pas-1"));
+        let other = json!({"system": "urn:other", "code": "rest"});
+        for (inside, key, value, wrong) in [
+            (
+                "",
+                "resourceType",
+                json!("Bundle"),
+                "resourceType AuditEvent",
+            ),
+            ("", "type", other, "type rest"),
+            ("", "type", coding(AUDIT_TYPE, "x"), "type rest"),
+            (
+                "/subtype/0",
+                "code",
+                json!("create"),
+                "subtype matching the action",
+            ),
+            ("", "outcome", json!("4"), "outcome 0"),
+            ("", "recorded", Value::Null, "recorded"),
+            ("/agent/0", "type", Value::Null, "exactly one client agent"),
+            ("/agent/1", "type", Value::Null, "exactly one server agent"),
+            ("/agent/0", "who", Value::Null, "client agent who"),
+            (
+                "/agent/0",
+                "requestor",
+                Value::Null,
+                "client agent requestor",
+            ),
+            ("/agent/0", "network", Value::Null, "client agent network"),
+            ("/agent/0", "media", json!({}), "client agent has no media"),
+            ("/agent/1", "who", Value::Null, "server agent who"),
+            ("/agent/2", "who", Value::Null, "user agent who"),
+            (
+                "/agent/2",
+                "requestor",
+                json!(false),
+                "user agent requestor true",
+            ),
+            ("/source", "observer", Value::Null, "source.observer"),
+            (
+                "/entity/0",
+                "type",
+                Value::Null,
+                "exactly one data entity (type 2)",
+            ),
+            ("/entity/0", "what", Value::Null, "data entity what"),
+            ("/entity/0", "role", Value::Null, "data entity role"),
+            (
+                "/entity/1/what",
+                "reference",
+                json!("Group/1"),
+                "patient entity what is a Patient",
+            ),
+            ("/entity/1", "role", Value::Null, "patient entity role 1"),
+        ] {
+            let mut e = good.clone();
+            json_set(e.pointer_mut(inside).unwrap(), key, value);
+            assert_eq!(violations(&e), [wrong], "{inside} {key}");
+        }
+        // An unknown action has no interaction to match either.
+        let mut e = good.clone();
+        json_set(&mut e, "action", json!("E"));
+        assert_eq!(
+            violations(&e),
+            ["action R, C, U or D", "subtype matching the action"]
+        );
+        // A name or a query is allowed, not both.
+        let mut e = good.clone();
+        json_set(e.pointer_mut("/entity/0").unwrap(), "name", json!("n"));
+        assert!(violations(&e).is_empty());
+        json_set(e.pointer_mut("/entity/0").unwrap(), "query", json!("q"));
+        assert_eq!(violations(&e), ["entity has not both name and query"]);
+    }
+
+    #[test]
+    fn nothing_that_must_be_alone_may_be_there_twice() {
+        let good = to_audit_event(&row("patient", "read", None, None), Some("pas-1"));
+        for (list, n, wrong) in [
+            ("agent", 0, "exactly one client agent"),
+            ("agent", 1, "exactly one server agent"),
+            ("agent", 2, "at most one user agent"),
+            ("entity", 0, "exactly one data entity (type 2)"),
+            ("entity", 1, "at most one patient entity"),
+        ] {
+            let mut e = good.clone();
+            let again = e[list][n].clone();
+            e[list].as_array_mut().unwrap().push(again);
+            assert_eq!(violations(&e), [wrong]);
+        }
+    }
+
+    #[test]
+    fn a_blank_address_or_name_counts_as_none() {
+        let mut r = row("encounter", "read", None, None);
+        r.user_agent = Some(" ".into());
+        let e = to_audit_event(&r, Some(" "));
+        // The client is then named by its address.
+        assert_eq!(e["agent"][0]["who"]["identifier"]["value"], "10.0.0.7");
+        assert!(e["agent"][1]["network"].is_null());
+        r.user_ip = Some(" ".into());
+        r.user_id = Some(" ".into());
+        let e = to_audit_event(&r, None);
+        assert!(e["agent"][0]["who"].is_null() && e["agent"][0]["network"].is_null());
+        assert_eq!(e["agent"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_kind_fhir_knows_is_referenced_by_its_type() {
+        for (kind, name) in [
+            ("patient", "Patient"),
+            ("appointment", "Appointment"),
+            ("encounter", "Encounter"),
+            ("slot", "Slot"),
+        ] {
+            let r = row(kind, "read", None, None);
+            let e = to_audit_event(&r, None);
+            assert_eq!(
+                e["entity"][0]["what"]["reference"],
+                format!("{name}/{}", r.entity_id)
+            );
+        }
     }
 }

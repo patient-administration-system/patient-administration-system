@@ -235,6 +235,19 @@ pub fn share(part: i64, of: i64) -> Option<f64> {
     crate::arith::ratio(part, of)
 }
 
+/// Keep the `limit` worst rows, in the order they came. A list cut in that order alone could drop the one red
+/// row and leave a page that says red overall with nothing red on it.
+pub fn keep_worst<T>(rows: Vec<T>, limit: usize, rank: impl Fn(&T) -> u8) -> Vec<T> {
+    if rows.len() <= limit {
+        return rows;
+    }
+    let mut kept: Vec<(usize, T)> = rows.into_iter().enumerate().collect();
+    kept.sort_by_key(|(_, r)| std::cmp::Reverse(rank(r)));
+    kept.truncate(limit);
+    kept.sort_by_key(|(i, _)| *i);
+    kept.into_iter().map(|(_, r)| r).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,6 +302,7 @@ mod tests {
             check(limits(1.0, 0.5, 0.5)).is_ok(),
             "no amber band is allowed"
         );
+        assert!(check(limits(1.0, 0.0, 0.0)).is_ok(), "none allowed");
         assert!(check(limits(1.0, -0.1, 0.5)).is_err());
         assert!(check(limits(1.0, 0.5, 0.4)).is_err());
         assert!(check(limits(f64::NAN, 0.5, 0.6)).is_err());
@@ -371,5 +385,31 @@ mod tests {
             .find(|m| m.narrows_to == ScopeKind::Service)
             .unwrap();
         assert!(check_scope(svc_metric, &too_long).is_err());
+    }
+
+    #[test]
+    fn a_list_that_is_cut_keeps_its_worst_rows_in_their_own_order() {
+        // (name, rank): the red rows are last alphabetically, so a plain cut would lose them.
+        let rows = vec![("a", 1), ("b", 3), ("c", 0), ("d", 2), ("e", 3)];
+        assert_eq!(
+            keep_worst(rows.clone(), 3, |r| r.1),
+            vec![("b", 3), ("d", 2), ("e", 3)]
+        );
+        assert_eq!(keep_worst(rows.clone(), 1, |r| r.1), vec![("b", 3)]);
+        assert_eq!(keep_worst(rows.clone(), 5, |r| r.1), rows, "nothing to cut");
+    }
+
+    #[test]
+    fn a_service_name_may_be_120_characters_long() {
+        let m = METRICS
+            .iter()
+            .find(|m| m.narrows_to == ScopeKind::Service)
+            .unwrap();
+        let scope = |n: usize| Scope {
+            kind: ScopeKind::Service,
+            key: "é".repeat(n),
+        };
+        assert!(check_scope(m, &scope(120)).is_ok());
+        assert!(check_scope(m, &scope(121)).is_err());
     }
 }

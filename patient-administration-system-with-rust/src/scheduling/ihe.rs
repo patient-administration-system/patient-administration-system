@@ -12,51 +12,13 @@
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Row, Stmt, Transact, Txn};
 use jiff::SignedDuration;
-use patient_administration_system_domain::arith::in_range;
 
 use super::*;
 
+pub use patient_administration_system_domain::proposals::*;
+
 /// How long a proposal from `$find` stays valid before it is held or booked.
 const PROPOSAL_MINUTES: i64 = 60;
-
-crate::string_enum! {
-    /// Where a slot proposal stands, as `slot_proposals.status` stores it (QUAL-28).
-    pub enum ProposalStatus {
-        Proposed = "proposed",
-        Held = "held",
-        Booked = "booked",
-    }
-}
-
-/// A slot proposed to a patient, held for them, or booked.
-#[derive(Debug, Clone)]
-pub struct Proposal {
-    pub id: Uuid,
-    pub slot_id: Uuid,
-    pub person_id: Uuid,
-    pub start: Timestamp,
-    pub end: Timestamp,
-    pub status: ProposalStatus,
-    pub expires_at: Timestamp,
-    pub appointment_id: Option<Uuid>,
-    /// The owner of the slot's schedule: `practitioner`, `room`, `bed` or `equipment`.
-    pub owner_kind: String,
-    pub owner_id: Uuid,
-    /// The window the `$find` asked for; `None` for a proposal made before it was kept.
-    pub requested: Option<(Timestamp, Timestamp)>,
-}
-
-/// What `$find` asks for.
-#[derive(Debug, Clone)]
-pub struct FindQuery {
-    pub patient: Uuid,
-    pub start: Timestamp,
-    pub end: Timestamp,
-    pub practitioner: Option<Uuid>,
-    /// A room or bed, as `Location/<id>`.
-    pub location: Option<Uuid>,
-    pub count: i64,
-}
 
 const PROPOSAL_SQL: &str = "SELECT p.id, p.slot_id, p.person_id, p.status, p.expires_at, p.appointment_id, \
         s.start_datetime, s.end_datetime, sc.owner_kind, sc.owner_id, p.requested_start, p.requested_end \
@@ -98,13 +60,7 @@ impl SchedulingService {
         now: Timestamp,
         ctx: &UserContext,
     ) -> Result<Vec<Proposal>> {
-        if q.end <= q.start {
-            return Err(Error::validation("end must be after start"));
-        }
-        if q.end.duration_since(q.start) > crate::time::days(90) {
-            return Err(Error::validation("the period can be at most 90 days"));
-        }
-        let count = in_range("count", q.count, 1, 50)?;
+        let count = q.check()?;
         let from = q.start.max(now);
         let txn = self.db.begin_txn().await?;
         let rows = txn

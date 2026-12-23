@@ -48,7 +48,6 @@ pub mod adjustments;
 pub mod adt;
 pub mod analytics;
 pub mod api;
-pub mod audit_export;
 pub mod backfill;
 pub mod billing;
 pub mod clinic_templates;
@@ -117,7 +116,8 @@ pub use error::{Error, Result};
 // their own crate so that an edit to a route or a query does not rebuild them, and they cannot reach the web or
 // the database. Re-exported at their old paths, so `crate::models::...` still works.
 pub use patient_administration_system_domain::{
-    arith, calendar, clock, entry_time, identifiers, models, string_enum, time, validation,
+    arith, audit_export, calendar, clock, entry_time, identifiers, models, string_enum, time,
+    validation,
 };
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ use crate::db::repositories::letter::delivery_channel_from_str;
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Stmt};
 use crate::models::communication::DeliveryChannel;
+use patient_administration_system_domain::communication::bounces::reorder;
 
 /// `order` without the channels on which a message about this appointment bounced, and with those on which another
 /// message to this patient bounced moved to the end. A bounce counts until a person has dealt with the contact details,
@@ -40,35 +41,4 @@ pub async fn order_after_bounces<C: Conn>(
         ));
     }
     Ok(reorder(order, &bounced))
-}
-
-fn reorder(
-    mut order: Vec<DeliveryChannel>,
-    bounced: &[(DeliveryChannel, bool)],
-) -> Vec<DeliveryChannel> {
-    order.retain(|c| !bounced.contains(&(*c, true)));
-    // A stable sort: the rest keep their order.
-    order.sort_by_key(|c| bounced.contains(&(*c, false)));
-    order
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use DeliveryChannel::*;
-
-    #[test]
-    fn a_channel_that_bounced_is_left_out_for_this_appointment_and_last_for_another() {
-        let order = vec![Sms, WhatsApp, Email];
-        assert_eq!(reorder(order.clone(), &[]), order);
-        assert_eq!(reorder(order.clone(), &[(Sms, true)]), [WhatsApp, Email]);
-        assert_eq!(
-            reorder(order.clone(), &[(Sms, false)]),
-            [WhatsApp, Email, Sms]
-        );
-        assert_eq!(
-            reorder(order, &[(Sms, true), (WhatsApp, false)]),
-            [Email, WhatsApp]
-        );
-    }
 }

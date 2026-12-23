@@ -16,7 +16,6 @@
 
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Pool, Stmt, Transact};
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::analytics::{AnalyticsService, suppress};
@@ -25,27 +24,6 @@ use crate::db::repositories::letter::LetterRepository;
 use crate::{Error, Result};
 
 pub use patient_administration_system_domain::experiments::*;
-
-/// The variant for an appointment: the first eight bytes of SHA-256 over the two ids, modulo the number of
-/// variants. A function of the ids and nothing else.
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_possible_truncation,
-    reason = "RCA-CONV-1: `variants` is the number of variants of one experiment, a handful, so it fits a u64, and the remainder is below it, so it fits a usize"
-)]
-pub fn pick(experiment: Uuid, appointment: Uuid, variants: usize) -> usize {
-    let mut h = Sha256::new();
-    h.update(experiment.as_bytes());
-    h.update(appointment.as_bytes());
-    let d = h.finalize();
-    // The first eight bytes, big-endian.
-    let n = d
-        .iter()
-        .take(8)
-        .fold(0u64, |acc, b| (acc << 8) | u64::from(*b));
-    // RCA-DECL-1: the divisor is at least 1, so the remainder always exists.
-    n.checked_rem(variants.max(1) as u64).unwrap_or(0) as usize
-}
 
 /// The template group to send for this appointment: that of the variant it was assigned, also after the experiment was
 /// stopped (FR-129), or of a variant of the experiment running now, or `template_name` itself. A patient who refused
@@ -361,38 +339,6 @@ impl ExperimentService {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_the_variant_is_a_function_of_the_two_ids_only() {
-        let (e, a) = (Uuid::new_v4(), Uuid::new_v4());
-        assert_eq!(pick(e, a, 2), pick(e, a, 2));
-        assert_eq!(pick(e, a, 3), pick(e, a, 3));
-        assert!(pick(e, a, 1) == 0);
-    }
-
-    #[test]
-    fn test_the_split_is_roughly_even() {
-        let e = Uuid::new_v4();
-        let mut counts = [0usize; 3];
-        for _ in 0..3000 {
-            counts[pick(e, Uuid::new_v4(), 3)] += 1;
-        }
-        for c in counts {
-            assert!((850..=1150).contains(&c), "{counts:?}");
-        }
-    }
-
-    #[test]
-    fn test_the_same_appointment_can_land_differently_in_another_experiment() {
-        let a = Uuid::new_v4();
-        let differ = (0..200)
-            .filter(|_| pick(Uuid::new_v4(), a, 2) != pick(Uuid::new_v4(), a, 2))
-            .count();
-        assert!(
-            differ > 20,
-            "assignment must not be tied to the appointment across experiments: {differ}"
-        );
-    }
 
     #[tokio::test]
     async fn start_rejects_blank_template_name_before_db() {

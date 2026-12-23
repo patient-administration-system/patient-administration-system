@@ -11603,6 +11603,7 @@
         "properties": {
           "data": {
             "items": {
+              "description": "One row of the audit log.",
               "properties": {
                 "action": {
                   "type": "string"
@@ -22989,6 +22990,7 @@
         "type": "object"
       },
       "audit.Entry": {
+        "description": "One row of the audit log.",
         "properties": {
           "action": {
             "type": "string"

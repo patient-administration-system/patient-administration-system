@@ -1,36 +1,12 @@
 //! The row of the `audit_log` table.
 
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::Result;
 use crate::db::row::RowExt;
 use crate::db::sql::{FromRow, Param, Row, Table};
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-#[schema(as = audit::Entry)]
-pub struct Model {
-    pub id: Uuid,
-    pub entity_type: String,
-    pub entity_id: Uuid,
-    pub action: String,
-    #[schema(required = true)]
-    pub old_value: Option<serde_json::Value>,
-    #[schema(required = true)]
-    pub new_value: Option<serde_json::Value>,
-    #[schema(required = true)]
-    pub user_id: Option<String>,
-    #[schema(required = true)]
-    pub user_ip: Option<String>,
-    #[schema(required = true)]
-    pub user_agent: Option<String>,
-    #[schema(required = true)]
-    pub reason_code: Option<String>,
-    #[schema(required = true)]
-    pub context: Option<serde_json::Value>,
-    #[schema(value_type = String, format = DateTime)]
-    pub at: jiff::Timestamp,
-}
+pub use patient_administration_system_domain::audit_export::Entry as Model;
 
 impl FromRow for Model {
     fn from_row(row: &Row) -> Result<Self> {

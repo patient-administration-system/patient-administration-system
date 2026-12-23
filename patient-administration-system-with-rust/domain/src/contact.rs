@@ -2,6 +2,8 @@
 //! contact profile, and the profile as JSON and as a FHIR fragment. Keeping profiles needs the database and lives in the
 //! server's `contact` module, which re-exports this one.
 
+pub mod merging;
+
 use crate::jsonx::set as json_set;
 use crate::{Error, Result};
 use jiff::Timestamp;

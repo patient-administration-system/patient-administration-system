@@ -1,5 +1,6 @@
 //! Communication rules with no sender, storage or template engine.
 
+pub mod bounces;
 pub mod consent;
 pub mod contact_points;
 pub mod ladder;
