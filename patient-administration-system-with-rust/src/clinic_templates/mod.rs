@@ -94,7 +94,7 @@ impl TemplateService {
                 "weekday must be 1 (Monday) to 7 (Sunday)",
             ));
         }
-        if !(5..=240).contains(&v.slot_minutes) {
+        if !(5_i32..=240_i32).contains(&v.slot_minutes) {
             return Err(Error::validation("slot_minutes must be between 5 and 240"));
         }
         validate_lines(&v.lines)?;

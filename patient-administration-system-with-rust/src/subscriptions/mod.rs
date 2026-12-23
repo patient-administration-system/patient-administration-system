@@ -392,8 +392,8 @@ impl SubscriptionService {
                     delivered += 1;
                 }
                 Err(why) => {
-                    let n = crate::arith::add("delivery attempts", attempts, 1)?;
-                    let give_up = max > 0 && n >= max;
+                    let n = crate::arith::add("delivery attempts", attempts, 1_i32)?;
+                    let give_up = max > 0_i32 && n >= max;
                     self.db
                         .run(Stmt::new("UPDATE subscription_deliveries SET attempts = $2, last_error = $3, status = $4, \
                                next_attempt_at = $5 WHERE id = $1",

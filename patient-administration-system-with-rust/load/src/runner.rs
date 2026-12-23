@@ -56,6 +56,10 @@ pub struct Overrides {
 
 /// The phases of a profile. `workers`, `duration` and `rate` change the main phase (the steady one, or
 /// each soak window); they do not change a warm-up, a spike or the stress steps' sizes.
+#[expect(
+    clippy::integer_division,
+    reason = "RCA-DIV-3: whole minutes; a run shorter than one minute has one window"
+)]
 pub fn profile(name: &str, o: Overrides) -> Option<Vec<Phase>> {
     let main = |default_workers, default_secs: u64, name: &str| {
         let mut p = Phase::new(

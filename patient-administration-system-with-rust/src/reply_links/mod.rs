@@ -466,7 +466,7 @@ impl ReplyLinks {
     }
 
     /// A confirm or a cancel, applied through the write-back path so a reply by link, text or API is one rule.
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         reason = "the parts of one link action as the caller holds them"
     )]

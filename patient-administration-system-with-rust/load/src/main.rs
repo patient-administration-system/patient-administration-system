@@ -24,7 +24,21 @@
         clippy::unwrap_used,
         clippy::expect_used,
         clippy::arithmetic_side_effects,
-        clippy::as_conversions
+        clippy::as_conversions,
+        clippy::cast_lossless,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_precision_loss,
+        clippy::cast_sign_loss,
+        // RCA-DIV-3: a division that drops its remainder says so. RCA-ENF-1: a number's type is written, not guessed.
+        clippy::integer_division,
+        clippy::modulo_arithmetic,
+        clippy::default_numeric_fallback,
+        // RCA-FLT-2: this tool measures times, so `float_arithmetic` is not denied here.
+        clippy::float_cmp,
+        clippy::lossy_float_literal,
+        // RCA-EXC-6: an exception is expected, with its reason, so it is reported when it is no longer needed.
+        clippy::allow_attributes
     )
 )]
 #![cfg_attr(not(test), forbid(unsafe_code))]
@@ -185,7 +199,7 @@ fn print_phase(p: &PhaseReport) {
             "  {op:<24} {:>8} {:>8.1} {:>7.2} {:>8.1} {:>8.1} {:>8.1} {:>8.1} {:>8}",
             s.count,
             s.per_second,
-            s.error_rate * 100.0,
+            s.error_rate * 100.0_f64,
             s.p50_ms,
             s.p95_ms,
             s.p99_ms,
@@ -211,7 +225,7 @@ fn soak_drift(phases: &[&PhaseReport]) -> Vec<Breach> {
     }
     for (op, l) in &last.ops {
         if let Some(f) = first.ops.get(op) {
-            let limit = f.p95_ms * 2.0 + 5.0;
+            let limit = f.p95_ms * 2.0_f64 + 5.0_f64;
             if l.p95_ms > limit {
                 out.push(Breach {
                     phase: format!("{} vs {}", last.phase, first.phase),

@@ -120,9 +120,9 @@ impl Rng {
     }
 
     pub fn below(&mut self, n: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
+        self.0 ^= self.0 << 13_i32;
+        self.0 ^= self.0 >> 7_i32;
+        self.0 ^= self.0 << 17_i32;
         // RCA-DECL-1: the divisor is at least 1, so the remainder always exists.
         let divisor = u64::try_from(n.max(1)).unwrap_or(u64::MAX);
         usize::try_from(self.0.checked_rem(divisor).unwrap_or(0)).unwrap_or(0)

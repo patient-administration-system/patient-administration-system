@@ -69,7 +69,7 @@ impl ReceiptService {
     }
 
     /// Store a carrier's report about a letter. Idempotent by `(carrier, receipt_id)`.
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         reason = "one receipt row's columns; a struct would only rename them"
     )]

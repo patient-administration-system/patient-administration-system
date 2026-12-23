@@ -119,9 +119,9 @@ pub const VARS: &[Var] = &[
     Var {
         name: "PAS_NOSHOW_MEDIUM",
         kind: Kind::Float {
-            default: 0.40,
-            min: 0.0,
-            max: 1.0,
+            default: 0.40_f64,
+            min: 0.0_f64,
+            max: 1.0_f64,
         },
     },
     Var {

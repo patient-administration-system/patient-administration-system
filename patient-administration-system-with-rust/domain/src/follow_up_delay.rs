@@ -14,6 +14,10 @@ pub const BANDS: [&str; 4] = ["on_time", "under_50", "50_to_99", "100_or_more"];
     clippy::arithmetic_side_effects,
     reason = "RCA-EXC-2: `past` is a count of days between two calendar dates, under 3.7 million, so times 100 fits an i64; `interval` is at least 1, so the division is defined"
 )]
+#[expect(
+    clippy::integer_division,
+    reason = "RCA-DIV-3: a whole percent is wanted, rounded down: 49.9% late is in the band under 50"
+)]
 pub fn delay_percent(added: Date, target: Date, today: Date) -> i64 {
     let past = crate::time::day_count(target, today);
     if past <= 0 {

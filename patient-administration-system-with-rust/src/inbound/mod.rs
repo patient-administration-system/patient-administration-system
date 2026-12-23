@@ -675,7 +675,7 @@ impl InboundService {
     /// The patient chose one of the times a "different time" reply offered. `ids` is the appointment followed
     /// by the offered slots. A slot taken meanwhile, or an offer that has lapsed, is said plainly and the
     /// appointment stays.
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         reason = "the recorded text's columns; a struct would only rename them"
     )]

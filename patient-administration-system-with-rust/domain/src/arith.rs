@@ -52,12 +52,36 @@ pub fn to_f64(n: i64) -> Option<f64> {
 
 /// `part / of` as a float, or `None` when `of` is not above zero or either figure does not convert exactly
 /// (RCA-CONV-4, RCA-NONE-2). Accepts any count type that fits an `i64`.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "RCA-FLT-2: a share of two counts, each exact as a float, with a divisor above zero, so the result is finite"
+)]
 pub fn ratio<A: TryInto<i64>, B: TryInto<i64>>(part: A, of: B) -> Option<f64> {
     let (part, of) = (part.try_into().ok()?, of.try_into().ok()?);
     if of <= 0 {
         return None;
     }
     Some(to_f64(part)? / to_f64(of)?)
+}
+
+/// `x` rounded to `places` decimal places, a half away from zero: how a rate, a share or a mean is shown (RCA-DIV-5). For
+/// measurements and statistics only, never for money (RCA-FLT-1).
+#[expect(
+    clippy::float_arithmetic,
+    reason = "RCA-FLT-2: rounds a statistic for display; a figure that is not finite stays so"
+)]
+pub fn round_to(x: f64, places: u8) -> f64 {
+    let scale = 10.0_f64.powi(i32::from(places));
+    (x * scale).round() / scale
+}
+
+/// A share from 0 to 1 as a percentage, to one decimal place.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "RCA-FLT-2: a statistic for display; a figure that is not finite stays so"
+)]
+pub fn percent(share: f64) -> f64 {
+    (share * 1000.0_f64).round() / 10.0_f64
 }
 
 /// `value` as another integer type, or a validation error naming `figure` when it does not fit (RCA-CONV-1).
@@ -101,6 +125,17 @@ mod tests {
 
     fn u8_max_as_u32() -> u32 {
         u32::from(u8::MAX)
+    }
+
+    #[test]
+    fn a_figure_is_rounded_to_its_places_a_half_away_from_zero() {
+        assert_eq!(round_to(0.123_45, 3), 0.123);
+        assert_eq!(round_to(2.5, 0), 3.0);
+        assert_eq!(round_to(-2.5, 0), -3.0);
+        assert_eq!(round_to(66.666, 1), 66.7);
+        assert_eq!(percent(0.1234), 12.3);
+        assert_eq!(percent(1.0), 100.0);
+        assert!(round_to(f64::NAN, 3).is_nan());
     }
 
     #[test]

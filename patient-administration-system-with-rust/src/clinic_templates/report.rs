@@ -36,6 +36,10 @@ pub const MAX_DAYS: i64 = 366;
     clippy::cast_precision_loss,
     reason = "RCA-CONV-4: `lookback_days` is at most MAX_DAYS, the span is seconds between two dates (under 6.4e11), and the referral and slot figures are counts of rows, all far below 2^53"
 )]
+#[expect(
+    clippy::float_arithmetic,
+    reason = "RCA-FLT-2: planning rates; both spans are checked to be above zero, so every quotient is finite"
+)]
 pub async fn capacity_report(
     db: &Pool,
     service_type: &str,
@@ -112,8 +116,9 @@ pub async fn capacity_report(
     let seen = crate::arith::add("appointments counted", attended, missed)?;
     let rate = crate::arith::ratio(missed, seen);
 
-    let lookback_weeks = lookback_days as f64 / 7.0;
-    let forward_weeks = to.duration_since(from).as_secs() as f64 / (7.0 * 86_400.0);
+    let lookback_weeks = lookback_days as f64 / 7.0_f64;
+    // Above zero for any window `to > from`, however short: whole seconds would divide by zero below one second.
+    let forward_weeks = to.duration_since(from).as_secs_f64() / (7.0_f64 * 86_400.0_f64);
     let demand_per_week = referrals as f64 / lookback_weeks;
     let required = required_per_week(demand_per_week, rate);
     let available_per_week = available_slots as f64 / forward_weeks;
@@ -130,7 +135,7 @@ pub async fn capacity_report(
         demand_per_week: round1(demand_per_week),
         attended,
         missed,
-        non_attendance_rate: rate.map(|r| (r * 1000.0).round() / 1000.0),
+        non_attendance_rate: rate.map(|r| crate::arith::round_to(r, 3)),
         required_per_week: round1(required),
         gap_per_week: round1(available_per_week - required),
         method: "Plain arithmetic, not NHS England's core model: demand per week = referrals in the look-back \

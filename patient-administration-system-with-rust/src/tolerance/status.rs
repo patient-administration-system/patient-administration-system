@@ -54,7 +54,7 @@ impl ToleranceService {
             checked_sum(report.rows.iter().map(|r| r.did_not_attend)).ok_or_else(too_large)?;
         let seen = crate::arith::add("appointments counted", attended, missed)?;
         let (beds, occupied) = self.bed_counts().await?;
-        let (invoiced, collected, invoices) = self.money(from, to).await?;
+        let (collected, invoices) = self.money(from, to).await?;
 
         let mut measures = Vec::new();
         let mut whole = |key: &str, value: Option<f64>, sample: i64| {
@@ -80,11 +80,7 @@ impl ToleranceService {
         whole("did_not_attend_rate", share(missed, seen), seen);
         whole("slot_utilisation", report.utilization, report.total_slots);
         whole("bed_occupancy", share(occupied, beds), beds);
-        whole(
-            "invoice_collection_rate",
-            (invoiced > 0.0).then(|| (collected / invoiced).min(1.0)),
-            invoices,
-        );
+        whole("invoice_collection_rate", collected, invoices);
         measures.extend(self.service_measures(from, to, &report).await?);
         measures.extend(self.ward_measures().await?);
 
@@ -276,24 +272,28 @@ impl ToleranceService {
         Ok((r.col("beds")?, r.col("occupied")?))
     }
 
-    /// Money invoiced and collected on invoices finalised in the window. Amounts are summed as written, so
-    /// this assumes one currency; a second currency in the window would be added into the same total.
-    pub(super) async fn money(&self, from: Timestamp, to: Timestamp) -> Result<(f64, f64, i64)> {
+    /// The share of the money on invoices finalised in the window that has been collected, at most 1, and how many
+    /// invoices there were. The database adds and divides the amounts as exact decimals (RCA-FLT-1). `None` when nothing
+    /// was invoiced, or when the amounts are in more than one currency: they cannot be added together.
+    pub async fn money(&self, from: Timestamp, to: Timestamp) -> Result<(Option<f64>, i64)> {
         let row = self
             .db
-            .one(Stmt::new("SELECT COALESCE(sum(i.total_value::numeric), 0)::float8 AS invoiced, \
-                        COALESCE((SELECT sum(p.amount_value::numeric) FROM payments p \
-                                  JOIN invoices i2 ON i2.id = p.invoice_id \
-                                  WHERE i2.status <> 'void' AND i2.finalized_at >= $1 AND i2.finalized_at < $2), 0)::float8 AS collected, \
-                        count(*)::bigint AS n \
-                 FROM invoices i WHERE i.status <> 'void' AND i.finalized_at >= $1 AND i.finalized_at < $2",
+            .one(Stmt::new(
+                "WITH inv AS (SELECT id, total_value::numeric AS value, total_currency AS currency FROM invoices \
+                               WHERE status <> 'void' AND finalized_at >= $1 AND finalized_at < $2), \
+                      paid AS (SELECT p.amount_value::numeric AS value, p.amount_currency AS currency \
+                               FROM payments p JOIN inv ON inv.id = p.invoice_id), \
+                      total AS (SELECT (SELECT sum(value) FROM inv) AS invoiced, \
+                                       COALESCE((SELECT sum(value) FROM paid), 0) AS collected, \
+                                       (SELECT count(*) FROM (SELECT currency FROM inv UNION SELECT currency FROM paid) c) AS currencies) \
+                 SELECT CASE WHEN currencies = 1 AND invoiced > 0 THEN LEAST(collected / invoiced, 1)::float8 END AS share, \
+                        (SELECT count(*) FROM inv)::bigint AS n \
+                 FROM total",
                 [from.into(), to.into()],
             ))
-.await?;
-        let Some(r) = row else {
-            return Ok((0.0, 0.0, 0));
-        };
-        Ok((r.col("invoiced")?, r.col("collected")?, r.col("n")?))
+            .await?
+            .ok_or_else(|| crate::Error::internal("no row from a total"))?;
+        Ok((row.col("share")?, row.col("n")?))
     }
 }
 

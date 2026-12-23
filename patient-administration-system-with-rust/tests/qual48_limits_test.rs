@@ -132,4 +132,9 @@ async fn a_fairness_audit_cut_short_says_so() {
         .unwrap();
     assert!(cut.truncated);
     assert_eq!(cut.overall.unwrap().appointments, read - 1);
+
+    // Of two people the cut-off of the top tenth is one person's own score, so it is withheld with the rest.
+    assert!(whole.top_tenth_cutoff.is_some());
+    let few = s.noshow.fairness_audit_of(1825, Some(1), 2).await.unwrap();
+    assert!(few.overall.is_none() && few.top_tenth_cutoff.is_none());
 }

@@ -770,3 +770,56 @@ async fn a_status_or_alert_list_cut_short_says_so_and_keeps_what_is_red() {
     assert_eq!(v["meta"]["truncated"], true);
     reset_all(&s).await;
 }
+
+/// FR-159: the share of invoiced money collected is taken from exact amounts, and never across two currencies.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn money_collected_is_a_share_of_one_currency() {
+    let s = state().await;
+    // A second of its own in the distant past, so no other invoice falls in the window.
+    let from = jiff::Timestamp::from_second(
+        -i64::try_from(Uuid::new_v4().as_u128() % 1_000_000_000).unwrap(),
+    )
+    .unwrap();
+    let to = from + jiff::SignedDuration::from_secs(1);
+    let share = async || s.tolerance.money(from, to).await.unwrap();
+    assert_eq!(share().await, (None, 0), "nothing was invoiced");
+
+    let account = Uuid::new_v4();
+    s.db.run(Stmt::new(
+        "INSERT INTO accounts (id, person_id, status, currency, opened_at, created_at, updated_at)          VALUES ($1, gen_random_uuid(), 'open', 'GBP', now(), now(), now())",
+        [account.into()],
+    ))
+    .await
+    .unwrap();
+    let invoice = async |value: &str, currency: &str, status: &str| {
+        let id = Uuid::new_v4();
+        s.db.run(Stmt::new(
+            "INSERT INTO invoices (id, account_id, status, total_value, total_currency, charge_ids, finalized_at, created_at, updated_at)              VALUES ($1, $2, $3, $4, $5, '[]'::jsonb, $6, now(), now())",
+            [id.into(), account.into(), status.into(), value.into(), currency.into(), from.into()],
+        ))
+        .await
+        .unwrap();
+        id
+    };
+    let pay = async |invoice: Uuid, value: &str, currency: &str| {
+        s.db.run(Stmt::new(
+            "INSERT INTO payments (id, invoice_id, amount_value, amount_currency, method, posted_at, created_at)              VALUES (gen_random_uuid(), $1, $2, $3, 'cash', now(), now())",
+            [invoice.into(), value.into(), currency.into()],
+        ))
+        .await
+        .unwrap();
+    };
+
+    let first = invoice("0.30", "GBP", "partially_paid").await;
+    invoice("99.00", "GBP", "void").await;
+    assert_eq!(share().await, (Some(0.0), 1), "a void invoice is not owed");
+    pay(first, "0.10", "GBP").await;
+    pay(first, "0.05", "GBP").await;
+    assert_eq!(share().await, (Some(0.5), 1));
+    pay(first, "1.00", "GBP").await;
+    assert_eq!(share().await, (Some(1.0), 1), "an overpayment is all of it");
+
+    invoice("10.00", "EUR", "finalized").await;
+    assert_eq!(share().await, (None, 2), "pounds and euros do not add up");
+}

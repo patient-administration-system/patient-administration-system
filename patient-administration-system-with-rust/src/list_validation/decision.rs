@@ -234,7 +234,7 @@ async fn clock_before_removal(
 
 /// Remove the patient from the list in the caller's transaction: the waiting entries, the clock (stopped with
 /// the reason `validation_removal`), the item, the audit rows and the outbox event.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the parts of one removal as the caller holds them"
 )]

@@ -126,9 +126,9 @@ impl OpSummary {
         let mut l = s.latencies.clone();
         l.sort_unstable();
         let count = l.len() as u64;
-        let ms = |us: u64| us as f64 / 1000.0;
+        let ms = |us: u64| us as f64 / 1_000.0_f64;
         let mean = if l.is_empty() {
-            0.0
+            0.0_f64
         } else {
             ms(l.iter().fold(0_u64, |total, us| {
                 total.checked_add(*us).unwrap_or(u64::MAX)

@@ -196,6 +196,14 @@ pub struct SuspicionReport {
 }
 
 /// The median of sorted whole days, or none for an empty list.
+#[expect(
+    clippy::integer_division,
+    reason = "RCA-DIV-3: the middle position of a list, so the half left over by an odd length is dropped"
+)]
+#[expect(
+    clippy::float_arithmetic,
+    reason = "RCA-FLT-2: the mean of two counts, each exact as a float"
+)]
 pub fn median(sorted: &[i64]) -> Option<f64> {
     let n = sorted.len();
     let at = |i: usize| sorted.get(i).copied();

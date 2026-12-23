@@ -221,7 +221,7 @@ impl PersonClient for StubPersonClient {
         _body: Vec<u8>,
         _ctx: &UserContext,
     ) -> Result<serde_json::Value> {
-        Ok(serde_json::json!({ "imported": 0, "errors": [] }))
+        Ok(serde_json::json!({ "imported": 0_i32, "errors": [] }))
     }
 }
 

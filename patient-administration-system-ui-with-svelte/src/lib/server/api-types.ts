@@ -7776,8 +7776,12 @@ export interface components {
         k: number;
         model_version: string;
         overall: components["schemas"]["FairnessOverall"] | null;
-        /** Format: double */
-        top_tenth_cutoff: number;
+        /**
+         * Format: double
+         * @description The score at which the top tenth begins. `null` when there are fewer than `k` appointments, as `overall` is: of a few
+         *     people it is one person's score.
+         */
+        top_tenth_cutoff: number | null;
         /**
          * @description `true` when the period held more appointments than one audit reads: the figures cover its newest
          *     50,000 only, so ask for fewer days to see the older ones.
@@ -12252,8 +12256,12 @@ export interface components {
       k: number;
       model_version: string;
       overall: components["schemas"]["FairnessOverall"] | null;
-      /** Format: double */
-      top_tenth_cutoff: number;
+      /**
+       * Format: double
+       * @description The score at which the top tenth begins. `null` when there are fewer than `k` appointments, as `overall` is: of a few
+       *     people it is one person's score.
+       */
+      top_tenth_cutoff: number | null;
       /**
        * @description `true` when the period held more appointments than one audit reads: the figures cover its newest
        *     50,000 only, so ask for fewer days to see the older ones.

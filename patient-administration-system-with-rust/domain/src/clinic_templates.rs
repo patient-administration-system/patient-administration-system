@@ -60,7 +60,7 @@ pub fn validate_lines(lines: &[Line]) -> Result<()> {
                 SLOT_TYPES.join(", ")
             )));
         }
-        if l.slots < 1 {
+        if l.slots < 1_i32 {
             return Err(Error::validation("each line needs at least one slot"));
         }
         total = total.checked_add(l.slots).ok_or_else(|| {
@@ -96,7 +96,7 @@ pub fn plan_session(
     let mut out = Vec::new();
     let mut at = first;
     for l in lines {
-        for _ in 0..l.slots {
+        for _ in 0_i32..l.slots {
             // A session that would run past the last date a timestamp holds is no session.
             let end = at
                 .checked_add(SignedDuration::from_mins(i64::from(slot_minutes)))
@@ -149,6 +149,10 @@ pub struct Generated {
 
 /// Slots needed per week for `demand_per_week` new demand when `non_attendance` of booked slots are missed.
 /// With no rate (nothing to measure it from), or an impossible one, the demand itself.
+#[expect(
+    clippy::float_arithmetic,
+    reason = "RCA-FLT-2: a planning estimate; the rate is below 1, so the divisor is above zero"
+)]
 pub fn required_per_week(demand_per_week: f64, non_attendance: Option<f64>) -> f64 {
     match non_attendance {
         Some(r) if (0.0..1.0).contains(&r) => demand_per_week / (1.0 - r),
@@ -158,7 +162,7 @@ pub fn required_per_week(demand_per_week: f64, non_attendance: Option<f64>) -> f
 
 /// To one decimal place, as the report shows a figure.
 pub fn round1(x: f64) -> f64 {
-    (x * 10.0).round() / 10.0
+    crate::arith::round_to(x, 1)
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]

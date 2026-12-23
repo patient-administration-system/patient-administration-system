@@ -3025,7 +3025,7 @@
                 "oneOf": [
                   {
                     "$ref": "#/components/schemas/FairnessOverall",
-                    "description": "`null` when there were no appointments with an outcome in the period."
+                    "description": "`null` when there were fewer than `k` appointments with an outcome in the period."
                   },
                   {
                     "type": "null"
@@ -3033,8 +3033,12 @@
                 ]
               },
               "top_tenth_cutoff": {
+                "description": "The score at which the top tenth begins. `null` when there are fewer than `k` appointments, as `overall` is: of a few\npeople it is one person's score.",
                 "format": "double",
-                "type": "number"
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "truncated": {
                 "description": "`true` when the period held more appointments than one audit reads: the figures cover its newest\n50,000 only, so ask for fewer days to see the older ones.",
@@ -15999,7 +16003,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/FairnessOverall",
-                "description": "`null` when there were no appointments with an outcome in the period."
+                "description": "`null` when there were fewer than `k` appointments with an outcome in the period."
               },
               {
                 "type": "null"
@@ -16007,8 +16011,12 @@
             ]
           },
           "top_tenth_cutoff": {
+            "description": "The score at which the top tenth begins. `null` when there are fewer than `k` appointments, as `overall` is: of a few\npeople it is one person's score.",
             "format": "double",
-            "type": "number"
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "truncated": {
             "description": "`true` when the period held more appointments than one audit reads: the figures cover its newest\n50,000 only, so ask for fewer days to see the older ones.",

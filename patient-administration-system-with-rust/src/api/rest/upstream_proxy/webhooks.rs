@@ -35,12 +35,12 @@ pub(super) fn hex_decode(s: &str) -> Option<Vec<u8>> {
     if !s.len().is_multiple_of(2) {
         return None;
     }
-    let mut out = Vec::with_capacity(s.len() / 2);
+    let mut out = Vec::with_capacity(s.len().div_ceil(2));
     let (pairs, _) = s.as_bytes().as_chunks::<2>();
     for &[hi, lo] in pairs {
         let hi = u8::try_from(char::from(hi).to_digit(16)?).ok()?;
         let lo = u8::try_from(char::from(lo).to_digit(16)?).ok()?;
-        out.push((hi << 4) | lo);
+        out.push((hi << 4_i32) | lo);
     }
     Some(out)
 }

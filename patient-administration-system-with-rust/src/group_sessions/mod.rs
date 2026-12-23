@@ -89,7 +89,7 @@ impl GroupSessionService {
         expected: Option<jiff::Timestamp>,
         ctx: &UserContext,
     ) -> Result<()> {
-        if !(1..=MAX_CAPACITY).contains(&capacity) {
+        if !(1_i32..=MAX_CAPACITY).contains(&capacity) {
             return Err(Error::validation(format!(
                 "capacity must be between 1 and {MAX_CAPACITY}"
             )));
@@ -123,7 +123,7 @@ impl GroupSessionService {
                 "{booked} patients are booked: the capacity cannot be {capacity}"
             )));
         }
-        if old == 1 && capacity > 1 && booked > 0 {
+        if old == 1_i32 && capacity > 1_i32 && booked > 0 {
             return Err(Error::conflict(
                 "a patient is booked here alone: a one-to-one appointment cannot become a group session",
             ));

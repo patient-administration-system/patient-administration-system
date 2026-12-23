@@ -37,6 +37,10 @@ fn run_offset(run_id: &str) -> i64 {
     clippy::arithmetic_side_effects,
     reason = "RCA-EXC-2: `owners` is non-zero after the early return; with one owner `per_owner` is `total` and the extra is 0, and with two or more `per_owner` is at most half of `total`, so adding 1 fits"
 )]
+#[expect(
+    clippy::integer_division,
+    reason = "RCA-DIV-3: what is left over goes to the owners that get one more"
+)]
 fn cycle_owner_sizes(total: usize) -> Vec<usize> {
     let owners = total.min(CYCLE_OWNERS);
     if owners == 0 {

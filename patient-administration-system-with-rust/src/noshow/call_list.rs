@@ -82,7 +82,7 @@ impl NoShowService {
                 Ok(CallItem {
                     appointment_id: r.col::<Uuid>("appointment_id")?,
                     task_id: r.col::<Uuid>("task_id")?,
-                    probability_percent: show_percent.then(|| (p * 1000.0).round() / 10.0),
+                    probability_percent: show_percent.then(|| crate::arith::percent(p)),
                     starts_at: r.col::<Timestamp>("start_datetime")?,
                     sample_size: r.col::<i32>("sample_size")?,
                     factors: serde_json::from_value(r.col::<serde_json::Value>("factors")?)

@@ -36,12 +36,7 @@ pub fn validate_address(a: &Address) -> Result<()> {
 /// - All other systems pass without further checks.
 pub fn validate_contact_point(c: &ContactPoint) -> Result<()> {
     match c.system {
-        ContactPointSystem::Email =>
-        {
-            #[allow(
-                clippy::collapsible_match,
-                reason = "one arm per rule reads more plainly than a collapsed match"
-            )]
+        ContactPointSystem::Email => {
             if !c.value.contains('@') || !c.value.contains('.') {
                 return Err(Error::validation(format!("invalid email: {}", c.value)));
             }

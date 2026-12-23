@@ -502,7 +502,7 @@ pub async fn search_flags(
         )));
     }
     let all = crate::adjustments::AdjustmentService::new(state.db.clone())
-        .for_patient(patient, status != Some("active"), 201)
+        .for_patient(patient, status != Some("active"), 201_i32)
         .await
         .map_err(error_to_response)?;
     let flags: Vec<Value> = all

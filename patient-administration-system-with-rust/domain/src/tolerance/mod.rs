@@ -190,7 +190,7 @@ pub fn check(limits: Limits) -> Result<()> {
             "target, tolerance and limit must be numbers",
         ));
     }
-    if limits.tolerance < 0.0 {
+    if limits.tolerance < 0.0_f64 {
         return Err(Error::validation("the tolerance cannot be negative"));
     }
     if limits.escalate_beyond < limits.tolerance {
@@ -228,7 +228,7 @@ pub struct Measure {
 }
 
 pub fn rounded(v: f64) -> f64 {
-    (v * 1000.0).round() / 1000.0
+    crate::arith::round_to(v, 3)
 }
 
 pub fn share(part: i64, of: i64) -> Option<f64> {

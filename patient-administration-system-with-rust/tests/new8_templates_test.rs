@@ -429,6 +429,14 @@ async fn the_capacity_report_matches_a_worked_example() {
             .is_err()
     );
     assert!(capacity_report(&state.db, " ", from, to, 28).await.is_err());
+
+    // A window of less than a second still has figures that are numbers: nothing is divided by zero.
+    let blink = from + SignedDuration::from_millis(1);
+    let r = capacity_report(&state.db, &service, from, blink, 28)
+        .await
+        .unwrap();
+    assert_eq!((r.available_slots, r.available_per_week), (0, 0.0));
+    assert_eq!(r.gap_per_week, -2.2);
 }
 
 /// FND-11, FR-267: a session generated while the clinician is away is made closed, and opens if the absence is withdrawn.

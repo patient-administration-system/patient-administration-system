@@ -144,11 +144,15 @@ impl NoShowService {
     ///   clinics still in shadow over the same period. The stepped rollout makes the not-yet-live clinics the
     ///   comparison, so nobody is held back from support to make one. A difference that shows in the live
     ///   clinics and not in the others is the evidence the score raises attendance; a drift in both is not.
+    #[expect(
+        clippy::float_arithmetic,
+        reason = "RCA-FLT-2: the difference of two averages the database gave"
+    )]
     pub async fn evaluation(&self, days: i64, k: Option<i64>) -> Result<Evaluation> {
         let k = k.unwrap_or(0).max(AnalyticsService::minimum_k()?);
         let days = i32::try_from(in_range("days", days, 7, 1825)?)
             .map_err(|_| Error::validation("days must be from 7 to 1825"))?;
-        let r3 = |x: f64| (x * 1000.0).round() / 1000.0;
+        let r3 = |x: f64| crate::arith::round_to(x, 3);
         let rows = self
             .db
             .all(Stmt::new("SELECT floor(n.probability * 10)::int AS tenth, count(*)::bigint AS n, avg(n.probability)::float8 AS predicted, \
@@ -165,7 +169,7 @@ impl NoShowService {
                 let t: i32 = r.col("tenth")?;
                 Ok((
                     // A probability of exactly 1 falls in the tenth above 9 and is shown with the top tenth.
-                    vec![("tenth".to_string(), t.min(9).to_string())],
+                    vec![("tenth".to_string(), t.min(9_i32).to_string())],
                     r.col::<i64>("n")?,
                 ))
             })

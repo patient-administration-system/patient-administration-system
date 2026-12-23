@@ -364,7 +364,7 @@ fn parse_datetime_in(
             }
             let hours: i32 = tz_digits.get(0..2)?.parse().ok()?;
             let mins: i32 = tz_digits.get(2..4)?.parse().ok()?;
-            if hours > 23 || mins > 59 {
+            if hours > 23_i32 || mins > 59_i32 {
                 return None;
             }
             let secs = hours
@@ -377,7 +377,7 @@ fn parse_datetime_in(
     };
     // Tenths to ten-thousandths of a second may follow the seconds.
     let (s, nanos) = match s.split_once('.') {
-        None => (s, 0),
+        None => (s, 0_i32),
         Some((whole, part))
             if whole.len() == 14
                 && (1..=4).contains(&part.len())

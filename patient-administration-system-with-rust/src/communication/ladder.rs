@@ -188,7 +188,7 @@ impl LadderService {
             .collect()
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         reason = "one log row has this many columns; a struct would only rename them"
     )]

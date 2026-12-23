@@ -45,6 +45,10 @@ pub struct Limits {
 }
 
 /// How far `value` has drifted in the worse direction (never negative: better than target is `0`).
+#[expect(
+    clippy::float_arithmetic,
+    reason = "RCA-FLT-2: the distance between two shares or waits, both checked to be finite when a tolerance is set"
+)]
 pub fn adverse_drift(value: f64, target: f64, direction: Direction) -> f64 {
     match direction {
         Direction::HigherIsWorse => (value - target).max(0.0),

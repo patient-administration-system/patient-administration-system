@@ -25,9 +25,12 @@ use crate::api::fhir::resources::{
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
 )]
-#[allow(
-    dead_code,
-    reason = "only its #[utoipa::path] is used: one function documents one path"
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "only its #[utoipa::path] is used: one function documents one path"
+    )
 )]
 fn alias_api_patients_search_get() {}
 
@@ -43,9 +46,12 @@ fn alias_api_patients_search_get() {}
         (status = "5XX", description = "Server or upstream error; an RFC 9457 problem (`application/problem+json`)"),
     )
 )]
-#[allow(
-    dead_code,
-    reason = "only its #[utoipa::path] is used: one function documents one path"
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "only its #[utoipa::path] is used: one function documents one path"
+    )
 )]
 fn alias_api_practitioners_search_get() {}
 

@@ -148,7 +148,7 @@ impl Report {
 
 /// To three places; `None` when there is nothing to divide by (RCA-P-3).
 pub fn ratio(n: i64, of: i64) -> Option<f64> {
-    crate::arith::ratio(n, of).map(|r| (r * 1000.0).round() / 1000.0)
+    crate::arith::ratio(n, of).map(|r| crate::arith::round_to(r, 3))
 }
 
 /// Mean, median, 90th percentile (nearest rank) and maximum. All `None` for no values.
@@ -164,6 +164,10 @@ pub fn ratio(n: i64, of: i64) -> Option<f64> {
     clippy::cast_possible_wrap,
     reason = "RCA-CONV-4: `n` is the number of samples held in memory, far below 2^53 and i64::MAX, and the rank is a non-negative value at most n"
 )]
+#[expect(
+    clippy::float_arithmetic,
+    reason = "RCA-FLT-2: means and ranks of samples held in memory; the count is above zero after the early return"
+)]
 pub fn stats(mut v: Vec<f64>) -> Stats {
     if v.is_empty() {
         return Stats::default();
@@ -171,7 +175,7 @@ pub fn stats(mut v: Vec<f64>) -> Stats {
     v.sort_by(f64::total_cmp);
     let n = v.len();
     let at = |p: f64| v.get(((p * n as f64).ceil() as usize).max(1) - 1).copied();
-    let round = |x: f64| (x * 100.0).round() / 100.0;
+    let round = |x: f64| crate::arith::round_to(x, 2);
     Stats {
         n: n as i64,
         mean: Some(round(v.iter().fold(0.0, |total, x| total + x) / n as f64)),

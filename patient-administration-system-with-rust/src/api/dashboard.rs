@@ -222,7 +222,7 @@ async fn collect_breaches(state: &AppState) -> Breaches {
         let events = all_events.get(&p.id).map_or(&[][..], Vec::as_slice);
         let weeks = compute_active_weeks(events, now);
         // RCA-DECL-1: a negative threshold is read as none; `max(0)` leaves no other failure.
-        let threshold = u32::try_from(p.breach_weeks.max(0)).unwrap_or(0);
+        let threshold = u32::try_from(p.breach_weeks.max(0_i32)).unwrap_or(0);
         if breaches(events, now, threshold) {
             out.push(BreachRow {
                 target_service: p.target_service,
@@ -239,14 +239,14 @@ async fn collect_breaches(state: &AppState) -> Breaches {
 }
 
 async fn collect_unpublished(state: &AppState) -> usize {
-    OutboxRepository::fetch_unpublished(&state.db, 500)
+    OutboxRepository::fetch_unpublished(&state.db, 500_i32)
         .await
         .map(|v| v.len())
         .unwrap_or(0)
 }
 
 async fn collect_audit(state: &AppState) -> Vec<AuditRow> {
-    AuditLogRepository::list_recent(&state.db, 10)
+    AuditLogRepository::list_recent(&state.db, 10_i32)
         .await
         .unwrap_or_else(|e| {
             tracing::error!(error = %e, "dashboard: recent audit rows could not be read");

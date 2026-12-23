@@ -15,6 +15,10 @@ impl NoShowService {
         clippy::cast_precision_loss,
         reason = "RCA-CONV-4: the lead time is a span of seconds between two dates, under 6.4e11, far below 2^53"
     )]
+    #[expect(
+        clippy::float_arithmetic,
+        reason = "RCA-FLT-2: a lead time in seconds shown in days"
+    )]
     pub(super) async fn inputs_for(
         &self,
         appointment_id: Uuid,
@@ -117,7 +121,7 @@ impl NoShowService {
                 Ok(Shown {
                     appointment_id,
                     probability: p,
-                    probability_percent: show_percent.then(|| (p * 1000.0).round() / 10.0),
+                    probability_percent: show_percent.then(|| crate::arith::percent(p)),
                     band: if r.col::<bool>("listed")? {
                         Band::High
                     } else {

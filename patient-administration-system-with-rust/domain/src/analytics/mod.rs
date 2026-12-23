@@ -179,7 +179,7 @@ impl RefillReport {
 
 /// `n` of `of`, to three places; `None` when there is nothing to take a share of.
 pub fn rate(n: i64, of: i64) -> Option<f64> {
-    crate::arith::ratio(n, of).map(|r| (r * 1000.0).round() / 1000.0)
+    crate::arith::ratio(n, of).map(|r| crate::arith::round_to(r, 3))
 }
 
 /// Uppercase, no spaces: how postcodes are held in the lookup.

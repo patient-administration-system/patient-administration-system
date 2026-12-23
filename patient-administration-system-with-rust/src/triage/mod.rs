@@ -31,7 +31,7 @@ impl TriageService {
 
     /// Record an assessment for an emergency encounter that is not finished or cancelled. `assessed_at` is
     /// when the assessor decided, not later than `now`.
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         reason = "one field of an assessment per argument; a struct would only restate them"
     )]

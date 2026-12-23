@@ -66,7 +66,7 @@ pub fn backoff(failures: i32, retry_after_secs: Option<u64>) -> Duration {
     if let Some(secs) = retry_after_secs {
         return Duration::from_secs(secs).min(BACKOFF_CAP);
     }
-    let doublings = u32::try_from(failures.checked_sub(1).unwrap_or(0).max(0))
+    let doublings = u32::try_from(failures.checked_sub(1).unwrap_or(0_i32).max(0_i32))
         .unwrap_or(0)
         .min(16);
     // An overflow means the delay is past the cap, so it is the cap.

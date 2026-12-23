@@ -45,7 +45,7 @@ pub fn topic_url(topic: &str) -> Option<&'static str> {
 pub fn backoff_seconds(attempts: i32) -> i64 {
     const FIRST: i64 = 30;
     const CAP: i64 = 3_600;
-    let doublings = u32::try_from(attempts.checked_sub(1).unwrap_or(0)).unwrap_or(0);
+    let doublings = u32::try_from(attempts.checked_sub(1).unwrap_or(0_i32)).unwrap_or(0);
     2_i64
         .checked_pow(doublings)
         .and_then(|factor| FIRST.checked_mul(factor))

@@ -83,7 +83,7 @@ impl NoShowService {
             call_capacity: call_capacity()?,
             call_horizon_days: call_horizon_days()?,
             percentage_shown: percent_shown()?,
-            age_in_use: Weights::from_env()?.age.values().any(|v| *v != 0.0),
+            age_in_use: Weights::from_env()?.age.values().any(|v| *v != 0.0_f64),
         })
     }
 
@@ -127,7 +127,7 @@ impl NoShowService {
         }
         if approved
             && kind == ReviewKind::Fairness
-            && Weights::from_env()?.age.values().any(|v| *v != 0.0)
+            && Weights::from_env()?.age.values().any(|v| *v != 0.0_f64)
             && !notes
                 .to_lowercase()
                 .split(|c: char| !c.is_alphanumeric())

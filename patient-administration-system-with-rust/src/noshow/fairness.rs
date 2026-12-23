@@ -27,6 +27,10 @@ impl NoShowService {
         clippy::cast_precision_loss,
         reason = "RCA-CONV-4: every figure here counts appointments among at most AUDIT_APPOINTMENTS rows held in memory, and the lead time is a span of seconds under 6.4e11, all far below 2^53"
     )]
+    #[expect(
+        clippy::float_arithmetic,
+        reason = "RCA-FLT-2: means over groups that each hold at least one appointment, so no divisor is zero"
+    )]
     pub async fn fairness_audit_of(
         &self,
         days: i64,
@@ -93,14 +97,13 @@ impl NoShowService {
         ps.sort_by(|a, b| b.total_cmp(a));
         let cutoff = ps
             .get(ps.len().div_ceil(10).checked_sub(1).unwrap_or(0))
-            .copied()
-            .unwrap_or(1.0);
+            .copied();
         // Pass 2: accumulate by group.
         for (p, missed, key) in scored {
             for acc in [cells.entry(key).or_default(), &mut all] {
                 acc.n += 1;
                 acc.predicted += p;
-                acc.high += i64::from(p >= cutoff);
+                acc.high += i64::from(cutoff.is_some_and(|c| p >= c));
                 acc.missed += i64::from(missed);
             }
         }
@@ -117,7 +120,7 @@ impl NoShowService {
             })
             .collect();
         let shown = suppress(counts, k);
-        let r3 = |x: f64| (x * 1000.0).round() / 1000.0;
+        let r3 = |x: f64| crate::arith::round_to(x, 3);
         let out: Vec<FairnessCell> = shown
             .into_iter()
             .zip(cells.iter())
@@ -155,7 +158,7 @@ impl NoShowService {
             days,
             k,
             truncated: cut.truncated,
-            top_tenth_cutoff: r3(cutoff),
+            top_tenth_cutoff: cutoff.filter(|_| all.n >= k).map(r3),
             overall: (all.n >= k).then(|| FairnessOverall {
                 appointments: all.n,
                 mean_predicted: r3(all.predicted / all.n as f64),
@@ -231,8 +234,11 @@ pub struct FairnessAudit {
     /// `true` when the period held more appointments than one audit reads: the figures cover its newest
     /// 50,000 only, so ask for fewer days to see the older ones.
     pub truncated: bool,
-    pub top_tenth_cutoff: f64,
-    /// `null` when there were no appointments with an outcome in the period.
+    /// The score at which the top tenth begins. `null` when there are fewer than `k` appointments, as `overall` is: of a few
+    /// people it is one person's score.
+    #[schema(required = true)]
+    pub top_tenth_cutoff: Option<f64>,
+    /// `null` when there were fewer than `k` appointments with an outcome in the period.
     #[schema(required = true)]
     pub overall: Option<FairnessOverall>,
     pub cells: Vec<FairnessCell>,

@@ -190,7 +190,13 @@ pub fn channel_order(
     };
     let mut others: Vec<DeliveryChannel> = base.iter().copied().filter(|c| *c != used).collect();
     // Text first: it is read soonest.
-    others.sort_by_key(|c| if *c == DeliveryChannel::Sms { 0 } else { 1 });
+    others.sort_by_key(|c| {
+        if *c == DeliveryChannel::Sms {
+            0_i32
+        } else {
+            1_i32
+        }
+    });
     if base.contains(&used) {
         others.push(used);
     }

@@ -309,7 +309,7 @@ impl ExperimentService {
                         attended: Some(attended),
                         did_not_attend: Some(dna),
                         attendance_rate: crate::arith::ratio(attended, resolved)
-                            .map(|r| (r * 1000.0).round() / 1000.0),
+                            .map(|r| crate::arith::round_to(r, 3)),
                         suppressed: false,
                     },
                     None => ReadoutCell {

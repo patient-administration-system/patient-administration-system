@@ -45,6 +45,10 @@ pub fn minus(at: Timestamp, by: SignedDuration) -> crate::Result<Timestamp> {
 }
 
 /// The whole days in `d`, truncated towards zero (as `chrono::Duration::num_days` was).
+#[expect(
+    clippy::integer_division,
+    reason = "RCA-DIV-3: whole days are wanted, so the hours left over are dropped on purpose"
+)]
 pub fn whole_days(d: SignedDuration) -> i64 {
     d.as_hours() / 24
 }

@@ -120,10 +120,6 @@ impl AppointmentRepository {
 
     /// Appointments changed in `[since, before)` (TSC-6), deleted ones too (their `deleted_at` says so), oldest
     /// change first, ties by id; within `[from, to)` of their start when a window is given.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the two windows of one query and its page"
-    )]
     pub async fn list_changed<C: Conn>(
         conn: &C,
         window: crate::paging::Window,

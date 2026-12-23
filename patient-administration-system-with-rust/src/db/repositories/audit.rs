@@ -62,7 +62,7 @@ impl AuditLogRepository {
     }
 
     /// [`Self::log`] with the reason for the change as a short code, and the facts around it (CAP-6).
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         reason = "one audit row's columns; a struct would only rename them"
     )]

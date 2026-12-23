@@ -96,7 +96,7 @@ pub async fn list_active_pathways(db: &PgPool) -> axa::Result<Vec<PathwayRow>> {
             .unwrap_or(&[]);
         let weeks = compute_active_weeks_from_models(events, now);
         // RCA-DECL-1: a negative threshold is read as none; `max(0)` leaves no other failure.
-        let breach_weeks = u32::try_from(p.breach_weeks.max(0)).unwrap_or(0);
+        let breach_weeks = u32::try_from(p.breach_weeks.max(0_i32)).unwrap_or(0);
         let (family, given) = names
             .get(&p.person_id)
             .cloned()
@@ -160,6 +160,10 @@ fn active_seconds_from_models(events: &[EventRecord], now: Timestamp) -> i64 {
 }
 
 /// Completed weeks the clock has run. Mirrors `compute_active_weeks` from the PAS Axum lib.
+#[expect(
+    clippy::integer_division,
+    reason = "RCA-DIV-3: completed weeks are wanted, so the part of a week left over is dropped on purpose"
+)]
 fn compute_active_weeks_from_models(events: &[EventRecord], now: Timestamp) -> u32 {
     // Never negative; above u32::MAX weeks (not reachable inside the calendar) it reads as the largest count.
     u32::try_from(active_seconds_from_models(events, now) / SECONDS_PER_WEEK).unwrap_or(u32::MAX)
