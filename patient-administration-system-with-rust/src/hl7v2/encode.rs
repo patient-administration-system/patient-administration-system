@@ -497,7 +497,7 @@ fn address_xad(v: Option<&serde_json::Value>, today: jiff::civil::Date) -> Strin
 
 /// PID-13: the number to send, chosen as FR-250 chooses one for a message. An entry the record marks `old`, or
 /// outside its `period`, is never sent: the receiving system may call or text it, and it may now be a stranger's.
-/// An email address is not a telephone number. Among the rest the lower `rank` wins, then the order of the list.
+/// An email or web address, a fax and a pager are not a telephone number (FND-129). Among the rest the lower `rank` wins, then the order of the list.
 fn telecom_xtn(v: Option<&serde_json::Value>, today: jiff::civil::Date) -> String {
     let Some(v) = v else {
         return String::new();
@@ -507,9 +507,9 @@ fn telecom_xtn(v: Option<&serde_json::Value>, today: jiff::civil::Date) -> Strin
             .iter()
             .enumerate()
             .filter(|(_, t)| {
-                !t.get("system")
-                    .and_then(|s| s.as_str())
-                    .is_some_and(|s| s.trim().eq_ignore_ascii_case("email"))
+                t.get("system").and_then(|s| s.as_str()).is_none_or(|s| {
+                    matches!(s.trim().to_ascii_lowercase().as_str(), "" | "phone" | "sms")
+                })
             })
             .filter(|(_, t)| crate::communication::contact_points::usable(t, today))
             .filter_map(|(i, t)| {
@@ -1041,6 +1041,18 @@ mod tests {
             pick(json!([{ "system": "email", "value": "a@example.org" }])),
             ""
         );
+        // Nor is anything else that nobody can ring (FND-129).
+        for system in ["fax", "Fax", "pager", "url", "other"] {
+            let held = json!([
+                { "system": system, "value": "111", "rank": 1 },
+                { "system": "Phone", "value": "222", "rank": 2 }
+            ]);
+            assert_eq!(pick(held), "222", "{system}");
+        }
+        for system in ["sms", "", " phone "] {
+            assert_eq!(pick(json!([{ "system": system, "value": "111" }])), "111");
+        }
+        assert_eq!(pick(json!([{ "value": "111" }])), "111");
         // Rank before list order.
         assert_eq!(
             pick(json!([
