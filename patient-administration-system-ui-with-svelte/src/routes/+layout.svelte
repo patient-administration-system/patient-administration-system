@@ -34,7 +34,7 @@
       menu.querySelector("summary")?.focus();
     };
     menu.addEventListener("keydown", onKey);
-    return { destroy: () => menu.removeEventListener("keydown", onKey) };
+    return () => menu.removeEventListener("keydown", onKey);
   }
 
   // The server read the choice from the picker's cookie, so the picker starts where the first paint is.
@@ -50,7 +50,7 @@
       <a href={localeHref(item.href)}>{t(item.key)}</a>
     {/each}
   </nav>
-  <details class="languages" use:escapeCloses>
+  <details class="languages" {@attach escapeCloses}>
     <summary>{t("app.language")}</summary>
     <ul>
       {#each LOCALES as code (code)}

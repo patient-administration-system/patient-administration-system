@@ -340,6 +340,46 @@ mod tests {
     }
 
     #[test]
+    fn a_target_is_at_most_ten_years_and_a_subtype_code_is_short_and_plain() {
+        let with = |field: &str, value: serde_json::Value| {
+            let mut condition = serde_json::json!({"code": "a", "name": "A"});
+            condition
+                .as_object_mut()
+                .unwrap()
+                .insert(field.into(), value);
+            let doc = serde_json::json!({"name": "x", "title": "X", "conditions": [condition]});
+            Profile::from_json(&doc.to_string())
+        };
+        let target = |days: i64| with("target", serde_json::json!({"days": days, "source": "s"}));
+        let p = target(3650).unwrap();
+        assert_eq!(p.condition("a").unwrap().target_days(), Some(3650));
+        assert!(target(3651).is_err());
+
+        let subtype = |code: &str, name: &str| {
+            let codes = serde_json::json!([{"code": code, "name": name}]);
+            with(
+                "subtypes",
+                serde_json::json!({"scheme": "s", "title": "t", "source": "s", "codes": codes}),
+            )
+        };
+        let longest = "C50.9_abc-defghi";
+        assert_eq!(longest.len(), 16);
+        let p = subtype(longest, "One").unwrap();
+        let a = p.condition("a").unwrap();
+        assert_eq!(a.subtype_name(longest), Some("One"));
+        assert_eq!(a.subtype_name("C50"), None);
+        // Each fault on its own, so that no other check refuses it first.
+        for (code, name, why) in [
+            ("", "One", "no code"),
+            ("C50.9_abc-defghij", "One", "seventeen characters"),
+            ("C 50", "One", "a space"),
+            ("C50", "  ", "no name"),
+        ] {
+            assert!(subtype(code, name).is_err(), "{why}");
+        }
+    }
+
+    #[test]
     fn test_profile_file_loading_env_fallback_and_additional_validation() {
         let dir = std::env::temp_dir();
         let path = dir.join(format!("pas-profile-{}.json", uuid::Uuid::new_v4()));

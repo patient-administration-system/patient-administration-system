@@ -59,7 +59,7 @@
     </thead>
     <tbody>
       {#each data.status.readings as r (r.metric)}
-        {@const rag = ragOf(r.rag)}
+        {const rag = $derived(ragOf(r.rag))}
         <tr data-metric={r.metric}>
           <th scope="row">
             {t(`tol.metric.${r.metric}`)}
@@ -96,7 +96,7 @@
     </thead>
     <tbody>
       {#each list as r (r.scope_key + r.metric)}
-        {@const rag = ragOf(r.rag)}
+        {const rag = $derived(ragOf(r.rag))}
         <tr data-scope-key={r.scope_key} data-scoped-metric={r.metric}>
           <th scope="row">{r.scope_key}</th>
           <td>{t(`tol.metric.${r.metric}`)}</td>

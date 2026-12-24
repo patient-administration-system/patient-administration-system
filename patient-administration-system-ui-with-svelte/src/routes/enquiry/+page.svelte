@@ -21,7 +21,7 @@
 {#if data.invalid}
   <p role="alert">{t("history.invalid")}</p>
 {:else if data.enquiry}
-  {@const e = data.enquiry}
+  {const e = $derived(data.enquiry)}
   <h2>{t("enquiry.suspicions")}</h2>
   {#if e.suspected_conditions.length === 0}<p>{t("enquiry.none")}</p>{:else}
     <ul>

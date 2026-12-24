@@ -100,15 +100,11 @@ pub fn build_report(
     let mut past_target = Vec::new();
     let mut excluded = 0;
     for a in attendances {
-        let Some(cat) = a.category.as_deref() else {
-            excluded += 1;
-            continue;
-        };
-        let Some(i) = CATEGORIES.iter().position(|c| *c == cat) else {
-            excluded += 1;
-            continue;
-        };
-        let Some(row) = by_category.get_mut(i) else {
+        // None recorded, or not one of the five.
+        let Some(row) = by_category
+            .iter_mut()
+            .find(|row| Some(row.category) == a.category.as_deref())
+        else {
             excluded += 1;
             continue;
         };
@@ -124,7 +120,7 @@ pub fn build_report(
         if s.is_past() {
             past_target.push(PastTarget {
                 encounter_id: a.encounter_id,
-                category: cat.to_string(),
+                category: row.category.to_string(),
                 arrived_at: a.arrived_at,
                 first_contact_at: a.first_contact_at,
                 minutes: minutes_between(a.arrived_at, a.first_contact_at.unwrap_or(now)),

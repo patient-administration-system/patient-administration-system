@@ -45,7 +45,7 @@
   <ul class="times">
     {#each options as o (o.slot_id)}
       <li>
-        <form method="POST" action="?/rebook" use:enhance>
+        <form method="POST" action="?/rebook" {@attach enhance()}>
           <input type="hidden" name="slot_id" value={o.slot_id} />
           <button class="button" type="submit">{format(o.starts_at, optionsZone)}</button>
         </form>
@@ -60,7 +60,7 @@
 {:else if result === "needs_confirmation"}
   <h2>{t("link.sure.title")}</h2>
   <p>{t("link.sure.body")}</p>
-  <form method="POST" action="?/cancelSure" use:enhance>
+  <form method="POST" action="?/cancelSure" {@attach enhance()}>
     <fieldset>
       <legend>{t("link.why.title")}</legend>
       {#each REASONS as r (r)}
@@ -75,16 +75,16 @@
   {#if when}<p>{t("link.when", { when })}</p>{/if}
   <p>{t("link.question")}</p>
   <div class="actions">
-    <form method="POST" action="?/confirm" use:enhance>
+    <form method="POST" action="?/confirm" {@attach enhance()}>
       <button class="button" type="submit">{t("link.confirm")}</button>
     </form>
-    <form method="POST" action="?/reschedule" use:enhance>
+    <form method="POST" action="?/reschedule" {@attach enhance()}>
       <button class="button" type="submit">{t("link.reschedule")}</button>
     </form>
-    <form method="POST" action="?/cancel" use:enhance>
+    <form method="POST" action="?/cancel" {@attach enhance()}>
       <button class="button" type="submit">{t("link.cancel")}</button>
     </form>
-    <form method="POST" action="?/help" use:enhance>
+    <form method="POST" action="?/help" {@attach enhance()}>
       <button class="button" type="submit">{t("link.help")}</button>
     </form>
   </div>

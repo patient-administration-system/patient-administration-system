@@ -33,6 +33,7 @@ test-group = "database"
 inherits = "db"
 fail-fast = true
 
+# The domain and HL7 v2 crates have no database, so their tests run side by side.
 [[profile.mutation.overrides]]
-filter = "all()"
+filter = "package(patient-administration-system)"
 test-group = "database"

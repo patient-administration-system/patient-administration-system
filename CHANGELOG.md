@@ -14,6 +14,10 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **A reply is understood however its accents are sent** (FND-125, FR-45). Some keyboards send "â" as two characters. The word was then cut in two, so the patient was asked again instead of answered.
+- **Every rule of the domain crate is in the weekly mutation run** (QUAL-18). It took lists of files, and the no-show score was in none of them. The 29 mutants that survived the last unread files have a test each, or the code that could not change anything is gone.
+- **Svelte's deprecated `use:` and `{@const}` are gone from the UI** (DEP-12), `pnpm run check` fails on a warning, and a test now fails if a patient's reply or offer page loads again to answer a tap.
+
 ## 2026-12-23 - Release 0.54.0 (REL-7)
 
 - **Release 0.54.0 (REL-7):** server, domain and HL7 v2 crates `0.54.0`, migrations crate `0.6.0` (migrations 91 to 104). The fixes of the audit of 2026-12-22 ([`docs/audits/2026-12-22.md`](docs/audits/2026-12-22.md)). **Before upgrading,** read the notes marked "On upgrade", "When upgrading", "Breaking" and "Changed" below: migrations 91 and 102 look at the rows you have, some HL7 v2 messages that were accepted are now refused, and API clients should be generated again.

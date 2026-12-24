@@ -37,10 +37,10 @@
 {:else}
   {#if when}<p>{t("offer.body", { when })}</p>{/if}
   <div class="actions">
-    <form method="POST" action="?/accept" use:enhance>
+    <form method="POST" action="?/accept" {@attach enhance()}>
       <button class="button" type="submit">{t("offer.accept")}</button>
     </form>
-    <form method="POST" action="?/decline" use:enhance>
+    <form method="POST" action="?/decline" {@attach enhance()}>
       <button class="button" type="submit">{t("offer.decline")}</button>
     </form>
   </div>

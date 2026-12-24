@@ -209,6 +209,18 @@ test("the buttons work with scripts off, as a slow phone or a locked-down browse
   await context.close();
 });
 
+// DEP-12: with scripts on, a tap answers in the same page. The mark is on the window, so a page load loses it.
+test("with scripts on, a tap is answered without loading the page again", async ({ page, request }) => {
+  const t = token();
+  await page.goto(`/en-001/r/${t}`);
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => Object.assign(window, { samePage: true }));
+  await page.getByRole("button", { name: "Confirm that I am coming" }).click();
+  await expect(page.getByText("Your appointment is confirmed.")).toBeVisible();
+  expect(await page.evaluate(() => "samePage" in window), "the page was loaded again").toBe(true);
+  expect(await acts(request, t)).toEqual(["confirm"]);
+});
+
 test("a bare link gains a language prefix and still works", async ({ page }) => {
   const t = token();
   await page.goto(`/r/${t}`);

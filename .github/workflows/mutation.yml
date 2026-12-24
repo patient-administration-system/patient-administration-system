@@ -1,10 +1,9 @@
-# Weekly mutation testing where a surviving mutant would hurt (QUAL-18): the consent and quiet-hours rules,
-# the no-show score, the privacy-safe analytics, the support flags that may only add help (NFR-11), the RTT clock,
-# and the HL7 v2 acknowledgement and log redactor (HUB-1, HUB-5).
+# Weekly mutation testing where a surviving mutant would hurt (QUAL-18): every rule of the domain crate, and in the
+# server crate the consent, no-show, analytics, booking and identity services, the support flags that may only add help
+# (NFR-11), and the HL7 v2 acknowledgement and log redactor (HUB-1, HUB-5).
 # cargo-mutants changes the code one small way at a time and runs the tests that should notice; a mutant
 # that survives is a change to the rule that no test catches. The survivors are listed on the run page and
-# the full output is kept as an artefact. A survivor in consent, support, the RTT clock, the HL7 ACK or the log
-# redactor fails the job.
+# the full output is kept as an artefact. A survivor fails the job.
 name: Mutation
 
 on:
@@ -38,12 +37,6 @@ jobs:
             shard: "1/2"
             file: "**/communication/consent.rs"
             tests: "pilot7_consent_test cas10_letter_only_test tsc11_message_kinds_test"
-            must_be_clean: true
-          # Quiet hours and which channels a STOP covers: the pure half, in the domain crate since 2026-12-18.
-          - module: consent-rules
-            package: patient-administration-system-domain
-            file: "**/domain/src/communication/consent.rs"
-            tests: ""
             must_be_clean: true
           - module: support
             file: "**/support/mod.rs"
@@ -92,18 +85,6 @@ jobs:
             shard: "3/4"
             file: "**/analytics/*.rs"
             tests: "cap11_analytics_test cap11_feed_test pilot10_refill_test cas5_noshow_test cas7_experiments_test coverage_gaps_test coverage_wave4_db_test"
-            must_be_clean: true
-          # The rules moved to the domain crate on 2026-12-23 (QUAL-52): what the feed withholds and its bands, then the
-          # smaller rule modules in one job. Unit tests only. Clean on 2026-12-23.
-          - module: analytics-rules
-            package: patient-administration-system-domain
-            file: "**/domain/src/analytics/*.rs"
-            tests: ""
-            must_be_clean: true
-          - module: small-rules
-            package: patient-administration-system-domain
-            file: "**/domain/src/{absences,adjustments,arith,audit_export,clinic_templates,communication/bounces,contact,contact/merging,experiments,follow_up,follow_up_delay,models/mod,pifu,proposals,rebooking,receipts,reports,resources,retention,subscriptions,support,tolerance/mod,work_queue/views}.rs"
-            tests: ""
             must_be_clean: true
           # Booking a slot: free, owner not double-booked, group capacity, holds, waiting-list links. Clean on 2026-12-14.
           - module: booking
@@ -154,26 +135,58 @@ jobs:
             file: "**/identity/mod.rs"
             tests: "dtac9_identity_test coverage_wave4_db_test endpoint_smoke_test closed_pool_error_paths_test"
             must_be_clean: true
-          # The input checks every write goes through (names, lengths, control characters). Domain crate, unit
-          # tests only. Clean on 2026-12-14.
-          - module: validation
+          # The whole domain crate: every rule that needs no database, with its unit tests only. It is taken whole, not file
+          # by file, so a new rule is in it from the day it is written: the lists that were here had missed the no-show
+          # score (QUAL-18). About 1,540 mutants, so eight shards.
+          - module: domain
+            shard: "0/8"
             package: patient-administration-system-domain
-            file: "**/validation/*.rs"
+            file: "**/domain/src/**/*.rs"
             tests: ""
             must_be_clean: true
-          # The national identifier checks (the NHS number's modulus 11): a wrong answer here is a wrong patient.
-          # Domain crate and unit tests only, so it takes about a minute. Clean on 2026-12-14.
-          - module: identifiers
+          - module: domain
+            shard: "1/8"
             package: patient-administration-system-domain
-            file: "**/identifiers/*.rs"
+            file: "**/domain/src/**/*.rs"
             tests: ""
             must_be_clean: true
-          # Clean on 2026-11-18; kept clean. The RTT clock is in the domain crate, so it rebuilds in seconds.
-          - module: rtt-clock
+          - module: domain
+            shard: "2/8"
             package: patient-administration-system-domain
-            file: "**/models/rtt.rs"
+            file: "**/domain/src/**/*.rs"
             tests: ""
             must_be_clean: true
+          - module: domain
+            shard: "3/8"
+            package: patient-administration-system-domain
+            file: "**/domain/src/**/*.rs"
+            tests: ""
+            must_be_clean: true
+          - module: domain
+            shard: "4/8"
+            package: patient-administration-system-domain
+            file: "**/domain/src/**/*.rs"
+            tests: ""
+            must_be_clean: true
+          - module: domain
+            shard: "5/8"
+            package: patient-administration-system-domain
+            file: "**/domain/src/**/*.rs"
+            tests: ""
+            must_be_clean: true
+          - module: domain
+            shard: "6/8"
+            package: patient-administration-system-domain
+            file: "**/domain/src/**/*.rs"
+            tests: ""
+            must_be_clean: true
+          - module: domain
+            shard: "7/8"
+            package: patient-administration-system-domain
+            file: "**/domain/src/**/*.rs"
+            tests: ""
+            must_be_clean: true
+          # The HL7 v2 acknowledgement and the log redactor.
           - module: hl7-ack
             package: patient-administration-system-hl7v2
             file: "**/hl7v2/src/ack.rs"

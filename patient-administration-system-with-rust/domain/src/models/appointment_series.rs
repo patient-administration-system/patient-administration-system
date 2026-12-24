@@ -354,6 +354,32 @@ mod tests {
     }
 
     #[test]
+    fn a_weekly_series_with_an_empty_list_of_weekdays_repeats_on_its_own() {
+        let rule = RecurrenceRule {
+            frequency: Frequency::Weekly,
+            interval: 1,
+            by_weekday: Some(vec![]),
+            end: RecurrenceEnd::Count { count: 2 },
+        };
+        let out = compute_occurrences(&rule, dt(2026, 6, 1, 9), &TimeZone::UTC).unwrap();
+        assert_eq!(out, vec![dt(2026, 6, 1, 9), dt(2026, 6, 8, 9)]);
+    }
+
+    #[test]
+    fn a_series_of_exactly_the_most_visits_is_allowed() {
+        let rule = RecurrenceRule {
+            frequency: Frequency::Daily,
+            interval: 1,
+            by_weekday: None,
+            end: RecurrenceEnd::Count {
+                count: MAX_OCCURRENCES,
+            },
+        };
+        let out = compute_occurrences(&rule, dt(2026, 6, 1, 9), &TimeZone::UTC).unwrap();
+        assert_eq!(u32::try_from(out.len()).unwrap(), MAX_OCCURRENCES);
+    }
+
+    #[test]
     fn test_compute_occurrences_weekly_until_terminates() {
         let rule = RecurrenceRule {
             frequency: Frequency::Weekly,

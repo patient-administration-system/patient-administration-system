@@ -331,6 +331,22 @@ mod tests {
         assert_eq!(back.sent_at, g.sent_at);
     }
 
+    /// Rows and messages written before these fields existed are read as English and as sent by a person.
+    #[test]
+    fn a_template_with_no_locale_is_english_and_a_letter_with_no_trigger_is_manual() {
+        let without = |mut value: serde_json::Value, field: &str| {
+            assert!(value.as_object_mut().unwrap().remove(field).is_some());
+            value
+        };
+        let t = without(serde_json::to_value(sample_template()).unwrap(), "locale");
+        let t: LetterTemplate = serde_json::from_value(t).unwrap();
+        assert_eq!(t.locale, "en-001");
+        assert_eq!(sample_template().locale, "en-001");
+        let g = without(serde_json::to_value(sample_generated()).unwrap(), "trigger");
+        let g: GeneratedLetter = serde_json::from_value(g).unwrap();
+        assert_eq!(g.trigger, "manual");
+    }
+
     #[test]
     fn test_delivery_channel_serde_snake_case() {
         assert_eq!(

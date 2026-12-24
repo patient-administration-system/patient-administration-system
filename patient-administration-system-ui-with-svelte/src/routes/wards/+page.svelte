@@ -35,7 +35,7 @@
 {:else if data.invalid}
   <p role="alert">{t("history.invalid")}</p>
 {:else if data.overview}
-  {@const o = data.overview}
+  {const o = $derived(data.overview)}
   <p>{t("ward.summary", { occupied: o.occupancy.occupied, total: o.occupancy.total_beds })}</p>
   <table>
     <caption>{t("ward.caption")}</caption>

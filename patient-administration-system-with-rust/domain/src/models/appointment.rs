@@ -218,10 +218,8 @@ pub const EARLY_RELEASE_DAYS: i32 = 3;
 /// Whole days between `cancelled_at` and the start, never negative (cancelling after the start
 /// gives no notice).
 pub fn notice_days(cancelled_at: Timestamp, start: Timestamp) -> i32 {
-    let days = crate::time::whole_days(start.duration_since(cancelled_at));
-    if days < 0 {
-        return 0; // declared above: cancelling after the start gives no notice
-    }
+    // Declared above: cancelling after the start gives no notice.
+    let days = crate::time::whole_days(start.duration_since(cancelled_at)).max(0);
     // A notice too long for an i32 count of days is as early as the count can say.
     i32::try_from(days).unwrap_or(i32::MAX)
 }

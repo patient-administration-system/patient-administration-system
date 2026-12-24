@@ -5,6 +5,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- A text reply whose accents arrive as characters of their own ("a" and a circumflex for "â") is understood (FND-125, FR-45).
+
 ## [0.54.0] - 2026-12-23
 
 The fixes of the audit of 2026-12-22, each described in the [workspace changelog](https://github.com/patient-administration-system/patient-administration-system/blob/main/CHANGELOG.md). In short:

@@ -423,8 +423,9 @@ impl Run {
             encounter("planned", "outpatient"),
             encounter("in_progress", "emergency"),
         );
+        // A minute ago: the database's clock may be a little ahead of this one's, and nobody is seen before they arrive.
         for (id, status, class) in [a, b] {
-            self.sql("INSERT INTO encounters (id, person_id, class, status, period_start, created_at, updated_at) VALUES ($1, $2, $3, $4, now(), now(), now())",
+            self.sql("INSERT INTO encounters (id, person_id, class, status, period_start, created_at, updated_at) VALUES ($1, $2, $3, $4, now() - interval '1 minute', now(), now())",
                 vec![id.into(), person.into(), class.into(), status.into()]).await;
         }
         self.step(

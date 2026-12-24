@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Svelte's deprecated `use:` actions and `{@const}` tags are attachments and declaration tags (DEP-12). `pnpm run check` fails on a warning.
+
 ### Added
 - Schema.org `SoftwareApplication` JSON-LD in `<head>` of every HTML page matching the page locale and all eight SPDX licence URLs (`FR-261`, `src/lib/server/schema-org.ts`).
 

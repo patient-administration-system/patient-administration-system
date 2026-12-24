@@ -66,6 +66,31 @@ test("it reads in Welsh and Arabic, is not cached, leaks nothing onward and is n
   expect(await page.locator('meta[name="robots"]').getAttribute("content")).toBe("noindex");
 });
 
+// DEP-12: as on the reply page. With scripts off the form still posts, so nothing else would notice.
+test("an offer is answered without loading the page again, and with scripts off", async ({
+  page,
+  request,
+  browser,
+  baseURL,
+}) => {
+  const t = token();
+  await page.goto(`/en-001/o/${t}`);
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => Object.assign(window, { samePage: true }));
+  await page.getByRole("button", { name: "No, thank you" }).click();
+  await expect(page.getByText("Thank you for letting us know.")).toBeVisible();
+  expect(await page.evaluate(() => "samePage" in window), "the page was loaded again").toBe(true);
+
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const plain = await context.newPage();
+  const t2 = token();
+  await plain.goto(`/en-001/o/${t2}`);
+  await plain.getByRole("button", { name: "Yes, I will take it" }).click();
+  await expect(plain.getByText(/Your appointment is on .*5 November 2026/)).toBeVisible();
+  expect(await acts(request, t2)).toEqual(["offer-accept"]);
+  await context.close();
+});
+
 test("a bad address is just not valid", async ({ page }) => {
   await page.goto(`/en-001/o/not-a-token`);
   await expect(page.getByText(/not valid/)).toBeVisible();

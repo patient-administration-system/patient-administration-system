@@ -172,6 +172,14 @@ mod tests {
     }
 
     #[test]
+    fn a_consent_is_active_on_the_day_it_is_granted() {
+        let day = date(2026, 5, 20);
+        let c = Consent::new(Uuid::new_v4(), ConsentType::DataSharing, day);
+        assert!(c.is_active(day));
+        assert!(!c.is_active(day.yesterday().unwrap()));
+    }
+
+    #[test]
     fn test_is_active_false_when_granted_date_in_future() {
         let c = Consent::new(
             Uuid::new_v4(),

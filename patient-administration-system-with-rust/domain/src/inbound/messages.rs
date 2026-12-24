@@ -524,6 +524,18 @@ mod tests {
         assert!(ask(Lang::Cy, &whens).starts_with("Pa apwyntiad?"));
     }
 
+    /// The caller cannot see a screen, so what each prompt says is all they have to go on.
+    #[test]
+    fn a_voice_prompt_says_what_happened_in_the_callers_language() {
+        assert!(ivr_retry(Lang::En).contains("not one of the choices"));
+        assert!(ivr_retry(Lang::Cy).contains("dewisiadau"));
+        assert!(ivr_kept(Lang::En).contains("has not been changed"));
+        assert!(ivr_kept(Lang::Cy).contains("apwyntiad"));
+        // Cancelling gives the slot away, and the question says so before the patient answers.
+        assert!(are_you_sure(Lang::En).contains("someone else may be given the slot"));
+        assert!(are_you_sure(Lang::Cy).contains("gall rhywun arall gael y slot"));
+    }
+
     #[test]
     fn test_bilingual_joins_both_languages_and_codes_are_stable() {
         let b = bilingual(Kind::Stop);

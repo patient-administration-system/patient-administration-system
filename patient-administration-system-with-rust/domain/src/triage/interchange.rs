@@ -185,6 +185,15 @@ mod tests {
             json!({"valueCodeableConcept": {"coding": [{"system": "urn:x", "code": "urgent"}]}});
         assert_eq!(category_of_observation(&o), None);
 
+        // Another system sends the standard concept without the PAS's own code beside it.
+        let mut standard_only = to_observation(&assessment("very_urgent"), Uuid::new_v4());
+        let codings = standard_only["valueCodeableConcept"]["coding"]
+            .as_array_mut()
+            .unwrap();
+        codings.retain(|c| c["system"] != CATEGORY_SYSTEM);
+        assert_eq!(codings.len(), 1);
+        assert_eq!(category_of_observation(&standard_only), Some("very_urgent"));
+
         // Falls back to the local category system when standard coding is absent, and omits optional fields cleanly.
         let pas_only = json!({"valueCodeableConcept": {"coding": [{"system": CATEGORY_SYSTEM, "code": "urgent"}]}});
         assert_eq!(category_of_observation(&pas_only), Some("urgent"));

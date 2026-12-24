@@ -140,6 +140,13 @@ mod tests {
             lead_from_hours(Some("48")).unwrap(),
             SignedDuration::from_hours(48)
         );
+        // Thirty days is the most, and one hour the least.
+        for hours in [1, 720] {
+            assert_eq!(
+                lead_from_hours(Some(&hours.to_string())).unwrap(),
+                SignedDuration::from_hours(hours)
+            );
+        }
         assert!(lead_from_hours(Some("0")).is_err());
         assert!(lead_from_hours(Some("721")).is_err());
         assert!(lead_from_hours(Some("abc")).is_err());

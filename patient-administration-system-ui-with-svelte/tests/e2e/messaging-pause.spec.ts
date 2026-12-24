@@ -13,6 +13,9 @@ test("an administrator pauses and resumes every outgoing message", async ({ page
   await expect(section.getByRole("heading", { name: "Outgoing messages" })).toBeVisible();
   await expect(section.getByText("Messages to patients are going out as normal.")).toBeVisible();
 
+  // Text typed before the page's scripts have started can be lost, and then the browser refuses the empty field itself.
+  await page.waitForLoadState("networkidle");
+
   // No reason, no pause: the browser stops it first, and the server too when the field is only spaces.
   const reason = section.getByLabel("Why are you pausing them? This is kept in the audit log.");
   await reason.fill("   ");

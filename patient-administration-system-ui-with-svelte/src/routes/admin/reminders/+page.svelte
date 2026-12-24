@@ -32,13 +32,13 @@
     {#if data.pause.reason}
       <p>{t("admin.pause.reason")}: {data.pause.reason}</p>
     {/if}
-    <form method="POST" action="?/resume" use:enhance>
+    <form method="POST" action="?/resume" {@attach enhance()}>
       <p>{t("admin.pause.resumeNote")}</p>
       <p><button class="button" type="submit">{t("admin.pause.resume")}</button></p>
     </form>
   {:else}
     <p>{t("admin.pause.running")}</p>
-    <form method="POST" action="?/pause" use:enhance>
+    <form method="POST" action="?/pause" {@attach enhance()}>
       <label for="pause-reason">{t("admin.pause.reasonLabel")}</label>
       <textarea id="pause-reason" name="reason" required maxlength="500"
         >{form && "reason" in form ? (form.reason ?? "") : ""}</textarea
