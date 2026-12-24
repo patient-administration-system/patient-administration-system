@@ -14,6 +14,9 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+## 2026-12-24 - Release 0.55.0 (REL-8)
+
+- **Release 0.55.0 (REL-8):** server, domain and HL7 v2 crates `0.55.0`. The migrations crate stays at `0.6.0`: there is no new migration. **Before upgrading,** read the notes marked "When upgrading" below, first of all if another system sends bookings, patients or staff over HL7 v2.
 - **A reply is understood however its accents are sent** (FND-125, FR-45). Some keyboards send "â" as two characters. The word was then cut in two, so the patient was asked again instead of answered.
 - **A visit sent with a length of 0 no longer takes no time** (FND-126, FR-265). An HL7 v2 booking or move with 0 in SCH-9 was not seen to overlap another visit, and freed the clinician's slot. 0 now means that the length is not stated: a new visit takes 30 minutes and a moved one keeps its own. **When upgrading:** visits already stored with no length are not changed.
 - **A visit's length is read in the unit its sender uses** (FND-127, FR-265). An hour sent as HL7 v2 writes it (`1` and `h^hour^ISO+`) was read as one minute, seconds were read as minutes, and `45.0` became 30 minutes. With no length in the message, the end in SCH-11 is used. **When upgrading:** check visits that came from a system that sends lengths in hours, seconds or decimals: those already stored are not changed.

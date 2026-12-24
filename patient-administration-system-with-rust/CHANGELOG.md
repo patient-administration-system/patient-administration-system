@@ -5,6 +5,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-24
+
+### Upgrade notes
+- No new migration. Values that earlier versions stored wrongly from HL7 v2 messages are not changed: telephone numbers and names that hold `^` or `&` (person-service), staff ids that hold `^` (worker-service; correct them before the next staff file) and the length of visits sent in hours, seconds or decimals.
+
 ### Fixed
 - A text reply whose accents arrive as characters of their own ("a" and a circumflex for "â") is understood (FND-125, FR-45).
 - An `SIU^S12` or `S13` with a length of 0 (SCH-9) is read as one with no length, not as a visit that takes no time (FND-126, FR-265).

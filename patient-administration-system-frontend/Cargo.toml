@@ -32,7 +32,7 @@ sqlx = { version = "0.9", default-features = false, features = ["postgres", "der
 migration = { path = "../patient-administration-system-with-rust/migrations", version = "0.6.0", package = "patient-administration-system-migrations" }
 
 # The PAS's own rules for which of a person's numbers and addresses is in use (FR-250, FND-98).
-patient-administration-system-domain = { path = "../patient-administration-system-with-rust/domain", version = "0.54.0" }
+patient-administration-system-domain = { path = "../patient-administration-system-with-rust/domain", version = "0.55.0" }
 
 # Serialization.
 serde = { version = "1.0", features = ["derive"] }
