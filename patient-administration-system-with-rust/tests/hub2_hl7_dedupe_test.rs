@@ -261,3 +261,40 @@ async fn parse_changes_nothing_so_it_is_never_recorded() {
     post(&w, "/api/hl7/v2/parse", &a01(&w, &id)).await;
     assert_eq!(key_state(&w, &id).await, None);
 }
+
+/// Keys are kept for `PAS_HL7_DEDUPE_DAYS`, which is 7 when it is not set, and then removed.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_key_is_kept_for_a_week_and_then_removed() {
+    use patient_administration_system::db::row::RowExt;
+    use patient_administration_system::hl7v2::dedupe;
+    let w = world().await;
+    for days in [6, 8] {
+        w.s.db
+            .run(Stmt::new(
+                "INSERT INTO hl7_inbound_messages (sending_app, sending_facility, control_id_sha256, state, received_at) \
+                 VALUES ($1, 'F', $2, 'done', now() - make_interval(days => $3::int))",
+                [
+                    w.sender.clone().into(),
+                    format!("{days:064}").into(),
+                    i64::from(days).into(),
+                ],
+            ))
+            .await
+            .unwrap();
+    }
+    // Tests of other files may run at the same time, and leave old keys or remove ours first.
+    let removed = dedupe::purge(&w.s.db).await.unwrap();
+    let left =
+        w.s.db
+            .all(Stmt::new(
+                "SELECT control_id_sha256 AS k FROM hl7_inbound_messages WHERE sending_app = $1",
+                [w.sender.clone().into()],
+            ))
+            .await
+            .unwrap();
+    assert_eq!(left.len(), 1);
+    assert!(left[0].col::<String>("k").unwrap().ends_with('6'));
+    assert!(removed >= 1);
+    assert_eq!(dedupe::purge(&w.s.db).await.unwrap(), 0);
+}

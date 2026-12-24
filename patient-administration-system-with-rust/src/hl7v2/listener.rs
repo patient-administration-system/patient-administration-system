@@ -257,6 +257,12 @@ impl MllpServer {
     }
 }
 
+/// How much of a too-long message is read and dropped after its refusal, so that the sender reads the refusal.
+const MAX_DRAIN_BYTES: usize = 8 * 1024 * 1024;
+
+/// The longest answer of ours that is sent. A batch is answered with a line for each of its messages.
+const MAX_ANSWER_BYTES: usize = 4 * 1024 * 1024;
+
 /// Read frames from one connection until it closes, goes idle for `idle`, or sends something that is not
 /// MLLP; for each frame, dispatch and write the ACK back as a fresh MLLP frame. An oversize frame is answered
 /// with an AE and the connection closed, as the stream cannot be read past it.
@@ -299,7 +305,7 @@ where
                 use tokio::io::{AsyncReadExt, AsyncWriteExt};
                 let _ = wr.shutdown().await;
                 let mut sink = [0u8; 8192];
-                let mut left: usize = 8 * 1024 * 1024;
+                let mut left = MAX_DRAIN_BYTES;
                 let _ = tokio::time::timeout(idle, async {
                     while left > 0 {
                         match rd.read(&mut sink).await {
@@ -364,7 +370,7 @@ async fn dispatch_frame(router: &Router, frame: &[u8]) -> String {
     if !status.is_success() {
         return internal(&format!("unexpected HTTP status {}", status.as_u16()));
     }
-    let bytes = match axum::body::to_bytes(resp.into_body(), 4 * 1024 * 1024).await {
+    let bytes = match axum::body::to_bytes(resp.into_body(), MAX_ANSWER_BYTES).await {
         Ok(b) => b,
         Err(e) => return internal(&format!("read response: {e}")),
     };
@@ -818,6 +824,75 @@ mod tests {
         assert!(ack_aa.contains("MSA|AA|MSG1"), "{ack_aa}");
         let garbage_ack = dispatch_frame(&ok_router, b"NOT_AN_HL7_MESSAGE").await;
         assert!(garbage_ack.contains("MSA|AE|"), "{garbage_ack}");
+    }
+
+    #[test]
+    fn the_sizes_are_what_they_are_said_to_be() {
+        assert_eq!(mllp::MAX_FRAME_BYTES, 1_048_576);
+        assert_eq!(MAX_ANSWER_BYTES, 4_194_304);
+        assert_eq!(MAX_DRAIN_BYTES, 8_388_608);
+    }
+
+    /// The rest of a message that is too long is read, up to a limit, so that closing does not lose the refusal.
+    #[tokio::test]
+    async fn the_rest_of_a_message_that_is_too_long_is_dropped_up_to_a_limit() {
+        use tokio::io::AsyncWriteExt;
+        let (client, server) = tokio::io::duplex(64 * 1024);
+        let h = tokio::spawn(handle_connection(
+            server,
+            axum::Router::new(),
+            Duration::from_secs(20),
+        ));
+        let (mut rd, mut wr) = tokio::io::split(client);
+        wr.write_all(&[mllp::SB]).await.unwrap();
+        let block = vec![b'X'; mllp::MAX_FRAME_BYTES];
+        // The message up to its limit, and then as much again as is dropped.
+        for n in 0..9 {
+            wr.write_all(&block)
+                .await
+                .unwrap_or_else(|e| panic!("closed after {n} MiB: {e}"));
+        }
+        // No more than that: this is not a place to send bytes to for ever.
+        assert!(wr.write_all(&block).await.is_err());
+        h.await.unwrap().unwrap();
+        let ack = mllp::read_frame(&mut rd).await.unwrap().unwrap();
+        assert!(String::from_utf8_lossy(&ack).contains("message too large"));
+    }
+
+    #[tokio::test]
+    async fn the_answer_to_a_batch_or_a_file_of_batches_is_passed_on() {
+        for start in ["BHS|", "FHS|", "MSH|"] {
+            let answer = format!("{start}^~\\&|PAS\r");
+            let said = answer.clone();
+            let router = axum::Router::new().route(
+                "/api/hl7/v2/batch",
+                axum::routing::post(|| async move { said }),
+            );
+            let batch = b"BHS|^~\\&|EMR|WARDS|PAS|HOSP\rBTS|0\r";
+            assert_eq!(dispatch_frame(&router, batch).await, answer);
+        }
+    }
+
+    #[test]
+    fn the_settings_are_read_from_the_environment() {
+        let _lock = crate::config::TEST_ENV_LOCK.blocking_lock();
+        // SAFETY: the lock is held, so no other test reads or writes the environment.
+        let put = |k: &str, v: Option<&str>| unsafe {
+            match v {
+                Some(v) => std::env::set_var(k, v),
+                None => std::env::remove_var(k),
+            }
+        };
+        put("PAS_HL7_IDLE_SECONDS", Some("7"));
+        put("PAS_HL7_MAX_CONNECTIONS", Some("3"));
+        let read = MllpOptions::from_env();
+        put("PAS_HL7_IDLE_SECONDS", None);
+        put("PAS_HL7_MAX_CONNECTIONS", None);
+        let read = read.unwrap();
+        assert_eq!(
+            (read.idle, read.max_connections),
+            (Duration::from_secs(7), 3)
+        );
     }
 
     #[tokio::test]

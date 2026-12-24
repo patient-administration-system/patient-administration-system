@@ -25,7 +25,7 @@ pub const CR: u8 = 0x0D;
 
 /// Cap on frame payload size to keep a misbehaving sender from exhausting
 /// memory. 1 MiB is far above any realistic ADT message.
-const MAX_FRAME_BYTES: usize = 1024 * 1024;
+pub(crate) const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
 /// What [`read_frame_checked`] read.
 #[derive(Debug, PartialEq, Eq)]
