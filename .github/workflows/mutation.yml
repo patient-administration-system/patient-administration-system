@@ -1,6 +1,6 @@
 # Weekly mutation testing where a surviving mutant would hurt (QUAL-18): every rule of the domain crate, and in the
 # server crate the consent, no-show, analytics, booking and identity services, the support flags that may only add help
-# (NFR-11), and the HL7 v2 acknowledgement and log redactor (HUB-1, HUB-5).
+# (NFR-11), and all that reads, sends and answers HL7 v2.
 # cargo-mutants changes the code one small way at a time and runs the tests that should notice; a mutant
 # that survives is a change to the rule that no test catches. The survivors are listed on the run page and
 # the full output is kept as an artefact. A survivor fails the job.
@@ -183,6 +183,64 @@ jobs:
             file: "**/hl7v2/person_update.rs"
             tests: "hub_hl7_changes_test"
             must_be_clean: true
+          # The rest of the server's HL7 v2 (FND-126 to FND-128 were here): what a message is read as, what is sent, the
+          # connection, and the endpoints. Not yet run on GitHub, so survivors are listed and do not fail the job.
+          - module: hl7-read
+            shard: "0/4"
+            file: "**/hl7v2/pid_translation.rs"
+            tests: "hub_hl7_changes_test hub_hl7_dft_test hub_hl7_schedule_master_test hub7_hl7_golden_test fnd7_moves_test fnd3_beds_test fnd2_local_time_test coverage_99_db_test coverage_wave4_db_test"
+          - module: hl7-read
+            shard: "1/4"
+            file: "**/hl7v2/pid_translation.rs"
+            tests: "hub_hl7_changes_test hub_hl7_dft_test hub_hl7_schedule_master_test hub7_hl7_golden_test fnd7_moves_test fnd3_beds_test fnd2_local_time_test coverage_99_db_test coverage_wave4_db_test"
+          - module: hl7-read
+            shard: "2/4"
+            file: "**/hl7v2/pid_translation.rs"
+            tests: "hub_hl7_changes_test hub_hl7_dft_test hub_hl7_schedule_master_test hub7_hl7_golden_test fnd7_moves_test fnd3_beds_test fnd2_local_time_test coverage_99_db_test coverage_wave4_db_test"
+          - module: hl7-read
+            shard: "3/4"
+            file: "**/hl7v2/pid_translation.rs"
+            tests: "hub_hl7_changes_test hub_hl7_dft_test hub_hl7_schedule_master_test hub7_hl7_golden_test fnd7_moves_test fnd3_beds_test fnd2_local_time_test coverage_99_db_test coverage_wave4_db_test"
+          - module: hl7-send
+            shard: "0/3"
+            file: "**/hl7v2/encode.rs"
+            tests: "hub7_hl7_golden_test hub_hl7_publisher_test new5_interpreter_test cap7_follow_up_test"
+          - module: hl7-send
+            shard: "1/3"
+            file: "**/hl7v2/encode.rs"
+            tests: "hub7_hl7_golden_test hub_hl7_publisher_test new5_interpreter_test cap7_follow_up_test"
+          - module: hl7-send
+            shard: "2/3"
+            file: "**/hl7v2/encode.rs"
+            tests: "hub7_hl7_golden_test hub_hl7_publisher_test new5_interpreter_test cap7_follow_up_test"
+          - module: hl7-wire
+            shard: "0/3"
+            file: "**/src/hl7v2/{charset,dedupe,listener,mllp,routing}.rs"
+            tests: "fnd27_character_sets_test hub2_hl7_dedupe_test hub3_mllp_listener_test dev4_hl7_message_type_test hub_hl7_publisher_test"
+          - module: hl7-wire
+            shard: "1/3"
+            file: "**/src/hl7v2/{charset,dedupe,listener,mllp,routing}.rs"
+            tests: "fnd27_character_sets_test hub2_hl7_dedupe_test hub3_mllp_listener_test dev4_hl7_message_type_test hub_hl7_publisher_test"
+          - module: hl7-wire
+            shard: "2/3"
+            file: "**/src/hl7v2/{charset,dedupe,listener,mllp,routing}.rs"
+            tests: "fnd27_character_sets_test hub2_hl7_dedupe_test hub3_mllp_listener_test dev4_hl7_message_type_test hub_hl7_publisher_test"
+          - module: hl7-endpoints
+            shard: "0/4"
+            file: "**/handlers_hl7v2/*.rs"
+            tests: "hub_hl7_changes_test hub_hl7_dft_test hub_hl7_schedule_master_test hub2_hl7_dedupe_test dev4_hl7_message_type_test fnd1_stay_events_test fnd3_beds_test fnd7_moves_test fnd12_lost_updates_test fnd28_audit_or_nothing_test fnd69_refusals_test adt_movement_refusals_test coverage_99_db_test coverage_wave4_db_test"
+          - module: hl7-endpoints
+            shard: "1/4"
+            file: "**/handlers_hl7v2/*.rs"
+            tests: "hub_hl7_changes_test hub_hl7_dft_test hub_hl7_schedule_master_test hub2_hl7_dedupe_test dev4_hl7_message_type_test fnd1_stay_events_test fnd3_beds_test fnd7_moves_test fnd12_lost_updates_test fnd28_audit_or_nothing_test fnd69_refusals_test adt_movement_refusals_test coverage_99_db_test coverage_wave4_db_test"
+          - module: hl7-endpoints
+            shard: "2/4"
+            file: "**/handlers_hl7v2/*.rs"
+            tests: "hub_hl7_changes_test hub_hl7_dft_test hub_hl7_schedule_master_test hub2_hl7_dedupe_test dev4_hl7_message_type_test fnd1_stay_events_test fnd3_beds_test fnd7_moves_test fnd12_lost_updates_test fnd28_audit_or_nothing_test fnd69_refusals_test adt_movement_refusals_test coverage_99_db_test coverage_wave4_db_test"
+          - module: hl7-endpoints
+            shard: "3/4"
+            file: "**/handlers_hl7v2/*.rs"
+            tests: "hub_hl7_changes_test hub_hl7_dft_test hub_hl7_schedule_master_test hub2_hl7_dedupe_test dev4_hl7_message_type_test fnd1_stay_events_test fnd3_beds_test fnd7_moves_test fnd12_lost_updates_test fnd28_audit_or_nothing_test fnd69_refusals_test adt_movement_refusals_test coverage_99_db_test coverage_wave4_db_test"
           # Identity proofing (DTAC-9): who may be treated as the proofed patient. Clean on 2026-12-14.
           - module: identity
             file: "**/identity/mod.rs"
