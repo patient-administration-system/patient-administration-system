@@ -1222,11 +1222,17 @@ async fn an_unreachable_key_service_fails_closed_and_the_refresh_keeps_trying() 
 
 #[tokio::test]
 async fn the_refresh_picks_up_keys_the_service_publishes_later() {
-    let doc = keys_json(1, KID);
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let published = Arc::new(AtomicBool::new(false));
+    let seen = published.clone();
     let served = Router::new().route(
         "/keys",
         get(move || {
-            let doc = doc.clone();
+            let doc = if seen.load(Ordering::SeqCst) {
+                keys_json(1, KID)
+            } else {
+                r#"{"keys":[]}"#.to_string()
+            };
             async move { ([("content-type", "application/json")], doc) }
         }),
     );
@@ -1247,16 +1253,19 @@ async fn the_refresh_picks_up_keys_the_service_publishes_later() {
         auth.clone(),
         std::time::Duration::from_millis(20),
     );
-    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
-    let (st, _) = call(
-        &app(auth),
-        "GET",
-        "/api/echo",
-        Some(&Tok::default().mint()),
-        &[],
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK);
+    let app = app(auth);
+    let token = Tok::default().mint();
+    let (st, _) = call(&app, "GET", "/api/echo", Some(&token), &[]).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED, "no key is published yet");
+    published.store(true, Ordering::SeqCst);
+    for _ in 0..250 {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        let (st, _) = call(&app, "GET", "/api/echo", Some(&token), &[]).await;
+        if st == StatusCode::OK {
+            return;
+        }
+    }
+    panic!("the published key was never picked up");
 }
 
 #[test]
