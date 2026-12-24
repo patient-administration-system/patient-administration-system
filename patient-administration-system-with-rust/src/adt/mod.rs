@@ -77,6 +77,18 @@ impl AdtService {
         Ok(())
     }
 
+    /// When something happened (FR-281): the time `said` by the system that tells us, when it can be right. One still
+    /// to come, or before `after`, which it must follow, cannot be, and the time it is recorded is used.
+    pub(super) fn happened_at(
+        said: Option<jiff::Timestamp>,
+        after: Option<jiff::Timestamp>,
+    ) -> jiff::Timestamp {
+        let now = jiff::Timestamp::now();
+        // RCA-DECL-1: with no time that can be right, it happens now.
+        said.filter(|t| *t <= now && after.is_none_or(|a| *t >= a))
+            .unwrap_or(now)
+    }
+
     /// The payload of an event about a stay in a bed. All of them name the same patient, so the outbox delivers one
     /// stay's events in order (NFR-32), and all name the encounter, which the HL7 v2 publisher needs. `bed_id` is where
     /// the patient is after the event, or was last when it ends the stay.

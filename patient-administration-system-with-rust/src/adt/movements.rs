@@ -21,6 +21,18 @@ impl AdtService {
             .await
     }
 
+    /// [`Self::transfer`] when another system says when it was (FR-281). `transferred_at` is the time used.
+    pub async fn transfer_at(
+        &self,
+        admission_id: Uuid,
+        new_bed_id: Uuid,
+        at: Option<jiff::Timestamp>,
+        ctx: &UserContext,
+    ) -> Result<Transfer> {
+        self.move_to_bed(admission_id, new_bed_id, None, at, ctx)
+            .await
+    }
+
     /// [`Self::transfer`] for a caller that read the admission (OFH-1): `expected` is the `updated_at` it saw.
     /// The admission's row is locked first; a different version is refused with `412`, changing nothing.
     /// Every successful movement moves the admission's `updated_at`.
@@ -29,6 +41,18 @@ impl AdtService {
         admission_id: Uuid,
         new_bed_id: Uuid,
         expected: Option<jiff::Timestamp>,
+        ctx: &UserContext,
+    ) -> Result<Transfer> {
+        self.move_to_bed(admission_id, new_bed_id, expected, None, ctx)
+            .await
+    }
+
+    async fn move_to_bed(
+        &self,
+        admission_id: Uuid,
+        new_bed_id: Uuid,
+        expected: Option<jiff::Timestamp>,
+        at: Option<jiff::Timestamp>,
         ctx: &UserContext,
     ) -> Result<Transfer> {
         let ctx_clone = ctx.clone();
@@ -59,14 +83,20 @@ impl AdtService {
                     }
 
                     // Release the old assignment and free the old bed.
-                    AdmissionRepository::release_bed_assignment(txn, active_ba.id).await?;
+                    let enc = Self::encounter_of(txn, &adm).await?;
+                    let left =
+                        AdmissionRepository::last_left(txn, enc.person_id, new_bed_id).await?;
+                    let at = Self::happened_at(at, left.max(Some(active_ba.assigned_at)));
+                    AdmissionRepository::release_bed_assignment_at(txn, active_ba.id, at).await?;
                     Self::vacate_bed(txn, old_bed_id, &ctx_clone).await?;
                     BedRepository::update_status(txn, new_bed_id, BedStatus::Occupied).await?;
 
                     // New assignment + transfer record.
-                    let new_ba = BedAssignment::new(adm.encounter_id, new_bed_id);
+                    let mut new_ba = BedAssignment::new(adm.encounter_id, new_bed_id);
+                    new_ba.assigned_at = at;
                     let _ = AdmissionRepository::create_bed_assignment(txn, &new_ba).await?;
-                    let t = Transfer::new(admission_id, old_bed_id, new_bed_id);
+                    let mut t = Transfer::new(admission_id, old_bed_id, new_bed_id);
+                    t.transferred_at = at;
                     let t = AdmissionRepository::create_transfer(txn, &t).await?;
 
                     AuditLogRepository::log(
@@ -79,7 +109,6 @@ impl AdtService {
                         &ctx_clone,
                     )
                     .await?;
-                    let enc = Self::encounter_of(txn, &adm).await?;
                     let mut payload = Self::stay_event(&enc, admission_id, Some(new_bed_id));
                     json_set(&mut payload, "from_bed_id", serde_json::json!(old_bed_id));
                     json_set(&mut payload, "to_bed_id", serde_json::json!(new_bed_id));

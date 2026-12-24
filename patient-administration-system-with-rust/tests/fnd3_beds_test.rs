@@ -632,3 +632,152 @@ async fn a_transfer_message_for_someone_not_admitted_is_refused() {
     assert!(!ack.contains("Lovelace"), "{ack}");
     assert_eq!(bed(&s, p.bed).await.status, BedStatus::Available);
 }
+
+/// An ADT message with the time of its event (EVN-6) and the start and end of the stay (PV1-44 and PV1-45).
+async fn adt(s: &AppState, event: &str, mrn: &str, at: &str, times: [&str; 3]) -> String {
+    let path = match event {
+        "A01" => "admit",
+        "A02" => "transfer",
+        "A03" => "discharge",
+        _ => "register",
+    };
+    let [happened, start, end] = times;
+    let gap = "|".repeat(41);
+    let body = format!(
+        "MSH|^~\\&|EMR|WARDS|PAS|HOSP|20261116120000||ADT^{event}|{}|P|2.5\r\
+         EVN|{event}|20261116120000||||{happened}\r\
+         PID|1||{mrn}^^^HOSP^MR||Lovelace^Ada||19900115|F\rPV1|1|I|{at}{gap}{start}|{end}\r",
+        Uuid::new_v4().simple()
+    );
+    let r = router(s.clone())
+        .oneshot(
+            Request::post(format!("/api/hl7/v2/{path}"))
+                .header("content-type", "application/hl7-v2")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    String::from_utf8(to_bytes(r.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap()
+}
+
+/// FND-130, FR-281: messages that waited, say while the network was down, say when things happened.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_stay_told_late_has_the_times_it_happened_at() {
+    let s = state().await;
+    let code = || Uuid::new_v4().simple().to_string();
+    let (c1, c2) = (code(), code());
+    let (b1, b2) = (place(&s.db, &c1).await.bed, place(&s.db, &c2).await.bed);
+    let (at1, at2) = (format!("^^{c1}"), format!("^^{c2}"));
+    let mrn = format!("M{}", code());
+    let now = jiff::Timestamp::now();
+    let ago = |hours: i64| {
+        let t = now - jiff::SignedDuration::from_hours(hours);
+        jiff::Timestamp::from_second(t.as_second()).unwrap()
+    };
+    let text = |t: jiff::Timestamp| t.strftime("%Y%m%d%H%M%S+0000").to_string();
+    let taken = |ack: &str| {
+        assert!(ack.contains("MSA|AA"), "{ack}");
+        assert!(!ack.contains("time=received"), "{ack}");
+    };
+
+    taken(&adt(&s, "A01", &mrn, &at1, [&text(ago(40)), &text(ago(50)), ""]).await);
+    // The start of the stay comes with a transfer too, and is not when the patient moved.
+    taken(&adt(&s, "A02", &mrn, &at2, [&text(ago(30)), &text(ago(50)), ""]).await);
+    taken(&adt(&s, "A03", &mrn, &at2, ["", &text(ago(50)), &text(ago(20))]).await);
+    let rows = s
+        .db
+        .all(Stmt::new(
+            "SELECT ba.bed_id, ba.assigned_at, ba.released_at, e.period_start, e.period_end, e.person_id, \
+                    a.admitted_at, d.discharged_at, t.transferred_at \
+             FROM bed_assignments ba JOIN encounters e ON e.id = ba.encounter_id \
+             JOIN admissions a ON a.encounter_id = e.id JOIN discharges d ON d.admission_id = a.id \
+             JOIN transfers t ON t.admission_id = a.id WHERE ba.bed_id = ANY($1) ORDER BY ba.assigned_at",
+            [vec![b1, b2].into()],
+        ))
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    for (row, bed, from, to) in [(&rows[0], b1, 50, 30), (&rows[1], b2, 30, 20)] {
+        assert_eq!(row.col::<Uuid>("bed_id").unwrap(), bed);
+        for (column, hours) in [
+            ("assigned_at", from),
+            ("released_at", to),
+            ("period_start", 50),
+            ("admitted_at", 50),
+            ("transferred_at", 30),
+            ("discharged_at", 20),
+            ("period_end", 20),
+        ] {
+            let t: Option<jiff::Timestamp> = row.col(column).unwrap();
+            assert_eq!(t, Some(ago(hours)), "{column}");
+        }
+    }
+    let person: Uuid = rows[0].col("person_id").unwrap();
+
+    // Times that cannot be right: the events are recorded, as now, and the acknowledgement says so.
+    let c3 = code();
+    place(&s.db, &c3).await;
+    let c4 = code();
+    place(&s.db, &c4).await;
+    for (event, code, times) in [
+        // Before the patient left their last bed.
+        ("A01", &c3, ["".to_string(), text(ago(21)), String::new()]),
+        // Before they came to the bed they are in.
+        ("A02", &c4, [text(ago(1)), String::new(), String::new()]),
+        // Still to come.
+        ("A03", &c4, [String::new(), String::new(), text(ago(-2))]),
+    ] {
+        let [a, b, c] = &times;
+        let ack = adt(&s, event, &mrn, &format!("^^{code}"), [a, b, c]).await;
+        assert!(
+            ack.contains("MSA|AA") && ack.contains("time=received"),
+            "{event} {ack}"
+        );
+    }
+    let row = s
+        .db
+        .one(Stmt::new(
+            "SELECT count(*) AS n FROM bed_assignments ba JOIN encounters e ON e.id = ba.encounter_id \
+             WHERE e.person_id = $1 AND ba.assigned_at >= $2 AND ba.released_at >= ba.assigned_at \
+               AND ba.released_at <= now() + interval '5 minutes'",
+            [person.into(), now.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.col::<i64>("n").unwrap(), 2);
+
+    // A bed is not somebody's before the last patient left it.
+    BedRepository::update_status(&s.db, b2, BedStatus::Available)
+        .await
+        .unwrap();
+    let other = format!("M{}", code());
+    let ack = adt(&s, "A01", &other, &at2, ["", &text(ago(25)), ""]).await;
+    assert!(ack.contains("time=received"), "{ack}");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_visit_registered_late_began_when_the_patient_came() {
+    let s = state().await;
+    let began = async |start: &str| {
+        let mrn = format!("M{}", Uuid::new_v4().simple());
+        let ack = adt(&s, "A04", &mrn, "", ["", start, ""]).await;
+        assert!(ack.contains("MSA|AA"), "{ack}");
+        let at = ack.find("encounter=").unwrap() + 10;
+        let id = Uuid::parse_str(&ack[at..at + 36]).unwrap();
+        let e = EncounterRepository::find_by_id(&s.db, id)
+            .await
+            .unwrap()
+            .unwrap();
+        (e.period_start, ack.contains("time=received"))
+    };
+    let before = jiff::Timestamp::now();
+    let came = "2026-12-01T09:00:00Z".parse::<jiff::Timestamp>().unwrap();
+    assert_eq!(began("202612010900+0000").await, (came, false));
+    let (start, said) = began("20990101120000+0000").await;
+    assert!(said && start >= before - jiff::SignedDuration::from_secs(1));
+    assert!(!began("").await.1);
+}

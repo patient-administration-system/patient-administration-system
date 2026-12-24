@@ -151,6 +151,16 @@ impl AdtService {
         self.discharge_if_unchanged(admission_id, None, ctx).await
     }
 
+    /// [`Self::discharge`] when another system says when it was (FR-281). `discharged_at` is the time used.
+    pub async fn discharge_at(
+        &self,
+        admission_id: Uuid,
+        at: Option<jiff::Timestamp>,
+        ctx: &UserContext,
+    ) -> Result<Discharge> {
+        self.end_stay(admission_id, None, at, ctx).await
+    }
+
     /// [`Self::discharge`] for a caller that read the admission (OFH-1): `expected` is the `updated_at` it saw.
     /// The admission's row is locked first; a different version is refused with `412`, changing nothing.
     /// Every successful movement moves the admission's `updated_at`.
@@ -158,6 +168,16 @@ impl AdtService {
         &self,
         admission_id: Uuid,
         expected: Option<jiff::Timestamp>,
+        ctx: &UserContext,
+    ) -> Result<Discharge> {
+        self.end_stay(admission_id, expected, None, ctx).await
+    }
+
+    async fn end_stay(
+        &self,
+        admission_id: Uuid,
+        expected: Option<jiff::Timestamp>,
+        at: Option<jiff::Timestamp>,
         ctx: &UserContext,
     ) -> Result<Discharge> {
         let ctx_clone = ctx.clone();
@@ -178,24 +198,26 @@ impl AdtService {
                     .await?;
 
                     // The bed they leave from; the last one they had if they have none now.
-                    let last_bed_id =
-                        AdmissionRepository::find_latest_bed_assignment_for_encounter(
-                            txn,
-                            adm.encounter_id,
-                        )
-                        .await?
-                        .map(|ba| ba.bed_id);
+                    let last = AdmissionRepository::find_latest_bed_assignment_for_encounter(
+                        txn,
+                        adm.encounter_id,
+                    )
+                    .await?;
+                    let last_bed_id = last.as_ref().map(|ba| ba.bed_id);
+                    let in_bed = last.map(|ba| ba.released_at.unwrap_or(ba.assigned_at));
+                    let at = Self::happened_at(at, in_bed.max(Some(adm.admitted_at)));
 
                     // Release the active bed assignment (if any) and free
                     // the bed.
                     if let Some(ba) =
                         AdmissionRepository::find_active_by_encounter(txn, adm.encounter_id).await?
                     {
-                        AdmissionRepository::release_bed_assignment(txn, ba.id).await?;
+                        AdmissionRepository::release_bed_assignment_at(txn, ba.id, at).await?;
                         Self::vacate_bed(txn, ba.bed_id, &ctx_clone).await?;
                     }
 
-                    let d = Discharge::new(admission_id);
+                    let mut d = Discharge::new(admission_id);
+                    d.discharged_at = at;
                     let d = AdmissionRepository::create_discharge(txn, &d).await?;
                     EncounterRepository::set_period_end(
                         txn,

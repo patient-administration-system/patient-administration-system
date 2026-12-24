@@ -162,6 +162,35 @@ impl AdmissionRepository {
 
     /// Mark the given bed_assignment as released (sets `released_at`).
     pub async fn release_bed_assignment<C: Conn>(conn: &C, id: Uuid) -> Result<BedAssignment> {
+        Self::release_bed_assignment_at(conn, id, jiff::Timestamp::now()).await
+    }
+
+    /// When `person` last left a bed, or anyone last left `bed`: a stay in it cannot have begun before that (FR-281).
+    pub async fn last_left<C: Conn>(
+        conn: &C,
+        person: Uuid,
+        bed: Uuid,
+    ) -> Result<Option<jiff::Timestamp>> {
+        use crate::db::row::RowExt;
+        match conn
+            .one(Stmt::new(
+                "SELECT max(ba.released_at) AS at FROM bed_assignments ba \
+                 JOIN encounters e ON e.id = ba.encounter_id WHERE ba.bed_id = $1 OR e.person_id = $2",
+                [bed.into(), person.into()],
+            ))
+            .await?
+        {
+            Some(row) => row.col("at"),
+            None => Ok(None),
+        }
+    }
+
+    /// [`Self::release_bed_assignment`] for a patient who left at `at`.
+    pub async fn release_bed_assignment_at<C: Conn>(
+        conn: &C,
+        id: Uuid,
+        at: jiff::Timestamp,
+    ) -> Result<BedAssignment> {
         let m = conn
             .one_as::<bed_assignment::Model>(Stmt::new(
                 "SELECT * FROM bed_assignments WHERE id = $1 LIMIT 1",
@@ -171,7 +200,7 @@ impl AdmissionRepository {
             .ok_or_else(|| Error::not_found(format!("bed_assignment {id}")))?;
         let now = jiff::Timestamp::now();
         let mut am = m.patch();
-        am.set("released_at", Some(now));
+        am.set("released_at", Some(at));
         am.set("updated_at", now);
         let updated = am.update(conn).await?;
         bed_assignment_from_model(updated)

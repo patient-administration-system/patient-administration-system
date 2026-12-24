@@ -142,9 +142,9 @@ For interop with legacy clinical systems, v0.3 added a pipe-delimited HL7 v2 sur
 | POST   | `/api/hl7/v2/patient`          | Create a Patient from the PID; respond with `ACK^...`.                  |
 | POST   | `/api/hl7/v2/update`           | ADT^A08: merge demographics from PID into the existing patient row. (*v0.4*) |
 | POST   | `/api/hl7/v2/update-person`    | ADT^A31: the same change as A08. |
-| POST   | `/api/hl7/v2/admit`            | ADT^A01: create Patient from PID, admit to bed identified by PV1-3.3.   |
-| POST   | `/api/hl7/v2/transfer`         | ADT^A02: find open admission by MRN (PID-3.1), transfer to PV1-3.3 bed. |
-| POST   | `/api/hl7/v2/discharge`        | ADT^A03: find open admission by MRN and discharge.                      |
+| POST   | `/api/hl7/v2/admit`            | ADT^A01: create Patient from PID, admit to bed identified by PV1-3.3, at PV1-44, else EVN-6, else now (FR-281). |
+| POST   | `/api/hl7/v2/transfer`         | ADT^A02: find open admission by MRN (PID-3.1), transfer to PV1-3.3 bed, at EVN-6, else now. |
+| POST   | `/api/hl7/v2/discharge`        | ADT^A03: find open admission by MRN and discharge, at PV1-45, else EVN-6, else now. |
 | POST   | `/api/hl7/v2/cancel-admit`     | ADT^A11: cancel the currently-open admission — bed → Cleaning, encounter → Cancelled. (*v0.4*) |
 | POST   | `/api/hl7/v2/cancel-discharge` | ADT^A13: reinstate the most-recently-discharged admission to its original bed. (*v0.4*) |
 | POST   | `/api/hl7/v2/merge`            | ADT^A40: merge source patient identified by MRG-1.1 MRN into survivor identified by PID. (*v0.18*) |

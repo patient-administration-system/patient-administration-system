@@ -402,6 +402,56 @@ pub fn parse_hl7_datetime(raw: &str) -> Option<jiff::Timestamp> {
     parse_datetime_in(raw, || crate::inbound::messages::timezone().ok())
 }
 
+/// What a message says about when its event happened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EventTime {
+    /// The time, when it can be read.
+    pub at: Option<jiff::Timestamp>,
+    /// Whether the message gives one at all.
+    pub sent: bool,
+}
+
+impl EventTime {
+    /// Said after the first id in the acknowledgement of an event recorded as `used`, when that is not the time sent. It
+    /// is short, because MSA-3 is cut at 80 characters.
+    pub fn note(self, used: jiff::Timestamp) -> &'static str {
+        // The database keeps a time a little less exactly.
+        let same = |at: jiff::Timestamp| used.duration_since(at).unsigned_abs().as_secs() == 0;
+        if self.sent && !self.at.is_some_and(same) {
+            " time=received"
+        } else {
+            ""
+        }
+    }
+}
+
+/// When the event of an ADT message happened (FR-281): the visit's own time, in the PV1 field given (44 for the start of a
+/// stay, 45 for its end), or else EVN-6. EVN-2 is when it was typed in, which may be days later, so it is not read. A
+/// date with no time does not say when.
+pub fn event_time(message: &crate::hl7v2::Message, visit_field: Option<usize>) -> EventTime {
+    let field = |segment: &str, n: usize| {
+        message
+            .segment(segment)
+            .map(|s| said(&s.component_text(n, 1)))
+            .filter(|t| !t.is_empty())
+    };
+    let Some(text) = visit_field
+        .and_then(|n| field("PV1", n))
+        .or_else(|| field("EVN", 6))
+    else {
+        return EventTime {
+            at: None,
+            sent: false,
+        };
+    };
+    let whole = crate::entry_time::is_now(&text)
+        || text.chars().take_while(char::is_ascii_digit).count() >= 12;
+    EventTime {
+        at: parse_hl7_datetime(&text).filter(|_| whole),
+        sent: true,
+    }
+}
+
 /// [`parse_hl7_datetime`] with the zone of a time that has no offset.
 fn parse_datetime_in(
     raw: &str,
@@ -1080,6 +1130,72 @@ mod tests {
             &["1", "", "", "", "", "CG", "X", "Scan", "", "", "25.00&^UP"],
         );
         assert!(parse_ft1(&bare).is_err(), "no currency is not guessed");
+    }
+
+    /// FND-130, FR-281.
+    #[test]
+    fn the_time_of_an_event_is_the_visits_or_the_events_and_never_when_it_was_typed_in() {
+        let at = |s: &str| Some(s.parse::<jiff::Timestamp>().unwrap());
+        let read = |evn: &str, start: &str, end: &str, field| {
+            let gap = "|".repeat(41);
+            let m = crate::hl7v2::parse_message(&format!(
+                "MSH|^~\\&|S|F|R|F|20261117||ADT^A03|X|P|2.5\rEVN|A03|20261201120000+0000||||{evn}\rPV1|1|I|{gap}{start}|{end}\r"
+            ))
+            .unwrap();
+            event_time(&m, field)
+        };
+        let (nine, ten, eleven) = (
+            "202612010900+0000",
+            "20261201100000+0000",
+            "202612011100+0000",
+        );
+        for (evn, start, end, field, want) in [
+            (eleven, nine, ten, Some(44), at("2026-12-01T09:00:00Z")),
+            (eleven, nine, ten, Some(45), at("2026-12-01T10:00:00Z")),
+            (eleven, nine, "", Some(45), at("2026-12-01T11:00:00Z")),
+            (eleven, nine, "\"\"", Some(45), at("2026-12-01T11:00:00Z")),
+            (eleven, nine, ten, None, at("2026-12-01T11:00:00Z")),
+            // A date does not say when, and nor does what cannot be read. EVN-6 is not taken in its place.
+            (eleven, "20261201", ten, Some(44), None),
+            (eleven, "yesterday", ten, Some(44), None),
+        ] {
+            let got = read(evn, start, end, field);
+            assert_eq!(
+                got,
+                EventTime {
+                    at: want,
+                    sent: true
+                },
+                "{evn} {start} {end}"
+            );
+        }
+        let nothing = read("", "", "", Some(44));
+        assert_eq!(
+            nothing,
+            EventTime {
+                at: None,
+                sent: false
+            }
+        );
+
+        let now = jiff::Timestamp::now();
+        let day = jiff::SignedDuration::from_hours(24);
+        assert_eq!(nothing.note(now), "");
+        let said = EventTime {
+            at: Some(now),
+            sent: true,
+        };
+        assert_eq!(said.note(now), "");
+        assert!(said.note(now - day).contains("time=received"));
+        assert!(
+            EventTime {
+                at: None,
+                sent: true
+            }
+            .note(now)
+            .contains("time=received")
+        );
+        assert!(read("NOW", "", "", None).at.is_some());
     }
 
     /// FND-127: the unit is a code, so an hour sent as HL7 writes it was read as one minute, and seconds as minutes.

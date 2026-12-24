@@ -48,8 +48,8 @@ use crate::hl7v2::parser::parse_message;
 use crate::hl7v2::person_match::{self, MessageId};
 use crate::hl7v2::person_update;
 use crate::hl7v2::pid_translation::{
-    birth_date_of, extract_bed_location_from_pv1, parse_ft1, parse_mfe_loc, parse_mfe_stf,
-    parse_sch, pid_to_person_create, pv1_class_or_outpatient,
+    birth_date_of, event_time, extract_bed_location_from_pv1, parse_ft1, parse_mfe_loc,
+    parse_mfe_stf, parse_sch, pid_to_person_create, pv1_class_or_outpatient,
 };
 use crate::models::appointment::{Appointment, AppointmentStatus, CancellationReason};
 use crate::models::billing::{Account, Charge};

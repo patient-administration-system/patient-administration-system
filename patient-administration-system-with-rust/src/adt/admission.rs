@@ -24,11 +24,22 @@ impl AdtService {
         bed_id: Uuid,
         ctx: &UserContext,
     ) -> Result<AdmissionResult> {
+        self.admit_at(person_id, bed_id, None, ctx).await
+    }
+
+    /// [`Self::admit`] when another system says when it was (FR-281). `admitted_at` in the answer is the time used.
+    pub async fn admit_at(
+        &self,
+        person_id: Uuid,
+        bed_id: Uuid,
+        at: Option<jiff::Timestamp>,
+        ctx: &UserContext,
+    ) -> Result<AdmissionResult> {
         let ctx = ctx.clone();
         let res = self
             .db
             .in_txn::<_, AdmissionResult>(|txn| {
-                Box::pin(async move { Self::admit_tx(txn, person_id, bed_id, &ctx).await })
+                Box::pin(async move { Self::admit_tx(txn, person_id, bed_id, at, &ctx).await })
             })
             .await?;
         self.publish_admitted(&res).await;
@@ -41,6 +52,7 @@ impl AdtService {
         txn: &crate::db::sql::Txn,
         person_id: Uuid,
         bed_id: Uuid,
+        at: Option<jiff::Timestamp>,
         ctx: &UserContext,
     ) -> Result<AdmissionResult> {
         Self::hold_unadmitted_patient(txn, person_id).await?;
@@ -54,8 +66,12 @@ impl AdtService {
             )));
         }
 
+        let left = AdmissionRepository::last_left(txn, person_id, bed_id).await?;
+        let at = Self::happened_at(at, left);
+
         // Create encounter and advance status to InProgress.
         let mut enc = Encounter::new(person_id, EncounterClass::Inpatient);
+        enc.period_start = at;
         enc.status = enc.status.try_transition_to(EncounterStatus::Arrived)?;
         enc.status = enc.status.try_transition_to(EncounterStatus::InProgress)?;
         let enc = EncounterRepository::create(txn, &enc).await?;
@@ -64,11 +80,13 @@ impl AdtService {
         BedRepository::update_status(txn, bed_id, BedStatus::Occupied).await?;
 
         // Insert the active bed assignment.
-        let ba = BedAssignment::new(enc.id, bed_id);
+        let mut ba = BedAssignment::new(enc.id, bed_id);
+        ba.assigned_at = at;
         let ba = AdmissionRepository::create_bed_assignment(txn, &ba).await?;
 
         // Insert the admission record.
-        let adm = Admission::new(enc.id, bed_id);
+        let mut adm = Admission::new(enc.id, bed_id);
+        adm.admitted_at = at;
         let adm = AdmissionRepository::create(txn, &adm).await?;
 
         // Audit + outbox in the same transaction.

@@ -93,12 +93,15 @@ pub async fn admit(
         Ok(r) => r,
         Err(e) => return ae(&h.inbound, &client_text(&e)),
     };
-    match state.adt.admit(person_id, bed.id, &audit).await {
+    let when = event_time(&msg, Some(44));
+    match state.adt.admit_at(person_id, bed.id, when.at, &audit).await {
         Ok(result) => aa(
             &h.inbound,
             Some(&format!(
-                "admitted person={person_id} bed={} admission={}",
-                bed.id, result.admission.id
+                "admitted person={person_id}{} bed={} admission={}",
+                when.note(result.admission.admitted_at),
+                bed.id,
+                result.admission.id
             )),
         ),
         Err(e) => ae(&h.inbound, &client_text(&e)),
@@ -160,12 +163,20 @@ pub async fn transfer(
         }
         Err(e) => return ae(&h.inbound, &client_text(&e)),
     };
-    match state.adt.transfer(admission.id, bed.id, &audit).await {
-        Ok(_) => aa(
+    // PV1-44 of a transfer is when the stay began.
+    let when = event_time(&msg, None);
+    match state
+        .adt
+        .transfer_at(admission.id, bed.id, when.at, &audit)
+        .await
+    {
+        Ok(t) => aa(
             &h.inbound,
             Some(&format!(
-                "transferred person={person_id} admission={} to bed={}",
-                admission.id, bed.id
+                "transferred person={person_id}{} admission={} to bed={}",
+                when.note(t.transferred_at),
+                admission.id,
+                bed.id
             )),
         ),
         Err(e) => ae(&h.inbound, &client_text(&e)),
@@ -219,11 +230,13 @@ pub async fn discharge(
         }
         Err(e) => return ae(&h.inbound, &client_text(&e)),
     };
-    match state.adt.discharge(admission.id, &audit).await {
-        Ok(_) => aa(
+    let when = event_time(&msg, Some(45));
+    match state.adt.discharge_at(admission.id, when.at, &audit).await {
+        Ok(d) => aa(
             &h.inbound,
             Some(&format!(
-                "discharged person={person_id} admission={}",
+                "discharged person={person_id}{} admission={}",
+                when.note(d.discharged_at),
                 admission.id
             )),
         ),
@@ -264,6 +277,10 @@ pub async fn register(
     // Build an Encounter directly in `Arrived` status (no bed allocated).
     let mut enc = Encounter::new(r.person_id, class);
     enc.status = EncounterStatus::Arrived;
+    let when = event_time(&r.message, Some(44));
+    if let Some(at) = when.at.filter(|at| *at <= enc.period_start) {
+        enc.period_start = at;
+    }
     let enc_clone = enc.clone();
     let audit_clone = r.audit.clone();
     let res = state
@@ -300,8 +317,11 @@ pub async fn register(
         Ok(e) => aa(
             &r.inbound,
             Some(&format!(
-                "registered encounter={} person={} class={}",
-                e.id, r.person_id, class_str
+                "registered encounter={}{} person={} class={}",
+                e.id,
+                when.note(e.period_start),
+                r.person_id,
+                class_str
             )),
         ),
         Err(e) => ae(&r.inbound, &e.client_message()),

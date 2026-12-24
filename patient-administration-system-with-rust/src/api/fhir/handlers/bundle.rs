@@ -299,7 +299,7 @@ async fn save(txn: &Txn, plan: &Plan, ctx: &UserContext) -> Result<(String, Afte
             ))
         }
         Plan::Encounter { person_id, bed_id } => {
-            let admitted = AdtService::admit_tx(txn, *person_id, *bed_id, ctx).await?;
+            let admitted = AdtService::admit_tx(txn, *person_id, *bed_id, None, ctx).await?;
             Ok((
                 format!("Encounter/{}", admitted.encounter.id),
                 After::Admitted(Box::new(admitted)),
