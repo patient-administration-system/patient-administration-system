@@ -153,7 +153,7 @@ For interop with legacy clinical systems, v0.3 added a pipe-delimited HL7 v2 sur
 | POST   | `/api/hl7/v2/mfn-location`     | MFN^M05: master file notification for the bed roster. One or more MFE+LOC pairs per message; LOC-1 is `PL`-typed (LOC-1.1 = parent room code, LOC-1.3 = bed code), LOC-2 = bed name. `MAD` / `MUP` / `MDL` semantics mirror MFN^M02. `MDL` flips the bed to `OutOfService` via the same operator-bypass used for ADT^A13. Atomic per message. (*v0.26*) |
 | POST   | `/api/hl7/v2/schedule-book`        | SIU^S12: book appointment from SCH + PID (start in SCH-11, duration in SCH-9 and SCH-10, else to the end in SCH-11; 30 minutes when the message says neither). AA carries the assigned filler uuid in MSA-3. (*v0.16*) |
 | POST   | `/api/hl7/v2/schedule-reschedule`  | SIU^S13: change the time of an appointment identified by SCH-2. Runs an overlap-excluding check so the row's own current window doesn't flag itself. 409 + AE on terminal status or sibling conflict. (*v0.17*) |
-| POST   | `/api/hl7/v2/schedule-modify`      | SIU^S14: update `Appointment.reason` from SCH-7. SCH-11 ignored — use S13 for time changes. (*v0.17*) |
+| POST   | `/api/hl7/v2/schedule-modify`      | SIU^S14: update `Appointment.reason` from SCH-7 (the text of its code, FR-280). SCH-11 ignored — use S13 for time changes. (*v0.17*) |
 | POST   | `/api/hl7/v2/schedule-cancel`      | SIU^S15: cancel appointment by the sender's id in SCH-1 or filler uuid in SCH-2. 404 + AE if unknown, 409 + AE if already terminal. (*v0.16*) |
 | POST   | `/api/hl7/v2/schedule-delete`      | SIU^S17: cancel an appointment its owner deleted; found as S15. |
 | POST   | `/api/hl7/v2/schedule-no-show`     | SIU^S26: record an appointment as missed; found as S15. |
@@ -162,13 +162,12 @@ For interop with legacy clinical systems, v0.3 added a pipe-delimited HL7 v2 sur
 
 | Field   | Source                                | PAS field                                       |
 |---------|---------------------------------------|-------------------------------------------------|
-| PID-3   | `value^^^facility^MR`                 | `identifiers[0]` (MRN), `system = urn:oid:facility:<facility>` |
+| PID-3   | `value^^^facility&oid^MR`             | `identifiers[0]` (MRN), `assigner = facility`, `system = urn:oid:<oid>` |
 | PID-5   | `family^given^middle^suffix^prefix`   | `name` (Official)                               |
 | PID-7   | `YYYYMMDD`                            | `birth_date`                                    |
 | PID-8   | `M` / `F` / `O` / `U`                 | `gender`                                        |
 | PID-11  | `line1^line2^city^state^postal^country` | `addresses[0]` (Home)                         |
-| PID-13  | free text                             | `telecom[]` phone                               |
-| PID-14  | `…@…`                                 | `telecom[]` email (only if it contains `@`)     |
+| PID-13  | one text, or `^PRN^PH^^country^area^local` | `telecom[]` phone: the home number, else a mobile or work number with its `use` (FR-280) |
 
 ### ACK codes
 

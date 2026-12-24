@@ -107,7 +107,7 @@ async fn charges_are_posted_to_one_account_that_is_opened_once() {
             &w,
             &[
                 &format!("FT1|1|||||CG|{c1}^Consult|Follow-up|||10.50^GBP"),
-                &format!("FT1|2|||20261116110000||CG|{c2}^Dressing|Dressing change|||4.00^GBP"),
+                &format!("FT1|2|||20261116110000||CG|{c2}^Dressing|Dressing change|||4.00&GBP^UP"),
             ],
         ),
     )

@@ -64,7 +64,8 @@ fn change_list(record: &mut Map<String, Value>, key: &str, change: impl FnOnce(&
 }
 
 /// PID-13 is the home telephone. It takes the place of the home number, or of one that does not say what it is, and
-/// never of a mobile or work number or an email address, which reminders may depend on.
+/// never of a mobile or work number or an email address, which reminders may depend on. A number the message itself calls
+/// mobile or work is not the home number, so it is added (FR-280).
 fn lay_phone(items: &mut Vec<Value>, phone: Value) {
     let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
     if items.iter().any(|i| {
@@ -79,12 +80,12 @@ fn lay_phone(items: &mut Vec<Value>, phone: Value) {
                 .is_none_or(|u| u.eq_ignore_ascii_case("home"))
     });
     match home.and_then(Value::as_object_mut) {
-        Some(held) => {
+        Some(held) if phone.get("use").is_none() => {
             if let Some(value) = phone.get("value") {
                 held.insert("value".to_string(), value.clone());
             }
         }
-        None => items.push(phone),
+        _ => items.push(phone),
     }
 }
 
@@ -195,6 +196,23 @@ mod tests {
             "PID|1||7^^^NORTH||||||||||5",
         );
         assert_eq!(after["telecom"], held);
+    }
+
+    /// FR-280: a number the message calls a mobile is not the home number.
+    #[test]
+    fn a_mobile_or_work_number_in_the_message_does_not_take_the_place_of_the_home_number() {
+        let held = json!([{ "system": "phone", "use": "home", "value": "1" }]);
+        for (field, kind) in [("2^PRN^CP", "mobile"), ("2^WPN^PH", "work")] {
+            let after = lay(
+                json!({ "telecom": held.clone() }),
+                &format!("PID|1||7^^^NORTH||||||||||{field}"),
+            );
+            assert_eq!(after["telecom"][0], held[0], "{field}");
+            assert_eq!(
+                after["telecom"][1],
+                json!({ "system": "phone", "use": kind, "value": "2" })
+            );
+        }
     }
 
     /// person-service writes the use of a number as `use_type`; the PAS writes `use`.

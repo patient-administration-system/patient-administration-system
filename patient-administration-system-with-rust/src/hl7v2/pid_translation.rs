@@ -49,13 +49,78 @@ pub fn extract_mrn_from_pid(pid: &Segment) -> Option<String> {
     }
 }
 
-/// What a field or component says, as text. HL7's explicit null (`""`) says nothing that can be stored, so it is
-/// read as empty: it must not become somebody's telephone number.
+/// What a component says, as text. HL7's explicit null (`""`) says nothing that can be stored, so it is read as empty:
+/// it must not become somebody's telephone number.
+///
+/// A surname and a street line may have parts of their own (`van Dam&van&Dam`), of which the first is the whole
+/// (FR-280). An `&` with a space beside it is a sender's plain "and", which should have been escaped, so it is kept.
 fn said(raw: &str) -> String {
-    match raw.trim() {
+    let text = match raw.split_once('&') {
+        Some((whole, parts)) if !whole.ends_with(' ') && !parts.starts_with(' ') => whole,
+        _ => raw,
+    };
+    match text.trim() {
         "\"\"" => String::new(),
         text => unescape_value(text),
     }
+}
+
+/// What a coded field (`code^text^system`) says to a reader: its text, or its code when it has none (FR-280).
+fn words_of(s: &Segment, field: usize) -> Option<String> {
+    [2, 1]
+        .map(|c| said(&s.component_text(field, c)))
+        .into_iter()
+        .find(|t| !t.is_empty())
+}
+
+/// PID-13 as a contact point: the home number, or else a mobile or work number, marked as such. A fax, a modem, an email
+/// address and a number for emergencies are not a number to ring the patient on (FR-280).
+fn telephone(field: &str) -> Option<Value> {
+    let numbers: Vec<(Option<&str>, String)> = field
+        .split('~')
+        .filter_map(|r| {
+            let parts: Vec<String> = r.split('^').map(said).collect();
+            let part = |n: usize| parts.get(n).map_or("", String::as_str).trim();
+            let (used, equipment) = (part(1).to_uppercase(), part(2).to_uppercase());
+            if matches!(used.as_str(), "NET" | "BPN" | "EMR" | "ASN" | "VHN")
+                || matches!(
+                    equipment.as_str(),
+                    "FX" | "MD" | "BP" | "INTERNET" | "X.400"
+                )
+            {
+                return None;
+            }
+            // The number as one text (component 1, or 12 in later versions), or in parts: country, area and local.
+            let in_parts = || {
+                let country = part(4).trim_start_matches('+');
+                let plus = if country.is_empty() { "" } else { "+" };
+                let number = format!("{plus}{country} {} {}", part(5), part(6));
+                let words: Vec<&str> = number.split_whitespace().collect();
+                (!part(6).is_empty()).then(|| words.join(" "))
+            };
+            let number = [part(0), part(11)]
+                .into_iter()
+                .find(|n| !n.is_empty())
+                .map(str::to_string)
+                .or_else(in_parts)
+                .filter(|n| !n.contains('@'))?;
+            let kind = match (equipment.as_str(), used.as_str()) {
+                ("CP", _) => Some("mobile"),
+                (_, "WPN") => Some("work"),
+                _ => None,
+            };
+            Some((kind, number))
+        })
+        .collect();
+    let (kind, number) = numbers
+        .iter()
+        .find(|(kind, _)| kind.is_none())
+        .or_else(|| numbers.first())?;
+    let mut point = json!({ "system": "phone", "value": number });
+    if let (Some(kind), Some(point)) = (kind, point.as_object_mut()) {
+        point.insert("use".to_string(), json!(kind));
+    }
+    Some(point)
 }
 
 /// One value of a field that may repeat (`~`): the first whose type (component 7 of a name or an address) is `kind`, or
@@ -161,8 +226,7 @@ pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
     }
 
     // PID-8: sex.
-    let sex_text = pid.raw(8);
-    let sex = said(&sex_text);
+    let sex = said(&pid.component_text(8, 1));
     if !sex.is_empty() {
         let gender = match sex.to_ascii_uppercase().as_str() {
             "M" => "male",
@@ -212,12 +276,9 @@ pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
         }
     }
 
-    // PID-13: telecom (single phone, first repetition).
-    let phone_raw_text = pid.raw(13);
-    let value = said(phone_raw_text.split('~').next().unwrap_or(""));
-    if !value.is_empty() {
-        let cp = json!({ "system": "phone", "value": value });
-        fields.insert("telecom".to_string(), Value::Array(vec![cp]));
+    // PID-13: telecom (one telephone number).
+    if let Some(phone) = telephone(&pid.raw(13)) {
+        fields.insert("telecom".to_string(), Value::Array(vec![phone]));
     }
 
     PersonCreate { fields }
@@ -285,27 +346,27 @@ pub fn parse_ft1(ft1: &Segment) -> crate::Result<Ft1> {
     let transaction_type_text = ft1.raw(6);
     let transaction_type = transaction_type_text.trim().to_string();
     // FT1-7 is composite; 7.1 is the code.
-    let code = ft1
-        .raw(7)
-        .split('^')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_string();
+    let code = unescape_value(ft1.component_text(7, 1).trim());
     if code.is_empty() {
         return Err(crate::Error::validation(format!(
             "FT1[{label}]-7.1 (transaction code) is required"
         )));
     }
     let description_text = ft1.raw(8);
-    let description = description_text.trim().to_string();
+    let description = unescape_value(description_text.trim());
     if description.is_empty() {
         return Err(crate::Error::validation(format!(
             "FT1[{label}]-8 (description) is required"
         )));
     }
-    let amount_field = ft1.raw(11);
-    let mut amt_parts = amount_field.split('^');
+    // `25.00^GBP`, or as HL7 has it, the money in parts of the first component and the kind of price after it:
+    // `25.00&GBP^UP` (FR-280).
+    let (whole, money) = (ft1.raw(11), ft1.component_text(11, 1));
+    let mut amt_parts = if money.contains('&') {
+        money.split('&')
+    } else {
+        whole.split('^')
+    };
     let amount = amt_parts.next().unwrap_or("").trim().to_string();
     let currency = amt_parts.next().unwrap_or("").trim().to_string();
     if amount.is_empty() {
@@ -476,8 +537,8 @@ pub fn where_and_whom(message: &crate::hl7v2::Message) -> crate::Result<WhereAnd
     let parts = |s: &Segment, wanted: &[usize]| -> Vec<String> {
         wanted
             .iter()
-            .map(|c| unescape_value(s.component_text(3, *c).trim()))
-            .filter(|t| !t.trim().is_empty() && t != "\"\"")
+            .map(|c| said(&s.component_text(3, *c)))
+            .filter(|t| !t.trim().is_empty())
             .collect()
     };
     let kept = |field: &str, words: Vec<String>, between: &str| {
@@ -520,24 +581,9 @@ pub fn parse_sch(sch: &Segment) -> Sch {
             Some(unescape_value(raw))
         }
     };
-    let filler = {
-        let raw_text = sch.raw(2);
-        let raw = raw_text.trim();
-        if raw.is_empty() {
-            None
-        } else {
-            uuid::Uuid::parse_str(raw).ok()
-        }
-    };
-    let reason = {
-        let raw_text = sch.raw(7);
-        let raw = raw_text.trim();
-        if raw.is_empty() {
-            None
-        } else {
-            Some(unescape_value(raw))
-        }
-    };
+    // SCH-2 names who gave the id after it, as SCH-1 does.
+    let filler = uuid::Uuid::parse_str(sch.component_text(2, 1).trim()).ok();
+    let reason = words_of(sch, 7);
     // SCH-11 is a TQ (timing/quantity) in v2.5, whose fourth component is the start: `^^^20261201093000`.
     // Until 2026-11-17 only a bare date-time in the whole field was read, so a standard SCH-11 gave no start
     // (found by the golden tests, HUB-7). A bare date-time is still read.
@@ -614,12 +660,13 @@ pub fn parse_mfe_stf(mfe: &Segment, stf: &Segment) -> crate::Result<StaffItem> {
         )));
     }
     let staff_id = {
-        let raw_text = mfe.raw(4);
+        // A coded value: the id, and then perhaps a name and a coding system.
+        let raw_text = mfe.component_text(4, 1);
         let raw = raw_text.trim();
         if !raw.is_empty() {
             unescape_value(raw)
         } else {
-            let alt_text = stf.raw(1);
+            let alt_text = stf.component_text(1, 1);
             let alt = alt_text.trim();
             if alt.is_empty() {
                 return Err(crate::Error::validation(
@@ -640,7 +687,7 @@ pub fn parse_mfe_stf(mfe: &Segment, stf: &Segment) -> crate::Result<StaffItem> {
         Some(middle_raw)
     };
     let gender = {
-        let raw_text = stf.raw(5);
+        let raw_text = stf.component_text(5, 1);
         let raw = raw_text.trim().to_ascii_uppercase();
         match raw.as_str() {
             "M" => Some("male".to_string()),
@@ -764,7 +811,7 @@ pub fn parse_mfe_loc(mfe: &Segment, loc: &Segment) -> crate::Result<LocationItem
 /// missing) → Outpatient. Used by ADT^A04 register-outpatient to
 /// pick the encounter class.
 pub fn pv1_class_or_outpatient(pv1: &Segment) -> &'static str {
-    let raw_text = pv1.raw(2);
+    let raw_text = pv1.component_text(2, 1);
     let raw = raw_text.trim();
     if raw.eq_ignore_ascii_case("E") {
         "Emergency"
@@ -902,6 +949,134 @@ mod tests {
         assert_eq!(duration("0", "h"), None);
         assert_eq!(duration("-30", "min"), None);
         assert_eq!(duration("1", "min"), Some(1));
+    }
+
+    /// FND-128, FR-280: a field that HL7 makes of parts was read as one text, so a number to ring was kept as
+    /// `^PRN^PH^^44^1632^960001`.
+    #[test]
+    fn a_telephone_number_is_read_from_its_parts() {
+        let read = |field: &str| {
+            let pid = seg(
+                "PID",
+                &["1", "", "M1", "", "", "", "", "", "", "", "", "", field],
+            );
+            pid_to_person_create(&pid).fields.remove("telecom")
+        };
+        let home = |n: &str| Some(json!([{ "system": "phone", "value": n }]));
+        let marked =
+            |n: &str, kind: &str| Some(json!([{ "system": "phone", "value": n, "use": kind }]));
+        for (field, want) in [
+            ("(555)555-0100", home("(555)555-0100")),
+            ("01632 960001^PRN^PH", home("01632 960001")),
+            ("^PRN^PH^^44^1632^960001", home("+44 1632 960001")),
+            ("^PRN^PH^^+44^1632^960001^12", home("+44 1632 960001")),
+            ("^PRN^PH^^^01632^960001", home("01632 960001")),
+            ("^PRN^PH^^44^^1632960001", home("+44 1632960001")),
+            ("^PRN^PH^^^^^^^^^+441632960001", home("+441632960001")),
+            // The home number before a mobile or work one, wherever it comes.
+            (
+                "07700900001^PRN^CP~01632 960001^PRN^PH",
+                home("01632 960001"),
+            ),
+            ("07700900001^PRN^CP", marked("07700900001", "mobile")),
+            ("01632 960002^WPN^PH", marked("01632 960002", "work")),
+            (
+                "07700900001^PRN^CP~01632 960002^WPN^PH",
+                marked("07700900001", "mobile"),
+            ),
+            // Nothing to ring the patient on.
+            ("01632 960003^PRN^FX~01632 960001", home("01632 960001")),
+            ("01632 960003^PRN^FX", None),
+            ("01632 960003^EMR^PH", None),
+            ("^NET^Internet^ada@example.org", None),
+            ("ada@example.org", None),
+            ("^PRN^PH^^44^1632", None),
+            ("^PRN^PH", None),
+            ("\"\"", None),
+            ("\"\"^PRN^PH", None),
+        ] {
+            assert_eq!(read(field), want, "{field}");
+        }
+    }
+
+    #[test]
+    fn a_coded_field_is_read_for_what_it_says() {
+        let pid = |name: &str, sex: &str, address: &str| {
+            let row = ["1", "", "M1", "", name, "", "", sex, "", "", address];
+            pid_to_person_create(&seg("PID", &row)).fields
+        };
+        let p = pid(
+            "van Dam&van&Dam^Ada",
+            "F^Female^HL70001",
+            "1 High St&High St&1^^Town",
+        );
+        assert_eq!(p["name"]["family"], "van Dam");
+        assert_eq!(p["gender"], "female");
+        assert_eq!(p["addresses"][0]["line1"], "1 High St");
+        // A plain "and" that the sender did not escape, and one that it did.
+        let p = pid("Dam^Ada", "F", "Flats 1 & 2^A\\T\\B House^Town");
+        assert_eq!(p["addresses"][0]["line1"], "Flats 1 & 2");
+        assert_eq!(p["addresses"][0]["line2"], "A&B House");
+
+        let ours = uuid::Uuid::from_u128(7);
+        let sch = |reason: &str| {
+            let id = format!("{ours}^PAS");
+            parse_sch(&seg("SCH", &["P1^EPR", &id, "", "", "", "", reason]))
+        };
+        assert_eq!(sch("").filler_id, Some(ours));
+        for (reason, want) in [
+            ("FU^Follow-up^LOCAL", Some("Follow-up")),
+            ("FU", Some("FU")),
+            ("FU^^LOCAL", Some("FU")),
+            ("Knee \\T\\ hip", Some("Knee & hip")),
+            ("\"\"", None),
+            ("", None),
+        ] {
+            assert_eq!(sch(reason).reason.as_deref(), want, "{reason}");
+        }
+
+        let pv1 = seg("PV1", &["1", "E^Emergency^HL70004"]);
+        assert_eq!(pv1_class_or_outpatient(&pv1), "Emergency");
+
+        let stf = seg("STF", &["S1^Dam^L", "", "Dam^Ada", "", "F^Female^HL70001"]);
+        for key in ["S1^Dam^L", ""] {
+            let item = parse_mfe_stf(&seg("MFE", &["MAD", "", "", key]), &stf).unwrap();
+            assert_eq!(item.staff_id, "S1");
+            assert_eq!(item.gender.as_deref(), Some("female"));
+        }
+    }
+
+    #[test]
+    fn a_charge_is_read_from_its_parts() {
+        let read = |amount: &str| {
+            let row = [
+                "1",
+                "",
+                "",
+                "",
+                "",
+                "CG",
+                "X\\T\\1^Scan",
+                "Scan \\T\\ report",
+                "",
+                "",
+                amount,
+            ];
+            let f = parse_ft1(&seg("FT1", &row)).unwrap();
+            assert_eq!(
+                (f.code.as_str(), f.description.as_str()),
+                ("X&1", "Scan & report")
+            );
+            (f.amount, f.currency)
+        };
+        let want = ("25.00".to_string(), "EUR".to_string());
+        assert_eq!(read("25.00^EUR"), want);
+        assert_eq!(read("25.00&EUR^UP"), want);
+        let bare = seg(
+            "FT1",
+            &["1", "", "", "", "", "CG", "X", "Scan", "", "", "25.00&^UP"],
+        );
+        assert!(parse_ft1(&bare).is_err(), "no currency is not guessed");
     }
 
     /// FND-127: the unit is a code, so an hour sent as HL7 writes it was read as one minute, and seconds as minutes.

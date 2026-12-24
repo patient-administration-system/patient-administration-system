@@ -293,8 +293,10 @@ async fn a_staff_file_with_a_bad_entry_applies_none_of_it() {
         "{ack:?}"
     );
     assert!(w.workers.is_empty());
-    // An entry may be about someone an earlier one adds.
-    let good = file(entry("MAD", 1) + &entry("MAD", 2) + &entry("MUP", 2) + &entry("MDL", 1));
+    // An entry may be about someone an earlier one adds, and name them and the file as HL7 codes them (FR-280).
+    let coded = |event| entry(event, 1).replace(&id(1), &format!("{}^Okafor^L", id(1)));
+    let good = file(coded("MAD") + &entry("MAD", 2) + &entry("MUP", 2) + &entry("MDL", 1))
+        .replace("MFI|PRA|", "MFI|PRA^Practitioner master file^HL70175|");
     let ack = post(&w, "/api/hl7/v2/mfn-staff", &good).await;
     assert_eq!(code(&ack), "AA", "{ack:?}");
     assert_eq!(w.workers.len(), 1);

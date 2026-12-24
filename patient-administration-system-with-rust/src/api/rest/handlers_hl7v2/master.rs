@@ -83,7 +83,8 @@ fn check_master_file(
     let Some(mfi) = msg.segment("MFI") else {
         return Err(ae(&h.inbound, "MFI segment missing"));
     };
-    let file_id = mfi.raw(1).trim().to_ascii_uppercase();
+    // `PRA`, or as HL7 has it `PRA^Practitioner master file^HL70175` (FR-280).
+    let file_id = mfi.component_text(1, 1).trim().to_ascii_uppercase();
     if file_id != expected {
         return Err(ae(
             &h.inbound,
