@@ -7,6 +7,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - A text reply whose accents arrive as characters of their own ("a" and a circumflex for "â") is understood (FND-125, FR-45).
+- An `SIU^S12` or `S13` with a length of 0 (SCH-9) is read as one with no length, not as a visit that takes no time (FND-126, FR-265).
+
+### Removed
+- **Breaking (Rust API):** `api::rest::auth` (`RequireBearerToken`, `require_bearer`), which no server used; `user_auth::UserAuth` checks the shared token.
 
 ## [0.54.0] - 2026-12-23
 

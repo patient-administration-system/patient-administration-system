@@ -15,6 +15,8 @@ the member crates at a point in time. For per-crate detail, see:
 ## Unreleased
 
 - **A reply is understood however its accents are sent** (FND-125, FR-45). Some keyboards send "â" as two characters. The word was then cut in two, so the patient was asked again instead of answered.
+- **A visit sent with a length of 0 no longer takes no time** (FND-126, FR-265). An HL7 v2 booking or move with 0 in SCH-9 was not seen to overlap another visit, and freed the clinician's slot. 0 now means that the length is not stated: a new visit takes 30 minutes and a moved one keeps its own. **When upgrading:** visits already stored with no length are not changed.
+- **Removed** from the server crate: `RequireBearerToken` and `require_bearer`, an old check of the shared token that no server used. `UserAuth` checks it, as before.
 - **Every rule of the domain crate is in the weekly mutation run** (QUAL-18). It took lists of files, and the no-show score was in none of them. The 29 mutants that survived the last unread files have a test each, or the code that could not change anything is gone.
 - **Svelte's deprecated `use:` and `{@const}` are gone from the UI** (DEP-12), `pnpm run check` fails on a warning, and a test now fails if a patient's reply or offer page loads again to answer a tap.
 

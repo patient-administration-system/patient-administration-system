@@ -182,11 +182,11 @@ Money fields are split into `amount_value` (string decimal) + `amount_currency` 
 ## Source Files
 
 - `src/api/mod.rs` — `ApiResponse`, `ApiError`.
-- `src/api/rest/mod.rs` — re-exports `router`, `AppState`, `RequireBearerToken`, `require_bearer`.
+- `src/api/rest/mod.rs` — re-exports `router`, `AppState`, `RateLimits`, `with_rate_limits`.
 - `src/api/rest/handlers.rs` — every REST handler.
 - `src/api/rest/routes/` — the route table, one file per area (single source of truth in code).
 - `src/api/rest/state.rs` — `AppState` (services + DB + publisher).
-- `src/api/rest/auth.rs` — bearer-token middleware.
+- `src/api/rest/user_auth.rs` — who may call: per-user tokens, services, integrations, carriers, and the shared token.
 - `src/api/fhir/handlers.rs` — FHIR R5 handlers.
 - `src/api/fhir/resources.rs` — bidirectional converters between FHIR JSON and `crate::models`.
 - `src/api/fhir/operation_outcome.rs` — FHIR `OperationOutcome` error envelope.

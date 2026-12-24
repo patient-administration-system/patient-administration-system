@@ -343,7 +343,7 @@ These are **non-negotiable**. Every reviewer (human or agent) checks them.
 | 11 | Stateless server: every request reads from the DB (or upstream). Horizontal scaling by adding replicas behind a load balancer. | Availability. |
 | 12 | The outbox dispatcher runs in-process. If multiple replicas run, each polls; duplicate delivery is possible. Production deployments wanting exactly-once should pin the dispatcher to one replica or wrap publish in an idempotent consumer. | Honest about delivery semantics. |
 | 13 | All response envelopes for `/api/*` use `{ success, data, error }`. All `/fhir/*` responses return canonical FHIR resources on success and FHIR `OperationOutcome` on failure. | Predictable client contract. |
-| 14 | `auth_test.rs` is the only DB-free integration test. Every other integration test calls `common::database_url()` first and skips silently when unset, so CI without Postgres remains green. Integration tests additionally use an embedded stub of the two upstream services (HTTP-server-on-localhost-via-`TcpListener`, same pattern as v0.14 `webhook_test.rs`). | Tests stay runnable without infra. |
+| 14 | A few integration tests need no database (`user_auth_test.rs`, `rate_limit_test.rs`, `webhook_test.rs`). Every other one calls `common::database_url()` first and skips silently when unset, so CI without Postgres remains green. Integration tests additionally use an embedded stub of the two upstream services (HTTP-server-on-localhost-via-`TcpListener`, same pattern as v0.14 `webhook_test.rs`). | Tests stay runnable without infra. |
 
 ---
 
@@ -792,7 +792,7 @@ cargo bench                                        # optional
 
 - Share `tests/common/mod.rs`: `database_url()` and `build_state(url)`.
 - Every DB-bound test calls `database_url()` first and returns silently when unset, so CI without Postgres stays green.
-- The only DB-free file is `auth_test.rs` (4 tests on the bearer middleware).
+- `user_auth_test.rs` (who may call the API), `rate_limit_test.rs` and `webhook_test.rs` need no database.
 - Test full HTTP request/response cycles end-to-end where possible (`tower::ServiceExt::oneshot` against the router). Verify both status codes and JSON shape. Cover error paths (404, 409, 422).
 - Concurrency tests use two tokio tasks racing for the same bed / same slot, asserting exactly one returns 200 and the other returns 409 — proves `SELECT … FOR UPDATE` actually prevents double-booking.
 

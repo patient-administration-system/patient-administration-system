@@ -434,6 +434,44 @@ async fn the_slot_moves_with_the_appointment_and_the_length_is_kept() {
     );
 }
 
+/// FND-126: a sender that does not know the length may write 0.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_length_of_nothing_is_a_length_not_stated() {
+    let w = world().await;
+    let (old, new) = (in_days(20), in_days(25));
+    let before = w.book(old, 45).await;
+    let ack = w.move_to(before.id, new, "0").await;
+    assert!(ack.contains("MSA|AA"), "{ack}");
+    let after = w.read(before.id).await;
+    assert_eq!(after.end_datetime, new + mins(45));
+    let slot = SlotRepository::find_by_id(&w.s.db, after.slot_id.unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(slot.end_datetime, new + mins(45));
+
+    // A new visit gets the usual 30 minutes, so a second one at the same moment is seen to overlap it.
+    let start = in_days(30);
+    let stamp = start.strftime("%Y%m%d%H%M%S+0000").to_string();
+    let ack = w.siu("S12", "", &stamp, "0").await;
+    assert!(ack.contains("MSA|AA"), "{ack}");
+    let ack = w.siu("S12", "", &stamp, "0").await;
+    assert!(ack.contains("overlap=kept"), "{ack}");
+    let ends: Vec<Timestamp> = AppointmentRepository::find_overlapping_for_patient(
+        &w.s.db,
+        w.person,
+        start,
+        start + mins(1),
+    )
+    .await
+    .unwrap()
+    .iter()
+    .map(|a| a.end_datetime)
+    .collect();
+    assert_eq!(ends, [start + mins(30); 2]);
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_move_the_clinic_cannot_take_is_refused_and_changes_nothing() {

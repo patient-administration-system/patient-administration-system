@@ -1,5 +1,4 @@
 //! REST API
-pub mod auth;
 pub mod carrier_auth;
 pub mod concurrency;
 pub mod extract;
@@ -70,7 +69,6 @@ pub mod time_zone_guard;
 pub mod upstream_proxy;
 pub mod user_auth;
 
-pub use auth::{RequireBearerToken, require_bearer};
 pub use rate_limit::{RateLimits, with_rate_limits};
 pub use routes::router;
 pub use state::AppState;

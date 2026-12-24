@@ -548,8 +548,11 @@ pub fn parse_sch(sch: &Segment) -> Sch {
             "d" | "day" | "days" => 60 * 24,
             _ => 1, // default minutes
         };
-        // A duration too long to hold is unknown, not wrapped or cut short (RCA-INT-1, RCA-IN-6).
-        value.and_then(|v| v.checked_mul(per_unit))
+        // A duration too long to hold is unknown, not wrapped or cut short (RCA-INT-1, RCA-IN-6). So is 0: a visit that
+        // takes no time overlaps nothing, and would free the clinician's slot (FND-126).
+        value
+            .and_then(|v| v.checked_mul(per_unit))
+            .filter(|minutes| *minutes > 0)
     };
     // SCH-11 is a TQ (timing/quantity) in v2.5, whose fourth component is the start: `^^^20261201093000`.
     // Until 2026-11-17 only a bare date-time in the whole field was read, so a standard SCH-11 gave no start
@@ -878,6 +881,10 @@ mod tests {
         assert_eq!(duration("4294967295", "h"), None);
         assert_eq!(duration("4294967295", "min"), Some(u32::MAX));
         assert_eq!(duration("lots", "min"), None);
+        // No visit takes no time: 0 is a length the sender does not know.
+        assert_eq!(duration("0", "min"), None);
+        assert_eq!(duration("0", "h"), None);
+        assert_eq!(duration("1", "min"), Some(1));
     }
 
     fn seg(name: &str, fields: &[&str]) -> Segment {

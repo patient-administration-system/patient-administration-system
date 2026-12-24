@@ -437,7 +437,6 @@ pub fn aggregates_only_may(method: &Method, path: &str) -> bool {
     *method == Method::GET && AGGREGATES_ONLY_PATHS.contains(&path.trim_end_matches('/'))
 }
 
-/// A trusted service (the UI's backend) vouches for the person it acts for, and checks their role itself.
 /// Whether a service says the person it acts for has the aggregates-only role (FR-244).
 fn acts_for_aggregates_only(headers: &HeaderMap) -> bool {
     headers
@@ -529,6 +528,7 @@ fn integration_refusal(claims: &Claims, method: &Method, path: &str) -> Option<S
     })
 }
 
+/// A trusted service (the UI's backend) vouches for the person it acts for, and checks their role itself.
 fn is_service(claims: &Claims) -> bool {
     has_attr(claims, "svc", "true")
 }
@@ -1047,6 +1047,27 @@ mod tests {
         assert!(!constant_time_eq(b"secret", b"secreT"));
         assert!(!constant_time_eq(b"secret", b"secre"));
         assert!(!constant_time_eq(b"", b"x"));
+        // Two differences that are the same must not cancel out: two letters changed places.
+        assert!(!constant_time_eq(b"secret", b"sceret"));
+    }
+
+    /// TSC-7: a saved view is shared by role, so the roles are the verified token's and nobody else's.
+    #[tokio::test]
+    async fn the_roles_are_those_of_the_verified_token() {
+        let auth = UserAuth::build(UserAuthConfig {
+            legacy_token: Some("shared".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .unwrap();
+        let mut c = claims(&[]);
+        c.roles = vec!["booking".into(), "ward-4".into()];
+        let person = RequestAuth::for_test(auth.clone(), Principal::Verified(Box::new(c)));
+        assert_eq!(person.roles(), ["booking", "ward-4"]);
+        // The shared token does not say who is calling, so it has no role.
+        let shared = RequestAuth::for_test(auth, Principal::Legacy);
+        assert!(shared.roles().is_empty());
     }
 
     #[test]

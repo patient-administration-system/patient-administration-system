@@ -3,9 +3,8 @@
 //! These tests exercise the **public crate surface** (`streaming::Webhook
 //! EventPublisher` and `streaming::CompositePublisher`) against an
 //! in-process `tokio::net::TcpListener` acting as a minimal HTTP/1.1
-//! receiver. They are **DB-free**: like `auth_test.rs` and
-//! `rate_limit_test.rs`, they run every `cargo test` regardless of
-//! `DATABASE_URL`.
+//! receiver. They are **DB-free**: like `rate_limit_test.rs`, they run every
+//! `cargo test` regardless of `DATABASE_URL`.
 
 use patient_administration_system::streaming::{
     CompositePublisher, DomainEvent, EventPublisher, InMemoryEventPublisher, WebhookEventPublisher,

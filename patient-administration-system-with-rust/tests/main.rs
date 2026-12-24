@@ -14,7 +14,6 @@ mod admin_outbox_http_test;
 mod adt_movement_refusals_test;
 mod appstate_drop_test;
 mod aud2a_referral_repair_test;
-mod auth_test;
 mod axa_extract_test;
 mod billing_http_test;
 mod cap10_support_test;
