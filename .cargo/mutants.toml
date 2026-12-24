@@ -20,6 +20,10 @@ exclude_re = [
     # The score is kept between 0.01 and 0.95. A score that is exactly the limit is the limit either way.
     "model.rs:212:74: replace < with <= in compute",
     "model.rs:214:31: replace > with >= in compute",
+    # The search for the words only saves reading most bodies as JSON; whom a body names is decided after it.
+    "read_audit.rs:215:20: replace == with != in people_within",
+    # A patient's own route and a search are recorded as such whether or not the body was looked into as well.
+    "read_audit.rs:355:37: replace && with \\|\\| in read_audit_middleware",
     # Only decides whether start-up logs that the shared token is accepted beside per-user ones; who gets in is decided above.
     "user_auth.rs:214:29: replace && with \\|\\| in UserAuth::build",
 ]

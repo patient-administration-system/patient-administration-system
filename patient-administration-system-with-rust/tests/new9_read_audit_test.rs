@@ -448,6 +448,54 @@ async fn a_read_is_recorded_however_the_id_in_the_path_is_written() {
     }
 }
 
+/// A write says what it did in its own row, so an answer to it that names a patient is not a read of them. Asking only
+/// whether a record is there (`HEAD`) is recorded as reading it is.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_write_is_not_a_read_and_a_head_is() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let app = router(state.clone());
+    let (user, person) = (format!("clerk-{}", Uuid::new_v4()), Uuid::new_v4());
+    let ask = |method: &str, uri: String, body: Option<serde_json::Value>| {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("x-user-id", &user)
+            .header("content-type", "application/json")
+            .body(body.map_or_else(Body::empty, |b| Body::from(b.to_string())))
+            .unwrap()
+    };
+    let reads = async || -> i64 {
+        state
+            .db
+            .one(Stmt::new(
+                "SELECT count(*) AS n FROM audit_log WHERE user_id = $1 AND action = 'read'",
+                [user.clone().into()],
+            ))
+            .await
+            .unwrap()
+            .unwrap()
+            .col("n")
+            .unwrap()
+    };
+    let new =
+        serde_json::json!({ "person_id": person, "source": "gp", "target_service": "dermatology" });
+    let (status, _, body) = call(&app, ask("POST", "/api/referrals".into(), Some(new))).await;
+    let said = String::from_utf8_lossy(&body).to_string();
+    assert_eq!(status, StatusCode::OK, "{said}");
+    assert!(said.contains(&person.to_string()), "it names the patient");
+    assert_eq!(reads().await, 0, "a write is not a read");
+
+    let made: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let id = made["data"]["referral"]["id"].as_str().unwrap();
+    for (method, so_far) in [("HEAD", 1), ("GET", 2)] {
+        let (status, _, _) = call(&app, ask(method, format!("/api/referrals/{id}"), None)).await;
+        assert_eq!(status, StatusCode::OK, "{method}");
+        assert_eq!(reads().await, so_far, "{method}");
+        assert_eq!(read_rows(&state.db, person).await.len() as i64, so_far);
+    }
+}
+
 /// FND-31: a list whose people are one level down, or that does not use the list helper, is recorded too.
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]

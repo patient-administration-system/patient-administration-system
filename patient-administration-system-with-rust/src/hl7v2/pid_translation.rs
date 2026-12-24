@@ -538,22 +538,6 @@ pub fn parse_sch(sch: &Segment) -> Sch {
             Some(unescape_value(raw))
         }
     };
-    let duration_minutes = {
-        let value_text = sch.raw(9);
-        let value: Option<u32> = value_text.trim().parse().ok();
-        let units_text = sch.raw(10);
-        let units = units_text.trim();
-        let per_unit: u32 = match units.to_ascii_lowercase().as_str() {
-            "h" | "hr" | "hours" => 60,
-            "d" | "day" | "days" => 60 * 24,
-            _ => 1, // default minutes
-        };
-        // A duration too long to hold is unknown, not wrapped or cut short (RCA-INT-1, RCA-IN-6). So is 0: a visit that
-        // takes no time overlaps nothing, and would free the clinician's slot (FND-126).
-        value
-            .and_then(|v| v.checked_mul(per_unit))
-            .filter(|minutes| *minutes > 0)
-    };
     // SCH-11 is a TQ (timing/quantity) in v2.5, whose fourth component is the start: `^^^20261201093000`.
     // Until 2026-11-17 only a bare date-time in the whole field was read, so a standard SCH-11 gave no start
     // (found by the golden tests, HUB-7). A bare date-time is still read.
@@ -563,13 +547,45 @@ pub fn parse_sch(sch: &Segment) -> Sch {
     } else {
         parse_hl7_datetime(timing.trim())
     };
+    // The fifth component is the end, in the same words as the start.
+    let end = parse_hl7_datetime(sch.component_text(11, 5).trim());
     Sch {
         placer_id: placer,
         filler_id: filler,
         reason,
-        duration_minutes,
+        duration_minutes: visit_minutes(sch, start.zip(end)),
         start,
     }
+}
+
+/// How long a visit takes, in whole minutes, or `None` when the message does not say (FND-127). SCH-9 is a number, which
+/// HL7 lets have decimals, in the unit of SCH-10, which is a code (`min^minute^ISO+`); a part of a minute is a minute.
+/// With no length there, or one in a unit that is not known, it is the time from the start to the end in SCH-11. With no
+/// end either, an unknown unit is taken as minutes, which nearly every sender means.
+///
+/// A length too long to hold is unknown, not wrapped or cut short (RCA-INT-1, RCA-IN-6). So is 0: a visit that takes no
+/// time overlaps nothing, and would free the clinician's slot (FND-126).
+fn visit_minutes(sch: &Segment, times: Option<(jiff::Timestamp, jiff::Timestamp)>) -> Option<u32> {
+    use rust_decimal::Decimal;
+    let whole = |minutes: Decimal| u32::try_from(minutes.ceil()).ok().filter(|m| *m > 0);
+    let length: Option<Decimal> = sch.raw(9).trim().parse().ok();
+    let unit = [1, 2]
+        .map(|c| sch.component_text(10, c).trim().to_ascii_lowercase())
+        .into_iter()
+        .find(|u| !u.is_empty());
+    let to_the_end = times.and_then(|(start, end)| {
+        let seconds = Decimal::from(end.duration_since(start).as_secs());
+        whole(seconds.checked_div(Decimal::from(60_i64))?)
+    });
+    // RCA-DECL-1: no unit is minutes, the unit this service writes.
+    let stated = length.and_then(|n| match unit.as_deref().unwrap_or("min") {
+        "s" | "sec" | "secs" | "second" | "seconds" => n.checked_div(Decimal::from(60_i64)),
+        "m" | "min" | "mins" | "minute" | "minutes" => Some(n),
+        "h" | "hr" | "hrs" | "hour" | "hours" => n.checked_mul(Decimal::from(60_i64)),
+        "d" | "day" | "days" => n.checked_mul(Decimal::from(1_440_i64)),
+        _ => to_the_end.is_none().then_some(n),
+    });
+    stated.and_then(whole).or(to_the_end)
 }
 
 /// Parsed MFE+STF pair from MFN^M02. Used to add/update/soft-delete a
@@ -884,7 +900,51 @@ mod tests {
         // No visit takes no time: 0 is a length the sender does not know.
         assert_eq!(duration("0", "min"), None);
         assert_eq!(duration("0", "h"), None);
+        assert_eq!(duration("-30", "min"), None);
         assert_eq!(duration("1", "min"), Some(1));
+    }
+
+    /// FND-127: the unit is a code, so an hour sent as HL7 writes it was read as one minute, and seconds as minutes.
+    #[test]
+    fn a_visit_lasts_as_long_as_its_sender_says() {
+        let minutes = |value: &str, unit: &str, timing: &str| {
+            let m = crate::hl7v2::parse_message(&format!(
+                "MSH|^~\\&|S|F|R|F|20261117||SIU^S12|X|P|2.5\rSCH|P1||||||why||{value}|{unit}|{timing}\r"
+            ))
+            .unwrap();
+            parse_sch(m.segment("SCH").unwrap()).duration_minutes
+        };
+        let start = "^^^20261201093000";
+        let to_ten_fifteen = "^^^20261201093000^20261201101500";
+        for (value, unit, timing, want) in [
+            ("1", "h^hour^ISO+", start, Some(60)),
+            ("1.5", "HR", start, Some(90)),
+            ("2", "d^day^ISO+", start, Some(2880)),
+            ("45", "min^minute^ISO+", start, Some(45)),
+            ("45", "^minutes", start, Some(45)),
+            ("45", "M", start, Some(45)),
+            ("45", "", start, Some(45)),
+            ("45.0", "min", start, Some(45)),
+            ("1800", "s^second^ISO+", start, Some(30)),
+            ("1801", "sec", start, Some(31)),
+            // What SCH-9 says comes first, and then the end.
+            ("30", "min", to_ten_fifteen, Some(30)),
+            ("", "", to_ten_fifteen, Some(45)),
+            ("0", "min", to_ten_fifteen, Some(45)),
+            ("1", "session", to_ten_fifteen, Some(45)),
+            // A unit nobody knows, and no end: minutes, as it always was.
+            ("45", "minuten", start, Some(45)),
+            ("", "", start, None),
+            // An end that is not after the start says nothing.
+            ("", "", "^^^20261201093000^20261201093000", None),
+            ("", "", "^^^20261201093000^20261201090000", None),
+        ] {
+            assert_eq!(
+                minutes(value, unit, timing),
+                want,
+                "{value} {unit} {timing}"
+            );
+        }
     }
 
     fn seg(name: &str, fields: &[&str]) -> Segment {

@@ -452,6 +452,13 @@ async fn a_length_of_nothing_is_a_length_not_stated() {
         .unwrap();
     assert_eq!(slot.end_datetime, new + mins(45));
 
+    // With no length but an end, it lasts until then (FND-127).
+    let at = |t: Timestamp| t.strftime("%Y%m%d%H%M%S+0000").to_string();
+    let until = format!("{}^{}", at(new), at(new + mins(20)));
+    let ack = w.siu("S13", &before.id.to_string(), &until, "").await;
+    assert!(ack.contains("MSA|AA"), "{ack}");
+    assert_eq!(w.read(before.id).await.end_datetime, new + mins(20));
+
     // A new visit gets the usual 30 minutes, so a second one at the same moment is seen to overlap it.
     let start = in_days(30);
     let stamp = start.strftime("%Y%m%d%H%M%S+0000").to_string();

@@ -148,6 +148,22 @@ jobs:
             file: "**/rest/user_auth.rs"
             tests: "user_auth_test token_issuer_test"
             must_be_clean: true
+          # Who read whose record (NEW-9, OFH-2). About 85 mutants, so three shards. Clean on 2026-12-24.
+          - module: read-audit
+            shard: "0/3"
+            file: "**/rest/read_audit.rs"
+            tests: "new9_read_audit_test fnd28_audit_or_nothing_test"
+            must_be_clean: true
+          - module: read-audit
+            shard: "1/3"
+            file: "**/rest/read_audit.rs"
+            tests: "new9_read_audit_test fnd28_audit_or_nothing_test"
+            must_be_clean: true
+          - module: read-audit
+            shard: "2/3"
+            file: "**/rest/read_audit.rs"
+            tests: "new9_read_audit_test fnd28_audit_or_nothing_test"
+            must_be_clean: true
           # IHE $find, $hold and $book: when a proposal and a hold end. Clean on 2026-12-18.
           - module: ihe-scheduling
             file: "**/scheduling/ihe.rs"

@@ -448,6 +448,7 @@ mod tests {
     #[tokio::test]
     async fn an_answer_too_long_to_look_into_is_refused() {
         let of = |n: usize| Response::new(Body::from(vec![b' '; n]));
+        assert_eq!(MAX_COUNTED_BODY, 33_554_432, "32 MiB");
         let (_, bytes) = with_body(of(MAX_COUNTED_BODY)).await.unwrap();
         assert_eq!(bytes.len(), MAX_COUNTED_BODY);
         let refused = with_body(of(MAX_COUNTED_BODY + 1)).await.unwrap_err();
@@ -554,6 +555,14 @@ mod tests {
             })),
             one
         );
+        // With no subject it is about the only patient it names.
+        assert_eq!(
+            of(json!({
+                "resourceType": "Appointment",
+                "participant": [{ "actor": patient(ID) }, { "actor": { "reference": format!("Practitioner/{other}") } }],
+            })),
+            one
+        );
         // A coverage is about its beneficiary, whoever pays for it.
         assert_eq!(
             of(
@@ -594,6 +603,27 @@ mod tests {
             &format!("/fhir/$export-file/{ID}/1")
         ));
         assert!(!fhir_read(&Method::GET, "/api/appointments"));
+    }
+
+    #[test]
+    fn only_json_of_the_rest_api_is_looked_into() {
+        let answer = |content_type: Option<&str>| {
+            let mut res = Response::new(Body::empty());
+            if let Some(t) = content_type {
+                res.headers_mut()
+                    .insert(axum::http::header::CONTENT_TYPE, t.parse().unwrap());
+            }
+            res
+        };
+        let json = answer(Some("application/json; charset=utf-8"));
+        assert!(json_from_api("/api/appointments/1", &json));
+        assert!(!json_from_api("/swagger-ui/openapi.json", &json));
+        assert!(!json_from_api("/api/audit/actor", &json));
+        assert!(!json_from_api(
+            "/api/patients/export.csv",
+            &answer(Some("text/csv"))
+        ));
+        assert!(!json_from_api("/api/appointments/1", &answer(None)));
     }
 
     #[test]
