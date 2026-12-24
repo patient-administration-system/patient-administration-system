@@ -1017,6 +1017,9 @@ mod tests {
         let p = pid("Dam^Ada", "F", "Flats 1 & 2^A\\T\\B House^Town");
         assert_eq!(p["addresses"][0]["line1"], "Flats 1 & 2");
         assert_eq!(p["addresses"][0]["line2"], "A&B House");
+        for line in ["Flats 1& 2", "Flats 1 &2"] {
+            assert_eq!(pid("Dam^Ada", "F", line)["addresses"][0]["line1"], line);
+        }
 
         let ours = uuid::Uuid::from_u128(7);
         let sch = |reason: &str| {

@@ -435,6 +435,49 @@ async fn the_slot_moves_with_the_appointment_and_the_length_is_kept() {
     );
 }
 
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_move_leaves_the_old_time_to_others_and_takes_none_kept_for_another_patient() {
+    let w = world().await;
+    let old = in_days(20);
+    let before = w.book(old, 30).await;
+    let first = before.slot_id.unwrap();
+    // To end when it began: not the same slot moved, for nothing of the old time is used.
+    let ack = w.move_to(before.id, old - mins(30), "30").await;
+    assert!(ack.contains("MSA|AA"), "{ack}");
+    let earlier = w.read(before.id).await.slot_id.unwrap();
+    assert_ne!(earlier, first);
+    assert_eq!(w.slot_status(first).await, SlotStatus::Free);
+
+    // A free slot that is being kept for somebody else, and then for this patient.
+    let kept = w.slot(in_days(26), 30).await;
+    let hold = Uuid::new_v4();
+    let holder = |sql: &'static str, person: Uuid| {
+        w.s.db
+            .run(Stmt::new(sql, [hold.into(), kept.id.into(), person.into()]))
+    };
+    holder(
+        "INSERT INTO slot_proposals (id, slot_id, person_id, status, expires_at, held_at) \
+         VALUES ($1, $2, $3, 'held', now() + interval '1 hour', now())",
+        Uuid::new_v4(),
+    )
+    .await
+    .unwrap();
+    let ack = w.move_to(before.id, kept.start_datetime, "30").await;
+    assert!(ack.contains("MSA|AE"), "{ack}");
+    assert_eq!(w.read(before.id).await.slot_id, Some(earlier));
+    assert_eq!(w.slot_status(kept.id).await, SlotStatus::Free);
+    holder(
+        "UPDATE slot_proposals SET person_id = $3 WHERE id = $1 AND slot_id = $2",
+        w.person,
+    )
+    .await
+    .unwrap();
+    let ack = w.move_to(before.id, kept.start_datetime, "30").await;
+    assert!(ack.contains("MSA|AA"), "{ack}");
+    assert_eq!(w.read(before.id).await.slot_id, Some(kept.id));
+}
+
 /// FND-126: a sender that does not know the length may write 0.
 #[tokio::test]
 #[ignore = "needs PostgreSQL"]
