@@ -17,4 +17,9 @@ exclude_re = [
     # warning; the work done and the count returned are the same either way.
     "assess.rs:223:53: replace == with != in NoShowService::recalculate_all",
     "ack.rs:86:9: replace Inbound::unknown -> Self with Default::default\\(\\)",
+    # The score is kept between 0.01 and 0.95. A score that is exactly the limit is the limit either way.
+    "model.rs:212:74: replace < with <= in compute",
+    "model.rs:214:31: replace > with >= in compute",
+    # Only decides whether start-up logs that the shared token is accepted beside per-user ones; who gets in is decided above.
+    "user_auth.rs:214:29: replace && with \\|\\| in UserAuth::build",
 ]

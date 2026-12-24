@@ -298,7 +298,10 @@ mod env_tests {
         assert_eq!(ok("PAS_NOSHOW_SHADOW_MIN_DAYS", shadow_min_days), 28);
         assert_eq!(ok("PAS_NOSHOW_CALL_HORIZON_DAYS", call_horizon_days), 7);
         assert!(!with_var("PAS_NOSHOW_SHOW_PERCENT", None, percent_shown).unwrap());
-        assert!((0.0..=1.0).contains(&medium_threshold().unwrap()));
+        let medium = with_var("PAS_NOSHOW_MEDIUM", None, medium_threshold).unwrap();
+        assert!((medium - 0.40).abs() < 1e-9, "{medium}");
+        let medium = with_var("PAS_NOSHOW_MEDIUM", Some("0.25"), medium_threshold).unwrap();
+        assert!((medium - 0.25).abs() < 1e-9, "{medium}");
     }
 
     #[test]
@@ -382,8 +385,58 @@ mod env_tests {
             },
             &w,
         );
-        assert!(out.probability.is_finite());
-        assert!((0.01..=0.95).contains(&out.probability));
+        // With nothing to go on, and a lead time that is not a number, it is the rate assumed with no information.
+        assert!((out.probability - w.base).abs() < 1e-9, "{out:?}");
+    }
+
+    /// FR-132: the score is the sum of its parts, each with the size the model card states.
+    #[test]
+    fn the_score_is_the_sum_of_its_parts() {
+        let mut w = Weights::default();
+        w.age.insert("18-24".into(), 0.25);
+        w.weekday[2] = 0.05;
+        w.period = [0.01, 0.02, 0.03];
+        let score = |hour: u32| {
+            let out = compute(
+                &Inputs {
+                    past_missed: 3,
+                    past_attended: 7,
+                    lead_days: 45.0,
+                    age_band: Some("18-24".into()),
+                    weekday: 2,
+                    hour,
+                },
+                &w,
+            );
+            out.probability
+        };
+        // 0.10, then 0.9 * (3.3 / 13 - 0.10) for the history, half of 0.06 for 45 days, 0.25, 0.05 and the part of day.
+        let without_period = 0.10 + 0.9 * (3.3 / 13.0 - 0.10) + 0.03 + 0.25 + 0.05;
+        for (hour, period) in [
+            (0, 0.01),
+            (11, 0.01),
+            (12, 0.02),
+            (16, 0.02),
+            (17, 0.03),
+            (23, 0.03),
+        ] {
+            let got = score(hour);
+            assert!(
+                (got - (without_period + period)).abs() < 0.000_051,
+                "{hour}: {got}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_weight_of_nothing_or_more_is_allowed() {
+        let mut w = Weights {
+            lead: 0.0,
+            ..Weights::default()
+        };
+        w.age.insert("18-24".into(), 0.0);
+        w.age.insert("25-34".into(), 0.1);
+        w.validate().unwrap();
     }
 
     #[test]

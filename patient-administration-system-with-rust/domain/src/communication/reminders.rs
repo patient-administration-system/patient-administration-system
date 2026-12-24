@@ -108,6 +108,17 @@ pub fn lead_from_hours(hours: Option<&str>) -> Result<SignedDuration> {
 mod tests {
     use super::*;
 
+    /// A patient who asked for one language must not be written to in another.
+    #[test]
+    fn each_language_has_its_own_wording() {
+        let subject = |lang: &str| wording::translated(REMINDER_TEMPLATE_NAME, lang).map(|w| w.0);
+        assert_eq!(subject("it"), Some("Promemoria dell'appuntamento"));
+        assert_eq!(subject("da"), Some("Påmindelse om aftale"));
+        assert_eq!(subject("xx"), None);
+        let all: std::collections::BTreeSet<_> = wording::languages().map(subject).collect();
+        assert_eq!(all.len(), wording::languages().count(), "two are the same");
+    }
+
     #[test]
     fn test_prefer_first_reorders_but_never_adds_or_drops() {
         use DeliveryChannel::*;

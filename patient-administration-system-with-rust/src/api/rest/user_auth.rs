@@ -801,6 +801,95 @@ pub fn spawn_key_refresh(auth: Arc<UserAuth>, every: Duration) {
 mod tests {
     use super::*;
 
+    /// Each rule of [`administrator_only`] by itself, and beside it the nearest request that it leaves alone.
+    #[test]
+    fn what_is_for_the_administrator_and_what_is_next_to_it() {
+        let (get, post, put, delete) = (Method::GET, Method::POST, Method::PUT, Method::DELETE);
+        for (method, path) in [
+            (&put, "/api/tolerances/overdue"),
+            (&delete, "/api/tolerances/overdue"),
+            (&post, "/api/tolerance-alerts/1/acknowledge"),
+            (&get, "/api/admin/metrics"),
+            (&Method::HEAD, "/api/admin/metrics/"),
+            (&get, "/api/admin/jobs"),
+            (&get, "/api/admin/subscriptions"),
+            (&delete, "/api/admin/subscriptions/1"),
+            (&get, "/api/admin/messaging/pause"),
+            (&get, "/api/record-holds"),
+            (&delete, "/api/record-holds/1"),
+            (&get, "/api/retention-dispositions"),
+            (&get, "/api/patients/1/record-holds"),
+            (&post, "/api/patients/1/retention-dispositions"),
+            (&post, "/api/noshow/reviews"),
+            (&put, "/api/noshow/rollout/1"),
+            (&put, "/api/follow-up-policies/urgent"),
+            (&delete, "/api/virtual-ok-services/1"),
+            (&post, "/api/analytics/deprivation-lookup"),
+            (&post, "/api/identity-proofings/1/revoke"),
+            (&get, "/fhir/$export"),
+            (&delete, "/fhir/$export-status/1"),
+            (&get, "/fhir/$export-file/1"),
+            (&get, "/api/audit/export"),
+            (&get, "/api/patients/export.csv"),
+            (&get, "/api/patients/1/subject-access"),
+        ] {
+            assert!(administrator_only(method, path), "{method} {path}");
+        }
+        for (method, path) in [
+            (&get, "/api/tolerances/overdue"),
+            (&put, "/api/tolerances/status"),
+            (&put, "/api/tolerances/evaluate"),
+            (&get, "/api/tolerance-alerts/1/acknowledge"),
+            (&post, "/api/tolerance-alerts/1"),
+            (&post, "/api/work-items/1/acknowledge"),
+            (&post, "/api/admin/metrics"),
+            (&get, "/api/patients/1"),
+            (&get, "/api/encounters/1/record-holds"),
+            (&get, "/api/encounters/1/retention-dispositions"),
+            (&get, "/api/noshow/reviews"),
+            (&get, "/api/noshow/rollout/1"),
+            (&get, "/api/follow-up-policies/urgent"),
+            (&get, "/api/virtual-ok-services/1"),
+            (&get, "/api/identity-proofings/1"),
+            (&post, "/api/appointments"),
+            (&get, "/fhir/Patient/1"),
+            (&post, "/api/audit/export"),
+            (&get, "/api/encounters/1/subject-access"),
+        ] {
+            assert!(!administrator_only(method, path), "{method} {path}");
+        }
+    }
+
+    #[test]
+    fn no_integration_reaches_what_another_one_is_for() {
+        let own = [
+            ("hl7v2", Method::POST, "/api/hl7/v2/admit"),
+            ("fhir-read", Method::GET, "/fhir/Patient/1"),
+            ("fhir-bulk", Method::GET, "/fhir/$export"),
+            ("reporting", Method::GET, "/api/analytics/feed"),
+            ("changes", Method::GET, "/api/waitlist"),
+            ("audit-export", Method::GET, "/api/audit/export"),
+        ];
+        assert_eq!(own.len(), INTEGRATIONS.len());
+        for (name, _) in INTEGRATIONS {
+            for (whose, method, path) in &own {
+                assert_eq!(
+                    integration_may(name, method, path),
+                    Some(name == whose),
+                    "{name}: {method} {path}"
+                );
+                // The same place by a method that is not its own, and a place that is nobody's.
+                for (method, path) in [(Method::DELETE, *path), (method.clone(), "/api/patients")] {
+                    assert_eq!(
+                        integration_may(name, &method, path),
+                        Some(false),
+                        "{name}: {method} {path}"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn an_integration_reaches_its_own_endpoints_and_nothing_else() {
         let get = Method::GET;
@@ -1126,23 +1215,27 @@ mod tests {
             .expect("resp");
         assert_eq!(r1.status(), StatusCode::UNAUTHORIZED);
 
-        // Oversize body -> 413.
-        let huge = "x".repeat(MAX_CARRIER_BODY + 32);
-        let r2 = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method(Method::POST)
-                    .uri("/api/write-back/texts")
-                    .header(carrier_auth::ID_HEADER, "twilio")
-                    .header(carrier_auth::TIMESTAMP_HEADER, "1700000000")
-                    .header(carrier_auth::SIGNATURE_HEADER, "deadbeef")
-                    .body(Body::from(huge))
-                    .expect("req"),
-            )
-            .await
-            .expect("resp");
-        assert_eq!(r2.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        // Two MiB is read, and refused for its signature. One byte more is not read: 413.
+        for (size, status) in [
+            (2_097_152, StatusCode::UNAUTHORIZED),
+            (2_097_153, StatusCode::PAYLOAD_TOO_LARGE),
+        ] {
+            let r2 = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri("/api/write-back/texts")
+                        .header(carrier_auth::ID_HEADER, "twilio")
+                        .header(carrier_auth::TIMESTAMP_HEADER, "1700000000")
+                        .header(carrier_auth::SIGNATURE_HEADER, "deadbeef")
+                        .body(Body::from("x".repeat(size)))
+                        .expect("req"),
+                )
+                .await
+                .expect("resp");
+            assert_eq!(r2.status(), status, "{size} bytes");
+        }
 
         // Bad signature -> 401.
         let r3 = app

@@ -19,6 +19,7 @@ the member crates at a point in time. For per-crate detail, see:
 - **Removed** from the server crate: `RequireBearerToken` and `require_bearer`, an old check of the shared token that no server used. `UserAuth` checks it, as before.
 - **Every rule of the domain crate is in the weekly mutation run** (QUAL-18). It took lists of files, and the no-show score was in none of them. The 29 mutants that survived the last unread files have a test each, or the code that could not change anything is gone.
 - **Svelte's deprecated `use:` and `{@const}` are gone from the UI** (DEP-12), `pnpm run check` fails on a warning, and a test now fails if a patient's reply or offer page loads again to answer a tap.
+- **Who may call the API, moving an appointment, and the whole HL7 v2 crate are in the weekly mutation run too** (QUAL-18). The first run on GitHub with the whole domain crate found no fault, and tests that were missing: the no-show score was never checked as a number, and nothing checked that a credential for one integration is refused at every other one's endpoints.
 
 ## 2026-12-23 - Release 0.54.0 (REL-7)
 

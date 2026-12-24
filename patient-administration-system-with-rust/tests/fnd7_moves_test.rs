@@ -17,6 +17,7 @@ use patient_administration_system::db::repositories::audit::UserContext;
 use patient_administration_system::db::repositories::slot::SlotRepository;
 use patient_administration_system::db::row::RowExt;
 use patient_administration_system::db::sql::{Conn, Stmt};
+use patient_administration_system::group_sessions::GroupSessionService;
 use patient_administration_system::interpreter::InterpreterService;
 use patient_administration_system::models::appointment::Appointment;
 use patient_administration_system::models::communication::DeliveryChannel;
@@ -484,12 +485,20 @@ async fn a_move_the_clinic_cannot_take_is_refused_and_changes_nothing() {
         .await
         .unwrap();
     let free = w.slot(in_days(26), 30).await;
-    for (start, why) in [
-        (taken.start_datetime, "already booked"),
-        (taken.start_datetime + mins(15), "already booked"),
-        (free.start_datetime + mins(15), "does not match"),
+    let closed = w.slot(in_days(27), 30).await;
+    SlotRepository::update_status(&w.s.db, closed.id, SlotStatus::BlockedOut)
+        .await
+        .unwrap();
+    for (start, minutes, why) in [
+        (taken.start_datetime, "30", "already booked"),
+        (taken.start_datetime + mins(15), "30", "already booked"),
+        (closed.start_datetime, "30", "already booked or closed"),
+        (free.start_datetime + mins(15), "30", "does not match"),
+        // The same end as the free slot, or the same start, is not the same time.
+        (free.start_datetime + mins(10), "20", "does not match"),
+        (free.start_datetime, "40", "does not match"),
     ] {
-        let ack = w.move_to(appt.id, start, "30").await;
+        let ack = w.move_to(appt.id, start, minutes).await;
         assert!(ack.contains("MSA|AE") && ack.contains(why), "{ack}");
     }
     let after = w.read(appt.id).await;
@@ -515,4 +524,62 @@ async fn a_new_length_alone_is_not_a_move() {
     assert!(after.confirmed_at.is_some());
     w.ladder().run_once(Timestamp::now()).await.unwrap();
     assert!(w.new_texts().is_empty());
+
+    // The clinic's slot has the new length too, and so it has when only the start changes.
+    let times = async || {
+        let slot = SlotRepository::find_by_id(&w.s.db, after.slot_id.unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        (slot.start_datetime, slot.end_datetime)
+    };
+    assert_eq!(times().await, (start, start + mins(40)));
+    let ack = w.move_to(appt, start + mins(10), "30").await;
+    assert!(ack.contains("MSA|AA"), "{ack}");
+    assert_eq!(times().await, (start + mins(10), start + mins(40)));
+}
+
+/// Straight after its old time, or straight before it, is another time: the old one is free for somebody else.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_move_to_the_time_next_to_it_leaves_the_old_slot_free() {
+    let w = world().await;
+    let start = in_days(20);
+    let appt = w.book(start, 30).await;
+    for next in [start + mins(30), start] {
+        let old = w.read(appt.id).await.slot_id.unwrap();
+        let ack = w.move_to(appt.id, next, "30").await;
+        assert!(ack.contains("MSA|AA"), "{ack}");
+        let new = w.read(appt.id).await.slot_id.unwrap();
+        assert_ne!(new, old);
+        assert_eq!(w.slot_status(old).await, SlotStatus::Free);
+        assert_eq!(w.slot_status(new).await, SlotStatus::Busy);
+    }
+}
+
+/// A sender may repeat a visit's time. That is not a move, so a group session, whose time one patient's message must
+/// not change, takes it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn the_same_time_again_is_taken_even_in_a_group_session() {
+    let w = world().await;
+    let start = in_days(20);
+    let slot = w.slot(start, 30).await;
+    GroupSessionService::new(w.s.db.clone())
+        .set_capacity(slot.id, 3, "Clinic coordinator", &UserContext::system())
+        .await
+        .unwrap();
+    let appt =
+        w.s.scheduling
+            .book_slot(slot.id, w.person, &UserContext::system())
+            .await
+            .unwrap();
+    let ack = w.move_to(appt.id, start, "30").await;
+    assert!(ack.contains("MSA|AA"), "{ack}");
+    assert_eq!(w.read(appt.id).await.slot_id, Some(slot.id));
+    let ack = w.move_to(appt.id, start + mins(10), "30").await;
+    assert!(
+        ack.contains("MSA|AE") && ack.contains("does not match"),
+        "{ack}"
+    );
 }

@@ -103,11 +103,6 @@ pub fn parse_batch(raw: &str) -> Result<Batch> {
             }
             "MSH" => {
                 flush(&mut current, &mut messages);
-                if messages.len() > MAX_BATCH_MESSAGES {
-                    return Err(Error::validation(format!(
-                        "HL7v2 batch: more than {MAX_BATCH_MESSAGES} messages",
-                    )));
-                }
                 current = Some(vec![seg]);
             }
             "BTS" => {
@@ -341,14 +336,11 @@ BTS|0\r";
     }
 
     #[test]
-    fn test_parse_batch_rejects_oversize_input() {
-        let mut body = String::from("BHS|^~\\&|EMR|FAC|PAS|FAC|20260523120000||B-1|P|2.5\r");
-        for _ in 0..(MAX_BATCH_MESSAGES + 1) {
-            body.push_str(A28);
-        }
-        body.push_str("BTS|0\r");
-        let err = parse_batch(&body).expect_err("over limit must fail");
-        assert!(matches!(err, Error::Validation(_)));
+    fn test_parse_batch_takes_the_most_messages_allowed_and_not_one_more() {
+        let full = parse_batch(&wrap_batch(&[A28; MAX_BATCH_MESSAGES])).expect("at the limit");
+        assert_eq!(full.messages.len(), MAX_BATCH_MESSAGES);
+        let err = parse_batch(&wrap_batch(&[A28; MAX_BATCH_MESSAGES + 1])).expect_err("over it");
+        assert!(err.to_string().contains("more than 1000 messages"), "{err}");
     }
 
     #[test]

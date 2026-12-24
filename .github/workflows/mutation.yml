@@ -47,22 +47,22 @@ jobs:
           - module: noshow
             shard: "0/4"
             file: "**/noshow/*.rs"
-            tests: "cas5_noshow_test"
+            tests: "cas5_noshow_test qual48_limits_test"
             must_be_clean: true
           - module: noshow
             shard: "1/4"
             file: "**/noshow/*.rs"
-            tests: "cas5_noshow_test"
+            tests: "cas5_noshow_test qual48_limits_test"
             must_be_clean: true
           - module: noshow
             shard: "2/4"
             file: "**/noshow/*.rs"
-            tests: "cas5_noshow_test"
+            tests: "cas5_noshow_test qual48_limits_test"
             must_be_clean: true
           - module: noshow
             shard: "3/4"
             file: "**/noshow/*.rs"
-            tests: "cas5_noshow_test"
+            tests: "cas5_noshow_test qual48_limits_test"
             must_be_clean: true
           # The whole analytics module (the feed, its per-caller daily query budget, the bands, the dimensions and the
           # reports): about 100 mutants against every test file that exercises it, so four shards. Clean on 2026-12-14.
@@ -89,27 +89,64 @@ jobs:
           # Booking a slot: free, owner not double-booked, group capacity, holds, waiting-list links. Clean on 2026-12-14.
           - module: booking
             file: "**/scheduling/booking.rs"
-            tests: "core3_resources_test cap5_rebook_test cap5_sms_rebook_test new10_ihe_scheduling_test coverage_wave4_db_test new18_group_sessions_test core4_attendance_test perf2_calendar_paging_test core2_waitlist_test"
+            tests: "core3_resources_test cap5_rebook_test cap5_sms_rebook_test new10_ihe_scheduling_test coverage_wave4_db_test new18_group_sessions_test core4_attendance_test perf2_calendar_paging_test core2_waitlist_test fnd7_moves_test fnd12_lost_updates_test fnd15_links_kept_test"
             must_be_clean: true
           # Cancelling and moving an appointment, and putting the patient back on the waiting list. Clean on 2026-12-18.
           - module: cancelling
             file: "**/scheduling/cancelling.rs"
-            tests: "core2_waitlist_test cap1_outcomes_test cap2_writeback_test cap3_standby_test cap5_rebook_test cap6_history_test cap15_transport_test pilot8_backfill_test ofh10_versions_test"
+            tests: "core2_waitlist_test cap1_outcomes_test cap2_writeback_test cap3_standby_test cap5_rebook_test cap6_history_test cap15_transport_test pilot8_backfill_test ofh10_versions_test fnd7_moves_test fnd12_lost_updates_test fnd15_links_kept_test"
             must_be_clean: true
           # Check-in, rooms, barriers, no-shows and completion. Clean on 2026-12-18.
           - module: attendance
             file: "**/scheduling/attendance.rs"
-            tests: "core4_attendance_test core2_waitlist_test cap1_outcomes_test cap3_standby_test cap6_history_test cap7_follow_up_test ofh10_versions_test ofh1_concurrency_test"
+            tests: "core4_attendance_test core2_waitlist_test cap1_outcomes_test cap3_standby_test cap6_history_test cap7_follow_up_test ofh10_versions_test ofh1_concurrency_test fnd7_moves_test fnd12_lost_updates_test fnd15_links_kept_test"
             must_be_clean: true
           # The booking and cancelling events, and what is wired into the service (no-show score, transport). Clean on
           # 2026-12-18.
           - module: scheduling-events
             file: "**/scheduling/events.rs"
-            tests: "cas5_noshow_test pilot8_backfill_test cap15_transport_test core4_attendance_test cap2_writeback_test cap5_rebook_test cap6_history_test"
+            tests: "cas5_noshow_test pilot8_backfill_test cap15_transport_test core4_attendance_test cap2_writeback_test cap5_rebook_test cap6_history_test fnd7_moves_test fnd12_lost_updates_test fnd15_links_kept_test"
             must_be_clean: true
           - module: scheduling-wiring
             file: "**/scheduling/mod.rs"
-            tests: "cas5_noshow_test pilot8_backfill_test cap15_transport_test core4_attendance_test cap2_writeback_test cap5_rebook_test cap6_history_test"
+            tests: "cas5_noshow_test pilot8_backfill_test cap15_transport_test core4_attendance_test cap2_writeback_test cap5_rebook_test cap6_history_test fnd7_moves_test fnd12_lost_updates_test fnd15_links_kept_test"
+            must_be_clean: true
+          # An appointment that another system moves, with its slot. Clean on 2026-12-24.
+          - module: moving
+            file: "**/scheduling/moving.rs"
+            tests: "fnd7_moves_test fnd107_one_at_a_time_test new18_group_sessions_test cap5_rebook_test core2_waitlist_test cap3_standby_test hub_hl7_schedule_master_test tsc10_absences_test"
+            must_be_clean: true
+          # Who may call the API: tokens, the policy, integrations, carriers, and what is for the administrator only.
+          # About 180 mutants, so six shards. Clean on 2026-12-24.
+          - module: user-auth
+            shard: "0/6"
+            file: "**/rest/user_auth.rs"
+            tests: "user_auth_test token_issuer_test"
+            must_be_clean: true
+          - module: user-auth
+            shard: "1/6"
+            file: "**/rest/user_auth.rs"
+            tests: "user_auth_test token_issuer_test"
+            must_be_clean: true
+          - module: user-auth
+            shard: "2/6"
+            file: "**/rest/user_auth.rs"
+            tests: "user_auth_test token_issuer_test"
+            must_be_clean: true
+          - module: user-auth
+            shard: "3/6"
+            file: "**/rest/user_auth.rs"
+            tests: "user_auth_test token_issuer_test"
+            must_be_clean: true
+          - module: user-auth
+            shard: "4/6"
+            file: "**/rest/user_auth.rs"
+            tests: "user_auth_test token_issuer_test"
+            must_be_clean: true
+          - module: user-auth
+            shard: "5/6"
+            file: "**/rest/user_auth.rs"
+            tests: "user_auth_test token_issuer_test"
             must_be_clean: true
           # IHE $find, $hold and $book: when a proposal and a hold end. Clean on 2026-12-18.
           - module: ihe-scheduling
@@ -186,15 +223,11 @@ jobs:
             file: "**/domain/src/**/*.rs"
             tests: ""
             must_be_clean: true
-          # The HL7 v2 acknowledgement and the log redactor.
-          - module: hl7-ack
+          # The whole HL7 v2 crate, for the same reason: messages, batches, acknowledgements, escaping and the log redactor.
+          # Clean on 2026-12-24.
+          - module: hl7v2
             package: patient-administration-system-hl7v2
-            file: "**/hl7v2/src/ack.rs"
-            tests: ""
-            must_be_clean: true
-          - module: hl7-redact
-            package: patient-administration-system-hl7v2
-            file: "**/hl7v2/src/redact.rs"
+            file: "**/hl7v2/src/*.rs"
             tests: ""
             must_be_clean: true
     services:
