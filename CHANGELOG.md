@@ -14,6 +14,9 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+## 2026-12-24 - Release 0.56.0 (REL-9)
+
+- **Release 0.56.0 (REL-9):** server, domain and HL7 v2 crates `0.56.0`. The migrations crate stays at `0.6.0`: there is no new migration.
 - **A stay told late by HL7 v2 has the times it happened at** (FND-130, FR-281). An admission, transfer, discharge or registration was recorded as happening when its message arrived, whatever PV1-44, PV1-45 or EVN-6 said, so messages that had waited gave wrong lengths of stay and bed histories. A time that cannot be right is not used, and the acknowledgement then says `time=received`. **When upgrading:** check that systems which send ADT messages with no offset use the time zone in `PAS_TIMEZONE`: their times are used now. Stays already recorded are not changed.
 
 ## 2026-12-24 - Release 0.55.0 (REL-8)
