@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.57.1] - 2026-12-25
+
 ### Fixed
 - The PAS works with the current person-service (FND-144, FR-284): `src/upstream/wire.rs` reads bare JSON, named lists and RFC 9457 problems, and the `{ success, data, error }` of older releases, and sends `identifier_type`, `system`, `use_type` and `gender`, which it requires. Every call to it failed. worker-service has the same format; it was not run.
 - `GET /api/patients` and `GET /api/practitioners` list everyone. They sent a search for nothing, which finds nobody there.

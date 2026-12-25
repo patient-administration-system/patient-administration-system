@@ -14,6 +14,10 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+## 2026-12-25 - Release 0.57.1 (REL-11)
+
+- **Release 0.57.1 (REL-11):** server, domain and HL7 v2 crates `0.57.1`. No migration, so the migrations crate stays at `0.7.0`. **Upgrade from 0.57.0 or earlier if your person-service answers in bare JSON** (its changes after 0.6.0): those versions of the PAS cannot work with it.
+
 - **Safety fix, the PAS works with the current person-service** (FND-144, NAME-2, WPAS-26, FR-284, H-07). person-service changed how it answers, and requires fields that the PAS did not send, so no patient could be registered, found, changed or merged through it. No test showed it, because each used a stand-in. The PAS now reads its current answers and the old ones, and sends what it requires; so for worker-service, whose code was read but which was not run. A test makes, finds, changes and merges a person against a running person-service. Audit entries from it now say which fields changed, without their values. **Not built:** FHIR writes of a patient (FND-145), and bulk export and import (FND-146), do not work with it; a patient with one name is refused by it; a search does not find a usual name that is not a given name, such as Bob for Robert (NAME-5).
 
 - **Safety fix, an initial does not replace a middle name** (NAME-4, FR-283, H-07). An HL7 v2 update that said "James R" for James Robert Smith replaced Robert with R. An initial that agrees with a name held now changes nothing, and a different one is still a correction.

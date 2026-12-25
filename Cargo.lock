@@ -2764,7 +2764,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system"
-version = "0.57.0"
+version = "0.57.1"
 dependencies = [
  "assertables",
  "async-trait",
@@ -2821,7 +2821,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system-domain"
-version = "0.57.0"
+version = "0.57.1"
 dependencies = [
  "icu_calendar",
  "icu_datetime",
@@ -2866,7 +2866,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system-hl7v2"
-version = "0.57.0"
+version = "0.57.1"
 dependencies = [
  "er7",
  "jiff 1.1.1",
