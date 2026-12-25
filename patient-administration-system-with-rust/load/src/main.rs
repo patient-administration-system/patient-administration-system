@@ -440,7 +440,11 @@ async fn outcome(arguments: impl Iterator<Item = String>) -> std::process::ExitC
             return std::process::ExitCode::from(2);
         }
     };
-    match run(args).await {
+    exit_status(run(args).await)
+}
+
+fn exit_status(result: Result<bool, Fail>) -> std::process::ExitCode {
+    match result {
         Ok(true) => std::process::ExitCode::SUCCESS,
         Ok(false) => std::process::ExitCode::from(1),
         Err(e) => {
@@ -453,6 +457,12 @@ async fn outcome(arguments: impl Iterator<Item = String>) -> std::process::ExitC
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pass_exits_with_zero_and_a_budget_breach_with_one() {
+        assert_eq!(exit_status(Ok(true)), std::process::ExitCode::SUCCESS);
+        assert_eq!(exit_status(Ok(false)), std::process::ExitCode::from(1));
+    }
 
     #[tokio::test]
     async fn a_bad_command_line_or_a_missing_budget_file_exits_with_two() {

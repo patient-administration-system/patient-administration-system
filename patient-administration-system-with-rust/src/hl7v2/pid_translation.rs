@@ -691,10 +691,13 @@ fn visit_minutes(sch: &Segment, times: Option<(jiff::Timestamp, jiff::Timestamp)
         .into_iter()
         .find(|u| !u.is_empty());
     let to_the_end = times.and_then(|(start, end)| {
-        let seconds = Decimal::from(end.duration_since(start).as_secs());
-        whole(seconds.checked_div(Decimal::from(60_i64))?)
+        // Round once, after taking the difference at full precision (FND-138).
+        let nanos = u128::try_from(end.duration_since(start).as_nanos()).ok()?;
+        u32::try_from(nanos.div_ceil(60_000_000_000))
+            .ok()
+            .filter(|m| *m > 0)
     });
-    // RCA-DECL-1: no unit is minutes, the unit this service writes.
+    // RCA-DECL-1: an absent unit means minutes.
     let stated = length.and_then(|n| match unit.as_deref().unwrap_or("min") {
         "s" | "sec" | "secs" | "second" | "seconds" => n.checked_div(Decimal::from(60_i64)),
         "m" | "min" | "mins" | "minute" | "minutes" => Some(n),
@@ -1245,6 +1248,16 @@ mod tests {
             // What SCH-9 says comes first, and then the end.
             ("30", "min", to_ten_fifteen, Some(30)),
             ("", "", to_ten_fifteen, Some(45)),
+            ("", "", "^^^20261201093000^20261201093000.0001", Some(1)),
+            ("", "", "^^^20261201093000^20261201093059.9999", Some(1)),
+            ("", "", "^^^20261201093000^20261201093100", Some(1)),
+            ("", "", "^^^20261201093000^20261201093100.0001", Some(2)),
+            (
+                "",
+                "",
+                "^^^20261201093000.0001^20261201093100.0001",
+                Some(1),
+            ),
             ("0", "min", to_ten_fifteen, Some(45)),
             ("1", "session", to_ten_fifteen, Some(45)),
             // A unit nobody knows, and no end: minutes, as it always was.

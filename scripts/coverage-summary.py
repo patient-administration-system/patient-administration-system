@@ -158,21 +158,26 @@ def missing(text: str) -> str:
 
 
 def pct(hit: int, found: int) -> str:
-    return f"{100.0 * hit / found:.1f}%" if found else "n/a"
+    return f"{100.0 * hit / found:.3f}%" if found else "n/a"
+
+
+def shortfall(hit: int, found: int) -> str:
+    """Extra hits to reach 99% at this denominator. At most one line in each full hundred can be missed."""
+    return str(max(0, found - found // 100 - hit)) if found else "n/a"
 
 
 def table(totals: dict[str, tuple[int, int]]) -> str:
     if not totals:
         return "No coverage records found.\n"
     order = [name for _, name in CRATES]
-    rows = ["| Crate | Lines hit | Lines | Coverage |", "|---|---:|---:|---:|"]
+    rows = ["| Crate | Lines hit | Lines | Coverage | More hits for 99% |", "|---|---:|---:|---:|---:|"]
     hit_all = found_all = 0
     for name in sorted(totals, key=lambda n: order.index(n) if n in order else len(order)):
         hit, found = totals[name]
         hit_all += hit
         found_all += found
-        rows.append(f"| {name} | {hit} | {found} | {pct(hit, found)} |")
-    rows.append(f"| **total** | {hit_all} | {found_all} | **{pct(hit_all, found_all)}** |")
+        rows.append(f"| {name} | {hit} | {found} | {pct(hit, found)} | {shortfall(hit, found)} |")
+    rows.append(f"| **total** | {hit_all} | {found_all} | **{pct(hit_all, found_all)}** | {shortfall(hit_all, found_all)} |")
     return "\n".join(rows) + "\n"
 
 
@@ -203,9 +208,12 @@ def self_test() -> None:
         totals = parse(sample)
         assert totals == {"server": (2, 4), "domain": (5, 5), "frontend": (1, 2)}, totals
         out = table(totals)
-        assert "| domain | 5 | 5 | 100.0% |" in out, out
-        assert "| server | 2 | 4 | 50.0% |" in out, out
-        assert "| **total** | 8 | 11 | **72.7%** |" in out, out
+        assert "| domain | 5 | 5 | 100.000% | 0 |" in out, out
+        assert "| server | 2 | 4 | 50.000% | 2 |" in out, out
+        assert "| **total** | 8 | 11 | **72.727%** | 3 |" in out, out
+        assert "| server | 39973 | 40379 | 98.995% | 3 |" in table({"server": (39973, 40379)})
+        assert shortfall(99, 100) == "0" and shortfall(98, 99) == "1"
+        assert shortfall(0, 0) == "n/a"
         assert out.index("| domain") < out.index("| server"), "domain is listed before the server, as CRATES orders"
         assert "No coverage records" in table({})
         assert missing(sample).splitlines()[0] == f"2 {server / 'src/lib.rs'}: 2 11", missing(sample)

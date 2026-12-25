@@ -367,7 +367,9 @@ container image:
 
 # The `fresh-clone` job's checks and builds, from the tree as it stands.
 fresh-clone: lockfile-checks
-    cargo build --workspace --locked
+    cargo fetch --locked
+    # Cargo's offline mode alone cannot stop a build script from fetching Swagger UI (FND-140).
+    SWAGGER_UI_DOWNLOAD_URL=file:///missing-swagger-ui.zip cargo build --workspace --frozen
     cd {{ ui_dir }} && pnpm install --frozen-lockfile && pnpm run build
 
 # The toolchain pin and the one lockfile rule (QUAL-3). RUST_TOOLCHAIN is checked only when it is set, as in CI.

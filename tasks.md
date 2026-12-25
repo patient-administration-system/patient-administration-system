@@ -23,12 +23,9 @@ The [patient, carer and staff FAQ](docs/faq/index.md) answers questions drawn fr
 
 ### Findings of the audit of 2026-12-25 (FND)
 
-The [follow-up audit](docs/audits/2026-12-25.md) gives the evidence and regression tests. The three high findings, 133 to 135, are fixed, and so are the two found while fixing them, FND-142 and FND-143.
+The [follow-up audit](docs/audits/2026-12-25.md) gives the evidence and regression tests. The finished entries are in [tasks-done.md](tasks-done.md).
 
 - [ ] **NAME-2 (S, needs person-service), check the usual name against a live person-service.** That it stores a name marked `usual` in `additional_names`, and that its search finds a person by it. **Acceptance:** an `ADT^A28` with a `D` repetition, read back and then searched for by that name.
-- [ ] **FND-138 (S), HL7 scheduling loses a partial minute.** Medium. FR-264. **Acceptance:** round-trip a 90-second appointment and read a 60.0001-second interval from SCH-11. Both reserve two whole minutes.
-- [ ] **FND-140 (S), a clean build depends on downloading Swagger UI.** Medium. **Acceptance:** after fetching locked dependencies, build in a fresh target directory without network access and verify the served assets.
-- [ ] **FND-141 (M), coverage gaps hidden by totals and rounding.** [Testing strategy](spec/11-testing-strategy.md). **Acceptance:** show each crate's exact position against 99% and reach the goal for each crate and the UI, keeping unit and browser measurements separate and the existing floors intact.
 
 ### Findings of the audit of 2026-12-22 (FND)
 

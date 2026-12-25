@@ -898,6 +898,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn swagger_serves_the_embedded_page_and_assets() {
+        use tower::ServiceExt;
+        let _env = Env::set(&[]);
+        let mut cfg = config();
+        cfg.api_token = None;
+        let app = whole_app(&cfg, &closed_pool().await).await;
+        for (file, expected) in [
+            ("", "swagger-initializer.js"),
+            ("swagger-ui-bundle.js", "SwaggerUIBundle"),
+            ("swagger-ui.css", ".swagger-ui"),
+            ("swagger-initializer.js", "/api-docs/openapi.json"),
+        ] {
+            let request = axum::http::Request::get(format!("/swagger-ui/{file}"))
+                .body(axum::body::Body::empty())
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), 200, "{file}");
+            let bytes = axum::body::to_bytes(response.into_body(), 8 << 20)
+                .await
+                .unwrap();
+            assert!(
+                std::str::from_utf8(&bytes).unwrap().contains(expected),
+                "{file}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn cors_is_permissive_without_origins_and_restricted_with_them() {
         let _env = Env::set(&[]);
         let db = closed_pool().await;

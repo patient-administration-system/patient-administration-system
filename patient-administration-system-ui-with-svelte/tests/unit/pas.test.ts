@@ -36,6 +36,8 @@ const {
   pasPage,
   patientAppointments,
   patientEnquiry,
+  pauseMessaging,
+  resumeMessaging,
   portalMessages,
   replyLinkAct,
   replyLinkInfo,
@@ -73,6 +75,18 @@ function fake(status: number, body: string): { fetch: typeof fetch; calls: Call[
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+it("sends a reason only when pausing patient messages", async () => {
+  const { fetch, calls } = fake(200, JSON.stringify({ data: {} }));
+  await pauseMessaging(fetch, "testing");
+  await resumeMessaging(fetch);
+  const url = "http://pas.test/api/admin/messaging/pause";
+  expect(calls).toMatchObject([
+    { url, init: { method: "PUT", body: JSON.stringify({ reason: "testing" }) } },
+    { url, init: { method: "DELETE" } },
+  ]);
+  expect(calls[1]!.init.body).toBeUndefined();
+});
 
 describe("what a refused call writes to the server log (PA-02)", () => {
   const token = "ab12".repeat(16);

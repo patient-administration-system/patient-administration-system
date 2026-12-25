@@ -48,13 +48,16 @@ export default defineConfig({
     include: ["tests/unit/**/*.{test,spec}.{ts,js}"],
     environment: "jsdom",
     globals: true,
-    // `pnpm run test:coverage` (CI): the server code holds the session, the tokens and the guards, so
-    // every coverage measure must stay at or above 95% (QUAL-19; raised on 2026-11-19).
+    // Measure the whole application (FND-141). The server library keeps its own four floors (QUAL-19).
     coverage: {
       provider: "v8",
-      include: ["src/lib/server/**"],
+      include: ["src/**/*.{ts,js,svelte}"],
+      exclude: ["src/lib/server/api-types.ts", "src/**/*.d.ts"],
       reporter: ["text-summary", "text"],
-      thresholds: { statements: 95, lines: 95, branches: 95, functions: 95 },
+      thresholds: {
+        lines: 99,
+        "src/lib/server/**": { statements: 95, lines: 95, branches: 95, functions: 95 },
+      },
     },
   },
 });

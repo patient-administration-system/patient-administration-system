@@ -245,6 +245,17 @@ pub fn build_pv1(
     segment("PV1", fields)
 }
 
+// HL7 v2.5 timestamps carry at most four fractional digits. SCH-9 keeps the full elapsed time.
+fn appointment_time(t: Timestamp) -> String {
+    if t.subsec_nanosecond() == 0_i32 {
+        return fmt_ts(t);
+    }
+    let zone = crate::inbound::messages::timezone().unwrap_or(jiff::tz::TimeZone::UTC);
+    t.to_zoned_datetime(zone)
+        .strftime("%Y%m%d%H%M%S%.4f%z")
+        .to_string()
+}
+
 /// SCH segment for an appointment. Populates SCH-1 (placer appt id),
 /// SCH-2 (filler appt id, also the appointment uuid), SCH-7 (reason),
 /// SCH-9 and SCH-10 (length), SCH-11 (start and end), SCH-25 (status).
@@ -275,13 +286,19 @@ pub fn build_sch_for_referral(
     // A `TQ`: the start is its fourth component and the end its fifth (FND-116).
     let timing = format!(
         "^^^{}^{}",
-        fmt_ts(appt.start_datetime),
-        fmt_ts(appt.end_datetime),
+        appointment_time(appt.start_datetime),
+        appointment_time(appt.end_datetime),
     );
-    let minutes = appt
-        .end_datetime
-        .duration_since(appt.start_datetime)
-        .as_mins();
+    // SCH-9 takes precedence over the end in SCH-11. Never truncate a partial minute (FND-138).
+    let elapsed = appt.end_datetime.duration_since(appt.start_datetime);
+    let minutes = elapsed.as_mins();
+    let (length, unit) = if elapsed == jiff::SignedDuration::from_mins(minutes) {
+        (minutes.to_string(), "min")
+    } else {
+        // Two Jiff timestamps differ by fewer than 10^21 ns, well inside Decimal's 96-bit mantissa.
+        let seconds = rust_decimal::Decimal::from_i128_with_scale(elapsed.as_nanos(), 9);
+        (seconds.normalize().to_string(), "s")
+    };
     let status = appt_status_to_str(appt.status).to_string();
     segment(
         "SCH",
@@ -294,8 +311,8 @@ pub fn build_sch_for_referral(
             String::new(),
             reason,
             String::new(),
-            minutes.to_string(),
-            "min".into(),
+            length,
+            unit.into(),
             timing,
             String::new(),
             String::new(),
@@ -330,7 +347,7 @@ pub fn build_ais(appt: &crate::models::appointment::Appointment) -> Segment {
             "1".into(),
             "A".into(), // action = Add
             appt.id.to_string(),
-            fmt_ts(appt.start_datetime),
+            appointment_time(appt.start_datetime),
         ],
     )
 }
@@ -635,6 +652,41 @@ mod tests {
         let s = build_evn("A01", at(2026, 5, 31, 12, 0, 0));
         let wire = encode_message(&message(vec![s]));
         assert!(wire.starts_with("EVN|A01|20260531130000+0100"));
+    }
+
+    #[test]
+    fn an_appointment_keeps_its_last_partial_minute() {
+        use crate::hl7v2::SegmentRead;
+        let start = at(2026, 7, 1, 8, 30, 0);
+        for (micros, length, unit, minutes) in [
+            (100, "0.0001", "s", 1),
+            (59_000_000, "59", "s", 1),
+            (60_000_000, "1", "min", 1),
+            (60_000_100, "60.0001", "s", 2),
+            (61_000_000, "61", "s", 2),
+            (90_000_000, "90", "s", 2),
+        ] {
+            let end = start + jiff::SignedDuration::from_micros(micros);
+            let appt = crate::models::appointment::Appointment::new(Uuid::new_v4(), start, end);
+            let wire = encode_message(&message(vec![build_sch(&appt)]));
+            let msg = crate::hl7v2::parse_message(&format!(
+                "MSH|^~\\&|PAS|F|EMR|F|20260701||SIU^S12|X|P|2.5\r{wire}"
+            ))
+            .unwrap();
+            let sch = msg.segment("SCH").unwrap();
+            assert_eq!(sch.raw(9), length, "{wire}");
+            assert_eq!(sch.raw(10), unit, "{wire}");
+            assert_eq!(
+                crate::hl7v2::pid_translation::parse_sch(sch).duration_minutes,
+                Some(minutes),
+                "{wire}"
+            );
+            assert_eq!(
+                crate::hl7v2::pid_translation::parse_hl7_datetime(&sch.component_text(11, 5)),
+                Some(end),
+                "{wire}"
+            );
+        }
     }
 
     #[test]

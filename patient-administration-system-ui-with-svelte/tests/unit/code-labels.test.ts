@@ -83,6 +83,7 @@ describe("the words for the PAS's codes", () => {
     );
     expect(historyWhy(en, history("text", "text_needs_staff", "reschedule"))).toBe("Passed to staff");
     expect(historyWhy(en, history("audit", "book"))).toBe("");
+    expect(groupLabel(en, "en", "language", "unknown_language")).toBe("unknown_language");
     expect(groupLabel(en, "cy", "language", "cy")).toBe("Cymraeg");
     expect(groupLabel(en, "en", "specialty", "eye_clinic"), "a name the service chose").toBe("eye_clinic");
   });

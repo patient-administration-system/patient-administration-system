@@ -46,6 +46,7 @@ async function fakeRedis(
         seen.push(cmd);
         const a = answer(cmd);
         if (a === "drop") socket.destroy();
+        else if (a === "malformed") socket.write("?bad\r\n");
         else if (a !== null && typeof a === "object" && "delayMs" in a) {
           const { delayMs, value } = a;
           setTimeout(() => socket.writable && socket.write(reply(value)), delayMs);
@@ -104,6 +105,43 @@ describe("RedisClient", () => {
       ["AUTH", "pas", "p@ss"],
       ["SELECT", "3"],
     ]);
+    c.close();
+  });
+
+  it.each(["AUTH", "SELECT"])("repeats setup on a new connection when %s fails", async (setup) => {
+    let reject = true;
+    const r = await fakeRedis((cmd) => {
+      if (cmd[0] === setup && reject) {
+        reject = false;
+        return new Error("ERR setup refused");
+      }
+      return kv(cmd);
+    });
+    const u = new URL(r.url);
+    u.password = "secret";
+    u.pathname = "/2";
+    const c = new RedisClient({ url: u.href });
+    await expect(c.command("GET", "first")).rejects.toThrow("setup refused");
+    await expect(c.command("GET", "second")).resolves.toBeNull();
+    expect(r.connections).toBe(2);
+    expect(r.seen.map(([cmd]) => cmd)).toEqual([
+      "AUTH",
+      ...(setup === "SELECT" ? ["SELECT"] : []),
+      "AUTH",
+      "SELECT",
+      "GET",
+    ]);
+    expect(r.seen.at(-1)).toEqual(["GET", "second"]);
+    c.close();
+  });
+
+  it("discards a malformed reply and reconnects with a clean parser", async () => {
+    const r = await fakeRedis((cmd) => (cmd[0] === "BROKEN" ? "malformed" : kv(cmd)));
+    const c = new RedisClient({ url: r.url });
+    await expect(c.command("BROKEN")).rejects.toThrow("unexpected RESP type");
+    await expect(c.command("SET", "after", "value")).resolves.toBe("OK");
+    await expect(c.command("GET", "after")).resolves.toBe("value");
+    expect(r.connections).toBe(2);
     c.close();
   });
 

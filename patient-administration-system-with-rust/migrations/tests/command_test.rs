@@ -53,6 +53,7 @@ async fn the_command_goes_up_and_down_and_guards_what_loses_data() {
         .await
         .expect("create");
     let checked = std::panic::catch_unwind(|| up_and_down(&own, &name));
+    let warning = check_legacy_rule(&own).await;
     sqlx::raw_sql(sqlx::AssertSqlSafe(drop))
         .execute(&admin)
         .await
@@ -60,6 +61,24 @@ async fn the_command_goes_up_and_down_and_guards_what_loses_data() {
     if let Err(why) = checked {
         std::panic::resume_unwind(why);
     }
+    let (ok, said) = warning.expect("create an unvalidated rule");
+    assert!(
+        ok && said.contains("warning: older rows do not keep a rule: legacy: positive"),
+        "{said}"
+    );
+}
+
+async fn check_legacy_rule(url: &str) -> Result<(bool, String), sqlx::Error> {
+    let db = sqlx::PgPool::connect(url).await?;
+    sqlx::raw_sql(
+        "CREATE TABLE legacy (value integer);
+         INSERT INTO legacy VALUES (-1);
+         ALTER TABLE legacy ADD CONSTRAINT positive CHECK (value > 0) NOT VALID",
+    )
+    .execute(&db)
+    .await?;
+    db.close().await;
+    Ok(migrate(Some(url), "test", &["status"]))
 }
 
 fn up_and_down(url: &str, name: &str) {

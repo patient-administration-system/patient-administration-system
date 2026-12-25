@@ -130,13 +130,16 @@ describe("sessions", () => {
     await expect(store.endedIdle(s.id)).resolves.toBe(false);
   });
 
-  it("distrust and remove a value the store did not write", async () => {
-    const { redis, store } = setup();
-    const id = "x".repeat(32);
-    redis.data.set(`pas:sess:${id}`, { value: JSON.stringify({ user: { roles: ["admin"] } }), expiresAt: null });
-    await expect(store.get(id)).resolves.toBeNull();
-    expect(redis.data.has(`pas:sess:${id}`)).toBe(false);
-  });
+  it.each(["{", "null", JSON.stringify({ user: { roles: ["admin"] } })])(
+    "distrust and remove an invalid stored session %s",
+    async (value) => {
+      const { redis, store } = setup();
+      const id = "x".repeat(32);
+      redis.data.set(`pas:sess:${id}`, { value, expiresAt: null });
+      await expect(store.get(id)).resolves.toBeNull();
+      expect(redis.data.has(`pas:sess:${id}`)).toBe(false);
+    },
+  );
 
   it("ignore an id that is not one of ours, without asking Redis", async () => {
     const { redis, store } = setup();

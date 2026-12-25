@@ -47,9 +47,8 @@ tera = "2.4"
 # `jiff_0_2` makes the derive treat fields named `Timestamp`, `Date` and `Zoned` as RFC 3339 strings; it
 # matches by name and adds no jiff crate, so it serves jiff 1 too.
 utoipa = { version = "6.0", features = ["jiff_0_2", "uuid"] }
-# Optional so the fuzz crate can build the library without it: its build script downloads Swagger UI
-# from GitHub, and a failed download fails the build. The server binary requires it.
-utoipa-swagger-ui = { version = "10.0", features = ["axum"], optional = true }
+# The server embeds the locked Swagger UI assets. Library-only fuzz builds can omit them.
+utoipa-swagger-ui = { version = "10.0", features = ["axum", "vendored"], optional = true }
 
 # Observability — `tracing-subscriber` reads `RUST_LOG`. When `OTLP_ENDPOINT`
 # is set, `observability::init` also wires an OpenTelemetry OTLP exporter

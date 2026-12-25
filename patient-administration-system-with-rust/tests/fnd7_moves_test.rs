@@ -478,6 +478,24 @@ async fn a_move_leaves_the_old_time_to_others_and_takes_none_kept_for_another_pa
     assert_eq!(w.read(before.id).await.slot_id, Some(kept.id));
 }
 
+/// FND-138. A fraction in SCH-11 alone still occupies the next minute.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_partial_minute_still_overlaps() {
+    let w = world().await;
+    let start = in_days(30);
+    let at = |t: Timestamp| t.strftime("%Y%m%d%H%M%S").to_string();
+    let interval = format!("{}+0000^{}.0001+0000", at(start), at(start + mins(1)));
+    let ack = w.siu("S12", "", &interval, "").await;
+    assert!(ack.contains("MSA|AA"), "{ack}");
+    for (offset, overlaps) in [(2, false), (1, true)] {
+        let stamp = format!("{}+0000", at(start + mins(offset)));
+        let ack = w.siu("S12", "", &stamp, "1").await;
+        assert!(ack.contains("MSA|AA"), "{ack}");
+        assert_eq!(ack.contains("overlap=kept"), overlaps, "{ack}");
+    }
+}
+
 /// FND-126: a sender that does not know the length may write 0.
 #[tokio::test]
 #[ignore = "needs PostgreSQL"]

@@ -67,8 +67,10 @@ async fn the_export_holds_the_persons_rows_and_never_anyone_elses() {
     );
     rows_about(&state.db, me).await;
     rows_about(&state.db, other).await;
-    // I act for someone; someone else acts for the other person.
+    // I act for one person and a different person acts for me.
+    let my_carer = Uuid::new_v4();
     proxy(&state.db, cared_for, me).await;
+    proxy(&state.db, me, my_carer).await;
     proxy(&state.db, other, carer).await;
 
     let res = app
@@ -101,7 +103,15 @@ async fn the_export_holds_the_persons_rows_and_never_anyone_elses() {
             data["tables"][table]
         );
     }
-    assert_eq!(data["counts"]["proxy_authorities"], 0);
+    assert_eq!(data["counts"]["proxy_authorities"], 1);
+    assert_eq!(
+        data["tables"]["proxy_authorities"][0]["proxy_person_id"],
+        my_carer.to_string()
+    );
+    assert_eq!(
+        data["tables"]["proxy_authorities_as_proxy"][0]["proxy_person_id"],
+        me.to_string()
+    );
     assert_eq!(
         data["tables"]["proxy_authorities_as_proxy"][0]["person_id"],
         cared_for.to_string()

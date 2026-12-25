@@ -5,6 +5,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- A scheduling message keeps the last partial minute of a visit. A 90-second appointment and one lasting 60.0001 seconds both occupy two minutes when read back (FND-138).
+- The server embeds Swagger UI from the locked dependencies. Its build no longer downloads an archive from GitHub (FND-140).
+
 ## [0.57.0] - 2026-12-25
 
 ### Upgrade notes

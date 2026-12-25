@@ -113,13 +113,19 @@ describe("OIDC settings", () => {
     });
   });
 
-  it("refuses the shipped development client secret against a remote issuer", async () => {
-    const remote = await withEnv({
-      OIDC_ISSUER: "https://idp.nhs.example",
-      OIDC_CLIENT_ID: "pas-ui",
-      OIDC_CLIENT_SECRET: "pas_dev_client_secret",
-    });
-    expect(() => remote.config.oidcConfig()).toThrow(/development secret/);
+  it.each(["https://idp.nhs.example", "invalid issuer"])(
+    "refuses the shipped development client secret against %s",
+    async (issuer) => {
+      const remote = await withEnv({
+        OIDC_ISSUER: issuer,
+        OIDC_CLIENT_ID: "pas-ui",
+        OIDC_CLIENT_SECRET: "pas_dev_client_secret",
+      });
+      expect(() => remote.config.oidcConfig()).toThrow(/development secret/);
+    },
+  );
+
+  it("accepts the development client secret on localhost", async () => {
     const local = await withEnv({
       OIDC_ISSUER: "http://localhost:8180/realms/pas",
       OIDC_CLIENT_ID: "pas-ui",

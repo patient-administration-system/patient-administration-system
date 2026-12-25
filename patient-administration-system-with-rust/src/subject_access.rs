@@ -398,6 +398,20 @@ mod tests {
     }
 
     #[test]
+    fn the_two_roles_in_a_proxy_authority_have_distinct_queries() {
+        let patient = by_person("proxy_authorities");
+        let proxy = through("proxy_authorities_as_proxy", "t.proxy_person_id = $1");
+        for (source, column) in [(patient, "person_id"), (proxy, "proxy_person_id")] {
+            assert!(SOURCES.contains(&source));
+            let sql = format!("{:?}", statement(&source, Uuid::nil(), &[]));
+            assert!(
+                sql.contains(&format!("FROM proxy_authorities t WHERE t.{column} = $1")),
+                "{sql}"
+            );
+        }
+    }
+
+    #[test]
     fn each_source_is_named_once() {
         let mut seen = BTreeSet::new();
         for s in SOURCES {

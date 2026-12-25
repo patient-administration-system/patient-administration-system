@@ -180,7 +180,7 @@ const readBody = (req: http.IncomingMessage) =>
     req.on("end", () => resolve(b ? JSON.parse(b) : {}));
   });
 
-http
+export const mockApi = http
   .createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
     res.setHeader("content-type", "application/json");
