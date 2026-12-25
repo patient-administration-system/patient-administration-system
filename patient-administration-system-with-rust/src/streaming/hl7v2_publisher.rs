@@ -39,6 +39,7 @@ use crate::db::repositories::encounter::EncounterRepository;
 use crate::hl7v2::encode::{EncodeContext, ReferralRef, encode_adt, encode_siu_for_referral};
 use crate::hl7v2::mllp;
 use crate::hl7v2::{SegmentRead, parse_message};
+use crate::models::appointment::{Appointment, AppointmentStatus};
 use crate::models::encounter::Encounter;
 use crate::streaming::{DomainEvent, EventPublisher};
 use crate::upstream::{PersonClient, UserContext, WorkerClient};
@@ -212,6 +213,32 @@ impl Hl7v2MllpPublisher {
         }
     }
 
+    /// The appointment as it was when `event` was queued: a message that waited, or is sent again, tells what
+    /// happened then (FND-142). An event queued before that was kept has the appointment as it is now, with a status
+    /// that fits the trigger.
+    async fn appointment(
+        &self,
+        event: &DomainEvent,
+        trigger: &str,
+        id: Uuid,
+    ) -> Result<Appointment> {
+        if let Some(then) = AppointmentRepository::as_of_event(&self.db, id, event.id).await? {
+            return Ok(then);
+        }
+        let mut now = AppointmentRepository::find_by_id(&self.db, id)
+            .await?
+            .ok_or_else(|| Error::Streaming(format!("appointment {id} not found")))?;
+        now.status = match (trigger, now.status) {
+            ("S15", _) => AppointmentStatus::Cancelled,
+            ("S26", _) => AppointmentStatus::NoShow,
+            (_, AppointmentStatus::Cancelled | AppointmentStatus::NoShow) => {
+                AppointmentStatus::Booked
+            }
+            (_, status) => status,
+        };
+        Ok(now)
+    }
+
     async fn siu(
         &self,
         event: &DomainEvent,
@@ -230,9 +257,7 @@ impl Hl7v2MllpPublisher {
                 event.event_type
             ))
         })?;
-        let appt = AppointmentRepository::find_by_id(&self.db, appointment_id)
-            .await?
-            .ok_or_else(|| Error::Streaming(format!("appointment {appointment_id} not found")))?;
+        let appt = self.appointment(event, trigger, appointment_id).await?;
         let person = pc.get(appt.person_id, ctx).await?;
         let enc_ctx = EncodeContext {
             sender: &self.sender,

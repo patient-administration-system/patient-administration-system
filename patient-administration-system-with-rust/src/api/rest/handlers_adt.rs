@@ -246,7 +246,7 @@ pub async fn cancel_admit(
 }
 
 /// `POST /api/admissions/:id/cancel-discharge` — reinstate the most-recent
-/// discharge on the original bed. Empty body.
+/// discharge on the original bed, or with none for an outpatient. Empty body.
 #[utoipa::path(
     post,
     path = "/api/admissions/{id}/cancel-discharge",

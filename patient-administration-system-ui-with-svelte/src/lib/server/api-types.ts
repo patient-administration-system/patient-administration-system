@@ -426,7 +426,7 @@ export interface paths {
     put?: never;
     /**
      * `POST /api/admissions/:id/cancel-discharge` — reinstate the most-recent
-     *     discharge on the original bed. Empty body.
+     *     discharge on the original bed, or with none for an outpatient. Empty body.
      */
     post: operations["post_api_admissions__id__cancel_discharge"];
     delete?: never;

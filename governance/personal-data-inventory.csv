@@ -906,5 +906,7 @@ appointment_placer_ids,created_at,none,"Not personal data (structure, status, ti
 bed_assignments,admission_id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 bed_assignments,seq,none,"Not personal data (structure, status, timestamps, places, templates)",record
 transfers,seq,none,"Not personal data (structure, status, timestamps, places, templates)",record
-outbox_events,encounter_state,health,"The class, status, start and end of the visit when the event was queued, for the HL7 v2 message made from it",audit
+outbox_events,encounter_state,health,"The class, status, start and end of the visit when the event was queued, for the HL7 v2 message made from it; removed once the event is delivered",audit
 outbox_dead_letters,encounter_state,health,"The class, status, start and end of the visit when the event was queued, for the HL7 v2 message made from it",audit
+outbox_events,appointment_state,health,"The clinician, start, end, status and reason of the appointment when the event was queued, for the HL7 v2 message made from it; removed once the event is delivered",audit
+outbox_dead_letters,appointment_state,health,"The clinician, start, end, status and reason of the appointment when the event was queued, for the HL7 v2 message made from it",audit

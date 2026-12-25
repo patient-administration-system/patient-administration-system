@@ -1,5 +1,5 @@
-//! FND-133 to FND-137 and FND-139: a bed belongs to one admission, movements at one time keep their order, a message
-//! sent late describes the visit as it was, and a time that was given is never dropped without a word.
+//! FND-133 to FND-137, FND-139, FND-142 and FND-143: a bed belongs to one admission, movements at one time keep their
+//! order, a message sent late describes the visit or appointment as it was, and a time that was given is never dropped without a word.
 
 use crate::common;
 use axum::{
@@ -21,6 +21,7 @@ use patient_administration_system::db::row::RowExt;
 use patient_administration_system::db::sql::{Conn, Stmt, Transact};
 use patient_administration_system::hl7v2::{encode, mllp};
 use patient_administration_system::models::Address;
+use patient_administration_system::models::encounter::{EncounterClass, EncounterStatus};
 use patient_administration_system::models::facility::{Bed, BedStatus, Facility, Room, Ward};
 use patient_administration_system::streaming::{DomainEvent, EventPublisher, Hl7v2MllpPublisher};
 use patient_administration_system::upstream::{Person, StubPersonClient};
@@ -416,25 +417,15 @@ async fn a_message_sent_late_describes_the_visit_as_it_was() {
     );
 
     // It is kept in the dead-letter list and on replay.
-    let discharge = &queued[1];
-    OutboxRepository::move_to_dead_letter(&s.db, discharge.id, "test")
-        .await
-        .unwrap();
-    let held: Uuid =
-        s.db.one(Stmt::new(
-            "SELECT id FROM outbox_dead_letters WHERE original_id = $1",
-            [discharge.id.into()],
-        ))
-        .await
-        .unwrap()
-        .unwrap()
-        .col("id")
-        .unwrap();
-    let again = DeadLetterRepository::replay(&s.db, held).await.unwrap();
-    let mut event = discharge.clone();
-    event.id = again;
-    publisher.publish(event).await.unwrap();
+    let again = given_up_and_replayed(&s, &queued[1]).await;
+    publisher.publish(again.clone()).await.unwrap();
     assert_eq!(told(seen.lock().unwrap().last().unwrap())[3], end);
+    // Once it is delivered, the copy is not kept.
+    assert!(has_copy(&s, again.id).await);
+    OutboxRepository::mark_published(&s.db, again.id)
+        .await
+        .unwrap();
+    assert!(!has_copy(&s, again.id).await);
 
     // An event queued before the state was kept: as the visit is now, and an end only in a discharge.
     s.adt.discharge(stay, &clerk()).await.unwrap();
@@ -445,6 +436,223 @@ async fn a_message_sent_late_describes_the_visit_as_it_was() {
         let [_, _, _, end] = told(seen.lock().unwrap().last().unwrap());
         assert_eq!(!end.is_empty(), ends, "{end}");
     }
+}
+
+/// FND-143, FR-269: they had left the bed before the discharge that is undone.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn undoing_an_outpatients_discharge_gives_no_bed() {
+    let (s, _, person) = world().await;
+    let (_, beds) = ward(&s, 2).await;
+    let first = s.adt.admit(person, beds[0], &clerk()).await.unwrap();
+    let (stay, visit) = (first.admission.id, first.encounter.id);
+    s.adt
+        .change_to_outpatient(stay, None, &clerk())
+        .await
+        .unwrap();
+    s.adt.discharge(stay, &clerk()).await.unwrap();
+    // Someone else has the bed since, which is nothing to do with them.
+    BedRepository::set_status_unchecked(&s.db, beds[0], BedStatus::Available)
+        .await
+        .unwrap();
+    let other = Uuid::new_v4();
+    s.adt.admit(other, beds[0], &clerk()).await.unwrap();
+
+    s.adt.cancel_discharge(stay, &clerk()).await.unwrap();
+    assert!(active_beds(&s, person).await.is_empty());
+    assert_eq!(active_beds(&s, other).await, [beds[0]]);
+    let seen = EncounterRepository::find_by_id(&s.db, visit)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(seen.class, EncounterClass::Outpatient);
+    assert_eq!(seen.status, EncounterStatus::InProgress);
+    assert_eq!(seen.period_end, None);
+    let queued = events(&s, person).await;
+    let undone = queued.last().unwrap();
+    assert_eq!(undone.event_type, "EncounterDischargeCancelled");
+    assert_eq!(undone.payload["bed_id"], Value::Null);
+    let twice = s.adt.cancel_discharge(stay, &clerk()).await;
+    assert!(matches!(twice, Err(Error::NotFound(_))), "{twice:?}");
+
+    // The visit goes on: they can be admitted from it, and then a discharge that is undone gives the bed back.
+    let again = s
+        .adt
+        .change_to_inpatient(person, beds[1], None, &clerk())
+        .await
+        .unwrap();
+    assert_eq!(again.encounter.id, visit);
+    s.adt.discharge(again.admission.id, &clerk()).await.unwrap();
+    s.adt
+        .cancel_discharge(again.admission.id, &clerk())
+        .await
+        .unwrap();
+    assert_eq!(active_beds(&s, person).await, [beds[1]]);
+}
+
+/// One message about a visit another system books, and the id this service gave the visit.
+async fn schedule(s: &AppState, path: &str, trigger: &str, tag: &str, sch: &str) -> String {
+    let body = format!(
+        "MSH|^~\\&|EMR|CLINIC|PAS|HOSP|20261116120000||SIU^{trigger}|{}|P|2.5\rSCH|P-{tag}|{sch}\r\
+         PID|1||M{tag}^^^HOSP^MR||Lovelace^Ada||19900115|F\r",
+        Uuid::new_v4().simple()
+    );
+    let request = Request::post(format!("/api/hl7/v2/{path}"))
+        .header("content-type", "application/hl7-v2")
+        .body(Body::from(body))
+        .unwrap();
+    let r = router(s.clone()).oneshot(request).await.unwrap();
+    let ack = to_bytes(r.into_body(), 1 << 20).await.unwrap();
+    let ack = String::from_utf8(ack.to_vec()).unwrap();
+    assert!(ack.contains("MSA|AA"), "{trigger}: {ack}");
+    ack
+}
+
+/// The trigger, the reason (SCH-7), the start and end (SCH-11) and the status (SCH-25) of a frame.
+fn planned(frame: &str) -> [String; 4] {
+    let field = |segment: &str, n: usize| {
+        let line = frame.split('\r').find(|l| l.starts_with(segment)).unwrap();
+        line.split('|').nth(n).unwrap_or("").to_string()
+    };
+    let trigger = field("MSH", 8).split('^').nth(1).unwrap().to_string();
+    [trigger, field("SCH", 7), field("SCH", 11), field("SCH", 25)]
+}
+
+/// FND-142, FR-264, NFR-32: the receiver was down while the visit was booked, moved, changed and cancelled.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_message_sent_late_describes_the_appointment_as_it_was() {
+    let (s, people, _) = world().await;
+    let tag = Uuid::new_v4().simple().to_string()[..12].to_string();
+    let (first, moved) = (hours_ago(-240), hours_ago(-300));
+    let sch = |reason: &str, start: jiff::Timestamp| {
+        format!("|||||{reason}||30|min|^^^{}", encode::fmt_ts(start))
+    };
+    let ack = schedule(&s, "schedule-book", "S12", &tag, &sch("first", first)).await;
+    let id: Uuid = ack.split("filler=").nth(1).unwrap()[..36].parse().unwrap();
+    schedule(&s, "schedule-reschedule", "S13", &tag, &sch("", moved)).await;
+    // They are given a clinician before the change.
+    let worker = Uuid::new_v4();
+    s.db.run(Stmt::new(
+        "UPDATE appointments SET worker_id = $2 WHERE id = $1",
+        [id.into(), worker.into()],
+    ))
+    .await
+    .unwrap();
+    schedule(&s, "schedule-modify", "S14", &tag, "|||||second").await;
+    schedule(&s, "schedule-cancel", "S15", &tag, "").await;
+
+    let queued: Vec<DomainEvent> =
+        s.db.all(Stmt::new(
+            "SELECT id, event_type, payload, at FROM outbox_events \
+             WHERE payload->>'appointment_id' = $1::uuid::text ORDER BY at, id",
+            [id.into()],
+        ))
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| DomainEvent {
+            id: r.col("id").unwrap(),
+            event_type: r.col("event_type").unwrap(),
+            payload: r.col("payload").unwrap(),
+            at: r.col("at").unwrap(),
+        })
+        .collect();
+    assert_eq!(queued.len(), 4, "{queued:?}");
+    // The booking is refused for now the first time, and sent again.
+    let (addr, seen) = receiver(&["AE"]).await;
+    let publisher = Hl7v2MllpPublisher::new(s.db.clone(), addr, "PAS", "EMR")
+        .with_person_client(people.clone());
+    for event in &queued {
+        // What a webhook receives says no more than before.
+        let payload = event.payload.to_string();
+        assert!(!payload.contains("first") && !payload.contains("second"));
+        if publisher.publish(event.clone()).await.is_err() {
+            publisher.publish(event.clone()).await.unwrap();
+        }
+    }
+    let line = |trigger: &str, reason: &str, start: jiff::Timestamp, status: &str| {
+        let end = start + jiff::SignedDuration::from_mins(30);
+        let time = format!("^^^{}^{}", encode::fmt_ts(start), encode::fmt_ts(end));
+        [trigger.into(), reason.into(), time, status.to_string()]
+    };
+    let sent: Vec<_> = seen.lock().unwrap().iter().map(|f| planned(f)).collect();
+    assert_eq!(
+        sent,
+        [
+            line("S12", "first", first, "Booked"),
+            line("S12", "first", first, "Booked"),
+            line("S13", "first", moved, "Booked"),
+            line("S14", "second", moved, "Booked"),
+            line("S15", "second", moved, "Cancelled"),
+        ]
+    );
+
+    let named: Vec<bool> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|f| f.contains(&worker.to_string()))
+        .collect();
+    assert_eq!(named, [false, false, false, true, true]);
+
+    // The booking is given up on, and replayed after the cancellation.
+    let again = given_up_and_replayed(&s, &queued[0]).await;
+    publisher.publish(again.clone()).await.unwrap();
+    let last = planned(seen.lock().unwrap().last().unwrap());
+    assert_eq!(last, line("S12", "first", first, "Booked"));
+
+    // An event queued before this was kept: as the visit is now, with a status that fits the message.
+    for (event_type, status) in [
+        ("AppointmentBooked", "Booked"),
+        ("AppointmentModified", "Booked"),
+        ("AppointmentCancelled", "Cancelled"),
+        ("AppointmentNoShow", "NoShow"),
+    ] {
+        let old = DomainEvent::new(event_type, json!({ "appointment_id": id }));
+        publisher.publish(old).await.unwrap();
+        let sent = planned(seen.lock().unwrap().last().unwrap());
+        assert_eq!(sent[3], status, "{event_type}");
+    }
+    // Once it is delivered, the copy is not kept.
+    assert!(has_copy(&s, again.id).await);
+    OutboxRepository::mark_published(&s.db, again.id)
+        .await
+        .unwrap();
+    assert!(!has_copy(&s, again.id).await);
+}
+
+/// The event after it went to the dead letters and was replayed from there, under its new id.
+async fn given_up_and_replayed(s: &AppState, event: &DomainEvent) -> DomainEvent {
+    OutboxRepository::move_to_dead_letter(&s.db, event.id, "test")
+        .await
+        .unwrap();
+    let held: Uuid =
+        s.db.one(Stmt::new(
+            "SELECT id FROM outbox_dead_letters WHERE original_id = $1",
+            [event.id.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .col("id")
+        .unwrap();
+    let mut again = event.clone();
+    again.id = DeadLetterRepository::replay(&s.db, held).await.unwrap();
+    again
+}
+
+/// Whether an event still holds a copy of the visit or the appointment it is about.
+async fn has_copy(s: &AppState, event: Uuid) -> bool {
+    s.db.one(Stmt::new(
+        "SELECT encounter_state IS NOT NULL OR appointment_state IS NOT NULL AS held FROM outbox_events WHERE id = $1",
+        [event.into()],
+    ))
+    .await
+    .unwrap()
+    .unwrap()
+    .col("held")
+    .unwrap()
 }
 
 /// FND-136, FR-282: the time is in a body that the request does not say is JSON.

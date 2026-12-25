@@ -16,14 +16,15 @@ impl OutboxRepository {
     /// Insert a new outbox row with `published = false`, `retry_count = 0`.
     ///
     /// Call inside the same transaction as the entity write to guarantee
-    /// "exactly the rows we committed produce events", and after the last write to the encounter it is about: an event
-    /// that becomes an ADT message keeps the encounter as it is now (FND-134).
+    /// "exactly the rows we committed produce events", and after the last write to the encounter or appointment it is
+    /// about: an event that becomes an HL7 v2 message keeps it as it is now (FND-134, FND-142).
     pub async fn publish<C: Conn>(
         conn: &C,
         event_type: &str,
         payload: &serde_json::Value,
     ) -> Result<()> {
         let encounter_state = Self::encounter_state(conn, event_type, payload).await?;
+        let appointment_state = Self::appointment_state(conn, event_type, payload).await?;
         let am = outbox_event::Model {
             id: Uuid::new_v4(),
             event_type: event_type.to_string(),
@@ -34,6 +35,7 @@ impl OutboxRepository {
             last_attempted_at: None,
             last_error: None,
             encounter_state,
+            appointment_state,
         };
         am.insert(conn).await?;
         Ok(())
@@ -48,21 +50,50 @@ impl OutboxRepository {
         if !matches!(wire_trigger(event_type), Some(Wire::Adt(_))) {
             return Ok(None);
         }
-        let Some(id) = payload
-            .get("encounter_id")
+        Self::state(
+            conn,
+            payload.get("encounter_id"),
+            "SELECT jsonb_build_object('class', class, 'status', status, 'period_start', period_start, \
+               'period_end', period_end) AS state FROM encounters WHERE id = $1",
+        )
+        .await
+    }
+
+    /// The columns of the appointment that SCH, AIS and AIP are made from, for an event that becomes an SIU message.
+    async fn appointment_state<C: Conn>(
+        conn: &C,
+        event_type: &str,
+        payload: &serde_json::Value,
+    ) -> Result<Option<serde_json::Value>> {
+        if !matches!(wire_trigger(event_type), Some(Wire::Siu(_))) {
+            return Ok(None);
+        }
+        Self::state(
+            conn,
+            payload.get("appointment_id"),
+            "SELECT jsonb_build_object('worker_id', worker_id, 'start_datetime', start_datetime, \
+               'end_datetime', end_datetime, 'status', status, 'reason', reason) AS state \
+             FROM appointments WHERE id = $1",
+        )
+        .await
+    }
+
+    /// The `state` that `sql` selects for the record with this id.
+    async fn state<C: Conn>(
+        conn: &C,
+        id: Option<&serde_json::Value>,
+        sql: &'static str,
+    ) -> Result<Option<serde_json::Value>> {
+        let Some(id) = id
             .and_then(serde_json::Value::as_str)
             .and_then(|id| Uuid::parse_str(id).ok())
         else {
             return Ok(None);
         };
-        conn.one(Stmt::new(
-            "SELECT jsonb_build_object('class', class, 'status', status, 'period_start', period_start, \
-               'period_end', period_end) AS state FROM encounters WHERE id = $1",
-            [id.into()],
-        ))
-        .await?
-        .map(|row| row.col("state"))
-        .transpose()
+        conn.one(Stmt::new(sql, [id.into()]))
+            .await?
+            .map(|row| row.col("state"))
+            .transpose()
     }
 
     /// Fetch the next batch of unpublished outbox rows, oldest first.
@@ -141,6 +172,9 @@ impl OutboxRepository {
             am.set("published", true);
             am.set("last_attempted_at", Some(jiff::Timestamp::now()));
             am.set("last_error", None::<String>);
+            // Its messages are sent: what they were made from is not kept (FND-142).
+            am.set("encounter_state", None::<serde_json::Value>);
+            am.set("appointment_state", None::<serde_json::Value>);
             am.update(conn).await?;
         }
         Ok(())
@@ -212,6 +246,7 @@ impl OutboxRepository {
             retry_count: m.retry_count,
             last_error: error.to_string(),
             encounter_state: m.encounter_state.clone(),
+            appointment_state: m.appointment_state.clone(),
         };
         dl.insert(conn).await?;
         conn.run(Stmt::new(
@@ -303,6 +338,7 @@ impl DeadLetterRepository {
             last_attempted_at: None,
             last_error: None,
             encounter_state: dl.encounter_state.clone(),
+            appointment_state: dl.appointment_state.clone(),
         };
         am.insert(conn).await?;
         // It keeps its old time, which the subscribers' positions have passed: read again from there (FND-42).

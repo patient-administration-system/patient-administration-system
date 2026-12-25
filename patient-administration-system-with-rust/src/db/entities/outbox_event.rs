@@ -39,6 +39,9 @@ pub struct Model {
     /// and no API answer has it.
     #[serde(skip)]
     pub encounter_state: Option<serde_json::Value>,
+    /// The same of the appointment (FND-142).
+    #[serde(skip)]
+    pub appointment_state: Option<serde_json::Value>,
 }
 
 impl FromRow for Model {
@@ -53,6 +56,7 @@ impl FromRow for Model {
             last_attempted_at: row.col("last_attempted_at")?,
             last_error: row.col("last_error")?,
             encounter_state: row.col("encounter_state")?,
+            appointment_state: row.col("appointment_state")?,
         })
     }
 }
@@ -69,6 +73,7 @@ impl Table for Model {
         "last_attempted_at",
         "last_error",
         "encounter_state",
+        "appointment_state",
     ];
 
     fn id(&self) -> Uuid {
@@ -86,6 +91,7 @@ impl Table for Model {
             self.last_attempted_at.into(),
             self.last_error.clone().into(),
             self.encounter_state.clone().into(),
+            self.appointment_state.clone().into(),
         ]
     }
 }

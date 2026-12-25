@@ -6,7 +6,8 @@ use patient_administration_system_domain::jsonx::set as json_set;
 
 impl AdtService {
     /// Cancel a wrong discharge (HL7 v2 ADT^A13 semantics): reinstate the
-    /// admission, put the patient back in the original bed.
+    /// admission, put the patient back in the original bed. An outpatient, who
+    /// had left it before the discharge, has the visit opened again and no bed (FND-143).
     ///
     /// Transactional steps: load the admission + discharge, locate the
     /// most-recently-released `BedAssignment` for the encounter, lock the
@@ -46,14 +47,6 @@ impl AdtService {
                 Box::pin(async move {
                     let (adm, last) = Self::lock_admission(txn, admission_id, expected).await?;
 
-                    let prior_ba = last.ok_or_else(|| {
-                        Error::not_found(format!(
-                            "encounter {} has no bed_assignment history",
-                            adm.encounter_id
-                        ))
-                    })?;
-                    let bed_id = prior_ba.bed_id;
-
                     // Physically remove the discharge row. The `discharges`
                     // table is operational (no soft-delete on it per
                     // spec.md §5). First, so a stay that never ended is told so;
@@ -65,29 +58,17 @@ impl AdtService {
                         )));
                     }
 
-                    // They may have been admitted again since (FR-262).
                     let enc = Self::encounter_of(txn, &adm).await?;
-                    Self::hold_unadmitted_patient(txn, enc.person_id).await?;
+                    // An outpatient had left the bed before the discharge, so there is none to give back (FND-143).
+                    let bed_id = if enc.class == EncounterClass::Inpatient {
+                        // They may have been admitted again since (FR-262).
+                        Self::hold_unadmitted_patient(txn, enc.person_id).await?;
+                        Some(Self::give_bed_back(txn, &adm, last).await?)
+                    } else {
+                        None
+                    };
 
-                    // Lock the original bed. Allowed reinstatement states
-                    // are Available (cleaned + ready) or Cleaning (just
-                    // released, no one else has taken it). Occupied means
-                    // somebody else is now in it; Reserved / OutOfService
-                    // mean the bed is otherwise spoken for.
-                    let bed = BedRepository::select_for_update(txn, bed_id)
-                        .await?
-                        .ok_or_else(|| Error::not_found(format!("bed {bed_id}")))?;
-                    if !matches!(bed.status, BedStatus::Available | BedStatus::Cleaning) {
-                        return Err(Error::conflict(format!(
-                            "bed {bed_id} is in status {:?}; cannot reinstate admission",
-                            bed.status
-                        )));
-                    }
-
-                    // Force the bed and encounter back to their pre-discharge
-                    // states. Both transitions are outside the regular
-                    // state-machine flow.
-                    BedRepository::set_status_unchecked(txn, bed_id, BedStatus::Occupied).await?;
+                    // `Finished` is outside the regular state-machine flow.
                     EncounterRepository::set_status_unchecked(
                         txn,
                         adm.encounter_id,
@@ -95,13 +76,6 @@ impl AdtService {
                     )
                     .await?;
                     EncounterRepository::set_period_end(txn, adm.encounter_id, None).await?;
-
-                    // New active bed_assignment for the original bed. The
-                    // partial unique indexes ux_bed_assignments_active_bed
-                    // and ux_bed_assignments_active_encounter guarantee we
-                    // can only do this when no other one is active.
-                    let ba = BedAssignment::new(&adm, bed_id);
-                    let _ = AdmissionRepository::create_bed_assignment(txn, &ba).await?;
 
                     AuditLogRepository::log(
                         txn,
@@ -113,7 +87,7 @@ impl AdtService {
                         &ctx_clone,
                     )
                     .await?;
-                    let mut payload = Self::stay_event(&enc, admission_id, Some(bed_id));
+                    let mut payload = Self::stay_event(&enc, admission_id, bed_id);
                     json_set(&mut payload, "reason", serde_json::json!("hl7v2_a13"));
                     OutboxRepository::publish(txn, "EncounterDischargeCancelled", &payload).await?;
 
@@ -133,6 +107,41 @@ impl AdtService {
             .await
             .log_warn("in-process event");
         Ok(res)
+    }
+
+    /// Put the patient of `adm` back in the bed of `last`, the one the discharge took them from, with a new stay in it.
+    async fn give_bed_back(
+        txn: &crate::db::sql::Txn,
+        adm: &Admission,
+        last: Option<BedAssignment>,
+    ) -> Result<Uuid> {
+        let bed_id = last
+            .ok_or_else(|| {
+                Error::not_found(format!(
+                    "encounter {} has no bed_assignment history",
+                    adm.encounter_id
+                ))
+            })?
+            .bed_id;
+        // Allowed reinstatement states are Available (cleaned + ready) or Cleaning (just released, no one else has
+        // taken it). Occupied means somebody else is now in it; Reserved / OutOfService mean the bed is otherwise
+        // spoken for.
+        let bed = BedRepository::select_for_update(txn, bed_id)
+            .await?
+            .ok_or_else(|| Error::not_found(format!("bed {bed_id}")))?;
+        if !matches!(bed.status, BedStatus::Available | BedStatus::Cleaning) {
+            return Err(Error::conflict(format!(
+                "bed {bed_id} is in status {:?}; cannot reinstate admission",
+                bed.status
+            )));
+        }
+        // `Cleaning` to `Occupied` is outside the regular state-machine flow.
+        BedRepository::set_status_unchecked(txn, bed_id, BedStatus::Occupied).await?;
+        // The partial unique indexes ux_bed_assignments_active_bed and ux_bed_assignments_active_encounter guarantee
+        // we can only do this when no other one is active.
+        let _ = AdmissionRepository::create_bed_assignment(txn, &BedAssignment::new(adm, bed_id))
+            .await?;
+        Ok(bed_id)
     }
 
     /// Discharge an admitted patient.

@@ -146,7 +146,7 @@ For interop with legacy clinical systems, v0.3 added a pipe-delimited HL7 v2 sur
 | POST   | `/api/hl7/v2/transfer`         | ADT^A02: find open admission by MRN (PID-3.1), transfer to PV1-3.3 bed, at EVN-6, else now. |
 | POST   | `/api/hl7/v2/discharge`        | ADT^A03: find open admission by MRN and discharge, at PV1-45, else EVN-6, else now. |
 | POST   | `/api/hl7/v2/cancel-admit`     | ADT^A11: cancel the currently-open admission — bed → Cleaning, encounter → Cancelled. (*v0.4*) |
-| POST   | `/api/hl7/v2/cancel-discharge` | ADT^A13: reinstate the most-recently-discharged admission to its original bed. (*v0.4*) |
+| POST   | `/api/hl7/v2/cancel-discharge` | ADT^A13: reinstate the most-recently-discharged admission to its original bed, or an outpatient's visit with no bed. (*v0.4*) |
 | POST   | `/api/hl7/v2/merge`            | ADT^A40: merge source patient identified by MRG-1.1 MRN into survivor identified by PID. (*v0.18*) |
 | POST   | `/api/hl7/v2/dft`              | DFT^P03: post one or more charges from FT1 segments. Dedup-or-creates patient from PID; auto-creates an open account in the FT1-11.2 currency when none exists. Only `FT1-6 = CG` accepted (PY / AJ AE-ACK). v0.20 makes multi-FT1 messages all-or-nothing in one DB transaction; mixed FT1-11.2 currencies → 400. (*v0.19 + v0.20*) |
 | POST   | `/api/hl7/v2/mfn-staff`        | MFN^M02: master file notification for the practitioner roster. One or more MFE+STF pairs per message; each pair drives `MAD` (create), `MUP` (replace), or `MDL` (soft-delete via `active=false`). Atomic per message. EMR staff id (MFE-4 / STF-1) stored as `Identifier { type: Other, system: "urn:hl7v2:staff:id" }` for stable round-trip. (*v0.24*) |
@@ -273,7 +273,8 @@ forward path:
   undone. The two state-machine bypasses (`Finished → InProgress` on
   the encounter; `Available|Cleaning → Occupied` on the bed) are the
   **only** documented exceptions to spec.md §5.4 and are gated to this
-  flow only. Outbox event `EncounterDischargeCancelled`.
+  flow only. A patient made an outpatient before the discharge gets no
+  bed back (FND-143). Outbox event `EncounterDischargeCancelled`.
 
 ### v0.6 batch envelope
 

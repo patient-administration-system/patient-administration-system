@@ -249,7 +249,7 @@ The table lists the main routes. [`spec/openapi.json`](../spec/openapi.json) has
 | | POST | `/api/hl7/v2/update-person` (ingest ADT^A31; the same change as A08) |
 | | POST | `/api/hl7/v2/cancel-admit` (ingest ADT^A11; releases bed, flips bed to Cleaning, cancels encounter) |
 | | POST | `/api/hl7/v2/cancel-transfer` (ingest ADT^A12; reverses the most-recent transfer; restores patient to origin bed; v0.30) |
-| | POST | `/api/hl7/v2/cancel-discharge` (ingest ADT^A13; reinstates the most-recent discharge to the original bed) |
+| | POST | `/api/hl7/v2/cancel-discharge` (ingest ADT^A13; reinstates the most-recent discharge to the original bed, or an outpatient with none) |
 | | POST | `/api/hl7/v2/merge` (ingest ADT^A40 — merge source patient identified by MRG-1 MRN into survivor identified by PID; v0.18) |
 | | POST | `/api/hl7/v2/dft` (ingest DFT^P03 — post one or many charges from FT1 segments; v0.20 makes all-or-nothing across multi-FT1 messages; auto-creates an open billing account when none exists; v0.19) |
 | | POST | `/api/hl7/v2/mfn-staff` (ingest MFN^M02 — master file notification for practitioner roster; MAD/MUP/MDL via MFE+STF pairs, atomic per message; v0.24) |

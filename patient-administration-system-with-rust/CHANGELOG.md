@@ -6,6 +6,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrade notes
+- Migration 106 adds `appointment_state` to the outbox and its dead letters. An appointment's message already waiting when you upgrade has none: it tells the appointment as it is now, with a status that fits the message.
 - Migration 105. Stop the server before it runs: the version before it cannot record a stay in a bed once it has. It gives each old stay in a bed its admission and its place in order. A stay on a visit with no admission is left without, and `pas-migrate status` then names `bed_assignments_admission_id_chk`.
 - A JSON body with no `content-type` is refused with a `415` on the routes whose body may be left out: discharge, closing a referral or adding one to a waiting list, cancelling an appointment and acting on a link. It was ignored.
 - An `Encounter` in a FHIR Bundle is recorded at its `actualPeriod.start`, which was ignored. One that is in the future, has no time or offset, or comes with an `end`, is refused.
@@ -20,11 +21,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 - **Breaking (Rust API):** `AdtService::admit_at`, `transfer_at` and `discharge_at` take a `When` instead of an optional time.
 - **Breaking (Rust API):** `BedAssignment::new` takes the `Admission`, not the encounter's id.
+- The copy of a visit or an appointment that a queued message is made from is removed once the message is delivered.
 - An optional JSON body that is empty is read as one left out, also when the request has a `content-type`.
 
 ### Fixed
 - Acting on an earlier admission of a visit could move or discharge the patient from the bed of a later one, and the ward showed that bed twice (FND-133, FR-262).
 - An ADT message that waited described the visit as it was when sent, not when it happened (FND-134, FR-269).
+- An SIU message that waited described the appointment as it was when sent, not when it was booked, moved, changed, cancelled or missed (FND-142, FR-264).
+- Undoing the discharge of a patient made an outpatient put them back in the bed they had left; they get none now (FND-143, FR-262).
 - Undoing a discharge or a transfer could give back the wrong bed when two movements had one time (FND-135, FR-281).
 - A time in a body with no `content-type`, or in a FHIR `actualPeriod` that is not an object, was dropped and the stay recorded as now (FND-136, FND-137, FR-282).
 - Checking when a bed or a patient was last released read both history tables whole (FND-139).

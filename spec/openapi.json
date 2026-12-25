@@ -25259,7 +25259,7 @@
             "bearer": []
           }
         ],
-        "summary": "`POST /api/admissions/:id/cancel-discharge` — reinstate the most-recent\ndischarge on the original bed. Empty body.",
+        "summary": "`POST /api/admissions/:id/cancel-discharge` — reinstate the most-recent\ndischarge on the original bed, or with none for an outpatient. Empty body.",
         "tags": [
           "Admissions"
         ]

@@ -319,6 +319,7 @@ fn dead_letter() -> outbox_dead_letter::Model {
         retry_count: 1,
         last_error: "first".into(),
         encounter_state: None,
+        appointment_state: None,
     }
 }
 

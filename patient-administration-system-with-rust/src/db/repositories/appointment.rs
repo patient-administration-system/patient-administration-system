@@ -52,6 +52,24 @@ impl AppointmentRepository {
         m.map(from_model).transpose()
     }
 
+    /// The appointment as it was when this outbox event was queued (FND-142), or `None` when that was not kept: the
+    /// event is from before it was, or is not in the outbox.
+    pub async fn as_of_event<C: Conn>(
+        conn: &C,
+        id: Uuid,
+        event: Uuid,
+    ) -> Result<Option<Appointment>> {
+        let m = conn
+            .one_as::<appointment::Model>(Stmt::new(
+                "SELECT was.* FROM appointments a \
+                 JOIN outbox_events o ON o.id = $2 AND o.appointment_state IS NOT NULL \
+                 CROSS JOIN LATERAL jsonb_populate_record(a, o.appointment_state) was WHERE a.id = $1",
+                [id.into(), event.into()],
+            ))
+            .await?;
+        m.map(from_model).transpose()
+    }
+
     /// Lock the appointment's row for the rest of the transaction and check it is the version the caller read
     /// (OFH-1). `expected` is the `updated_at` the caller saw; `None` (the caller sent `*`) skips the
     /// comparison but still takes the lock. Compared to the microsecond, the precision the database keeps.
