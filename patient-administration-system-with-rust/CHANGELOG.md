@@ -5,10 +5,6 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Fixed
-- A scheduling message keeps the last partial minute of a visit. A 90-second appointment and one lasting 60.0001 seconds both occupy two minutes when read back (FND-138).
-- The server embeds Swagger UI from the locked dependencies. Its build no longer downloads an archive from GitHub (FND-140).
-
 ## [0.57.0] - 2026-12-25
 
 ### Upgrade notes
@@ -42,6 +38,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Undoing a discharge or a transfer could give back the wrong bed when two movements had one time (FND-135, FR-281).
 - A time in a body with no `content-type`, or in a FHIR `actualPeriod` that is not an object, was dropped and the stay recorded as now (FND-136, FND-137, FR-282).
 - Checking when a bed or a patient was last released read both history tables whole (FND-139).
+- A scheduling message keeps the last partial minute of a visit. A 90-second appointment and one lasting 60.0001 seconds both occupy two minutes when read back (FND-138).
+- The server embeds Swagger UI from the locked dependencies. Its build no longer downloads an archive from GitHub (FND-140).
 - A word, zeros or a sign in PID-3, MRG-1 or SCH-1 of an HL7 v2 message is read as no number, not as one that several people or appointments share (FND-132, FR-257, FR-259).
 
 ## [0.56.0] - 2026-12-24
