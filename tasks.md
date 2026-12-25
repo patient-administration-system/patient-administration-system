@@ -25,6 +25,7 @@ The [patient, carer and staff FAQ](docs/faq/index.md) answers questions drawn fr
 
 The [follow-up audit](docs/audits/2026-12-25.md) gives the evidence and regression tests. The finished entries are in [tasks-done.md](tasks-done.md).
 
+- [ ] **NAME-4 (S), an initial replaces a middle name.** Medium, H-07. FR-283. An `ADT^A08` that says "James R" for James Robert Smith is taken as a correction, so R replaces Robert. Found by reading the code, after the electronic-patient-record project found it there; older than 0.57.0. **Acceptance:** an initial, with or without a full stop, that agrees with a given name held changes nothing.
 - [ ] **NAME-2 (S, needs person-service), check the usual name against a live person-service.** That it stores a name marked `usual` in `additional_names`, and that its search finds a person by it. **Acceptance:** an `ADT^A28` with a `D` repetition, read back and then searched for by that name.
 
 ### Findings of the audit of 2026-12-22 (FND)
