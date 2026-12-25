@@ -7,7 +7,8 @@ use axum::{
     http::{Request, StatusCode},
 };
 use jiff::Timestamp;
-use patient_administration_system::api::rest::{AppState, handlers_pifu, handlers_proxy};
+use patient_administration_system::api::rest::{AppState, handlers_adt};
+use patient_administration_system::api::rest::{handlers_pifu, handlers_proxy};
 use patient_administration_system::api::rest::{handlers_receipts, handlers_referrals};
 use patient_administration_system::api::rest::{handlers_series, handlers_triage, router};
 use patient_administration_system::db::row::RowExt;
@@ -22,7 +23,9 @@ use uuid::Uuid;
 
 /// Every instant a documented request body takes, as `schema.field`. Each is read with "now" below.
 const ENTERED: &[&str] = &[
+    "AdmitBody.admitted_at",
     "CreateSeriesBody.start_datetime",
+    "DischargeBody.discharged_at",
     "FirstContactBody.seen_at",
     "GrantBody.expires_at",
     "InboundText.received_at",
@@ -32,6 +35,7 @@ const ENTERED: &[&str] = &[
     "ReceiptBody.occurred_at",
     "RecurrenceEnd.until",
     "ReplyRequest.received_at",
+    "TransferBody.transferred_at",
     "handlers_pifu.ReviewBody.expires_at",
     "handlers_referrals.CreateBody.received_at",
     "handlers_triage.TriageBody.assessed_at",
@@ -144,6 +148,14 @@ fn each_of_them_reads_now_as_the_one_instant_the_request_was_received() {
         let seen: handlers_triage::FirstContactBody =
             read(json!({"seen_by": "a", "seen_at": "now"}));
         assert_eq!(seen.seen_at, Some(at));
+        let admit: handlers_adt::AdmitBody =
+            read(json!({"person_id": id, "bed_id": id, "admitted_at": "now"}));
+        assert_eq!(admit.admitted_at, Some(at));
+        let transfer: handlers_adt::TransferBody =
+            read(json!({"new_bed_id": id, "transferred_at": "now"}));
+        assert_eq!(transfer.transferred_at, Some(at));
+        let discharge: handlers_adt::DischargeBody = read(json!({"discharged_at": "now"}));
+        assert_eq!(discharge.discharged_at, Some(at));
         // Left out is still left out.
         let seen: handlers_triage::FirstContactBody = read(json!({"seen_by": "a"}));
         assert_eq!(seen.seen_at, None);

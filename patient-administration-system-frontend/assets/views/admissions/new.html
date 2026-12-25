@@ -56,9 +56,13 @@
       </div>
 
       <div class="field">
+        {% if time_zone_is_set %}
         <label class="label s-field-label" for="admitted_at">Time admitted, if not now ({{ time_zone }})</label>
         <input class="input s-field" id="admitted_at" name="admitted_at" type="datetime-local" aria-describedby="admitted-at-hint">
-        <p class="s-hint" id="admitted-at-hint">For an admission entered late. Leave it empty when the patient is admitted now.</p>
+        <p class="s-hint" id="admitted-at-hint">For an admission entered late. Empty is now.</p>
+        {% else %}
+        <p class="s-hint" id="no-time-zone">The patient is admitted now. An earlier time cannot be entered until a time zone is set (PAS_TIMEZONE).</p>
+        {% endif %}
       </div>
 
       <div>

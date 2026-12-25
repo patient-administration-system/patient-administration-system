@@ -57,6 +57,7 @@ async fn render_form(
     let patients = list_active_patients(PICKER_PATIENTS, "/admissions/new").await;
     let beds = list_available(&ctx.db).await.map_err(Error::wrap)?;
     let total_beds = count_available(&ctx.db).await.map_err(Error::wrap)?;
+    let clock = Clock::of_the_clinic();
     v.render(
         "admissions/new.html",
         json!({
@@ -70,7 +71,8 @@ async fn render_form(
             "csrf_token": csrf_token,
             // A new form is a new request.
             "form_key": Uuid::new_v4(),
-            "time_zone": Clock::of_the_clinic().name,
+            "time_zone": clock.name,
+            "time_zone_is_set": clock.is_set,
             "ask_again": outcome.ask_again,
             "error": outcome.error,
             "result": outcome.result,
@@ -82,7 +84,7 @@ async fn render_form(
 pub struct AdmitForm {
     pub person_id: Uuid,
     pub bed_id: Uuid,
-    /// When it was, on the clinic's clock; blank is now.
+    /// When it was, on the clinic's clock; blank or `now` is now (NFR-42).
     #[serde(default)]
     pub admitted_at: String,
     pub form_key: Uuid,
@@ -100,14 +102,22 @@ pub async fn submit(
     csrf::verify_token(&jar, &form.csrf_token)?;
     let (csrf_token, jar) = csrf::ensure_token(jar, &ctx.environment);
     let clock = Clock::of_the_clinic();
-    let entered = form.admitted_at.trim().to_string();
+    let mut entered = form.admitted_at.trim().to_string();
+    if entered.eq_ignore_ascii_case("now") {
+        entered.clear();
+    }
     let admitted_at = clock.instant(&entered);
     if admitted_at.is_none() && !entered.is_empty() {
         let outcome = Outcome {
-            error: Some(format!(
-                "The time admitted is not a date and a time on the clinic's clock ({}). Nothing was done.",
-                clock.name
-            )),
+            error: Some(if clock.is_set {
+                format!(
+                    "The time admitted is not a date and a time on the clinic's clock ({}). Nothing was done.",
+                    clock.name
+                )
+            } else {
+                "A time cannot be entered: no time zone is set (PAS_TIMEZONE). Nothing was done."
+                    .to_string()
+            }),
             ..Outcome::default()
         };
         let resp = render_form(&v, &ctx, &csrf_token, outcome).await?;

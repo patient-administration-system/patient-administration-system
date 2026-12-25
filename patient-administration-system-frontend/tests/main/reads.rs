@@ -359,9 +359,25 @@ async fn a_late_admission_is_entered_with_its_own_time() {
         assert_eq!(made.admitted.lock().unwrap().len(), 1, "one admission");
         assert_eq!(made.times.lock().unwrap()[1], "2026-12-24T16:40:00Z");
 
-        // With no time none is sent: the PAS says when now is.
+        // With no time none is sent: the PAS says when now is (NFR-42).
+        for (n, now) in ["", "Now"].into_iter().enumerate() {
+            press(now).await;
+            assert_eq!(made.times.lock().unwrap()[2 + n], Value::Null);
+        }
+        let form = request.get("/admissions/new").await.text();
+        let offers = |page: &str| page.contains("name=\"admitted_at\"");
+        // The form is there when there is a bed to admit to.
+        assert_eq!(offers(&form), form.contains("name=\"bed_id\""), "{form}");
+
+        // With no zone no time is taken, and now still is (NFR-41).
+        // SAFETY: as above.
+        unsafe { std::env::remove_var("PAS_TIMEZONE") };
+        assert!(!offers(&request.get("/admissions/new").await.text()));
+        let page = press("2026-12-24T22:10").await;
+        assert!(page.contains("no time zone is set"), "{page}");
+        assert_eq!(made.times.lock().unwrap().len(), 4, "nothing was sent");
         press("").await;
-        assert_eq!(made.times.lock().unwrap()[2], Value::Null);
+        assert_eq!(made.times.lock().unwrap()[4], Value::Null);
     })
     .await;
     // SAFETY: as above.

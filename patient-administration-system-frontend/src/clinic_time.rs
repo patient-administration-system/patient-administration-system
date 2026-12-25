@@ -13,6 +13,8 @@ pub const SETTING: &str = "PAS_TIMEZONE";
 pub struct Clock {
     zone: TimeZone,
     pub name: String,
+    /// Whether the setting names it. While it does not, times are shown in UTC and none may be entered (NFR-41).
+    pub is_set: bool,
 }
 
 impl Clock {
@@ -30,6 +32,7 @@ impl Clock {
         Ok(Self {
             zone,
             name: name.to_string(),
+            is_set: true,
         })
     }
 
@@ -37,6 +40,7 @@ impl Clock {
         Self {
             zone: TimeZone::UTC,
             name: "UTC".to_string(),
+            is_set: false,
         }
     }
 
@@ -65,9 +69,12 @@ impl Clock {
     }
 
     /// The instant a person means by a date and a time on the clinic's clock, as a `datetime-local` field sends it. `None`
-    /// when it is not one, or is in the hour that is skipped when the clocks go forward. In the hour that comes twice when
-    /// they go back it is the first.
+    /// when it is not one, or is in the hour that is skipped when the clocks go forward, or when no zone is set. In the hour
+    /// that comes twice when they go back it is the first.
     pub fn instant(&self, entered: &str) -> Option<Timestamp> {
+        if !self.is_set {
+            return None;
+        }
         let on_the_wall: DateTime = entered.trim().parse().ok()?;
         let zoned = on_the_wall.to_zoned_datetime(self.zone.clone()).ok()?;
         (zoned.datetime() == on_the_wall).then(|| zoned.timestamp())
@@ -113,6 +120,11 @@ mod tests {
         for no in ["2027-03-28T01:30", "", "yesterday", "14/07/2027 09:30"] {
             assert_eq!(clinic.instant(no), None, "{no}");
         }
+        // UTC is a zone when somebody chose it, and not when nobody did (NFR-41).
+        let utc = Clock::named(Some("UTC")).unwrap();
+        assert!(utc.instant("2027-07-14T09:30").is_some());
+        let unset = Clock::named(None).unwrap();
+        assert_eq!(unset.instant("2027-07-14T09:30"), None);
     }
 
     #[test]
