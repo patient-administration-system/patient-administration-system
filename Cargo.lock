@@ -2764,7 +2764,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system"
-version = "0.56.0"
+version = "0.57.0"
 dependencies = [
  "assertables",
  "async-trait",
@@ -2821,7 +2821,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system-domain"
-version = "0.56.0"
+version = "0.57.0"
 dependencies = [
  "icu_calendar",
  "icu_datetime",
@@ -2866,7 +2866,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system-hl7v2"
-version = "0.56.0"
+version = "0.57.0"
 dependencies = [
  "er7",
  "jiff 1.1.1",
@@ -2892,7 +2892,7 @@ dependencies = [
 
 [[package]]
 name = "patient-administration-system-migrations"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axa-environment",
  "axa-postgres-sqlx",

@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-25
+
 ### Upgrade notes
 - Migration 106 adds `appointment_state` to the outbox and its dead letters. An appointment's message already waiting when you upgrade has none: it tells the appointment as it is now, with a status that fits the message.
 - Migration 105. Stop the server before it runs: the version before it cannot record a stay in a bed once it has. It gives each old stay in a bed its admission and its place in order. A stay on a visit with no admission is left without, and `pas-migrate status` then names `bed_assignments_admission_id_chk`.
