@@ -66,7 +66,7 @@ impl AdtService {
             )));
         }
 
-        let left = AdmissionRepository::last_left(txn, person_id, bed_id).await?;
+        let left = Self::last_left(txn, when, person_id, bed_id).await?;
         let at = Self::happened_at(when, left, BEFORE_LAST_LEFT)?;
 
         // Create encounter and advance status to InProgress.
@@ -79,15 +79,15 @@ impl AdtService {
         // Mark bed Occupied.
         BedRepository::update_status(txn, bed_id, BedStatus::Occupied).await?;
 
-        // Insert the active bed assignment.
-        let mut ba = BedAssignment::new(enc.id, bed_id);
-        ba.assigned_at = at;
-        let ba = AdmissionRepository::create_bed_assignment(txn, &ba).await?;
-
         // Insert the admission record.
         let mut adm = Admission::new(enc.id, bed_id);
         adm.admitted_at = at;
         let adm = AdmissionRepository::create(txn, &adm).await?;
+
+        // Insert the active bed assignment.
+        let mut ba = BedAssignment::new(&adm, bed_id);
+        ba.assigned_at = at;
+        let ba = AdmissionRepository::create_bed_assignment(txn, &ba).await?;
 
         // Audit + outbox in the same transaction.
         AuditLogRepository::log(
@@ -367,15 +367,11 @@ impl AdtService {
             .in_txn::<_, Admission>(|txn| {
                 let reason_for_txn = reason_owned.clone();
                 Box::pin(async move {
-                    let adm =
-                        AdmissionRepository::lock_and_bump_if_current(txn, admission_id, expected)
-                            .await?;
+                    let (adm, last) = Self::lock_admission(txn, admission_id, expected).await?;
 
                     // Release the active bed assignment (if any) and free
                     // the bed.
-                    let freed_bed_id = if let Some(ba) =
-                        AdmissionRepository::find_active_by_encounter(txn, adm.encounter_id).await?
-                    {
+                    let freed_bed_id = if let Some(ba) = last.filter(BedAssignment::is_active) {
                         AdmissionRepository::release_bed_assignment(txn, ba.id).await?;
                         Self::vacate_bed(txn, ba.bed_id, &ctx_clone).await?;
                         Some(ba.bed_id)

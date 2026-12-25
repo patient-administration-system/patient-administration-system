@@ -11409,6 +11409,11 @@ export interface components {
      *     assignment. Transfers close the old assignment and open a new one.
      */
     BedAssignment: {
+      /**
+       * Format: uuid
+       * @description The admission it is part of. A visit can have several, one after another (FND-133).
+       */
+      admission_id: string;
       /** Format: date-time */
       assigned_at: string;
       /** Format: uuid */

@@ -319,12 +319,19 @@ pub(super) fn is_inpatient(body: &Value) -> bool {
 
 /// When an admission began, from `actualPeriod` (FR-282); absent is now.
 fn admitted_at(body: &Value) -> Result<Option<jiff::Timestamp>, Error> {
-    if body.pointer("/actualPeriod/end").is_some() {
+    let period = match body.get("actualPeriod") {
+        None => return Ok(None),
+        // Read as absent, a period of another shape would begin the stay now (FND-137).
+        Some(period) => period.as_object().ok_or_else(|| {
+            Error::validation("Encounter.actualPeriod must be an object with a start")
+        })?,
+    };
+    if period.contains_key("end") {
         return Err(Error::validation(
             "Encounter.actualPeriod.end must be absent: an admission has not ended",
         ));
     }
-    let Some(start) = body.pointer("/actualPeriod/start") else {
+    let Some(start) = period.get("start") else {
         return Ok(None);
     };
     // A FHIR dateTime may be a date alone, which does not say when. The value is not quoted (NFR-33).

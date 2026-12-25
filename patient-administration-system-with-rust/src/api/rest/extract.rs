@@ -6,15 +6,14 @@
 
 use axa::extract::Json;
 use axum::{
-    body::HttpBody,
-    extract::{FromRequest, Request},
-    http::header::CONTENT_TYPE,
+    body::{Body, Bytes, HttpBody},
+    extract::{FromRequest, Request, rejection::JsonRejection},
 };
 use serde::de::DeserializeOwned;
 
-/// A JSON body, or `None` when the request has no `content-type`, as Axum's `Option<Json<T>>`, or has one and nothing
-/// after it, as many clients send. A body that is sent is read by axa's [`Json`], so a malformed one is refused, not
-/// taken as missing.
+/// A JSON body, or `None` when the request has nothing in its body, whatever its `content-type`. A body that is sent is
+/// read by axa's [`Json`], so one that is malformed, or that the request does not say is JSON, is refused, not taken as
+/// missing: what it says would be lost without a word (FND-136).
 #[derive(Debug, Clone, Default)]
 pub struct OptionalJson<T>(pub Option<T>);
 
@@ -26,9 +25,18 @@ where
     type Rejection = axa::Error;
 
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
-        if !req.headers().contains_key(CONTENT_TYPE) || req.body().is_end_stream() {
+        if req.body().is_end_stream() {
             return Ok(Self(None));
         }
+        // A body sent in chunks is only known to be empty once it is read.
+        let (parts, body) = req.into_parts();
+        let sent = Bytes::from_request(Request::from_parts(parts.clone(), body), state)
+            .await
+            .map_err(|e| axa::Error::from(JsonRejection::from(e)))?;
+        if sent.is_empty() {
+            return Ok(Self(None));
+        }
+        let req = Request::from_parts(parts, Body::from(sent));
         let Json(value) = Json::<T>::from_request(req, state).await?;
         Ok(Self(Some(value)))
     }
@@ -36,7 +44,11 @@ where
 
 #[cfg(test)]
 mod tests {
-    use axum::{Router, body::Body, http::StatusCode, routing::post};
+    use axum::{
+        Router,
+        http::{StatusCode, header::CONTENT_TYPE},
+        routing::post,
+    };
     use serde::Deserialize;
     use tower::ServiceExt;
 
@@ -77,6 +89,19 @@ mod tests {
         assert_eq!(
             call(json(r#"{"text":"hi"}"#)).await,
             (StatusCode::OK, "hi".into())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_body_with_no_media_type_is_refused_and_empty_chunks_are_no_body() {
+        let untyped = |body| Request::post("/").body(body).unwrap();
+        let (status, body) = call(untyped(Body::from(r#"{"text":"hi"}"#))).await;
+        assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{body}");
+        let nothing = Body::from_stream(Body::empty().into_data_stream());
+        assert!(!nothing.is_end_stream(), "its length is not known");
+        assert_eq!(
+            call(untyped(nothing)).await,
+            (StatusCode::OK, "none".into())
         );
     }
 

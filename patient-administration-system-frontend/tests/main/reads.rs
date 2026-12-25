@@ -165,7 +165,8 @@ async fn seed(db: &sqlx::PgPool, person: Uuid) -> (Uuid, Uuid) {
          INSERT INTO rooms (id,ward_id,name,code,created_at,updated_at) VALUES ('{room}','{ward}','R','R{tag}',now(),now());
          INSERT INTO beds (id,room_id,name,code,status,created_at,updated_at) VALUES ('{bed}','{room}','B1','0A{tag}','occupied',now(),now()), ('{free}','{room}','B2','0B{tag}','available',now(),now());
          INSERT INTO encounters (id,person_id,class,status,period_start,created_at,updated_at) VALUES ('{encounter}','{person}','inpatient','in_progress',now(),now(),now());
-         INSERT INTO bed_assignments (id,encounter_id,bed_id,assigned_at,created_at,updated_at) VALUES ('{assignment}','{encounter}','{bed}',now(),now(),now());
+         INSERT INTO admissions (id,encounter_id,bed_id,admitted_at,created_at,updated_at) VALUES ('{encounter}','{encounter}','{bed}',now(),now(),now());
+         INSERT INTO bed_assignments (id,admission_id,encounter_id,bed_id,assigned_at,created_at,updated_at) VALUES ('{assignment}','{encounter}','{encounter}','{bed}',now(),now(),now());
          INSERT INTO rtt_pathways (id,person_id,target_service,started_at,created_at,updated_at) VALUES ('{pathway}','{person}','fnd94','1999-12-31',now(),now());
          INSERT INTO rtt_clock_events (id,pathway_id,kind,event_at,created_at) VALUES ('{event}','{pathway}','started',now(),now());
          INSERT INTO schedules (id,owner_kind,owner_id,service_type,created_at,updated_at) VALUES ('{schedule}','practitioner','{person}','fnd94',now(),now());

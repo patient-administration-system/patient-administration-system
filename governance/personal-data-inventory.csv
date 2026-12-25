@@ -903,3 +903,8 @@ appointment_placer_ids,issuer,none,"Not personal data (structure, status, timest
 appointment_placer_ids,value,identifier,Another system's id for an appointment it booked; it identifies an appointment about a person,record
 appointment_placer_ids,appointment_id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 appointment_placer_ids,created_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+bed_assignments,admission_id,none,"Not personal data (structure, status, timestamps, places, templates)",record
+bed_assignments,seq,none,"Not personal data (structure, status, timestamps, places, templates)",record
+transfers,seq,none,"Not personal data (structure, status, timestamps, places, templates)",record
+outbox_events,encounter_state,health,"The class, status, start and end of the visit when the event was queued, for the HL7 v2 message made from it",audit
+outbox_dead_letters,encounter_state,health,"The class, status, start and end of the visit when the event was queued, for the HL7 v2 message made from it",audit

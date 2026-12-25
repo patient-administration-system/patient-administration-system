@@ -108,6 +108,45 @@ impl AdtService {
         Ok(())
     }
 
+    /// Where every movement of an admission starts: [`AdmissionRepository::lock_and_bump_if_current`], then refuse
+    /// unless it is the last admission of its visit (FND-133). A patient made an outpatient and admitted again keeps the
+    /// visit, and an earlier admission says nothing about the bed they have now. The visit is locked, so that no
+    /// admission can follow while this one moves. Gives the last bed of the visit too, active or not.
+    pub(super) async fn lock_admission(
+        txn: &crate::db::sql::Txn,
+        admission_id: Uuid,
+        expected: Option<jiff::Timestamp>,
+    ) -> Result<(Admission, Option<BedAssignment>)> {
+        let adm =
+            AdmissionRepository::lock_and_bump_if_current(txn, admission_id, expected).await?;
+        EncounterRepository::lock(txn, adm.encounter_id).await?;
+        let last =
+            AdmissionRepository::find_latest_bed_assignment_for_encounter(txn, adm.encounter_id)
+                .await?;
+        match &last {
+            Some(ba) if ba.admission_id != adm.id => Err(Error::conflict(format!(
+                "admission {admission_id} has ended: the patient was admitted again on this visit (admission {})",
+                ba.admission_id
+            ))),
+            _ => Ok((adm, last)),
+        }
+    }
+
+    /// When `person` last left a bed or anyone last left `bed`, which a stay follows. Not read for one that begins now.
+    pub(super) async fn last_left(
+        txn: &crate::db::sql::Txn,
+        when: When,
+        person: Uuid,
+        bed: Uuid,
+    ) -> Result<Option<jiff::Timestamp>> {
+        match when {
+            When::Now => Ok(None),
+            When::Told(_) | When::Entered(_) => {
+                AdmissionRepository::last_left(txn, person, bed).await
+            }
+        }
+    }
+
     /// When something happened (FR-281, FR-282). It cannot be still to come, nor before `after`, which it follows;
     /// `early` says what that is, for the person who entered it.
     pub(super) fn happened_at(

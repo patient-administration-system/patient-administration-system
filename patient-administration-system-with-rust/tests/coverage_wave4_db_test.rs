@@ -1167,7 +1167,7 @@ async fn adt_movements_mismatched_bed_no_ba_and_hl7_adt_errors_edge_cases() {
     AdmissionRepository::release_bed_assignment(&state.db, active.id)
         .await
         .unwrap();
-    let other_ba = BedAssignment::new(res.encounter.id, b3.id);
+    let other_ba = BedAssignment::new(&res.admission, b3.id);
     AdmissionRepository::create_bed_assignment(&state.db, &other_ba)
         .await
         .unwrap();

@@ -35,6 +35,10 @@ pub struct Model {
     pub retry_count: i32,
     /// Last error the publisher returned before the move. Never empty.
     pub last_error: String,
+    /// What the visit was when this was queued (FND-134). It is for the HL7 v2 message only: no receiver of the event
+    /// and no API answer has it.
+    #[serde(skip)]
+    pub encounter_state: Option<serde_json::Value>,
 }
 
 impl FromRow for Model {
@@ -48,6 +52,7 @@ impl FromRow for Model {
             dead_lettered_at: row.col("dead_lettered_at")?,
             retry_count: row.col("retry_count")?,
             last_error: row.col("last_error")?,
+            encounter_state: row.col("encounter_state")?,
         })
     }
 }
@@ -63,6 +68,7 @@ impl Table for Model {
         "dead_lettered_at",
         "retry_count",
         "last_error",
+        "encounter_state",
     ];
 
     fn id(&self) -> Uuid {
@@ -79,6 +85,7 @@ impl Table for Model {
             self.dead_lettered_at.into(),
             self.retry_count.into(),
             self.last_error.clone().into(),
+            self.encounter_state.clone().into(),
         ]
     }
 }

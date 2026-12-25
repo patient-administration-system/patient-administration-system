@@ -41,7 +41,7 @@ impl ResourcesService {
                  FROM beds b JOIN rooms r ON r.id = b.room_id \
                  LEFT JOIN bed_assignments ba ON ba.bed_id = b.id AND ba.released_at IS NULL \
                  LEFT JOIN encounters e ON e.id = ba.encounter_id \
-                 LEFT JOIN admissions a ON a.encounter_id = ba.encounter_id \
+                 LEFT JOIN admissions a ON a.id = ba.admission_id \
                  WHERE r.ward_id = $1 ORDER BY r.name, b.name, b.id",
                 [ward_id.into()],
             ))

@@ -13854,6 +13854,11 @@
       "BedAssignment": {
         "description": "An occupancy interval for a bed under an encounter.\n\nA `BedAssignment` with `released_at = None` is the currently active\nassignment. Transfers close the old assignment and open a new one.",
         "properties": {
+          "admission_id": {
+            "description": "The admission it is part of. A visit can have several, one after another (FND-133).",
+            "format": "uuid",
+            "type": "string"
+          },
           "assigned_at": {
             "format": "date-time",
             "type": "string"
@@ -13888,6 +13893,7 @@
         },
         "required": [
           "id",
+          "admission_id",
           "encounter_id",
           "bed_id",
           "assigned_at",

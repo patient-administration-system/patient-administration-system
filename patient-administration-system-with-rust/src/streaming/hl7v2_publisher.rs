@@ -39,6 +39,7 @@ use crate::db::repositories::encounter::EncounterRepository;
 use crate::hl7v2::encode::{EncodeContext, ReferralRef, encode_adt, encode_siu_for_referral};
 use crate::hl7v2::mllp;
 use crate::hl7v2::{SegmentRead, parse_message};
+use crate::models::encounter::Encounter;
 use crate::streaming::{DomainEvent, EventPublisher};
 use crate::upstream::{PersonClient, UserContext, WorkerClient};
 use crate::{Error, Result};
@@ -164,9 +165,7 @@ impl Hl7v2MllpPublisher {
         let encounter_id = extract_uuid(&event.payload, "encounter_id").ok_or_else(|| {
             Error::Streaming(format!("{} payload missing encounter_id", event.event_type))
         })?;
-        let enc = EncounterRepository::find_by_id(&self.db, encounter_id)
-            .await?
-            .ok_or_else(|| Error::Streaming(format!("encounter {encounter_id} not found")))?;
+        let enc = self.visit(event, trigger, encounter_id).await?;
         let at = self.location(event, "bed_id").await?;
         // Where a transferred patient came from (PV1-6).
         let before = match trigger {
@@ -188,6 +187,21 @@ impl Hl7v2MllpPublisher {
             at.as_ref(),
             before.as_ref(),
         )))
+    }
+
+    /// The encounter as it was when the event was queued: it may have changed since (FND-134). An event queued before
+    /// that was kept has the encounter as it is now, without an end that is not its own.
+    async fn visit(&self, event: &DomainEvent, trigger: &str, id: Uuid) -> Result<Encounter> {
+        if let Some(then) = EncounterRepository::as_of_event(&self.db, id, event.id).await? {
+            return Ok(then);
+        }
+        let mut now = EncounterRepository::find_by_id(&self.db, id)
+            .await?
+            .ok_or_else(|| Error::Streaming(format!("encounter {id} not found")))?;
+        if trigger != "A03" {
+            now.period_end = None;
+        }
+        Ok(now)
     }
 
     /// The location of the bed the event names under `key`, if it names one.

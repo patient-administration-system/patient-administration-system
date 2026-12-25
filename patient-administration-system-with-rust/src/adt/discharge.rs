@@ -44,16 +44,9 @@ impl AdtService {
             .db
             .in_txn::<_, Admission>(|txn| {
                 Box::pin(async move {
-                    let adm =
-                        AdmissionRepository::lock_and_bump_if_current(txn, admission_id, expected)
-                            .await?;
+                    let (adm, last) = Self::lock_admission(txn, admission_id, expected).await?;
 
-                    let prior_ba = AdmissionRepository::find_latest_bed_assignment_for_encounter(
-                        txn,
-                        adm.encounter_id,
-                    )
-                    .await?
-                    .ok_or_else(|| {
+                    let prior_ba = last.ok_or_else(|| {
                         Error::not_found(format!(
                             "encounter {} has no bed_assignment history",
                             adm.encounter_id
@@ -107,7 +100,7 @@ impl AdtService {
                     // partial unique indexes ux_bed_assignments_active_bed
                     // and ux_bed_assignments_active_encounter guarantee we
                     // can only do this when no other one is active.
-                    let ba = BedAssignment::new(adm.encounter_id, bed_id);
+                    let ba = BedAssignment::new(&adm, bed_id);
                     let _ = AdmissionRepository::create_bed_assignment(txn, &ba).await?;
 
                     AuditLogRepository::log(
@@ -186,9 +179,7 @@ impl AdtService {
             .db
             .in_txn::<_, Discharge>(|txn| {
                 Box::pin(async move {
-                    let adm =
-                        AdmissionRepository::lock_and_bump_if_current(txn, admission_id, expected)
-                            .await?;
+                    let (adm, last) = Self::lock_admission(txn, admission_id, expected).await?;
 
                     // End the encounter.
                     let enc = EncounterRepository::set_status(
@@ -199,13 +190,10 @@ impl AdtService {
                     .await?;
 
                     // The bed they leave from; the last one they had if they have none now.
-                    let last = AdmissionRepository::find_latest_bed_assignment_for_encounter(
-                        txn,
-                        adm.encounter_id,
-                    )
-                    .await?;
                     let last_bed_id = last.as_ref().map(|ba| ba.bed_id);
-                    let in_bed = last.map(|ba| ba.released_at.unwrap_or(ba.assigned_at));
+                    let in_bed = last
+                        .as_ref()
+                        .map(|ba| ba.released_at.unwrap_or(ba.assigned_at));
                     let at = Self::happened_at(
                         when,
                         in_bed.max(Some(adm.admitted_at)),
@@ -214,9 +202,7 @@ impl AdtService {
 
                     // Release the active bed assignment (if any) and free
                     // the bed.
-                    if let Some(ba) =
-                        AdmissionRepository::find_active_by_encounter(txn, adm.encounter_id).await?
-                    {
+                    if let Some(ba) = last.filter(BedAssignment::is_active) {
                         AdmissionRepository::release_bed_assignment_at(txn, ba.id, at).await?;
                         Self::vacate_bed(txn, ba.bed_id, &ctx_clone).await?;
                     }

@@ -61,13 +61,11 @@ impl AdtService {
             .db
             .in_txn::<_, Transfer>(|txn| {
                 Box::pin(async move {
-                    let adm =
-                        AdmissionRepository::lock_and_bump_if_current(txn, admission_id, expected)
-                            .await?;
-                    let active_ba =
-                        AdmissionRepository::find_active_by_encounter(txn, adm.encounter_id)
-                            .await?
-                            .ok_or_else(|| Error::not_found("no active bed assignment"))?;
+                    let (adm, last) =
+                        Self::lock_admission(txn, admission_id, expected).await?;
+                    let active_ba = last
+                        .filter(BedAssignment::is_active)
+                        .ok_or_else(|| Error::not_found("no active bed assignment"))?;
                     let old_bed_id = active_ba.bed_id;
                     if old_bed_id == new_bed_id {
                         return Err(Error::validation("cannot transfer to the same bed"));
@@ -86,7 +84,7 @@ impl AdtService {
                     // Release the old assignment and free the old bed.
                     let enc = Self::encounter_of(txn, &adm).await?;
                     let left =
-                        AdmissionRepository::last_left(txn, enc.person_id, new_bed_id).await?;
+                        Self::last_left(txn, when, enc.person_id, new_bed_id).await?;
                     let at = Self::happened_at(
                         when,
                         left.max(Some(active_ba.assigned_at)),
@@ -97,7 +95,7 @@ impl AdtService {
                     BedRepository::update_status(txn, new_bed_id, BedStatus::Occupied).await?;
 
                     // New assignment + transfer record.
-                    let mut new_ba = BedAssignment::new(adm.encounter_id, new_bed_id);
+                    let mut new_ba = BedAssignment::new(&adm, new_bed_id);
                     new_ba.assigned_at = at;
                     let _ = AdmissionRepository::create_bed_assignment(txn, &new_ba).await?;
                     let mut t = Transfer::new(admission_id, old_bed_id, new_bed_id);
@@ -152,7 +150,7 @@ impl AdtService {
     /// 4. If the encounter is still `Arrived`, advance to
     ///    `InProgress` via the regular state machine.
     /// 5. Flip the bed to `Occupied`.
-    /// 6. Insert `BedAssignment` + `Admission`.
+    /// 6. Insert `Admission` + `BedAssignment`.
     /// 7. Write audit + outbox `EncounterPromotedToInpatient`.
     pub async fn change_to_inpatient(
         &self,
@@ -200,7 +198,7 @@ impl AdtService {
                             "patient {person_id} has no active ambulatory encounter to promote"
                         ))
                     })?;
-                    let left = AdmissionRepository::last_left(txn, person_id, bed_id).await?;
+                    let left = Self::last_left(txn, when, person_id, bed_id).await?;
                     let at = Self::happened_at(
                         when,
                         left.max(Some(enc.period_start)),
@@ -216,12 +214,12 @@ impl AdtService {
                         enc
                     };
                     BedRepository::update_status(txn, bed_id, BedStatus::Occupied).await?;
-                    let mut ba = BedAssignment::new(enc.id, bed_id);
-                    ba.assigned_at = at;
-                    let ba = AdmissionRepository::create_bed_assignment(txn, &ba).await?;
                     let mut adm = Admission::new(enc.id, bed_id);
                     adm.admitted_at = at;
                     let adm = AdmissionRepository::create(txn, &adm).await?;
+                    let mut ba = BedAssignment::new(&adm, bed_id);
+                    ba.assigned_at = at;
+                    let ba = AdmissionRepository::create_bed_assignment(txn, &ba).await?;
                     AuditLogRepository::log(
                         txn,
                         "encounter",
@@ -321,16 +319,12 @@ impl AdtService {
             .in_txn::<_, Encounter>(|txn| {
                 let source_for_txn = source_owned.clone();
                 Box::pin(async move {
-                    let adm =
-                        AdmissionRepository::lock_and_bump_if_current(txn, admission_id, expected)
-                            .await?;
-                    let ba = AdmissionRepository::find_active_by_encounter(txn, adm.encounter_id)
-                        .await?
-                        .ok_or_else(|| {
-                            Error::not_found(format!(
-                                "admission {admission_id} has no active bed assignment"
-                            ))
-                        })?;
+                    let (adm, last) = Self::lock_admission(txn, admission_id, expected).await?;
+                    let ba = last.filter(BedAssignment::is_active).ok_or_else(|| {
+                        Error::not_found(format!(
+                            "admission {admission_id} has no active bed assignment"
+                        ))
+                    })?;
                     AdmissionRepository::release_bed_assignment(txn, ba.id).await?;
                     Self::vacate_bed(txn, ba.bed_id, &ctx_clone).await?;
                     let enc = EncounterRepository::set_class(
@@ -433,7 +427,8 @@ impl AdtService {
             .in_txn::<_, Admission>(|txn| {
                 let source_for_txn = source_owned.clone();
                 Box::pin(async move {
-                    let adm = AdmissionRepository::lock_and_bump_if_current(txn, admission_id, expected).await?;
+                    let (adm, last_bed) =
+                        Self::lock_admission(txn, admission_id, expected).await?;
 
                     let last = AdmissionRepository::find_latest_transfer_for_admission(
                         txn,
@@ -450,12 +445,9 @@ impl AdtService {
 
                     // Release the currently-active assignment (which the
                     // application invariants put on `to_bed_id`).
-                    let active = AdmissionRepository::find_active_by_encounter(
-                        txn,
-                        adm.encounter_id,
-                    )
-                    .await?
-                    .ok_or_else(|| Error::not_found("no active bed assignment"))?;
+                    let active = last_bed
+                        .filter(BedAssignment::is_active)
+                        .ok_or_else(|| Error::not_found("no active bed assignment"))?;
                     if active.bed_id != to_bed_id {
                         return Err(Error::conflict(format!(
                             "active bed_assignment is on {} but latest transfer landed on {to_bed_id}; refusing to cancel-transfer",
@@ -487,7 +479,7 @@ impl AdtService {
                     BedRepository::set_status_unchecked(txn, from_bed_id, BedStatus::Occupied)
                         .await?;
 
-                    let ba = BedAssignment::new(adm.encounter_id, from_bed_id);
+                    let ba = BedAssignment::new(&adm, from_bed_id);
                     let _ = AdmissionRepository::create_bed_assignment(txn, &ba).await?;
 
                     let deleted =

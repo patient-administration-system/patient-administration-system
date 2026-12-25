@@ -677,7 +677,8 @@ async fn ward_and_rtt_pages_render_with_an_occupied_bed_and_an_active_pathway() 
              INSERT INTO rooms (id,ward_id,name,code,created_at,updated_at) VALUES ('{room}','{ward}','R {tag}','R{tag}',now(),now());
              INSERT INTO beds (id,room_id,name,code,created_at,updated_at) VALUES ('{bed}','{room}','B {tag}','B{tag}',now(),now());
              INSERT INTO encounters (id,person_id,class,status,period_start,created_at,updated_at) VALUES ('{encounter}','{person}','inpatient','in_progress',now(),now(),now());
-             INSERT INTO bed_assignments (id,encounter_id,bed_id,assigned_at,created_at,updated_at) VALUES ('{assignment}','{encounter}','{bed}',now(),now(),now());
+             INSERT INTO admissions (id,encounter_id,bed_id,admitted_at,created_at,updated_at) VALUES ('{encounter}','{encounter}','{bed}',now(),now(),now());
+             INSERT INTO bed_assignments (id,admission_id,encounter_id,bed_id,assigned_at,created_at,updated_at) VALUES ('{assignment}','{encounter}','{encounter}','{bed}',now(),now(),now());
              INSERT INTO rtt_pathways (id,person_id,target_service,started_at,created_at,updated_at) VALUES ('{pathway}','{person}','Bug8 {tag}',now() - interval '30 days',now(),now());
              INSERT INTO rtt_clock_events (id,pathway_id,kind,event_at,created_at) VALUES ('{}','{pathway}','started',now() - interval '30 days',now());",
             uuid::Uuid::new_v4()
@@ -691,6 +692,7 @@ async fn ward_and_rtt_pages_render_with_an_occupied_bed_and_an_active_pathway() 
             "DELETE FROM rtt_clock_events WHERE pathway_id='{pathway}';
              DELETE FROM rtt_pathways WHERE id='{pathway}';
              DELETE FROM bed_assignments WHERE id='{assignment}';
+             DELETE FROM admissions WHERE id='{encounter}';
              DELETE FROM encounters WHERE id='{encounter}';
              DELETE FROM beds WHERE id='{bed}';
              DELETE FROM rooms WHERE id='{room}';
@@ -800,7 +802,8 @@ async fn every_read_returns_the_rows_seeded_for_it() {
                ('{occupied}','{room}','B1 {tag}','0A{tag}','occupied',now(),now()),
                ('{free}','{room}','B2 {tag}','0B{tag}','available',now(),now());
              INSERT INTO encounters (id,person_id,class,status,period_start,created_at,updated_at) VALUES ('{encounter}','{person}','inpatient','in_progress',now(),now(),now());
-             INSERT INTO bed_assignments (id,encounter_id,bed_id,assigned_at,created_at,updated_at) VALUES ('{assignment}','{encounter}','{occupied}',now(),now(),now());
+             INSERT INTO admissions (id,encounter_id,bed_id,admitted_at,created_at,updated_at) VALUES ('{encounter}','{encounter}','{occupied}',now(),now(),now());
+             INSERT INTO bed_assignments (id,admission_id,encounter_id,bed_id,assigned_at,created_at,updated_at) VALUES ('{assignment}','{encounter}','{encounter}','{occupied}',now(),now(),now());
              INSERT INTO rtt_pathways (id,person_id,target_service,started_at,created_at,updated_at) VALUES ('{pathway}','{person}','Sqlx {tag}','1999-12-31',now(),now());
              INSERT INTO rtt_clock_events (id,pathway_id,kind,event_at,created_at) VALUES ('{event}','{pathway}','started',now() - interval '21 days 1 hour',now());
              INSERT INTO schedules (id,owner_kind,owner_id,service_type,created_at,updated_at) VALUES ('{schedule_id}','practitioner','{person}','Sqlx {tag}',now(),now());
@@ -841,6 +844,7 @@ async fn every_read_returns_the_rows_seeded_for_it() {
              DELETE FROM rtt_clock_events WHERE pathway_id='{pathway}';
              DELETE FROM rtt_pathways WHERE id='{pathway}';
              DELETE FROM bed_assignments WHERE id='{assignment}';
+             DELETE FROM admissions WHERE id='{encounter}';
              DELETE FROM encounters WHERE id='{encounter}';
              DELETE FROM beds WHERE room_id='{room}';
              DELETE FROM rooms WHERE id='{room}';

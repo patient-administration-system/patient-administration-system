@@ -6,6 +6,8 @@ use crate::db::sql::{Conn, Stmt, Table};
 use uuid::Uuid;
 
 use crate::db::entities::{outbox_dead_letter, outbox_event};
+use crate::db::row::RowExt;
+use crate::streaming::hl7v2_publisher::{Wire, wire_trigger};
 use crate::{Error, Result};
 
 pub struct OutboxRepository;
@@ -14,12 +16,14 @@ impl OutboxRepository {
     /// Insert a new outbox row with `published = false`, `retry_count = 0`.
     ///
     /// Call inside the same transaction as the entity write to guarantee
-    /// "exactly the rows we committed produce events".
+    /// "exactly the rows we committed produce events", and after the last write to the encounter it is about: an event
+    /// that becomes an ADT message keeps the encounter as it is now (FND-134).
     pub async fn publish<C: Conn>(
         conn: &C,
         event_type: &str,
         payload: &serde_json::Value,
     ) -> Result<()> {
+        let encounter_state = Self::encounter_state(conn, event_type, payload).await?;
         let am = outbox_event::Model {
             id: Uuid::new_v4(),
             event_type: event_type.to_string(),
@@ -29,9 +33,36 @@ impl OutboxRepository {
             retry_count: 0,
             last_attempted_at: None,
             last_error: None,
+            encounter_state,
         };
         am.insert(conn).await?;
         Ok(())
+    }
+
+    /// The columns of the encounter that PV1 is made from, for an event that becomes an ADT message.
+    async fn encounter_state<C: Conn>(
+        conn: &C,
+        event_type: &str,
+        payload: &serde_json::Value,
+    ) -> Result<Option<serde_json::Value>> {
+        if !matches!(wire_trigger(event_type), Some(Wire::Adt(_))) {
+            return Ok(None);
+        }
+        let Some(id) = payload
+            .get("encounter_id")
+            .and_then(serde_json::Value::as_str)
+            .and_then(|id| Uuid::parse_str(id).ok())
+        else {
+            return Ok(None);
+        };
+        conn.one(Stmt::new(
+            "SELECT jsonb_build_object('class', class, 'status', status, 'period_start', period_start, \
+               'period_end', period_end) AS state FROM encounters WHERE id = $1",
+            [id.into()],
+        ))
+        .await?
+        .map(|row| row.col("state"))
+        .transpose()
     }
 
     /// Fetch the next batch of unpublished outbox rows, oldest first.
@@ -80,7 +111,6 @@ impl OutboxRepository {
     /// undelivered event (none when nothing waits), the events held behind a dead letter of their record (as
     /// [`Self::count_held`]), and the number of dead letters.
     pub async fn health_counts<C: Conn>(conn: &C) -> Result<(Option<i64>, u64, u64)> {
-        use crate::db::row::RowExt;
         let r = conn
             .one(Stmt::text(
                 "SELECT \
@@ -181,6 +211,7 @@ impl OutboxRepository {
             dead_lettered_at: now,
             retry_count: m.retry_count,
             last_error: error.to_string(),
+            encounter_state: m.encounter_state.clone(),
         };
         dl.insert(conn).await?;
         conn.run(Stmt::new(
@@ -271,6 +302,7 @@ impl DeadLetterRepository {
             retry_count: 0,
             last_attempted_at: None,
             last_error: None,
+            encounter_state: dl.encounter_state.clone(),
         };
         am.insert(conn).await?;
         // It keeps its old time, which the subscribers' positions have passed: read again from there (FND-42).

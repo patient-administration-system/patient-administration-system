@@ -358,11 +358,12 @@ Enum: `Planned`, `Arrived`, `InProgress`, `OnLeave`, `Finished`, `Cancelled`.
 
 ### `BedAssignment`
 
-Tracks the bed occupation interval for one encounter. `released_at = None` is the currently active row (at most one per bed; enforced by the partial unique index).
+Tracks the bed occupation interval for one admission. An encounter can have several admissions, one after another; every movement acts on the last, and the last stay is the one recorded last (the column `seq`), as two can have one time. `released_at = None` is the currently active row (at most one per bed; enforced by the partial unique index).
 
 | Field          | Type                          |
 | -------------- | ----------------------------- |
 | id             | Uuid                          |
+| admission_id   | Uuid                          |
 | encounter_id   | Uuid                          |
 | bed_id         | Uuid                          |
 | assigned_at    | DateTime\<Utc\>               |

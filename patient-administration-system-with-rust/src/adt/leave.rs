@@ -103,9 +103,7 @@ impl AdtService {
             .in_txn::<_, Encounter>(|txn| {
                 let source_for_txn = source_owned.clone();
                 Box::pin(async move {
-                    let adm =
-                        AdmissionRepository::lock_and_bump_if_current(txn, admission_id, expected)
-                            .await?;
+                    let (adm, last) = Self::lock_admission(txn, admission_id, expected).await?;
                     // set_status validates the state-machine transition.
                     let enc =
                         EncounterRepository::set_status(txn, adm.encounter_id, target).await?;
@@ -122,7 +120,7 @@ impl AdtService {
                         &ctx_clone,
                     )
                     .await?;
-                    let bed = AdmissionRepository::find_active_by_encounter(txn, enc.id).await?;
+                    let bed = last.filter(BedAssignment::is_active);
                     let mut payload = Self::stay_event(&enc, admission_id, bed.map(|ba| ba.bed_id));
                     if let Some(s) = source_for_txn.as_deref() {
                         json_set(

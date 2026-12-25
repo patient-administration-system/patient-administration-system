@@ -35,6 +35,10 @@ pub struct Model {
     /// succeeded.
     #[schema(required = true)]
     pub last_error: Option<String>,
+    /// What the visit was when this was queued (FND-134). It is for the HL7 v2 message only: no receiver of the event
+    /// and no API answer has it.
+    #[serde(skip)]
+    pub encounter_state: Option<serde_json::Value>,
 }
 
 impl FromRow for Model {
@@ -48,6 +52,7 @@ impl FromRow for Model {
             retry_count: row.col("retry_count")?,
             last_attempted_at: row.col("last_attempted_at")?,
             last_error: row.col("last_error")?,
+            encounter_state: row.col("encounter_state")?,
         })
     }
 }
@@ -63,6 +68,7 @@ impl Table for Model {
         "retry_count",
         "last_attempted_at",
         "last_error",
+        "encounter_state",
     ];
 
     fn id(&self) -> Uuid {
@@ -79,6 +85,7 @@ impl Table for Model {
             self.retry_count.into(),
             self.last_attempted_at.into(),
             self.last_error.clone().into(),
+            self.encounter_state.clone().into(),
         ]
     }
 }

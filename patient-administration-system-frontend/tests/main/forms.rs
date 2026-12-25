@@ -327,8 +327,17 @@ async fn each_form_maps_403_404_409_500_bearer_and_unknown_patient_404() {
         .await
         .expect("enc");
         sqlx::query(
-            "INSERT INTO bed_assignments (id, encounter_id, bed_id, assigned_at, created_at, updated_at) \
-             VALUES ($1, $2, $3, now(), now(), now())",
+            "INSERT INTO admissions (id, encounter_id, bed_id, admitted_at, created_at, updated_at) \
+             VALUES ($1, $1, $2, now(), now(), now())",
+        )
+        .bind(enc_id)
+        .bind(bed_id)
+        .execute(&_ctx.db)
+        .await
+        .expect("admission");
+        sqlx::query(
+            "INSERT INTO bed_assignments (id, admission_id, encounter_id, bed_id, assigned_at, created_at, updated_at) \
+             VALUES ($1, $2, $2, $3, now(), now(), now())",
         )
         .bind(ba_id)
         .bind(enc_id)

@@ -289,8 +289,10 @@ async fn the_database_refuses_a_second_active_bed_and_the_migration_names_old_du
         .unwrap()
         .encounter
         .id;
-    const ADD: &str = "INSERT INTO bed_assignments (id, encounter_id, bed_id, assigned_at, created_at, updated_at) \
-        VALUES (gen_random_uuid(), $1, $2, now(), now(), now())";
+    const ADD: &str = "WITH a AS (INSERT INTO admissions (id, encounter_id, bed_id, admitted_at, created_at, updated_at) \
+          VALUES (gen_random_uuid(), $1, $2, now(), now(), now()) RETURNING id) \
+        INSERT INTO bed_assignments (id, admission_id, encounter_id, bed_id, assigned_at, created_at, updated_at) \
+        SELECT gen_random_uuid(), a.id, $1, $2, now(), now(), now() FROM a";
     // Another patient's encounter: a real one, so that only the bed is in the way.
     let other = Uuid::new_v4();
     s.db.run(Stmt::new(

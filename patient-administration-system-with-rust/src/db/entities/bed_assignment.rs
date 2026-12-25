@@ -10,6 +10,7 @@ use crate::db::sql::{FromRow, Param, Row, Table};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Model {
     pub id: Uuid,
+    pub admission_id: Uuid,
     pub encounter_id: Uuid,
     pub bed_id: Uuid,
     pub assigned_at: jiff::Timestamp,
@@ -22,6 +23,7 @@ impl FromRow for Model {
     fn from_row(row: &Row) -> Result<Self> {
         Ok(Self {
             id: row.col("id")?,
+            admission_id: row.col("admission_id")?,
             encounter_id: row.col("encounter_id")?,
             bed_id: row.col("bed_id")?,
             assigned_at: row.col("assigned_at")?,
@@ -36,6 +38,7 @@ impl Table for Model {
     const NAME: &'static str = "bed_assignments";
     const COLUMNS: &'static [&'static str] = &[
         "id",
+        "admission_id",
         "encounter_id",
         "bed_id",
         "assigned_at",
@@ -51,6 +54,7 @@ impl Table for Model {
     fn values(&self) -> Vec<Param> {
         vec![
             self.id.into(),
+            self.admission_id.into(),
             self.encounter_id.into(),
             self.bed_id.into(),
             self.assigned_at.into(),

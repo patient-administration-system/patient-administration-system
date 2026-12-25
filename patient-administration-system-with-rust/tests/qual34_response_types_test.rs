@@ -1696,6 +1696,7 @@ async fn the_outbox_admin_routes_send_the_types_they_declare() {
         dead_lettered_at: now,
         retry_count: 5,
         last_error: "refused".into(),
+        encounter_state: None,
     }
     .insert(&state.db)
     .await

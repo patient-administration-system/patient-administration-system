@@ -54,8 +54,8 @@ Bed allocation follows the same locking pattern as slot booking. The ADT service
 3. `SELECT … FROM beds WHERE id = $1 FOR UPDATE` on the target bed.
 4. Asserts `bed.status == Available`. If not, returns `Error::Conflict`.
 5. Transitions the bed via `BedStatus::try_transition_to(Occupied)`.
-6. Inserts an active `BedAssignment` row (`released_at = NULL`).
-7. Inserts the `Admission` row.
+6. Inserts the `Admission` row.
+7. Inserts its active `BedAssignment` row (`released_at = NULL`).
 8. Writes the audit log row and the outbox event row.
 9. Commits.
 

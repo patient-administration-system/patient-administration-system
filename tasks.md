@@ -23,17 +23,13 @@ The [patient, carer and staff FAQ](docs/faq/index.md) answers questions drawn fr
 
 ### Findings of the audit of 2026-12-25 (FND)
 
-The [follow-up audit](docs/audits/2026-12-25.md) gives the evidence and regression tests. Start with the three high findings before a pilot.
+The [follow-up audit](docs/audits/2026-12-25.md) gives the evidence and regression tests. The three high findings, 133 to 135, are fixed. FND-142 is of the same kind and also belongs before a pilot.
 
-- [ ] **FND-133 (M), an earlier admission can release the current bed.** High. FR-218, FR-262. **Acceptance:** after a change to outpatient and back, the ward shows one current admission and acting on the old id cannot move or discharge its successor.
-- [ ] **FND-134 (M), queued HL7 messages lose the state at the time of the event.** High. FR-269, FR-281, NFR-32. **Acceptance:** dispatch admission, discharge and reversal after all three commit. Only the discharge carries PV1-45, including on retry.
-- [ ] **FND-135 (M), equal movement times can restore the wrong bed.** High. FR-282. **Acceptance:** transfer at the admission instant, discharge and reinstate. The event and reinstatement name the last bed. Two transfers at one instant undo in reverse order.
-- [ ] **FND-136 (S), a discharge body without a media type is discarded.** Medium. FR-282. **Acceptance:** refuse nonempty untyped requests without releasing the bed. Empty requests still work.
-- [ ] **FND-137 (S), a malformed FHIR period starts a stay now.** Medium. FR-203, FR-282. **Acceptance:** a non-object `actualPeriod` fails its batch entry or rolls back the transaction. An omitted period still works.
 - [ ] **FND-138 (S), HL7 scheduling loses a partial minute.** Medium. FR-264. **Acceptance:** round-trip a 90-second appointment and read a 60.0001-second interval from SCH-11. Both reserve two whole minutes.
-- [ ] **FND-139 (S), the last release check scans both history tables.** Medium. **Acceptance:** show the same time decisions at both boundaries and indexed plans for the two lookups on the audit fixture.
 - [ ] **FND-140 (S), a clean build depends on downloading Swagger UI.** Medium. **Acceptance:** after fetching locked dependencies, build in a fresh target directory without network access and verify the served assets.
 - [ ] **FND-141 (M), coverage gaps hidden by totals and rounding.** [Testing strategy](spec/11-testing-strategy.md). **Acceptance:** show each crate's exact position against 99% and reach the goal for each crate and the UI, keeping unit and browser measurements separate and the existing floors intact.
+- [ ] **FND-142 (M), a queued message about an appointment describes it as it is when sent.** High. Found by reading, while fixing FND-134. FR-264, NFR-32. The SIU is made from the appointment's row at the moment of sending, so a booking that waited behind an outage can carry the status and time of a later cancellation or move. **Acceptance:** book, move and cancel, then dispatch all three: each carries the time and status it had, including on retry.
+- [ ] **FND-143 (S), undoing an outpatient's discharge puts them in a bed.** Medium. Found and reproduced while fixing FND-135. FR-262. Admit, change to outpatient, discharge, cancel the discharge: the patient is an outpatient and the bed they left before is occupied by them. **Acceptance:** the visit is open again with no bed; an inpatient's still gets theirs back.
 
 ### Findings of the audit of 2026-12-22 (FND)
 

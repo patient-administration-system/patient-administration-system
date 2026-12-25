@@ -37,6 +37,34 @@ impl EncounterRepository {
         m.map(from_model).transpose()
     }
 
+    /// Lock the encounter's row for the rest of the transaction.
+    pub async fn lock<C: Conn>(conn: &C, id: Uuid) -> Result<()> {
+        conn.one(Stmt::new(
+            "SELECT id FROM encounters WHERE id = $1 FOR UPDATE",
+            [id.into()],
+        ))
+        .await?;
+        Ok(())
+    }
+
+    /// The encounter as it was when this outbox event was queued (FND-134), or `None` when that was not kept: the
+    /// event is from before it was, or is not in the outbox.
+    pub async fn as_of_event<C: Conn>(
+        conn: &C,
+        id: Uuid,
+        event: Uuid,
+    ) -> Result<Option<Encounter>> {
+        let m = conn
+            .one_as::<encounter::Model>(Stmt::new(
+                "SELECT was.* FROM encounters e \
+                 JOIN outbox_events o ON o.id = $2 AND o.encounter_state IS NOT NULL \
+                 CROSS JOIN LATERAL jsonb_populate_record(e, o.encounter_state) was WHERE e.id = $1",
+                [id.into(), event.into()],
+            ))
+            .await?;
+        m.map(from_model).transpose()
+    }
+
     /// Encounters changed in `[since, before)`, oldest change first (ties by id): the FHIR `_lastUpdated` search
     /// (TSC-6).
     pub async fn list_changed<C: Conn>(
@@ -68,7 +96,7 @@ impl EncounterRepository {
     /// patient — i.e. `class IN ('outpatient', 'emergency')` and
     /// `status IN ('arrived', 'in_progress')`. Used by ADT^A06
     /// (change outpatient to inpatient) to locate the existing
-    /// encounter that should be reclassified + bedded.
+    /// encounter that should be reclassified + bedded. Its row is locked for the rest of the transaction.
     pub async fn find_latest_active_ambulatory_for_patient<C: Conn>(
         conn: &C,
         person_id: Uuid,
@@ -77,7 +105,7 @@ impl EncounterRepository {
             .one_as::<encounter::Model>(Stmt::new(
                 "SELECT * FROM encounters WHERE person_id = $1 AND deleted_at IS NULL \
                  AND class IN ('outpatient', 'emergency') AND status IN ('arrived', 'in_progress') \
-                 ORDER BY created_at DESC LIMIT 1",
+                 ORDER BY created_at DESC LIMIT 1 FOR UPDATE",
                 [person_id.into()],
             ))
             .await?;

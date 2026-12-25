@@ -119,6 +119,8 @@ impl Discharge {
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct BedAssignment {
     pub id: Uuid,
+    /// The admission it is part of. A visit can have several, one after another (FND-133).
+    pub admission_id: Uuid,
     pub encounter_id: Uuid,
     pub bed_id: Uuid,
     pub assigned_at: Timestamp,
@@ -131,11 +133,12 @@ pub struct BedAssignment {
 impl BedAssignment {
     /// Build a new active bed assignment. `assigned_at` is `Timestamp::now()`
     /// and `released_at` is `None`.
-    pub fn new(encounter_id: Uuid, bed_id: Uuid) -> Self {
+    pub fn new(admission: &Admission, bed_id: Uuid) -> Self {
         let now = Timestamp::now();
         Self {
             id: Uuid::new_v4(),
-            encounter_id,
+            admission_id: admission.id,
+            encounter_id: admission.encounter_id,
             bed_id,
             assigned_at: now,
             released_at: None,
@@ -203,7 +206,10 @@ mod tests {
 
     #[test]
     fn test_bed_assignment_is_active_before_release() {
-        let ba = BedAssignment::new(Uuid::new_v4(), Uuid::new_v4());
+        let ba = BedAssignment::new(
+            &Admission::new(Uuid::new_v4(), Uuid::new_v4()),
+            Uuid::new_v4(),
+        );
         assert!(ba.is_active());
         assert!(ba.released_at.is_none());
         assert_eq!(ba.created_at, ba.updated_at);
@@ -212,7 +218,10 @@ mod tests {
 
     #[test]
     fn test_bed_assignment_is_active_after_release() {
-        let mut ba = BedAssignment::new(Uuid::new_v4(), Uuid::new_v4());
+        let mut ba = BedAssignment::new(
+            &Admission::new(Uuid::new_v4(), Uuid::new_v4()),
+            Uuid::new_v4(),
+        );
         let original_assigned_at = ba.assigned_at;
         ba.release();
         assert!(!ba.is_active());
@@ -240,7 +249,10 @@ mod tests {
 
     #[test]
     fn test_bed_assignment_serde_roundtrip() {
-        let mut ba = BedAssignment::new(Uuid::new_v4(), Uuid::new_v4());
+        let mut ba = BedAssignment::new(
+            &Admission::new(Uuid::new_v4(), Uuid::new_v4()),
+            Uuid::new_v4(),
+        );
         ba.release();
         let json = serde_json::to_string(&ba).expect("serialize");
         let back: BedAssignment = serde_json::from_str(&json).expect("deserialize");

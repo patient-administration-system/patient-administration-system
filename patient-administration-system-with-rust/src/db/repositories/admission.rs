@@ -96,28 +96,13 @@ impl AdmissionRepository {
         conn: &C,
         person_id: Uuid,
     ) -> Result<Option<Admission>> {
-        let encounter_ids: Vec<Uuid> = conn
-            .all_as::<encounter::Model>(Stmt::new(
-                "SELECT * FROM encounters WHERE person_id = $1",
-                [person_id.into()],
-            ))
-            .await?
-            .into_iter()
-            .map(|e| e.id)
-            .collect();
-        if encounter_ids.is_empty() {
-            return Ok(None);
-        }
-        // Active bed assignment = no released_at. Take the most recently
-        // assigned one if more than one matches (shouldn't happen).
-        let active = conn.one_as::<bed_assignment::Model>(Stmt::new("SELECT * FROM bed_assignments WHERE encounter_id = ANY($1) AND released_at IS NULL ORDER BY assigned_at DESC LIMIT 1", [encounter_ids.clone().into()])).await?;
-        let Some(active) = active else {
-            return Ok(None);
-        };
         let m = conn
             .one_as::<admission::Model>(Stmt::new(
-                "SELECT * FROM admissions WHERE encounter_id = $1 LIMIT 1",
-                [active.encounter_id.into()],
+                "SELECT a.* FROM encounters e \
+                 JOIN bed_assignments ba ON ba.encounter_id = e.id AND ba.released_at IS NULL \
+                 JOIN admissions a ON a.id = ba.admission_id \
+                 WHERE e.person_id = $1 ORDER BY ba.seq DESC LIMIT 1",
+                [person_id.into()],
             ))
             .await?;
         m.map(admission_from_model).transpose()
@@ -174,8 +159,11 @@ impl AdmissionRepository {
         use crate::db::row::RowExt;
         match conn
             .one(Stmt::new(
-                "SELECT max(ba.released_at) AS at FROM bed_assignments ba \
-                 JOIN encounters e ON e.id = ba.encounter_id WHERE ba.bed_id = $1 OR e.person_id = $2",
+                // Two lookups, each by an index: one with an OR reads both tables whole (FND-139).
+                "SELECT greatest( \
+                   (SELECT max(released_at) FROM bed_assignments WHERE bed_id = $1), \
+                   (SELECT max(ba.released_at) FROM encounters e \
+                      JOIN bed_assignments ba ON ba.encounter_id = e.id WHERE e.person_id = $2)) AS at",
                 [bed.into(), person.into()],
             ))
             .await?
@@ -238,7 +226,7 @@ impl AdmissionRepository {
             return Ok(None);
         }
         let admission_ids: Vec<Uuid> = admissions.iter().map(|a| a.id).collect();
-        let latest = conn.one_as::<discharge::Model>(Stmt::new("SELECT * FROM discharges WHERE admission_id = ANY($1) ORDER BY discharged_at DESC LIMIT 1", [admission_ids.into()])).await?;
+        let latest = conn.one_as::<discharge::Model>(Stmt::new("SELECT * FROM discharges WHERE admission_id = ANY($1) ORDER BY discharged_at DESC, created_at DESC LIMIT 1", [admission_ids.into()])).await?;
         let Some(latest) = latest else {
             return Ok(None);
         };
@@ -253,13 +241,18 @@ impl AdmissionRepository {
     }
 
     /// Find the most-recent bed_assignment (active or released) for an
-    /// encounter. Used by cancel-discharge to identify which bed to
-    /// reinstate. Returns `Ok(None)` when the encounter never had a bed.
+    /// encounter: the last one recorded, as several can have one time (FND-135).
+    /// Used by cancel-discharge to identify which bed to reinstate. Returns `Ok(None)` when the encounter never had a bed.
     pub async fn find_latest_bed_assignment_for_encounter<C: Conn>(
         conn: &C,
         encounter_id: Uuid,
     ) -> Result<Option<BedAssignment>> {
-        let m = conn.one_as::<bed_assignment::Model>(Stmt::new("SELECT * FROM bed_assignments WHERE encounter_id = $1 ORDER BY assigned_at DESC LIMIT 1", [encounter_id.into()])).await?;
+        let m = conn
+            .one_as::<bed_assignment::Model>(Stmt::new(
+                "SELECT * FROM bed_assignments WHERE encounter_id = $1 ORDER BY seq DESC LIMIT 1",
+                [encounter_id.into()],
+            ))
+            .await?;
         m.map(bed_assignment_from_model).transpose()
     }
 
@@ -270,7 +263,12 @@ impl AdmissionRepository {
         conn: &C,
         admission_id: Uuid,
     ) -> Result<Option<Transfer>> {
-        let m = conn.one_as::<transfer::Model>(Stmt::new("SELECT * FROM transfers WHERE admission_id = $1 ORDER BY transferred_at DESC LIMIT 1", [admission_id.into()])).await?;
+        let m = conn
+            .one_as::<transfer::Model>(Stmt::new(
+                "SELECT * FROM transfers WHERE admission_id = $1 ORDER BY seq DESC LIMIT 1",
+                [admission_id.into()],
+            ))
+            .await?;
         m.map(transfer_from_model).transpose()
     }
 
@@ -384,6 +382,7 @@ fn discharge_to_row(d: &Discharge) -> discharge::Model {
 fn bed_assignment_to_row(ba: &BedAssignment) -> bed_assignment::Model {
     bed_assignment::Model {
         id: ba.id,
+        admission_id: ba.admission_id,
         encounter_id: ba.encounter_id,
         bed_id: ba.bed_id,
         assigned_at: ba.assigned_at,
@@ -396,6 +395,7 @@ fn bed_assignment_to_row(ba: &BedAssignment) -> bed_assignment::Model {
 fn bed_assignment_from_model(m: bed_assignment::Model) -> Result<BedAssignment> {
     Ok(BedAssignment {
         id: m.id,
+        admission_id: m.admission_id,
         encounter_id: m.encounter_id,
         bed_id: m.bed_id,
         assigned_at: m.assigned_at,

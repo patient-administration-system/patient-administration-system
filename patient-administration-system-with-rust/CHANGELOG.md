@@ -6,6 +6,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Upgrade notes
+- Migration 105. Stop the server before it runs: the version before it cannot record a stay in a bed once it has. It gives each old stay in a bed its admission and its place in order. A stay on a visit with no admission is left without, and `pas-migrate status` then names `bed_assignments_admission_id_chk`.
+- A JSON body with no `content-type` is refused with a `415` on the routes whose body may be left out: discharge, closing a referral or adding one to a waiting list, cancelling an appointment and acting on a link. It was ignored.
 - An `Encounter` in a FHIR Bundle is recorded at its `actualPeriod.start`, which was ignored. One that is in the future, has no time or offset, or comes with an `end`, is refused.
 - An HL7 v2 message whose only patient number is a word such as `UNKNOWN`, zeros or a sign is refused with an AE. Give each person not yet identified a number of their own.
 
@@ -13,12 +15,19 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `admitted_at` on `POST /api/admissions` and `/api/admissions/change-to-inpatient`, `transferred_at` on `/transfer` and `discharged_at` on `/discharge`, whose body may be left out: for a stay entered late (FND-131, FR-282).
 - `adt::When`, `AdtService::change_to_inpatient_at`, `move_to_bed` and `end_stay`.
 - `identifiers::names_nothing` in the domain crate.
+- `admission_id` in a `BedAssignment`, also in the answer to an admission.
 
 ### Changed
 - **Breaking (Rust API):** `AdtService::admit_at`, `transfer_at` and `discharge_at` take a `When` instead of an optional time.
+- **Breaking (Rust API):** `BedAssignment::new` takes the `Admission`, not the encounter's id.
 - An optional JSON body that is empty is read as one left out, also when the request has a `content-type`.
 
 ### Fixed
+- Acting on an earlier admission of a visit could move or discharge the patient from the bed of a later one, and the ward showed that bed twice (FND-133, FR-262).
+- An ADT message that waited described the visit as it was when sent, not when it happened (FND-134, FR-269).
+- Undoing a discharge or a transfer could give back the wrong bed when two movements had one time (FND-135, FR-281).
+- A time in a body with no `content-type`, or in a FHIR `actualPeriod` that is not an object, was dropped and the stay recorded as now (FND-136, FND-137, FR-282).
+- Checking when a bed or a patient was last released read both history tables whole (FND-139).
 - A word, zeros or a sign in PID-3, MRG-1 or SCH-1 of an HL7 v2 message is read as no number, not as one that several people or appointments share (FND-132, FR-257, FR-259).
 
 ## [0.56.0] - 2026-12-24
