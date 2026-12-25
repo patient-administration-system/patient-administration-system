@@ -21,6 +21,20 @@ The [patient, carer and staff FAQ](docs/faq/index.md) answers questions drawn fr
 
 ## Open
 
+### Findings of the audit of 2026-12-25 (FND)
+
+The [follow-up audit](docs/audits/2026-12-25.md) gives the evidence and regression tests. Start with the three high findings before a pilot.
+
+- [ ] **FND-133 (M), an earlier admission can release the current bed.** High. FR-218, FR-262. **Acceptance:** after a change to outpatient and back, the ward shows one current admission and acting on the old id cannot move or discharge its successor.
+- [ ] **FND-134 (M), queued HL7 messages lose the state at the time of the event.** High. FR-269, FR-281, NFR-32. **Acceptance:** dispatch admission, discharge and reversal after all three commit. Only the discharge carries PV1-45, including on retry.
+- [ ] **FND-135 (M), equal movement times can restore the wrong bed.** High. FR-282. **Acceptance:** transfer at the admission instant, discharge and reinstate. The event and reinstatement name the last bed. Two transfers at one instant undo in reverse order.
+- [ ] **FND-136 (S), a discharge body without a media type is discarded.** Medium. FR-282. **Acceptance:** refuse nonempty untyped requests without releasing the bed. Empty requests still work.
+- [ ] **FND-137 (S), a malformed FHIR period starts a stay now.** Medium. FR-203, FR-282. **Acceptance:** a non-object `actualPeriod` fails its batch entry or rolls back the transaction. An omitted period still works.
+- [ ] **FND-138 (S), HL7 scheduling loses a partial minute.** Medium. FR-264. **Acceptance:** round-trip a 90-second appointment and read a 60.0001-second interval from SCH-11. Both reserve two whole minutes.
+- [ ] **FND-139 (S), the last release check scans both history tables.** Medium. **Acceptance:** show the same time decisions at both boundaries and indexed plans for the two lookups on the audit fixture.
+- [ ] **FND-140 (S), a clean build depends on downloading Swagger UI.** Medium. **Acceptance:** after fetching locked dependencies, build in a fresh target directory without network access and verify the served assets.
+- [ ] **FND-141 (M), coverage gaps hidden by totals and rounding.** [Testing strategy](spec/11-testing-strategy.md). **Acceptance:** show each crate's exact position against 99% and reach the goal for each crate and the UI, keeping unit and browser measurements separate and the existing floors intact.
+
 ### Findings of the audit of 2026-12-22 (FND)
 
 Each number is the finding of the same number in [`docs/audits/2026-12-22.md`](docs/audits/2026-12-22.md), which says where the fault is and what happens. The audit says how far each was checked: 23 were reproduced by running the code, the rest read. Either way, **write the failing test first**. The order below is the order to do them in; the reasons are in `plan.md` §24. **Before a pilot:** all 17 high ones (FND-1 to FND-14, FND-73, FND-74 and FND-115). **Needs the owner:** FND-22, FND-35, part of FND-31, and FND-86 (`spec/16-open-questions.md` 27 to 30), and turning on Dependabot alerts in FND-71. **Needs a clinician:** how many tries in FND-84 (question 31).
