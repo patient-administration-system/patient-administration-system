@@ -2,7 +2,7 @@
 //! with the template engine, which that crate does not have, so they are here.
 
 pub use patient_administration_system_domain::communication::names::{
-    PersonName, for_templates, read, usual,
+    PersonName, all_given, for_templates, read, usual,
 };
 
 #[cfg(test)]

@@ -87,6 +87,12 @@ pub struct GoesBy {
     pub family: String,
 }
 
+/// Every given name of the name they are recorded under, in order.
+pub fn all_given(record: &Map<String, Value>, today: Date) -> Vec<String> {
+    let main = recorded(&own_names(record), today);
+    given_names(main.and_then(|n| n.get("given")))
+}
+
 /// Read the name in an upstream person record as it is on `today`.
 pub fn read(record: &Map<String, Value>, today: Date) -> PersonName {
     let main = recorded(&own_names(record), today);

@@ -6,7 +6,8 @@
 
 use serde_json::{Map, Value};
 
-use crate::communication::{contact_points, names};
+use crate::communication::contact_points;
+use crate::communication::names::{self, PersonName};
 use crate::hl7v2::person_match::{MessageId, could_be_issued_by};
 use crate::hl7v2::pid_translation::pid_to_person_create;
 use crate::hl7v2::{Segment, SegmentRead};
@@ -67,25 +68,43 @@ fn change_list(record: &mut Map<String, Value>, key: &str, change: impl FnOnce(&
     record.insert(key.to_string(), Value::Array(items));
 }
 
-/// The name the person is recorded under, and the one they go by (FR-283). A sender that holds no middle name does not
-/// take away the one on the record, nor one that does not say what they are called take that away. Other names are kept.
+/// Whether `sent` is some of the given names held and not all: the first without the middle ones, a middle name alone, or
+/// the name the person goes by. In some regions people give their middle name, so a sender may know them only by that.
+fn says_less(sent: &PersonName, held: &PersonName) -> bool {
+    let words = |n: &PersonName| -> Vec<String> {
+        [&n.given, &n.middle]
+            .into_iter()
+            .flat_map(|part| part.split_whitespace())
+            .map(str::to_lowercase)
+            .collect()
+    };
+    let (some, all) = (words(sent), words(held));
+    let goes_by = held.goes_by.as_ref().map(|n| n.given.to_lowercase());
+    (some.len() < all.len() && some.iter().all(|w| all.contains(w)))
+        || (!all.is_empty() && goes_by.is_some_and(|n| n == some.join(" ")))
+}
+
+/// The name the person is recorded under, and the one they go by (FR-283). A sender that holds only some of the given
+/// names does not take away the others, nor one that does not say what they are called take that away. Other names are kept.
 fn lay_names(record: &mut Map<String, Value>, name: Option<Value>, said_usual: Option<Value>) {
     let today = contact_points::today();
     let before = names::read(record, today);
     let mut usual = said_usual
         .clone()
         .or_else(|| names::usual(record, today).cloned());
-    if let Some(Value::Object(name)) = name {
+    if let Some(Value::Object(mut name)) = name {
         let after = names::read(
             &Map::from_iter([("name".to_string(), Value::Object(name.clone()))]),
             today,
         );
         let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
-        let only_lacks_the_middle = after.middle.is_empty()
-            && !before.middle.is_empty()
-            && same(&after.given, &before.given)
-            && same(&after.family, &before.family);
-        if !only_lacks_the_middle {
+        let less = says_less(&after, &before);
+        // Only a new family name is news then, and it goes with the given names held.
+        let nothing_new = less && (after.family.is_empty() || same(&after.family, &before.family));
+        if !nothing_new {
+            if less {
+                name.insert("given".to_string(), names::all_given(record, today).into());
+            }
             // A name whose family changes does so in the one they go by too, unless the message gave that one.
             if said_usual.is_none()
                 && let Some(held) = usual.as_mut().and_then(Value::as_object_mut)
@@ -306,6 +325,48 @@ mod tests {
     }
 
     /// FR-283, FR-260: many senders hold no middle name, and most do not say what a person is called.
+    /// Some of the names held say nothing against the others: a person who goes by a middle name may give only that.
+    #[test]
+    fn a_message_with_some_of_the_given_names_takes_none_of_the_others_away() {
+        let held = json!({
+            "identifiers": [{ "value": "123" }],
+            "name": { "use_type": "official", "family": "Smith", "given": ["James", "Robert", "Lee"] },
+            "additional_names": [{ "use_type": "usual", "family": "Smith", "given": ["Bob"] }]
+        });
+        for some in [
+            "SMITH^ROBERT",
+            "Smith^James",
+            "Smith^James^Lee",
+            "Smith^Bob",
+            "Smith",
+        ] {
+            assert_eq!(
+                lay(held.clone(), &format!("PID|1||123||{some}")),
+                held,
+                "{some}"
+            );
+        }
+        // A new family name is taken, with every given name held.
+        for some in ["Jones^Robert", "Jones^Bob", "Jones"] {
+            let after = lay(held.clone(), &format!("PID|1||123||{some}"));
+            assert_eq!(after["name"]["family"], "Jones", "{some}");
+            assert_eq!(
+                after["name"]["given"],
+                json!(["James", "Robert", "Lee"]),
+                "{some}"
+            );
+        }
+        // A name that is not on the record is a correction, and so is another order.
+        for (given, all) in [
+            ("John", json!(["John"])),
+            ("James^Mary", json!(["James", "Mary"])),
+            ("Robert^James Lee", json!(["Robert", "James Lee"])),
+        ] {
+            let after = lay(held.clone(), &format!("PID|1||123||Smith^{given}"));
+            assert_eq!(after["name"]["given"], all, "{given}");
+        }
+    }
+
     #[test]
     fn a_sender_that_does_not_hold_the_middle_name_does_not_take_it_away() {
         let held = json!({

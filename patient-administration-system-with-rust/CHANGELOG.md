@@ -30,7 +30,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - An optional JSON body that is empty is read as one left out, also when the request has a `content-type`.
 
 ### Fixed
-- An outbound PID-5 has every middle name, not only the first, and an `A08` or `A31` with no middle name no longer removes the one held (FR-283).
+- An outbound PID-5 has every middle name, not only the first, and an `A08` or `A31` with only some of the given names held, or none, no longer removes the others (FR-283).
 - Acting on an earlier admission of a visit could move or discharge the patient from the bed of a later one, and the ward showed that bed twice (FND-133, FR-262).
 - An ADT message that waited described the visit as it was when sent, not when it happened (FND-134, FR-269).
 - An SIU message that waited described the appointment as it was when sent, not when it was booked, moved, changed, cancelled or missed (FND-142, FR-264).
