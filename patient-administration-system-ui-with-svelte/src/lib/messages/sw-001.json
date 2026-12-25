@@ -55,6 +55,7 @@
   "col.reason": "Sababu",
   "col.status": "Hali",
   "col.name": "Jina",
+  "col.goesBy": "Jina analotumia",
   "col.birthDate": "Tarehe ya kuzaliwa",
   "col.patientId": "Kitambulisho cha mgonjwa",
   "status.proposed": "Imependekezwa",

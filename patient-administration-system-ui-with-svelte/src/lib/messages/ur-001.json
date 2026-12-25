@@ -55,6 +55,7 @@
   "col.reason": "وجہ",
   "col.status": "حالت",
   "col.name": "نام",
+  "col.goesBy": "معروف نام",
   "col.birthDate": "تاریخِ پیدائش",
   "col.patientId": "مریض کی شناخت",
   "status.proposed": "تجویز کردہ",

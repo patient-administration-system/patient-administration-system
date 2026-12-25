@@ -6,6 +6,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::communication::{contact_points, names};
 use crate::hl7v2::person_match::{MessageId, could_be_issued_by};
 use crate::hl7v2::pid_translation::pid_to_person_create;
 use crate::hl7v2::{Segment, SegmentRead};
@@ -14,10 +15,13 @@ use crate::upstream::PersonCreate;
 /// `current` with what the PID gives laid over it.
 pub fn over(mut current: Map<String, Value>, pid: &Segment) -> PersonCreate {
     let mut given = pid_to_person_create(pid).fields;
-    for key in ["name", "birth_date"] {
-        if let Some(value) = given.remove(key) {
-            current.insert(key.to_string(), value);
-        }
+    lay_names(
+        &mut current,
+        given.remove("name"),
+        first_of(given.remove("additional_names")),
+    );
+    if let Some(value) = given.remove("birth_date") {
+        current.insert("birth_date".to_string(), value);
     }
     // "Unknown" is not a correction of a sex that is known.
     if let Some(sex) = given.remove("gender")
@@ -61,6 +65,46 @@ fn change_list(record: &mut Map<String, Value>, key: &str, change: impl FnOnce(&
     };
     change(&mut items);
     record.insert(key.to_string(), Value::Array(items));
+}
+
+/// The name the person is recorded under, and the one they go by (FR-283). A sender that holds no middle name does not
+/// take away the one on the record, nor one that does not say what they are called take that away. Other names are kept.
+fn lay_names(record: &mut Map<String, Value>, name: Option<Value>, said_usual: Option<Value>) {
+    let today = contact_points::today();
+    let before = names::read(record, today);
+    let mut usual = said_usual
+        .clone()
+        .or_else(|| names::usual(record, today).cloned());
+    if let Some(Value::Object(name)) = name {
+        let after = names::read(
+            &Map::from_iter([("name".to_string(), Value::Object(name.clone()))]),
+            today,
+        );
+        let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+        let only_lacks_the_middle = after.middle.is_empty()
+            && !before.middle.is_empty()
+            && same(&after.given, &before.given)
+            && same(&after.family, &before.family);
+        if !only_lacks_the_middle {
+            // A name whose family changes does so in the one they go by too, unless the message gave that one.
+            if said_usual.is_none()
+                && let Some(held) = usual.as_mut().and_then(Value::as_object_mut)
+                && !after.family.is_empty()
+                && held.get("family").and_then(Value::as_str).map(str::trim) == Some(&before.family)
+            {
+                held.insert("family".to_string(), Value::String(after.family.clone()));
+            }
+            record.insert("name".to_string(), Value::Object(name));
+        }
+    }
+    if let Some(usual) = usual {
+        change_list(record, "additional_names", |held| {
+            held.retain(|n| {
+                !(contact_points::marked(n, "usual") && contact_points::usable(n, today))
+            });
+            held.push(usual);
+        });
+    }
 }
 
 /// PID-13 is the home telephone. It takes the place of the home number, or of one that does not say what it is, and
@@ -259,5 +303,54 @@ mod tests {
         );
         // The number already held is not added again.
         assert_eq!(lay(fresh.clone(), "PID|1||7^^^NORTH||||||||||5"), fresh);
+    }
+
+    /// FR-283, FR-260: many senders hold no middle name, and most do not say what a person is called.
+    #[test]
+    fn a_sender_that_does_not_hold_the_middle_name_does_not_take_it_away() {
+        let held = json!({
+            "identifiers": [{ "value": "123" }],
+            "name": { "use_type": "official", "family": "Doe", "given": ["Jane", "Marie"] },
+            "additional_names": [
+                { "use_type": "maiden", "family": "Roe", "given": ["Jane"] },
+                { "use_type": "usual", "family": "Doe", "given": ["Marie"] }
+            ]
+        });
+        assert_eq!(lay(held.clone(), "PID|1||123||DOE^JANE"), held);
+        // A middle name that it does give is taken, and so is a new first name.
+        let after = lay(held.clone(), "PID|1||123||Doe^Jane^Mary");
+        assert_eq!(after["name"]["given"], json!(["Jane", "Mary"]));
+        assert_eq!(after["additional_names"], held["additional_names"]);
+        let after = lay(held.clone(), "PID|1||123||Doe^Joan");
+        assert_eq!(after["name"]["given"], json!(["Joan"]));
+
+        // A new surname is theirs whatever they are called by, and changes no former name.
+        let after = lay(held.clone(), "PID|1||123||Evans^Jane^Marie");
+        assert_eq!(after["name"]["family"], "Evans");
+        assert_eq!(after["additional_names"][0], held["additional_names"][0]);
+        assert_eq!(after["additional_names"][1]["family"], "Evans");
+        // One of their own stays as it is.
+        let mut own = held.clone();
+        own["additional_names"][1]["family"] = json!("Smith");
+        let after = lay(own, "PID|1||123||Evans^Jane^Marie");
+        assert_eq!(after["additional_names"][1]["family"], "Smith");
+
+        // The message says that they go by another name now.
+        let after = lay(held.clone(), "PID|1||123||Doe^Jane^Marie~Doe^Janie^^^^^D");
+        assert_eq!(
+            after["additional_names"],
+            json!([held["additional_names"][0], { "use_type": "usual", "family": "Doe", "given": ["Janie"] }])
+        );
+    }
+
+    #[test]
+    fn a_usual_name_held_in_a_list_of_names_is_kept() {
+        let held = json!({ "name": [
+            { "use": "usual", "given": ["Marie"], "family": "Doe" },
+            { "use": "official", "given": ["Jane", "Marie"], "family": "Doe" }
+        ] });
+        let after = lay(held.clone(), "PID|1||123||Doe^Jane^Mary");
+        assert_eq!(after["name"]["given"], json!(["Jane", "Mary"]));
+        assert_eq!(after["additional_names"], json!([held["name"][0]]));
     }
 }

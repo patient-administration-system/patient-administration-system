@@ -55,6 +55,7 @@
   "col.reason": "Reden",
   "col.status": "Status",
   "col.name": "Naam",
+  "col.goesBy": "Roepnaam",
   "col.birthDate": "Geboortedatum",
   "col.patientId": "Patiënt-id",
   "status.proposed": "Voorgesteld",

@@ -163,7 +163,7 @@ For interop with legacy clinical systems, v0.3 added a pipe-delimited HL7 v2 sur
 | Field   | Source                                | PAS field                                       |
 |---------|---------------------------------------|-------------------------------------------------|
 | PID-3   | `value^^^facility&oid^MR`             | `identifiers[0]` (MRN), `assigner = facility`, `system = urn:oid:<oid>` |
-| PID-5   | `family^given^middle^suffix^prefix`   | `name` (Official)                               |
+| PID-5   | `family^given^middle^suffix^prefix`   | `name` (Official); a repetition of type `D`, or XPN-15, is the `usual` name in `additional_names` (FR-283) |
 | PID-7   | `YYYYMMDD`                            | `birth_date`                                    |
 | PID-8   | `M` / `F` / `O` / `U`                 | `gender`                                        |
 | PID-11  | `line1^line2^city^state^postal^country` | `addresses[0]` (Home)                         |

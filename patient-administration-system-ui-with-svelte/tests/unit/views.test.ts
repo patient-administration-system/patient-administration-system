@@ -9,6 +9,7 @@ import {
   scheduleWindow,
   shownIn,
   patientRows,
+  goesBy,
   personName,
   statusKey,
   waitlistCards,
@@ -227,8 +228,38 @@ describe("personName / patientRows", () => {
   });
   it("maps rows for the grid", () => {
     expect(patientRows([{ id: "x", name: "A B", birth_date: "1990-01-02" }])).toEqual([
-      { id: "x", name: "A B", birthDate: "1990-01-02" },
+      { id: "x", name: "A B", goesBy: "", birthDate: "1990-01-02" },
     ]);
+  });
+  it("shows every middle name, and the one a person goes by (FR-283)", () => {
+    const name = { use_type: "official", given: ["Jane", "Marie", "Anne"], family: "Doe" };
+    const usual = { use_type: "usual", given: ["Marie"], family: "Doe" };
+    expect(patientRows([{ id: "x", name, additional_names: [{ use: "maiden", given: ["Jo"] }, usual] }])).toEqual([
+      { id: "x", name: "Jane Marie Anne Doe", goesBy: "Marie", birthDate: "" },
+    ]);
+    // As FHIR lists them, in either order; and held only as text.
+    expect(personName({ name: [usual, name] })).toBe("Jane Marie Anne Doe");
+    expect(goesBy({ name: [usual, name] })).toBe("Marie");
+    expect(goesBy({ name, additional_names: [{ use: "usual", text: " Marie " }] })).toBe("Marie");
+  });
+  it("does not call a person by a name that is not theirs now, or is not the usual one", () => {
+    const name = { given: ["Jane", "Marie"], family: "Doe" };
+    for (const other of [
+      { use: "old", given: ["Marie"] },
+      { use: "nickname", given: ["Marie"] },
+      { use: "usual", given: ["Marie"], period: { end: "2025" } },
+      { use: "usual", given: ["Marie"], period: { start: "2999-01" } },
+      { use: "usual", given: ["Jane"] },
+      { use: "usual", family: "Doe", text: "Ms Doe" },
+    ]) {
+      expect(goesBy({ name, additional_names: [other] })).toBe("");
+    }
+    const thisYear = new Date().toISOString().slice(0, 4);
+    const now = { use: "usual", given: ["Marie"], period: { start: thisYear, end: thisYear } };
+    expect(goesBy({ name, additional_names: [now] })).toBe("Marie");
+    // The only name may itself be marked usual, and a former one gives way to the current one.
+    expect(goesBy({ name: { ...name, use: "usual" } })).toBe("");
+    expect(personName({ name: [{ use: "old", given: ["Jo"] }, name] })).toBe("Jane Marie Doe");
   });
 });
 

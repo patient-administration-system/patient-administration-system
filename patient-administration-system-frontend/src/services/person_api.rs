@@ -78,6 +78,9 @@ pub struct UpstreamPerson {
     pub name: Option<serde_json::Value>,
     #[serde(default)]
     pub names: Option<serde_json::Value>,
+    /// Other names, among them the one a person goes by (FR-283).
+    #[serde(default)]
+    pub additional_names: Option<serde_json::Value>,
     #[serde(default)]
     pub gender: Option<String>,
     #[serde(default)]

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- The patient search shows the name a person goes by, such as a middle name, in a column of its own when someone listed has one (FR-283). The heading is a first draft in every language but English.
+
 ### Changed
 - Svelte's deprecated `use:` actions and `{@const}` tags are attachments and declaration tags (DEP-12). `pnpm run check` fails on a warning.
 

@@ -9,6 +9,8 @@
   let { data }: { data: PageData } = $props();
   const columns = $derived<DataGridColumn[]>([
     { id: "name", header: t("col.name"), sortable: true, type: "link" },
+    // Only when someone listed goes by another name than their first (FR-283).
+    ...(data.rows.some((r) => r.goesBy) ? [{ id: "goesBy", header: t("col.goesBy"), sortable: true }] : []),
     { id: "birthDate", header: t("col.birthDate"), sortable: true },
     { id: "id", header: t("col.patientId") },
   ]);

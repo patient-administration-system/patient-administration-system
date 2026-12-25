@@ -155,6 +155,57 @@ pub fn birth_date_of(pid: &Segment) -> Option<String> {
         .then(|| format!("{y}-{m}-{d}"))
 }
 
+/// One name (XPN) as the record holds it. The second component is the first given name, and the third the rest of them:
+/// kept as one, because a message does not say where a space parts two names and where it is inside one.
+fn name_object(xpn: &str) -> Map<String, Value> {
+    let mut parts = xpn.split('^');
+    let mut next = || said(parts.next().unwrap_or(""));
+    let family = next();
+    let given: Vec<String> = [next(), next()]
+        .into_iter()
+        .filter(|g| !g.is_empty())
+        .collect();
+    let (suffix, prefix) = (next(), next());
+    let mut name = Map::new();
+    if !family.is_empty() {
+        name.insert("family".to_string(), json!(family));
+    }
+    if !given.is_empty() {
+        name.insert("given".to_string(), json!(given));
+    }
+    for (key, value) in [("prefix", prefix), ("suffix", suffix)] {
+        if !value.is_empty() {
+            name.insert(key.to_string(), json!([value]));
+        }
+    }
+    name
+}
+
+/// The name the message says the person goes by (FR-283): a repetition of PID-5 of type `D` (customary) other than the
+/// one they are recorded under, or else "called by", the fifteenth component of that one (HL7 v2.7).
+fn usual_name(field: &str, recorded: &str, name: &Map<String, Value>) -> Option<Value> {
+    let component = |r: &str, n: usize| said(r.split('^').nth(n).unwrap_or(""));
+    let customary = field
+        .split('~')
+        .filter(|r| *r != recorded && component(r, 6).eq_ignore_ascii_case("D"))
+        .map(|r| (component(r, 1), component(r, 0)))
+        .find(|(given, _)| !given.is_empty());
+    let (given, family) = customary.unwrap_or_else(|| (component(recorded, 14), String::new()));
+    if given.is_empty() {
+        return None;
+    }
+    let mut usual = json!({ "use_type": "usual", "given": [given] });
+    let family = if family.is_empty() {
+        name.get("family").cloned()
+    } else {
+        Some(json!(family))
+    };
+    if let (Some(family), Some(o)) = (family, usual.as_object_mut()) {
+        o.insert("family".to_string(), family);
+    }
+    Some(usual)
+}
+
 /// Convert a PID segment into the upstream's `PersonCreate` shape.
 /// Missing fields are simply omitted from the resulting JSON map.
 pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
@@ -182,42 +233,12 @@ pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
     // PID-5: name.
     let names = pid.raw(5);
     let name_raw = repetition(&names, "L");
-    if !name_raw.is_empty() {
-        let mut parts = name_raw.split('^');
-        let family = said(parts.next().unwrap_or(""));
-        let given_main = said(parts.next().unwrap_or(""));
-        let middle = said(parts.next().unwrap_or(""));
-        let suffix = said(parts.next().unwrap_or(""));
-        let prefix = said(parts.next().unwrap_or(""));
-        let mut given: Vec<Value> = Vec::new();
-        if !given_main.is_empty() {
-            given.push(Value::String(given_main));
-        }
-        if !middle.is_empty() {
-            given.push(Value::String(middle));
-        }
-        let mut name = Map::new();
-        if !family.is_empty() {
-            name.insert("family".to_string(), Value::String(family));
-        }
-        if !given.is_empty() {
-            name.insert("given".to_string(), Value::Array(given));
-        }
-        if !prefix.is_empty() {
-            name.insert(
-                "prefix".to_string(),
-                Value::Array(vec![Value::String(prefix)]),
-            );
-        }
-        if !suffix.is_empty() {
-            name.insert(
-                "suffix".to_string(),
-                Value::Array(vec![Value::String(suffix)]),
-            );
-        }
-        if !name.is_empty() {
-            fields.insert("name".to_string(), Value::Object(name));
-        }
+    let name = name_object(name_raw);
+    if let Some(usual) = usual_name(&names, name_raw, &name) {
+        fields.insert("additional_names".to_string(), json!([usual]));
+    }
+    if !name.is_empty() {
+        fields.insert("name".to_string(), Value::Object(name));
     }
 
     // PID-7: birth_date (YYYYMMDD → YYYY-MM-DD).
@@ -1264,6 +1285,38 @@ mod tests {
             &["1", "", "FIRST-MRN^^^FAC^MR~SECOND-MRN^^^FAC2^MR", ""],
         );
         assert_eq!(extract_mrn_from_pid(&pid).as_deref(), Some("FIRST-MRN"));
+    }
+
+    /// FR-283.
+    #[test]
+    fn the_name_a_person_goes_by_is_read_from_its_repetition_or_component() {
+        let read = |name: &str| pid_to_person_create(&seg("PID", &["1", "", "M", "", name])).fields;
+        let usual = |given: &str, family: &str| json!([{ "use_type": "usual", "given": [given], "family": family }]);
+        for (name, other) in [
+            ("Doe^Jane^Marie~Doe^Marie^^^^^D", usual("Marie", "Doe")),
+            (
+                "Smith^Marie^^^^^d~Doe^Jane^Marie^^^^L",
+                usual("Marie", "Smith"),
+            ),
+            ("Doe^Jane^Marie~^Marie^^^^^D", usual("Marie", "Doe")),
+            ("Doe^Jane^Marie^^^^L^^^^^^^^Marie", usual("Marie", "Doe")),
+        ] {
+            let p = read(name);
+            assert_eq!(
+                p["name"],
+                json!({ "family": "Doe", "given": ["Jane", "Marie"] }),
+                "{name}"
+            );
+            assert_eq!(p["additional_names"], other, "{name}");
+        }
+        // A former, maiden or pet name is not what to call them, and the only name is the one they are recorded under.
+        for name in [
+            "Doe^Jane^Marie~Doe^Marie^^^^^N~Roe^Jane^^^^^M",
+            "Doe^Jane^Marie~Doe^^^^^^D",
+            "Doe^Marie^^^^^D",
+        ] {
+            assert!(!read(name).contains_key("additional_names"), "{name}");
+        }
     }
 
     #[test]

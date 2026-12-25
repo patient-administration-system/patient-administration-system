@@ -433,8 +433,29 @@ fn human_name(v: &Value) -> Option<Value> {
         }
         _ => {}
     }
-    (!out.is_empty()).then_some(Value::Object(out))
+    if out.is_empty() {
+        return None;
+    }
+    let marked = text(v, "use").or_else(|| text(v, "use_type"));
+    if let Some(kind) = marked
+        .map(str::to_lowercase)
+        .filter(|u| NAME_USES.contains(&u.as_str()))
+    {
+        out.insert("use".into(), json!(kind));
+    }
+    Some(Value::Object(out))
 }
+
+/// FHIR's `NameUse`, a required binding: another word is left out.
+const NAME_USES: [&str; 7] = [
+    "usual",
+    "official",
+    "temp",
+    "nickname",
+    "anonymous",
+    "old",
+    "maiden",
+];
 
 fn list<'a>(v: &'a Value, key: &str) -> Vec<&'a Value> {
     match v.get(key) {
@@ -453,8 +474,15 @@ pub fn person(resource_type: &str, id: uuid::Uuid, data: &Map<String, Value>) ->
     if let Some(a) = v.get("active").and_then(Value::as_bool) {
         json_set(&mut r, "active", json!(a));
     }
-    let names: Vec<Value> = list(&v, "name")
-        .into_iter()
+    // The name they go by is given with the one they are recorded under (FR-283). Other names, such as a former one,
+    // are not passed on.
+    let usual =
+        crate::communication::names::usual(data, crate::communication::contact_points::today());
+    let own = list(&v, "name");
+    let names: Vec<Value> = own
+        .iter()
+        .copied()
+        .chain(usual.filter(|u| !own.contains(u)))
         .filter_map(human_name)
         .collect();
     if !names.is_empty() {
@@ -867,6 +895,27 @@ mod tests {
             request_base("PAS_TEST_NO_SUCH_BASE_URL", &h, "/fhir"),
             "http://pas.example/fhir"
         );
+    }
+
+    /// FR-283: the name a person goes by is given with the one they are recorded under, each marked; a former one is not.
+    #[test]
+    fn the_name_a_person_goes_by_is_in_the_patient_resource() {
+        let read = |data: Value| person("Patient", Uuid::new_v4(), data.as_object().unwrap());
+        let official = json!({ "use": "official", "family": "Doe", "given": ["Jane", "Marie"] });
+        let usual = json!({ "use": "usual", "family": "Doe", "given": ["Marie"] });
+        let v = read(json!({
+            "name": { "use_type": "Official", "family": "Doe", "given": ["Jane", "Marie"] },
+            "additional_names": [
+                { "use_type": "maiden", "family": "Roe", "given": ["Jane"] },
+                { "use_type": "usual", "family": "Doe", "given": ["Marie"] }
+            ]
+        }));
+        assert_eq!(v["name"], json!([official, usual]));
+        // Once only when the record lists them together, and a use FHIR does not know is left out.
+        let v = read(json!({ "name": [usual, official] }));
+        assert_eq!(v["name"], json!([usual, official]));
+        let v = read(json!({ "name": { "use": "stage", "family": "Doe" } }));
+        assert_eq!(v["name"], json!([{ "family": "Doe" }]));
     }
 
     #[test]

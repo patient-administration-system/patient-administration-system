@@ -55,6 +55,7 @@
   "col.reason": "Reason",
   "col.status": "Status",
   "col.name": "Name",
+  "col.goesBy": "Goes by",
   "col.birthDate": "Date of birth",
   "col.patientId": "Patient id",
   "status.proposed": "Proposed",

@@ -8,6 +8,7 @@ crate follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The patient page shows middle names and the name the person goes by, and every list, picker and board shows that name after the whole one (FR-283). A name held as one text is shown; it was blank.
 - The admission form has a time, on the clinic's clock (`PAS_TIMEZONE`), for an admission entered late; empty is now. The page then says when the patient was admitted, and names the clock (FR-282, FND-131).
 - Each page that shows a person records who looked in the PAS's audit log, and shows nobody when that fails (FR-277, FND-94). `PAS_DASHBOARD_USER_HEADER` says which header the sign-in proxy names the person in. **Deploy changes first:** the pages now need the PAS API for reading too, with a token that may write.
 

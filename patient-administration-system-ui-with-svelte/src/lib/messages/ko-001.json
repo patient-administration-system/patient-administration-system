@@ -55,6 +55,7 @@
   "col.reason": "사유",
   "col.status": "상태",
   "col.name": "이름",
+  "col.goesBy": "평소 쓰는 이름",
   "col.birthDate": "생년월일",
   "col.patientId": "환자 번호",
   "status.proposed": "제안됨",

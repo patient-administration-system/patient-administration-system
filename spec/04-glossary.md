@@ -20,6 +20,7 @@
 | HL7 v2 | The older pipe-delimited messaging standard hospitals still exchange (ADT, SIU, DFT messages), over HTTP or MLLP |
 | Identity proofing | A member of staff recording that a sign-in account belongs to a patient; the portal shows nothing until it is done (DTAC-9) |
 | Ladder | The reminder ladder: messages at set intervals before an appointment that end, for a silent patient, in a task for a person to phone |
+| Middle name | A given name after the first. A person may have none or several, and may go by one of them (FR-283) |
 | MLLP | Minimal Lower Layer Protocol: the TCP framing HL7 v2 messages travel in |
 | MPI | Master patient index: the one list of who each patient is. Here it belongs to `person-service`, not the PAS |
 | NEPTS | Non-emergency patient transport service |
@@ -43,5 +44,6 @@
 | Suspicion profile | The configuration of which conditions are tracked and each one's subtypes, target, cancel rule and booking priority (`PAS_SUSPICION_PROFILE`, spec 20) |
 | Trusted-caller mode | The API with no authentication configured: it believes whatever a caller says. For a laptop only; `PAS_REQUIRE_AUTH=true` refuses it |
 | Tumour site | The primary cancer site of a cancer suspicion: a subtype, from the list the profile names (the Welsh "Primary Cancer Site Description" in the `wales` profile) |
+| Usual name | The name a person goes by, when it is not the first given name they are recorded under: often a middle name (FR-283) |
 | WCAG | Web Content Accessibility Guidelines; the UI is checked against 2.2 level AA by automated tests only |
 | `worker_id` | The upstream `worker-service` id of a staff member |

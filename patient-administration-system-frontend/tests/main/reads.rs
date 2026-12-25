@@ -49,7 +49,8 @@ fn header(headers: &HeaderMap, name: &str) -> String {
 
 fn person(id: Uuid) -> Value {
     json!({
-        "id": id, "active": true, "name": { "family": "Lovelace", "given": ["Ada"] },
+        "id": id, "active": true, "name": { "family": "Lovelace", "given": ["Ada", "Augusta"] },
+        "additional_names": [{ "use_type": "usual", "family": "Lovelace", "given": ["Augusta"] }],
         "identifiers": [
             { "type": "NH", "value": "999 000 0018" },
             { "system": "MR", "value": "H-OLD", "use": "old" },
@@ -388,6 +389,31 @@ async fn a_late_admission_is_entered_with_its_own_time() {
             None => std::env::remove_var("PAS_TIMEZONE"),
         }
     }
+}
+
+/// FR-283: staff see every given name, and which one to call the person by.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+#[serial]
+async fn a_person_who_goes_by_their_middle_name_is_shown_so() {
+    stand_in().await;
+    request::<App, _, _>(|request, _ctx| async move {
+        let page = request
+            .get(&format!("/patients/{}", Uuid::new_v4()))
+            .await
+            .text();
+        assert!(page.contains("Ada Augusta Lovelace"), "{page}");
+        for row in ["Goes by", "Middle name(s)"] {
+            let shown = &page[page.find(row).expect(row)..];
+            assert!(
+                shown[..shown.find("</tr>").unwrap()].contains("Augusta"),
+                "{row}: {page}"
+            );
+        }
+        let list = request.get("/patients").await.text();
+        assert!(list.contains("Ada Augusta (goes by Augusta)"), "{list}");
+    })
+    .await;
 }
 
 /// FND-98: the hospital's number is the one the record says is, and nothing marked old is shown.

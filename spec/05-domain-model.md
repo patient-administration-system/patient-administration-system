@@ -19,6 +19,24 @@ erDiagram
 
 People are not modelled here. Rows carry `person_id` (patient) and `worker_id` (staff) from the upstream services.
 
+## Names of people
+
+It is common in some regions for people to have a first given name, a middle name or names, and a last family name, and then to go by their middle name for most purposes. In others a person has one name, or no family name, or the family name first. So a name is never assumed to be a first name and a last name, and what a person is called is never assumed to be their first name (NFR-26, FR-283).
+
+The PAS reads a name from the upstream person record, and reads it one way everywhere (`communication::names` in the domain crate):
+
+| Part | Where it is in the record | Example |
+|---|---|---|
+| First given name | The first of `given` | Jane |
+| Middle names | Every later one of `given`, in order | Marie Anne |
+| Family name | `family` | Doe |
+| Whole name | `text`, else the parts joined | Jane Marie Anne Doe |
+| Name they go by | The given name of another name marked `usual`, in `name` or `additional_names` | Marie |
+
+The name a person is recorded under is the one marked `official`, else the first that is current. A name marked `old`, or outside its `period`, is not theirs any more. A former, maiden or nickname is never what a message or a page calls them.
+
+A message greets a person by the name they go by. Staff see the whole name and the name they go by. An address label and another system get the whole name.
+
 ## Time zones
 
 An organisation may be in multiple time zones: global companies, worldwide nonprofits, multinational agencies and nomad workers are examples. So may clinicians and patients, including a clinician and a patient in the same appointment: travel medicine, tourism health care and cross-border treatments are examples (NFR-40). A time zone is therefore not a property of the organisation or the deployment. Today it is (`PAS_TIMEZONE`); which of a place of care, a clinician, a staff member and a patient carries a zone, and which one governs each date and time, is not yet decided (TZ-1).

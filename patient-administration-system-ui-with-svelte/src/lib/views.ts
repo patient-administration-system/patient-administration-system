@@ -262,27 +262,82 @@ export interface PersonLike {
   [k: string]: unknown;
 }
 
+type NameRecord = {
+  given?: unknown;
+  family?: unknown;
+  text?: unknown;
+  use?: unknown;
+  use_type?: unknown;
+  period?: { start?: unknown; end?: unknown } | null;
+};
+
+const asList = (v: unknown): unknown[] => (Array.isArray(v) ? v : v == null ? [] : [v]);
+const nameUse = (n: unknown): string => {
+  const o = (n ?? {}) as NameRecord;
+  return String(o.use ?? o.use_type ?? "").toLowerCase();
+};
+
+/** Whether a name is still the person's on `today` (`YYYY-MM-DD`). A period may give only a year, or a year and month. */
+function isCurrent(n: unknown, today: string): boolean {
+  if (nameUse(n) === "old") return false;
+  const period = ((n ?? {}) as NameRecord).period;
+  const start = typeof period?.start === "string" ? period.start.split("T", 1)[0]! : "";
+  const end = typeof period?.end === "string" ? period.end.split("T", 1)[0]! : "";
+  return today.slice(0, start.length) >= start && (!end || today.slice(0, end.length) <= end);
+}
+
+/** The name a person is recorded under: the one marked `official`, else the first that is still theirs, else the first. */
+function recordedName(p: PersonLike, today: string): unknown {
+  const names = asList(p.name);
+  const current = names.filter((n) => isCurrent(n, today));
+  return current.find((n) => nameUse(n) === "official") ?? current[0] ?? names[0];
+}
+
+const givenNames = (n: unknown): string[] =>
+  asList(((n ?? {}) as NameRecord).given)
+    .filter((g): g is string => typeof g === "string")
+    .map((g) => g.trim())
+    .filter(Boolean);
+
+/** The day in UTC, by which the server reads a period too. It is compared, and never shown. */
+const today = (): string => new Date().toISOString().split("T", 1)[0]!;
+
 /**
- * Person names arrive as a string or as `{given, family, text}` (possibly arrays). The parts are optional: a
- * name with neither is shown from its `text`, so a mononym or an unsplit full name is not shown as blank.
+ * Person names arrive as a string or as `{given, family, text}` (possibly arrays). The given names after the first are
+ * the middle names. The parts are optional: a name with neither is shown from its `text`, so a mononym or an unsplit
+ * full name is not shown as blank.
  */
 export function personName(p: PersonLike): string {
-  const n = p.name;
+  const n = recordedName(p, today());
   if (typeof n === "string") return n;
-  if (Array.isArray(n)) return personName({ name: n[0] });
   if (n && typeof n === "object") {
-    const o = n as { given?: unknown; family?: unknown; text?: unknown };
-    const given = Array.isArray(o.given) ? o.given.join(" ") : (o.given ?? "");
-    const parts = `${given} ${o.family ?? ""}`.trim();
+    const o = n as NameRecord;
+    const parts = [...givenNames(n), typeof o.family === "string" ? o.family.trim() : ""].filter(Boolean).join(" ");
     return parts || (typeof o.text === "string" ? o.text.trim() : "");
   }
   return "";
+}
+
+/**
+ * The given name a person goes by when it is not their first, such as a middle name (FR-283): the one marked `usual`.
+ * Empty when they go by the first. The server reads it the same way (`communication::names`).
+ */
+export function goesBy(p: PersonLike): string {
+  const recorded = recordedName(p, today());
+  const usual = [...asList(p.name).filter((n) => n !== recorded), ...asList(p.additional_names)].find(
+    (n) => nameUse(n) === "usual" && isCurrent(n, today()),
+  ) as NameRecord | undefined;
+  if (!usual) return "";
+  const whole = !usual.family && typeof usual.text === "string" ? usual.text.trim() : "";
+  const called = givenNames(usual)[0] ?? whole;
+  return called === givenNames(recorded)[0] ? "" : called;
 }
 
 export function patientRows(rows: PersonLike[]): Record<string, unknown>[] {
   return rows.map((p) => ({
     id: p.id ?? "",
     name: personName(p),
+    goesBy: goesBy(p),
     birthDate: p.birth_date ?? p.date_of_birth ?? "",
   }));
 }

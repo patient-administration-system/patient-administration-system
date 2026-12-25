@@ -20,6 +20,14 @@ async fn the_default_reminder_greets_by_name_for_every_shape_of_name() {
         (json!({ "given": ["Jane", "Q"], "family": "Doe" }), "Jane"),
         (json!([{ "given": ["Siân"], "family": "Evans" }]), "Siân"),
         (json!({ "given": "Ada" }), "Ada"),
+        // Recorded as Jane Marie, and goes by Marie (FR-283).
+        (
+            json!([
+                { "use": "official", "given": ["Jane", "Marie"], "family": "Doe" },
+                { "use": "usual", "given": ["Marie"], "family": "Doe" }
+            ]),
+            "Hello Marie,",
+        ),
         (json!({ "text": "Björk" }), "Björk"),
     ] {
         let id = Uuid::new_v4();

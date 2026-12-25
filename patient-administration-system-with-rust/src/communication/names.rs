@@ -1,7 +1,9 @@
 //! A person's name as a message template reads it (FR-249). The rule is in the domain crate; its tests render
 //! with the template engine, which that crate does not have, so they are here.
 
-pub use patient_administration_system_domain::communication::names::for_templates;
+pub use patient_administration_system_domain::communication::names::{
+    PersonName, for_templates, read, usual,
+};
 
 #[cfg(test)]
 mod tests {
@@ -33,6 +35,14 @@ mod tests {
         assert_eq!(
             greet(json!([{ "given": ["Siân"], "family": "Evans" }, { "given": ["Other"] }])),
             "Hello Siân, (Siân Evans)"
+        );
+        // A person who goes by their middle name is greeted by it; their whole name is unchanged (FR-283).
+        assert_eq!(
+            greet(json!([
+                { "use": "official", "given": ["Jane", "Marie"], "family": "Doe" },
+                { "use": "usual", "given": ["Marie"], "family": "Doe" }
+            ])),
+            "Hello Marie, (Jane Marie Doe)"
         );
         // One string, as before.
         assert_eq!(

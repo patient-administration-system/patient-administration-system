@@ -25,9 +25,9 @@ pub(super) fn text<'a>(cp: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
-/// Whether the contact point is marked with this use. FHIR calls the field `use`; person-service's own record calls
+/// Whether the contact point (or name, or address) is marked with this use. FHIR calls the field `use`; person-service's own record calls
 /// it `use_type`. Either may say it.
-pub(super) fn marked(cp: &Value, wanted: &str) -> bool {
+pub fn marked(cp: &Value, wanted: &str) -> bool {
     ["use", "use_type"]
         .iter()
         .any(|key| text(cp, key).is_some_and(|u| u.eq_ignore_ascii_case(wanted)))

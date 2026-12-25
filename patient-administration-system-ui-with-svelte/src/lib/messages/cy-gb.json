@@ -55,6 +55,7 @@
   "col.reason": "Rheswm",
   "col.status": "Statws",
   "col.name": "Enw",
+  "col.goesBy": "Enw arferol",
   "col.birthDate": "Dyddiad geni",
   "col.patientId": "ID y claf",
   "status.proposed": "Arfaethedig",

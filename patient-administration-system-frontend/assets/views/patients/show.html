@@ -4,7 +4,7 @@
 {% block content %}
 
 <div class="panel" role="region" aria-label="Patient detail">
-  <h2>{{ patient.given }} {{ patient.family }}
+  <h2>{{ patient.given }}{% if patient.middle %} {{ patient.middle }}{% endif %} {{ patient.family }}
     {% if patient.deceased %}<span class="badge" data-status="error" aria-label="Deceased">deceased</span>
     {% elif patient.active %}<span class="badge" data-status="ok" aria-label="Active">active</span>
     {% else %}<span class="badge" aria-label="Inactive">inactive</span>{% endif %}
@@ -16,6 +16,18 @@
         <th class="data-table-th" scope="row">Patient id</th>
         <td class="data-table-td"><code class="code">{{ patient.id }}</code></td>
       </tr>
+      {% if patient.goes_by %}
+      <tr class="data-table-row">
+        <th class="data-table-th" scope="row">Goes by</th>
+        <td class="data-table-td">{{ patient.goes_by }}</td>
+      </tr>
+      {% endif %}
+      {% if patient.middle %}
+      <tr class="data-table-row">
+        <th class="data-table-th" scope="row">Middle name(s)</th>
+        <td class="data-table-td">{{ patient.middle }}</td>
+      </tr>
+      {% endif %}
       <tr class="data-table-row">
         <th class="data-table-th" scope="row">MRN</th>
         <td class="data-table-td">{% if patient.mrn %}<code class="code">{{ patient.mrn }}</code>{% else %}—{% endif %}</td>

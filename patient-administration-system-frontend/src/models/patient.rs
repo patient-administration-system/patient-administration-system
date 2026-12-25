@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::services::pas_api::record_shown;
 use crate::services::person_api::{self, PersonApiError, UpstreamPerson};
+use patient_administration_system_domain::communication::names::{self, PersonName};
 use patient_administration_system_domain::communication::{contact_points, postal};
 
 #[derive(Serialize, Debug)]
@@ -33,6 +34,10 @@ pub struct PatientDetail {
     pub id: Uuid,
     pub family: String,
     pub given: String,
+    /// The given names after the first.
+    pub middle: String,
+    /// What to call them, when it is not their first given name (FR-283).
+    pub goes_by: Option<String>,
     pub gender: String,
     pub birth_date: Option<String>,
     pub active: bool,
@@ -84,7 +89,7 @@ const NAMES_FOR_LIMIT: usize = 500;
 /// Maximum concurrent HTTP requests to person-service per `names_for` call.
 const NAMES_FOR_CONCURRENCY: usize = 8;
 
-/// Display names (`family`, `given`) for a set of people, fetched from
+/// Display names (`family`, and `given` as [`given_shown`] has it) for a set of people, fetched from
 /// `person-service` (the local `patients` table no longer exists).
 /// A person the service cannot answer for is left out of the map, so a
 /// caller shows "unknown" rather than failing the whole page.
@@ -117,7 +122,9 @@ pub async fn names_for(ids: &[Uuid], page: &str) -> axa::Result<HashMap<Uuid, (S
     for task in tasks {
         match task.await {
             Ok((id, Ok(Some(p)))) => {
-                out.insert(id, name_parts(p.name.as_ref().or(p.names.as_ref())));
+                let name = name_of(&p);
+                let given = given_shown(&name);
+                out.insert(id, (name.family, given));
             }
             Ok((_, Ok(None))) => {}
             Ok((_, Err(e))) => {
@@ -150,11 +157,11 @@ pub async fn find_patient_by_id(id: Uuid) -> Result<Option<PatientDetail>, Perso
 }
 
 fn person_to_card(p: UpstreamPerson) -> PatientCard {
-    let (family, given) = name_parts(p.name.as_ref().or(p.names.as_ref()));
+    let name = name_of(&p);
     PatientCard {
         id: p.id,
-        family,
-        given,
+        given: given_shown(&name),
+        family: name.family,
         gender: p.gender.unwrap_or(String::new()), // RCA-DECL-1: an absent gender shows blank
         birth_date: p.birth_date,
         active: p.active.unwrap_or(true),
@@ -164,7 +171,7 @@ fn person_to_card(p: UpstreamPerson) -> PatientCard {
 /// The telephone number, the email address and the address are the ones a message or a letter would use on `today`: never one
 /// the record marks old or outside its period (FR-250, FND-98).
 fn person_to_detail(p: UpstreamPerson, today: jiff::civil::Date) -> PatientDetail {
-    let (family, given) = name_parts(p.name.as_ref().or(p.names.as_ref()));
+    let name = name_of(&p);
     let (mrn, other_identifiers) = identifiers(p.identifiers.as_ref(), today);
     let points = serde_json::json!({ "telecom": p.telecom });
     let primary_phone = contact_points::choose(&points, contact_points::Kind::Phone, today);
@@ -177,8 +184,10 @@ fn person_to_detail(p: UpstreamPerson, today: jiff::civil::Date) -> PatientDetai
         .filter(|a| !a.is_empty());
     PatientDetail {
         id: p.id,
-        family,
-        given,
+        given: first_shown(&name),
+        middle: name.middle,
+        goes_by: name.goes_by.map(|n| n.given),
+        family: name.family,
         gender: p.gender.unwrap_or(String::new()), // RCA-DECL-1: an absent gender shows blank
         birth_date: p.birth_date,
         active: p.active.unwrap_or(true),
@@ -192,35 +201,41 @@ fn person_to_detail(p: UpstreamPerson, today: jiff::civil::Date) -> PatientDetai
     }
 }
 
-fn name_parts(v: Option<&serde_json::Value>) -> (String, String) {
-    let Some(v) = v else {
-        return (String::new(), String::new());
-    };
-    let obj = match v {
-        serde_json::Value::Array(a) => a.first(),
-        serde_json::Value::Object(_) => Some(v),
-        _ => None,
-    };
-    let Some(obj) = obj else {
-        return (String::new(), String::new());
-    };
-    let family = obj
-        .get("family")
-        .and_then(|x| x.as_str())
-        .unwrap_or("")
-        .to_string();
-    let given = obj
-        .get("given")
-        .and_then(|x| x.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|x| x.as_str())
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        // RCA-DECL-1: an absent given-name list shows blank.
-        .unwrap_or(String::new());
-    (family, given)
+/// The person's name, read as the PAS reads it for a message (FR-283).
+fn name_of(p: &UpstreamPerson) -> PersonName {
+    let mut record = serde_json::Map::new();
+    for (key, value) in [
+        ("name", &p.name),
+        ("names", &p.names),
+        ("additional_names", &p.additional_names),
+    ] {
+        if let Some(value) = value {
+            record.insert(key.to_string(), value.clone());
+        }
+    }
+    names::read(&record, contact_points::today())
+}
+
+/// The first given name, or the whole of a name that has no parts.
+fn first_shown(name: &PersonName) -> String {
+    if name.given.is_empty() && name.family.is_empty() {
+        name.text.clone()
+    } else {
+        name.given.clone()
+    }
+}
+
+/// Every given name, then the one they go by when it is not the first: staff call a patient by that.
+fn given_shown(name: &PersonName) -> String {
+    let mut shown = first_shown(name);
+    if !name.middle.is_empty() {
+        shown.push(' ');
+        shown.push_str(&name.middle);
+    }
+    if let Some(n) = &name.goes_by {
+        shown.push_str(&format!(" (goes by {})", n.given));
+    }
+    shown.trim_start().to_string()
 }
 
 /// The hospital's number and the others, as the record has them on `today`. A number is the hospital's (`MR`, or
@@ -374,6 +389,30 @@ mod tests {
         let scalar_name = make_person(json!({ "name": "not-an-object" }));
         let c = person_to_card(scalar_name);
         assert_eq!(c.family, "");
-        assert_eq!(c.given, "");
+        assert_eq!(
+            c.given, "not-an-object",
+            "a name nobody split is shown whole"
+        );
+    }
+
+    /// FR-283: staff see the whole name, and what to call the person.
+    #[test]
+    fn a_person_who_goes_by_their_middle_name_is_shown_with_it() {
+        let marie = || {
+            make_person(json!({
+                "name": { "family": "Doe", "given": ["Jane", "Marie", "Anne"] },
+                "additional_names": [{ "use_type": "usual", "family": "Doe", "given": ["Marie"] }]
+            }))
+        };
+        assert_eq!(
+            person_to_card(marie()).given,
+            "Jane Marie Anne (goes by Marie)"
+        );
+        let d = person_to_detail(marie(), jiff::civil::date(2026, 12, 25));
+        assert_eq!(
+            (d.given.as_str(), d.middle.as_str()),
+            ("Jane", "Marie Anne")
+        );
+        assert_eq!(d.goes_by.as_deref(), Some("Marie"));
     }
 }

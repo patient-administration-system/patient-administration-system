@@ -55,6 +55,7 @@
   "col.reason": "Lý do",
   "col.status": "Trạng thái",
   "col.name": "Tên",
+  "col.goesBy": "Tên thường gọi",
   "col.birthDate": "Ngày sinh",
   "col.patientId": "Mã bệnh nhân",
   "status.proposed": "Đề xuất",

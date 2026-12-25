@@ -55,6 +55,7 @@
   "col.reason": "Alasan",
   "col.status": "Status",
   "col.name": "Nama",
+  "col.goesBy": "Nama panggilan",
   "col.birthDate": "Tanggal lahir",
   "col.patientId": "ID pasien",
   "status.proposed": "Diusulkan",

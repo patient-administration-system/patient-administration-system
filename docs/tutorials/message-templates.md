@@ -22,10 +22,11 @@ Templates are written in [Tera](https://keats.github.io/tera/), which looks like
 
 | Placeholder | What it is | When it is there |
 |---|---|---|
-| `patient.name.given` | The first given name; for someone known by one name, that name. Always one piece of text | Always (empty when the record has no usable name) |
+| `patient.name.given` | What to call them: the name they go by when the record has one (many people go by a middle name), else the first given name; for someone known by one name, that name. Always one piece of text | Always (empty when the record has no usable name) |
+| `patient.name.middle` | The given names after the first | Always (may be empty) |
 | `patient.name.family` | The family name | Always (may be empty) |
 | `patient.name.text` | The whole name as one piece | Always (may be empty) |
-| `patient.name.given_names` | Every given name, as a list: `{{ patient.name.given_names[0] }}` | Always (may be an empty list) |
+| `patient.name.given_names` | Every given name as recorded, as a list: `{{ patient.name.given_names[0] }}` | Always (may be an empty list) |
 | `patient.…` | Anything else on the person record, as the person service sends it | Depends on the record |
 | `appointment.when` | The date and time on the clinic's clock (`PAS_TIMEZONE`), with the day and month named in the template's language | Reminders |
 | `appointment.start`, `appointment.end`, `appointment.id`, `appointment.reason` | The raw values. `reason` is what staff typed and may be clinical: **do not put it in a text or an email** | Reminders |

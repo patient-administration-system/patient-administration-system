@@ -19,6 +19,7 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::{Segment, encode_message, message, segment};
+use crate::communication::names::{self, PersonName};
 use crate::db::repositories::bed::BedLocation;
 use crate::models::appointment::AppointmentStatus;
 use crate::models::encounter::{Encounter, EncounterClass, EncounterStatus};
@@ -142,7 +143,6 @@ pub fn pid3_identifiers(identifiers: Option<&serde_json::Value>) -> String {
 /// empty — the EMR side is expected to tolerate empty optional fields.
 pub fn build_pid(person: &crate::upstream::Person) -> Segment {
     let data = &person.data;
-    let (family, given, middle) = name_components(data.get("name").or_else(|| data.get("names")));
     let dob = data
         .get("birth_date")
         .and_then(|v| v.as_str())
@@ -160,20 +160,7 @@ pub fn build_pid(person: &crate::upstream::Person) -> Segment {
     let address = address_xad(data.get("addresses").or_else(|| data.get("address")), today);
     let phone = telecom_xtn(data.get("telecom").or_else(|| data.get("phone")), today);
     let pid3 = pid3_identifiers(data.get("identifiers"));
-    // XPN: family^given^middle. A name with no family part keeps its given names in their own component, and a
-    // name held only as text (a mononym, or a full name nobody split) goes in the first component whole: XPN
-    // has no component for an unsplit name, and an empty PID-5 would lose the person's name (QUAL-40 finding 10).
-    let pid5 = match (family.as_deref(), given.as_deref(), middle.as_deref()) {
-        (Some(f), Some(g), Some(m)) => format!("{}^{}^{}", esc(f), esc(g), esc(m)),
-        (Some(f), Some(g), None) => format!("{}^{}", esc(f), esc(g)),
-        (Some(f), None, _) => esc(f),
-        (None, Some(g), Some(m)) => format!("^{}^{}", esc(g), esc(m)),
-        (None, Some(g), None) => format!("^{}", esc(g)),
-        (None, None, _) => name_text(data.get("name").or_else(|| data.get("names")))
-            .map(|t| esc(&t))
-            // RCA-DECL-1: a person with no name at all is written with an empty PID-5.
-            .unwrap_or(String::new()),
-    };
+    let pid5 = name_xpn(&names::read(data, today));
     segment(
         "PID",
         vec![
@@ -432,46 +419,21 @@ pub fn encode_siu_for_referral(
     encode_message(&message(vec![msh, sch, pid, ais, ail, aip]))
 }
 
-fn name_components(
-    v: Option<&serde_json::Value>,
-) -> (Option<String>, Option<String>, Option<String>) {
-    let Some(v) = v else {
-        return (None, None, None);
-    };
-    let obj = match v {
-        serde_json::Value::Array(a) => a.first(),
-        serde_json::Value::Object(_) => Some(v),
-        _ => None,
-    };
-    let Some(obj) = obj else {
-        return (None, None, None);
-    };
-    let family = obj.get("family").and_then(|v| v.as_str()).map(String::from);
-    let given = obj.get("given").and_then(|v| match v {
-        serde_json::Value::Array(a) => a.first().and_then(|x| x.as_str()).map(String::from),
-        serde_json::Value::String(s) => Some(s.clone()),
-        _ => None,
-    });
-    let middle = obj
-        .get("given")
-        .and_then(|v| v.as_array())
-        .and_then(|a| a.get(1))
-        .and_then(|x| x.as_str())
-        .map(String::from);
-    (family, given, middle)
-}
-
-/// A name held as one piece of text: the `text` of a name object (or of the first in a list), or a name that
-/// is itself a string. Blank is no name.
-fn name_text(v: Option<&serde_json::Value>) -> Option<String> {
-    let text = match v? {
-        serde_json::Value::String(s) => s.as_str(),
-        serde_json::Value::Array(a) => a.first()?.get("text")?.as_str()?,
-        serde_json::Value::Object(o) => o.get("text")?.as_str()?,
-        _ => return None,
-    };
-    let text = text.trim();
-    (!text.is_empty()).then(|| text.to_string())
+/// PID-5. The name the person is recorded under, with every given name after the first in the third component (HL7: "second
+/// and further given names"). A name with no family part keeps its given names in their own component, and a name held only as text (a
+/// mononym, or a full name nobody split) goes in the first component whole: XPN has no component for an unsplit
+/// name, and an empty PID-5 would lose the person's name (QUAL-40 finding 10). Someone who goes by another name has it
+/// as a second repetition of type `D`, customary (FR-283).
+fn name_xpn(name: &PersonName) -> String {
+    let parts = [&name.family, &name.given, &name.middle].map(|p| esc(p));
+    let mut out = parts.join("^").trim_end_matches('^').to_string();
+    if out.is_empty() {
+        out = esc(&name.text);
+    }
+    if let Some(n) = &name.goes_by {
+        out.push_str(&format!("~{}^{}^^^^^D", esc(&n.family), esc(&n.given)));
+    }
+    out
 }
 
 /// PID-11: the address to send, chosen and read as for a letter. The street is in XAD-1 and any further lines in XAD-2,
@@ -930,30 +892,6 @@ mod tests {
     }
 
     #[test]
-    fn names_come_from_an_object_or_the_first_of_a_list_with_given_names_in_order() {
-        use serde_json::json;
-        let n = |v: serde_json::Value| name_components(Some(&v));
-        assert_eq!(name_components(None), (None, None, None));
-        assert_eq!(
-            n(json!({ "family": "Lovelace", "given": ["Ada", "Augusta"] })),
-            (
-                Some("Lovelace".into()),
-                Some("Ada".into()),
-                Some("Augusta".into())
-            )
-        );
-        assert_eq!(
-            n(json!([{ "family": "Babbage", "given": "Charles" }, { "family": "Other" }])),
-            (Some("Babbage".into()), Some("Charles".into()), None)
-        );
-        // Not an object, an empty list, or a number: no name at all.
-        for none in [json!("text"), json!([]), json!(7)] {
-            assert_eq!(n(none), (None, None, None));
-        }
-        assert_eq!(n(json!({})), (None, None, None));
-    }
-
-    #[test]
     fn addresses_and_numbers_are_taken_from_the_first_usable_entry() {
         use serde_json::json;
         let address_xad =
@@ -1202,7 +1140,38 @@ mod tests {
             "Lovelace^Ada"
         );
         assert_eq!(pid5(serde_json::json!({ "text": "  " })), "");
+        assert_eq!(pid5(serde_json::json!(7)), "");
+        assert_eq!(pid5(serde_json::json!([])), "");
+        // Every middle name is sent, not only the first (FR-283).
+        assert_eq!(
+            pid5(serde_json::json!({ "family": "Doe", "given": ["Jane", "Marie", "Anne"] })),
+            "Doe^Jane^Marie Anne"
+        );
+        assert_eq!(
+            pid5(
+                serde_json::json!([{ "family": "Babbage", "given": "Charles" }, { "family": "Other" }])
+            ),
+            "Babbage^Charles"
+        );
         assert_eq!(pid5(serde_json::json!({})), "");
+    }
+
+    /// FR-283: the name they go by follows the recorded one, and what this service sends it reads back.
+    #[test]
+    fn the_name_a_person_goes_by_is_sent_as_their_customary_name() {
+        use crate::hl7v2::SegmentRead;
+        let data = serde_json::json!({
+            "name": { "family": "O^Doe", "given": ["Jane", "Marie"] },
+            "additional_names": [{ "use_type": "usual", "family": "O^Doe", "given": ["Marie~"] }]
+        });
+        let pid = build_pid(&crate::upstream::Person {
+            id: Uuid::new_v4(),
+            data: data.as_object().cloned().unwrap(),
+        });
+        assert_eq!(pid.raw(5), r"O\S\Doe^Jane^Marie~O\S\Doe^Marie\R\^^^^^D");
+        let back = crate::hl7v2::pid_translation::pid_to_person_create(&pid).fields;
+        assert_eq!(back["name"], data["name"]);
+        assert_eq!(back["additional_names"], data["additional_names"]);
     }
 
     #[test]

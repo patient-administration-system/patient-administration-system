@@ -55,6 +55,7 @@
   "col.reason": "السبب",
   "col.status": "الحالة",
   "col.name": "الاسم",
+  "col.goesBy": "الاسم المعتاد",
   "col.birthDate": "تاريخ الميلاد",
   "col.patientId": "رقم المريض",
   "status.proposed": "مقترح",

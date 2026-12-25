@@ -55,6 +55,7 @@
   "col.reason": "কারণ",
   "col.status": "অবস্থা",
   "col.name": "নাম",
+  "col.goesBy": "যে নামে পরিচিত",
   "col.birthDate": "জন্মতারিখ",
   "col.patientId": "রোগীর আইডি",
   "status.proposed": "প্রস্তাবিত",

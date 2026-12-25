@@ -13,18 +13,22 @@ This project follows [Semantic Versioning](https://semver.org/).
 - An HL7 v2 message whose only patient number is a word such as `UNKNOWN`, zeros or a sign is refused with an AE. Give each person not yet identified a number of their own.
 
 ### Added
+- `patient.name.middle` for message templates, and `communication::names::read`, `usual` and `PersonName` in the domain crate (FR-283).
+- The name a person goes by: read from PID-5 (a repetition of type `D`, or XPN-15), sent as a repetition of type `D`, and given in FHIR `Patient.name`, whose names now carry their `use` (FR-283).
 - `admitted_at` on `POST /api/admissions` and `/api/admissions/change-to-inpatient`, `transferred_at` on `/transfer` and `discharged_at` on `/discharge`, whose body may be left out: for a stay entered late (FND-131, FR-282).
 - `adt::When`, `AdtService::change_to_inpatient_at`, `move_to_bed` and `end_stay`.
 - `identifiers::names_nothing` in the domain crate.
 - `admission_id` in a `BedAssignment`, also in the answer to an admission.
 
 ### Changed
+- `patient.name.given` in a template is the name the person goes by, when their record has one marked `usual`. `patient.name.given_names[0]` is the first name as recorded (FR-283).
 - **Breaking (Rust API):** `AdtService::admit_at`, `transfer_at` and `discharge_at` take a `When` instead of an optional time.
 - **Breaking (Rust API):** `BedAssignment::new` takes the `Admission`, not the encounter's id.
 - The copy of a visit or an appointment that a queued message is made from is removed once the message is delivered.
 - An optional JSON body that is empty is read as one left out, also when the request has a `content-type`.
 
 ### Fixed
+- An outbound PID-5 has every middle name, not only the first, and an `A08` or `A31` with no middle name no longer removes the one held (FR-283).
 - Acting on an earlier admission of a visit could move or discharge the patient from the bed of a later one, and the ward showed that bed twice (FND-133, FR-262).
 - An ADT message that waited described the visit as it was when sent, not when it happened (FND-134, FR-269).
 - An SIU message that waited described the appointment as it was when sent, not when it was booked, moved, changed, cancelled or missed (FND-142, FR-264).

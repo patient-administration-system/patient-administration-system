@@ -55,6 +55,7 @@
   "col.reason": "Årsag",
   "col.status": "Status",
   "col.name": "Navn",
+  "col.goesBy": "Kaldenavn",
   "col.birthDate": "Fødselsdato",
   "col.patientId": "Patient-id",
   "status.proposed": "Foreslået",

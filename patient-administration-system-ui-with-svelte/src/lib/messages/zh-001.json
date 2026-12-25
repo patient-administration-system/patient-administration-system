@@ -55,6 +55,7 @@
   "col.reason": "就诊原因",
   "col.status": "状态",
   "col.name": "姓名",
+  "col.goesBy": "常用名",
   "col.birthDate": "出生日期",
   "col.patientId": "患者编号",
   "status.proposed": "待确认",
