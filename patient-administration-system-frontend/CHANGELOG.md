@@ -6,6 +6,10 @@ crate follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The patient pages read the answers of the current person-service, and those of older releases, and its name for the type of an identifier (FND-144).
+
 ### Added
 
 - The patient page shows middle names and the name the person goes by, and every list, picker and board shows that name after the whole one (FR-283). A name held as one text is shown; it was blank.

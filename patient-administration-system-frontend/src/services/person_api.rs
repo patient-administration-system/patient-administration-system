@@ -56,17 +56,35 @@ pub enum PersonApiError {
     Http(#[from] reqwest::Error),
     #[error("person-service returned status {status}")]
     Status { status: u16 },
-    #[error("person-service response missing expected `data` field")]
+    #[error("person-service answered with something other than people")]
     MalformedResponse,
     /// The PAS could not record who was about to be shown the person, so nobody is shown (FND-94).
     #[error("the read could not be recorded: {0}")]
     NotRecorded(#[from] super::pas_api::PasApiError),
 }
 
-#[derive(Debug, Deserialize)]
-struct Envelope<T> {
-    success: bool,
-    data: Option<T>,
+/// What person-service answered with: bare JSON, or in older releases the `data` of an envelope (FND-144).
+fn answer(body: &str) -> Result<serde_json::Value, PersonApiError> {
+    let mut value: serde_json::Value =
+        serde_json::from_str(body).map_err(|_| PersonApiError::MalformedResponse)?;
+    match value.get("success").and_then(serde_json::Value::as_bool) {
+        None => Ok(value),
+        Some(true) => value
+            .get_mut("data")
+            .map(serde_json::Value::take)
+            .ok_or(PersonApiError::MalformedResponse),
+        Some(false) => Err(PersonApiError::MalformedResponse),
+    }
+}
+
+/// A list of people: `{ persons, total }`, or in older releases the list alone.
+fn people(body: &str) -> Result<Vec<UpstreamPerson>, PersonApiError> {
+    let mut value = answer(body)?;
+    let list = match value.get_mut("persons") {
+        Some(list) => list.take(),
+        None => value,
+    };
+    serde_json::from_value(list).map_err(|_| PersonApiError::MalformedResponse)
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -114,18 +132,7 @@ pub async fn list_persons(limit: u32) -> Result<Vec<UpstreamPerson>, PersonApiEr
             status: status.as_u16(),
         });
     }
-    // person-service may return either `{ success, data: [...] }` (PAS
-    // envelope) or a bare array; tolerate both.
-    let body = resp.text().await?;
-    if let Ok(env) = serde_json::from_str::<Envelope<Vec<UpstreamPerson>>>(&body)
-        && env.success
-        && let Some(d) = env.data
-    {
-        return Ok(d);
-    }
-    let arr: Vec<UpstreamPerson> =
-        serde_json::from_str(&body).map_err(|_| PersonApiError::MalformedResponse)?;
-    Ok(arr)
+    people(&resp.text().await?)
 }
 
 /// `GET /api/persons/{id}` — fetch one person.
@@ -145,16 +152,9 @@ pub async fn get_person(id: Uuid) -> Result<Option<UpstreamPerson>, PersonApiErr
             status: status.as_u16(),
         });
     }
-    let body = resp.text().await?;
-    if let Ok(env) = serde_json::from_str::<Envelope<UpstreamPerson>>(&body)
-        && env.success
-        && let Some(d) = env.data
-    {
-        return Ok(Some(d));
-    }
-    let p: UpstreamPerson =
-        serde_json::from_str(&body).map_err(|_| PersonApiError::MalformedResponse)?;
-    Ok(Some(p))
+    let person = serde_json::from_value(answer(&resp.text().await?)?)
+        .map_err(|_| PersonApiError::MalformedResponse)?;
+    Ok(Some(person))
 }
 
 #[cfg(test)]
@@ -167,6 +167,29 @@ mod tests {
         // keep the test deterministic in dev shells that *do* set it.
         if std::env::var("PERSON_SERVICE_URL").is_err() {
             assert_eq!(base_url(), DEFAULT_BASE_URL);
+        }
+    }
+
+    /// FND-144: the current answers of person-service, and those of older releases.
+    #[test]
+    fn people_are_read_from_each_shape_of_the_answer() {
+        let one = serde_json::json!({ "id": Uuid::nil(), "gender": "female" });
+        for body in [
+            serde_json::json!([one]),
+            serde_json::json!({ "persons": [one], "total": 1 }),
+            serde_json::json!({ "success": true, "data": [one], "error": null }),
+        ] {
+            let read = people(&body.to_string()).expect("people");
+            assert_eq!(read[0].gender.as_deref(), Some("female"), "{body}");
+        }
+        for body in [
+            serde_json::json!({ "success": true, "data": one }),
+            one.clone(),
+        ] {
+            assert_eq!(answer(&body.to_string()).expect("a person"), one);
+        }
+        for body in [r#"{"success":false,"data":[]}"#, r#"{"total":0}"#, "<html>"] {
+            assert!(people(body).is_err(), "{body}");
         }
     }
 

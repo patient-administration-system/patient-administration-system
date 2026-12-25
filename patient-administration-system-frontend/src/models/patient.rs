@@ -257,7 +257,10 @@ fn identifiers(
         let Some(value) = text(i, "value").filter(|_| contact_points::usable(i, today)) else {
             continue;
         };
-        let kind = text(i, "type").or_else(|| text(i, "system"));
+        let kind = text(i, "type")
+            // person-service's own word for it (FND-144). `OTHER` says nothing, and the system may.
+            .or_else(|| text(i, "identifier_type").filter(|t| t != "OTHER"))
+            .or_else(|| text(i, "system"));
         let hospitals = kind
             .as_deref()
             .is_some_and(|k| k.eq_ignore_ascii_case("MR") || k.eq_ignore_ascii_case("MRN"));
@@ -357,6 +360,22 @@ mod tests {
             others,
             [(Some("NH"), "999"), (None, "unnamed"), (Some("MRN"), "H-2")]
         );
+    }
+
+    /// FND-144: person-service names the type `identifier_type`.
+    #[test]
+    fn a_number_is_named_by_the_type_that_person_service_gives() {
+        let d = person_to_detail(
+            make_person(json!({
+                "identifiers": [
+                    { "identifier_type": "MRN", "system": "HOSP", "value": "H-1" },
+                    { "identifier_type": "OTHER", "system": "NH", "value": "999" },
+                ]
+            })),
+            jiff::civil::date(2026, 12, 23),
+        );
+        assert_eq!(d.mrn.as_deref(), Some("H-1"));
+        assert_eq!(d.other_identifiers[0].kind.as_deref(), Some("NH"));
     }
 
     #[test]

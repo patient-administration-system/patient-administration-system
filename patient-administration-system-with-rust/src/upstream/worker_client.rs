@@ -2,7 +2,7 @@
 //! [`StubWorkerClient`] in-memory impl for tests.
 //!
 //! Mirror of `person_client.rs` against `worker-service`. The two
-//! upstream services share an envelope shape and a CRUD/search/match/merge
+//! upstream services share a wire format (`wire.rs`) and a CRUD/search/match/merge
 //! surface; the only difference is the resource name (`Person` ↔ `Worker`)
 //! and the URL prefix (`/api/persons` ↔ `/api/workers`).
 //!
@@ -19,7 +19,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::upstream::{MergeOutcome, UpstreamAuditEntry, UserContext};
+use crate::upstream::{MergeOutcome, UpstreamAuditEntry, UserContext, wire};
 use crate::{Error, Result};
 
 /// One `Worker` row as returned by the upstream. The id is typed; every
@@ -126,81 +126,6 @@ impl HttpWorkerClient {
     }
 }
 
-#[derive(Debug, Deserialize)]
-struct UpstreamEnvelope<T> {
-    success: bool,
-    data: Option<T>,
-    error: Option<UpstreamError>,
-}
-
-#[derive(Debug, Deserialize)]
-struct UpstreamError {
-    code: String,
-    message: String,
-}
-
-fn translate_envelope_error(status: reqwest::StatusCode, err: UpstreamError) -> Error {
-    let UpstreamError { code, message } = err;
-    let msg = format!("upstream {code}: {message}");
-    match status.as_u16() {
-        404 => Error::NotFound(msg),
-        400 | 422 => Error::Validation(msg),
-        409 => Error::Conflict(msg),
-        _ => Error::Upstream(msg),
-    }
-}
-
-async fn send_envelope<T: serde::de::DeserializeOwned>(rb: reqwest::RequestBuilder) -> Result<T> {
-    let resp = rb
-        .send()
-        .await
-        .map_err(|e| super::unreachable("transport", e))?;
-    let status = resp.status();
-    let body = resp
-        .text()
-        .await
-        .map_err(|e| super::unreachable("read body", e))?;
-    let env: UpstreamEnvelope<T> = serde_json::from_str(&body).map_err(|e| {
-        Error::upstream(format!(
-            "malformed envelope ({status}): {e}; body bytes={}",
-            body.len()
-        ))
-    })?;
-    match (env.success, env.data, env.error) {
-        (true, Some(data), _) => Ok(data),
-        (false, _, Some(err)) => Err(translate_envelope_error(status, err)),
-        (success, data, error) => Err(Error::upstream(format!(
-            "envelope had success={success} data_present={} error_present={}",
-            data.is_some(),
-            error.is_some()
-        ))),
-    }
-}
-
-async fn send_envelope_unit(rb: reqwest::RequestBuilder) -> Result<()> {
-    let resp = rb
-        .send()
-        .await
-        .map_err(|e| super::unreachable("transport", e))?;
-    let status = resp.status();
-    if status.is_success() {
-        return Ok(());
-    }
-    let body = resp
-        .text()
-        .await
-        .map_err(|e| super::unreachable("read body", e))?;
-    if let Ok(env) = serde_json::from_str::<UpstreamEnvelope<serde_json::Value>>(&body)
-        && let Some(err) = env.error
-    {
-        return Err(translate_envelope_error(status, err));
-    }
-    Err(Error::upstream(format!(
-        "non-2xx status {status}: body bytes={}",
-        body.len()
-    )))
-}
-
 #[async_trait]
 impl WorkerClient for HttpWorkerClient {
     async fn ping(&self) -> Result<()> {
@@ -216,23 +141,28 @@ impl WorkerClient for HttpWorkerClient {
     }
 
     async fn create(&self, worker: WorkerCreate, ctx: &UserContext) -> Result<Worker> {
-        let rb = self.enrich(self.http.post(self.url("/api/workers")).json(&worker), ctx);
-        send_envelope(rb).await
+        let rb = self.enrich(
+            self.http
+                .post(self.url("/api/workers"))
+                .json(&wire::outgoing(&worker.fields)),
+            ctx,
+        );
+        wire::one(rb).await
     }
 
     async fn get(&self, id: Uuid, ctx: &UserContext) -> Result<Worker> {
         let rb = self.enrich(self.http.get(self.url(&format!("/api/workers/{id}"))), ctx);
-        send_envelope(rb).await
+        wire::one(rb).await
     }
 
     async fn update(&self, id: Uuid, worker: WorkerCreate, ctx: &UserContext) -> Result<Worker> {
         let rb = self.enrich(
             self.http
                 .put(self.url(&format!("/api/workers/{id}")))
-                .json(&worker),
+                .json(&wire::outgoing(&worker.fields)),
             ctx,
         );
-        send_envelope(rb).await
+        wire::one(rb).await
     }
 
     async fn delete(&self, id: Uuid, ctx: &UserContext) -> Result<()> {
@@ -240,17 +170,21 @@ impl WorkerClient for HttpWorkerClient {
             self.http.delete(self.url(&format!("/api/workers/{id}"))),
             ctx,
         );
-        send_envelope_unit(rb).await
+        wire::done(rb).await
     }
 
     async fn search(&self, query: &str, limit: u32, ctx: &UserContext) -> Result<Vec<Worker>> {
-        let rb = self.enrich(
+        let limit = ("limit", limit.to_string());
+        // A search for nothing finds nobody there. Everyone is a list of its own.
+        let request = if query.trim().is_empty() {
+            self.http.get(self.url("/api/workers")).query(&[limit])
+        } else {
             self.http
                 .get(self.url("/api/workers/search"))
-                .query(&[("q", query), ("limit", &limit.to_string())]),
-            ctx,
-        );
-        send_envelope(rb).await
+                .query(&[("q", query.to_string()), limit])
+        };
+        let rb = self.enrich(request, ctx);
+        wire::list(rb, &["workers"]).await
     }
 
     async fn match_workers(
@@ -261,10 +195,10 @@ impl WorkerClient for HttpWorkerClient {
         let rb = self.enrich(
             self.http
                 .post(self.url("/api/workers/match"))
-                .json(&candidate),
+                .json(&wire::outgoing(&candidate.fields)),
             ctx,
         );
-        send_envelope(rb).await
+        wire::list(rb, &["matches", "potential_matches"]).await
     }
 
     async fn check_duplicates(
@@ -275,19 +209,19 @@ impl WorkerClient for HttpWorkerClient {
         let rb = self.enrich(
             self.http
                 .post(self.url("/api/workers/check-duplicates"))
-                .json(&candidate),
+                .json(&wire::outgoing(&candidate.fields)),
             ctx,
         );
-        send_envelope(rb).await
+        wire::list(rb, &["matches", "potential_matches"]).await
     }
 
     async fn merge(&self, source: Uuid, target: Uuid, ctx: &UserContext) -> Result<MergeOutcome> {
-        let body = serde_json::json!({ "source_id": source, "target_id": target });
+        let body = wire::merge_body("worker", source, target);
         let rb = self.enrich(
             self.http.post(self.url("/api/workers/merge")).json(&body),
             ctx,
         );
-        send_envelope(rb).await
+        wire::merge(rb, source, target).await
     }
 
     async fn masked(&self, id: Uuid, ctx: &UserContext) -> Result<Worker> {
@@ -296,7 +230,7 @@ impl WorkerClient for HttpWorkerClient {
                 .get(self.url(&format!("/api/workers/{id}/masked"))),
             ctx,
         );
-        send_envelope(rb).await
+        wire::one(rb).await
     }
 
     async fn export(&self, id: Uuid, ctx: &UserContext) -> Result<serde_json::Value> {
@@ -305,7 +239,7 @@ impl WorkerClient for HttpWorkerClient {
                 .get(self.url(&format!("/api/workers/{id}/export"))),
             ctx,
         );
-        send_envelope(rb).await
+        wire::as_sent(rb).await
     }
 
     async fn audit(
@@ -320,7 +254,7 @@ impl WorkerClient for HttpWorkerClient {
                 .query(&[("limit", &limit.to_string())]),
             ctx,
         );
-        send_envelope(rb).await
+        wire::audit(rb).await
     }
 }
 
@@ -658,7 +592,9 @@ mod tests {
             .route("/api/health", get(|| async { "ok" }))
             .route(
                 "/api/workers",
-                post(|Json(_): Json<Value>| async { ok(worker(Uuid::new_v4())) }),
+                post(|Json(_): Json<Value>| async { ok(worker(Uuid::new_v4())) }).get(|| async {
+                    Json(json!({ "workers": [worker(Uuid::new_v4()), worker(Uuid::new_v4())], "total": 2 }))
+                }),
             )
             .route(
                 "/api/workers/search",
@@ -735,6 +671,8 @@ mod tests {
             id
         );
         assert_eq!(client.search("pat", 5, &ctx()).await.unwrap().len(), 1);
+        // A search for nothing lists everyone (FND-144).
+        assert_eq!(client.search(" ", 5, &ctx()).await.unwrap().len(), 2);
         let matches = client
             .match_workers(make_worker_create(), &ctx())
             .await

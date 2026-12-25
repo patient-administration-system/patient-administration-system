@@ -14,8 +14,8 @@
 //! - **Bearer auth.** When configured with `PERSON_SERVICE_TOKEN` /
 //!   `WORKER_SERVICE_TOKEN`, the HTTP impls attach
 //!   `Authorization: Bearer <token>` on every request.
-//! - **Typed error mapping.** Translatable upstream 4xx envelopes
-//!   (`{success: false, error: {code, message}}`) become matching
+//! - **Typed error mapping.** A refusal that carries a code (an RFC 9457 problem, or the
+//!   `{success: false, error: {code, message}}` of older releases) becomes the matching
 //!   [`crate::Error`] variants. Anything else (transport, TLS, DNS, read
 //!   error, non-translatable non-2xx) is [`crate::Error::Upstream`].
 //! - **Stubs for tests.** [`StubPersonClient`] and
@@ -24,6 +24,7 @@
 
 pub mod person_client;
 pub mod probe;
+mod wire;
 pub mod worker_client;
 
 pub use person_client::{

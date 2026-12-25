@@ -136,6 +136,7 @@ mod ofh1_concurrency_test;
 mod ofh4_bed_hold_test;
 mod ops_alert_rules_test;
 mod perf2_calendar_paging_test;
+mod person_service_live_test;
 mod personal_data_inventory;
 mod pilot10_refill_test;
 mod pilot1_test_debt_test;

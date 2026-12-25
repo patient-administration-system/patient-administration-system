@@ -68,20 +68,31 @@ fn change_list(record: &mut Map<String, Value>, key: &str, change: impl FnOnce(&
     record.insert(key.to_string(), Value::Array(items));
 }
 
-/// Whether `sent` is some of the given names held and not all: the first without the middle ones, a middle name alone, or
-/// the name the person goes by. In some regions people give their middle name, so a sender may know them only by that.
+/// Whether `sent` is some of the given names held and not all: the first without the middle ones, a middle name alone, an
+/// initial in place of a name, or the name the person goes by. In some regions people give their middle name, so a sender may know them only by that.
 fn says_less(sent: &PersonName, held: &PersonName) -> bool {
     let words = |n: &PersonName| -> Vec<String> {
         [&n.given, &n.middle]
             .into_iter()
             .flat_map(|part| part.split_whitespace())
-            .map(str::to_lowercase)
+            .map(|w| w.trim_end_matches('.').to_lowercase())
             .collect()
     };
-    let (some, all) = (words(sent), words(held));
+    let (some, mut left) = (words(sent), words(held));
     let goes_by = held.goes_by.as_ref().map(|n| n.given.to_lowercase());
-    (some.len() < all.len() && some.iter().all(|w| all.contains(w)))
-        || (!all.is_empty() && goes_by.is_some_and(|n| n == some.join(" ")))
+    if !left.is_empty() && goes_by.is_some_and(|n| n == some.join(" ")) {
+        return true;
+    }
+    // Each name sent stands for one held: the whole names first, so that an initial takes one that is left.
+    let mut take = |fits: &dyn Fn(&str) -> bool| {
+        let at = left.iter().position(|h| fits(h));
+        at.map(|at| left.remove(at)).is_some()
+    };
+    let (whole, other): (Vec<_>, Vec<_>) = some.iter().partition(|w| take(&|h| h == w.as_str()));
+    let initials = other
+        .iter()
+        .all(|w| w.chars().count() == 1 && take(&|h| h.starts_with(w.as_str())));
+    initials && (!other.is_empty() || whole.len() < words(held).len())
 }
 
 /// The name the person is recorded under, and the one they go by (FR-283). A sender that holds only some of the given
@@ -346,8 +357,23 @@ mod tests {
                 "{some}"
             );
         }
+        // An initial is less than the name it stands for, with a full stop or without, in either component.
+        for some in [
+            "Smith^James^R",
+            "Smith^James^R.",
+            "Smith^James^R L",
+            "Smith^J^Robert Lee",
+            "Smith^J. R.",
+            "SMITH^R",
+        ] {
+            assert_eq!(
+                lay(held.clone(), &format!("PID|1||123||{some}")),
+                held,
+                "{some}"
+            );
+        }
         // A new family name is taken, with every given name held.
-        for some in ["Jones^Robert", "Jones^Bob", "Jones"] {
+        for some in ["Jones^Robert", "Jones^Bob", "Jones", "Jones^James^R"] {
             let after = lay(held.clone(), &format!("PID|1||123||{some}"));
             assert_eq!(after["name"]["family"], "Jones", "{some}");
             assert_eq!(
@@ -361,10 +387,23 @@ mod tests {
             ("John", json!(["John"])),
             ("James^Mary", json!(["James", "Mary"])),
             ("Robert^James Lee", json!(["Robert", "James Lee"])),
+            // An initial that stands for none of them, or for one that is there already.
+            ("James^M", json!(["James", "M"])),
+            ("James^J", json!(["James", "J"])),
+            // More than an initial is a name.
+            ("James^Rob", json!(["James", "Rob"])),
         ] {
             let after = lay(held.clone(), &format!("PID|1||123||Smith^{given}"));
             assert_eq!(after["name"]["given"], all, "{given}");
         }
+    }
+
+    /// The other way round it says more, and is taken.
+    #[test]
+    fn a_whole_name_takes_the_place_of_an_initial() {
+        let held = json!({ "name": { "family": "Smith", "given": ["James", "R"] } });
+        let after = lay(held, "PID|1||123||Smith^James^Robert");
+        assert_eq!(after["name"]["given"], json!(["James", "Robert"]));
     }
 
     #[test]

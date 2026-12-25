@@ -453,7 +453,9 @@ mod tests {
             .route("/api/health", get(|| async { "ok" }))
             .route(
                 "/api/persons",
-                post(|Json(_): Json<Value>| async { ok(person(Uuid::new_v4())) }),
+                post(|Json(_): Json<Value>| async { ok(person(Uuid::new_v4())) }).get(|| async {
+                    Json(json!({ "persons": [person(Uuid::new_v4()), person(Uuid::new_v4())], "total": 2 }))
+                }),
             )
             .route(
                 "/api/persons/search",
@@ -550,6 +552,8 @@ mod tests {
             id
         );
         assert_eq!(client.search("jane", 5, &ctx()).await.unwrap().len(), 1);
+        // A search for nothing lists everyone (FND-144).
+        assert_eq!(client.search(" ", 5, &ctx()).await.unwrap().len(), 2);
         let matches = client
             .match_persons(make_person_create(), &ctx())
             .await

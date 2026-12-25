@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- The "Goes by" heading in Italian, Japanese, Russian and `hi-np` (FR-283). Still first drafts.
+
 ### Added
 - The patient search shows the name a person goes by, such as a middle name, in a column of its own when someone listed has one (FR-283). The heading is a first draft in every language but English.
 

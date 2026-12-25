@@ -55,7 +55,7 @@
   "col.reason": "理由",
   "col.status": "状況",
   "col.name": "氏名",
-  "col.goesBy": "通称",
+  "col.goesBy": "普段の呼び名",
   "col.birthDate": "生年月日",
   "col.patientId": "患者ID",
   "status.proposed": "提案中",

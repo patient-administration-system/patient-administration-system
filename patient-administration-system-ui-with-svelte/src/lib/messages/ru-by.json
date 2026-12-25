@@ -55,7 +55,7 @@
   "col.reason": "Причина",
   "col.status": "Статус",
   "col.name": "Имя",
-  "col.goesBy": "Как называют",
+  "col.goesBy": "Как обращаться",
   "col.birthDate": "Дата рождения",
   "col.patientId": "Идентификатор пациента",
   "status.proposed": "Предложен",

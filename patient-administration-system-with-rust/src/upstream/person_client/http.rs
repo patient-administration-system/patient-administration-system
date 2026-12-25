@@ -1,6 +1,7 @@
 //! Part of [`super`]: http.
 
 use super::*;
+use crate::upstream::wire;
 
 /// reqwest-backed [`PersonClient`] that speaks the upstream REST API.
 pub struct HttpPersonClient {
@@ -56,89 +57,6 @@ impl HttpPersonClient {
     }
 }
 
-/// PAS-style response envelope returned by the upstream.
-#[derive(Debug, Deserialize)]
-pub(super) struct UpstreamEnvelope<T> {
-    success: bool,
-    data: Option<T>,
-    error: Option<UpstreamError>,
-}
-
-#[derive(Debug, Deserialize)]
-pub(super) struct UpstreamError {
-    code: String,
-    message: String,
-}
-
-/// Translate an upstream error envelope to a typed [`crate::Error`].
-pub(super) fn translate_envelope_error(status: reqwest::StatusCode, err: UpstreamError) -> Error {
-    let UpstreamError { code, message } = err;
-    let msg = format!("upstream {code}: {message}");
-    match status.as_u16() {
-        404 => Error::NotFound(msg),
-        400 | 422 => Error::Validation(msg),
-        409 => Error::Conflict(msg),
-        _ => Error::Upstream(msg),
-    }
-}
-
-/// Send a request expecting a JSON envelope wrapping `T`.
-pub(super) async fn send_envelope<T: serde::de::DeserializeOwned>(
-    rb: reqwest::RequestBuilder,
-) -> Result<T> {
-    let resp = rb
-        .send()
-        .await
-        .map_err(|e| crate::upstream::unreachable("transport", e))?;
-    let status = resp.status();
-    let body = resp
-        .text()
-        .await
-        .map_err(|e| crate::upstream::unreachable("read body", e))?;
-    let env: UpstreamEnvelope<T> = serde_json::from_str(&body).map_err(|e| {
-        Error::upstream(format!(
-            "malformed envelope ({status}): {e}; body bytes={}",
-            body.len()
-        ))
-    })?;
-    match (env.success, env.data, env.error) {
-        (true, Some(data), _) => Ok(data),
-        (false, _, Some(err)) => Err(translate_envelope_error(status, err)),
-        (success, data, error) => Err(Error::upstream(format!(
-            "envelope had success={success} data_present={} error_present={}",
-            data.is_some(),
-            error.is_some()
-        ))),
-    }
-}
-
-/// Same as `send_envelope` but for endpoints whose `data` is `null` /
-/// absent on success (e.g. `DELETE`).
-pub(super) async fn send_envelope_unit(rb: reqwest::RequestBuilder) -> Result<()> {
-    let resp = rb
-        .send()
-        .await
-        .map_err(|e| crate::upstream::unreachable("transport", e))?;
-    let status = resp.status();
-    if status.is_success() {
-        return Ok(());
-    }
-    // On non-2xx, attempt envelope parse for a typed error.
-    let body = resp
-        .text()
-        .await
-        .map_err(|e| crate::upstream::unreachable("read body", e))?;
-    if let Ok(env) = serde_json::from_str::<UpstreamEnvelope<serde_json::Value>>(&body)
-        && let Some(err) = env.error
-    {
-        return Err(translate_envelope_error(status, err));
-    }
-    Err(Error::upstream(format!(
-        "non-2xx status {status}: body bytes={}",
-        body.len()
-    )))
-}
-
 #[async_trait]
 impl PersonClient for HttpPersonClient {
     async fn ping(&self) -> Result<()> {
@@ -154,23 +72,28 @@ impl PersonClient for HttpPersonClient {
     }
 
     async fn create(&self, person: PersonCreate, ctx: &UserContext) -> Result<Person> {
-        let rb = self.enrich(self.http.post(self.url("/api/persons")).json(&person), ctx);
-        send_envelope(rb).await
+        let rb = self.enrich(
+            self.http
+                .post(self.url("/api/persons"))
+                .json(&wire::outgoing(&person.fields)),
+            ctx,
+        );
+        wire::one(rb).await
     }
 
     async fn get(&self, id: Uuid, ctx: &UserContext) -> Result<Person> {
         let rb = self.enrich(self.http.get(self.url(&format!("/api/persons/{id}"))), ctx);
-        send_envelope(rb).await
+        wire::one(rb).await
     }
 
     async fn update(&self, id: Uuid, person: PersonCreate, ctx: &UserContext) -> Result<Person> {
         let rb = self.enrich(
             self.http
                 .put(self.url(&format!("/api/persons/{id}")))
-                .json(&person),
+                .json(&wire::outgoing(&person.fields)),
             ctx,
         );
-        send_envelope(rb).await
+        wire::one(rb).await
     }
 
     async fn delete(&self, id: Uuid, ctx: &UserContext) -> Result<()> {
@@ -178,17 +101,21 @@ impl PersonClient for HttpPersonClient {
             self.http.delete(self.url(&format!("/api/persons/{id}"))),
             ctx,
         );
-        send_envelope_unit(rb).await
+        wire::done(rb).await
     }
 
     async fn search(&self, query: &str, limit: u32, ctx: &UserContext) -> Result<Vec<Person>> {
-        let rb = self.enrich(
+        let limit = ("limit", limit.to_string());
+        // A search for nothing finds nobody there. Everyone is a list of its own.
+        let request = if query.trim().is_empty() {
+            self.http.get(self.url("/api/persons")).query(&[limit])
+        } else {
             self.http
                 .get(self.url("/api/persons/search"))
-                .query(&[("q", query), ("limit", &limit.to_string())]),
-            ctx,
-        );
-        send_envelope(rb).await
+                .query(&[("q", query.to_string()), limit])
+        };
+        let rb = self.enrich(request, ctx);
+        wire::list(rb, &["persons"]).await
     }
 
     async fn match_persons(
@@ -199,10 +126,10 @@ impl PersonClient for HttpPersonClient {
         let rb = self.enrich(
             self.http
                 .post(self.url("/api/persons/match"))
-                .json(&candidate),
+                .json(&wire::outgoing(&candidate.fields)),
             ctx,
         );
-        send_envelope(rb).await
+        wire::list(rb, &["matches", "potential_matches"]).await
     }
 
     async fn check_duplicates(
@@ -213,19 +140,19 @@ impl PersonClient for HttpPersonClient {
         let rb = self.enrich(
             self.http
                 .post(self.url("/api/persons/check-duplicates"))
-                .json(&candidate),
+                .json(&wire::outgoing(&candidate.fields)),
             ctx,
         );
-        send_envelope(rb).await
+        wire::list(rb, &["matches", "potential_matches"]).await
     }
 
     async fn merge(&self, source: Uuid, target: Uuid, ctx: &UserContext) -> Result<MergeOutcome> {
-        let body = serde_json::json!({ "source_id": source, "target_id": target });
+        let body = wire::merge_body("person", source, target);
         let rb = self.enrich(
             self.http.post(self.url("/api/persons/merge")).json(&body),
             ctx,
         );
-        send_envelope(rb).await
+        wire::merge(rb, source, target).await
     }
 
     async fn masked(&self, id: Uuid, ctx: &UserContext) -> Result<Person> {
@@ -234,7 +161,7 @@ impl PersonClient for HttpPersonClient {
                 .get(self.url(&format!("/api/persons/{id}/masked"))),
             ctx,
         );
-        send_envelope(rb).await
+        wire::one(rb).await
     }
 
     async fn export(&self, id: Uuid, ctx: &UserContext) -> Result<serde_json::Value> {
@@ -243,7 +170,7 @@ impl PersonClient for HttpPersonClient {
                 .get(self.url(&format!("/api/persons/{id}/export"))),
             ctx,
         );
-        send_envelope(rb).await
+        wire::as_sent(rb).await
     }
 
     async fn audit(
@@ -258,7 +185,7 @@ impl PersonClient for HttpPersonClient {
                 .query(&[("limit", &limit.to_string())]),
             ctx,
         );
-        send_envelope(rb).await
+        wire::audit(rb).await
     }
 
     async fn bulk_export(&self, format: &str, ctx: &UserContext) -> Result<(String, Vec<u8>)> {
@@ -310,6 +237,6 @@ impl PersonClient for HttpPersonClient {
                 .body(body),
             ctx,
         );
-        send_envelope(rb).await
+        wire::as_sent(rb).await
     }
 }

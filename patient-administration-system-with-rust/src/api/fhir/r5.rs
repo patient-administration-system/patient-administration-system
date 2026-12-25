@@ -539,8 +539,10 @@ pub fn person(resource_type: &str, id: uuid::Uuid, data: &Map<String, Value>) ->
             ) {
                 json_set(&mut o, "system", s);
             }
+            // Our word for it, or person-service's (FND-144).
+            let key = text(t, "use").map_or("use_type", |_| "use");
             if let Some(u) =
-                coded(t, "use", &["home", "work", "temp", "old", "mobile"], "").filter(|u| u != "")
+                coded(t, key, &["home", "work", "temp", "old", "mobile"], "").filter(|u| u != "")
             {
                 json_set(&mut o, "use", u);
             }
@@ -955,6 +957,7 @@ mod tests {
             "telecom": [
                 { "system": "EMAIL", "value": "a@b.c", "use": "work" },
                 { "system": "carrier-pigeon", "value": "coo", "use": "never" },
+                { "system": "phone", "value": "07700900001", "use_type": "mobile" },
                 { "system": "phone" }
             ],
             "addresses": [
@@ -978,6 +981,10 @@ mod tests {
         assert_eq!(v["telecom"][0]["use"], "work");
         assert_eq!(v["telecom"][1]["system"], "other");
         assert!(v["telecom"][1].get("use").is_none());
+        assert_eq!(
+            v["telecom"][2]["use"], "mobile",
+            "person-service says use_type"
+        );
         assert_eq!(v["address"].as_array().unwrap().len(), 1);
         assert_eq!(v["address"][0]["line"], json!(["1 High St", "Flat 2"]));
         assert_eq!(v["address"][0]["postalCode"], "LS1");
