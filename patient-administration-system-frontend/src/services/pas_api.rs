@@ -164,6 +164,9 @@ async fn post_envelope<B: Serialize>(
 pub struct AdmitRequest {
     pub person_id: Uuid,
     pub bed_id: Uuid,
+    /// When it was, for an admission entered late; now when it is left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub admitted_at: Option<jiff::Timestamp>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -177,6 +180,7 @@ pub struct AdmissionStub {
     pub id: Uuid,
     pub bed_id: Uuid,
     pub encounter_id: Uuid,
+    pub admitted_at: jiff::Timestamp,
 }
 
 #[derive(Debug, Deserialize)]

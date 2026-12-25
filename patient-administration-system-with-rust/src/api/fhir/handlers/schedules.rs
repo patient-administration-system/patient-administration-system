@@ -1,6 +1,7 @@
 //! Part of [`super`]: schedules.
 
 use super::*;
+use crate::adt::When;
 use crate::api::rest::handlers::request_audit_ctx;
 use crate::db::repositories::audit::{AuditLogRepository, UserContext};
 use crate::db::repositories::outbox::OutboxRepository;
@@ -316,8 +317,30 @@ pub(super) fn is_inpatient(body: &Value) -> bool {
         })
 }
 
-/// The patient and the bed of an admission, from an R5 `Encounter`. A bed is a `Location` here.
-pub(super) fn admission_from(body: &Value) -> Result<(Uuid, Uuid), Error> {
+/// When an admission began, from `actualPeriod` (FR-282); absent is now.
+fn admitted_at(body: &Value) -> Result<Option<jiff::Timestamp>, Error> {
+    if body.pointer("/actualPeriod/end").is_some() {
+        return Err(Error::validation(
+            "Encounter.actualPeriod.end must be absent: an admission has not ended",
+        ));
+    }
+    let Some(start) = body.pointer("/actualPeriod/start") else {
+        return Ok(None);
+    };
+    // A FHIR dateTime may be a date alone, which does not say when. The value is not quoted (NFR-33).
+    start
+        .as_str()
+        .and_then(|raw| crate::entry_time::parse(raw).ok())
+        .map(Some)
+        .ok_or_else(|| {
+            Error::validation(
+                "Encounter.actualPeriod.start must be a date and a time with an offset",
+            )
+        })
+}
+
+/// The patient, the bed and the time of an admission, from an R5 `Encounter`. A bed is a `Location` here.
+pub(super) fn admission_from(body: &Value) -> Result<(Uuid, Uuid, When), Error> {
     let status = body.get("status").and_then(Value::as_str);
     if status != Some("in-progress") {
         return Err(Error::validation(format!(
@@ -341,6 +364,7 @@ pub(super) fn admission_from(body: &Value) -> Result<(Uuid, Uuid), Error> {
             "Location",
             "Encounter.location",
         )?,
+        When::entered(admitted_at(body)?),
     ))
 }
 
@@ -761,7 +785,30 @@ mod parser_tests {
             "subject": { "reference": format!("Patient/{patient}") },
             "location": [{ "location": { "reference": format!("Location/{bed}") } }],
         });
-        assert_eq!(admission_from(&admission).unwrap(), (patient, bed));
+        assert_eq!(
+            admission_from(&admission).unwrap(),
+            (patient, bed, When::Now)
+        );
+        let of = |period: Value| {
+            let mut late = admission.clone();
+            late["actualPeriod"] = period;
+            admission_from(&late)
+        };
+        let at = "2026-12-24T21:10:00Z".parse().unwrap();
+        assert_eq!(
+            of(json!({ "start": "2026-12-24T22:10:00+01:00" })).unwrap(),
+            (patient, bed, When::Entered(at))
+        );
+        for wrong in [
+            json!({ "start": "2026-12-24" }),
+            json!({ "start": "2026-12-24T22:10:00" }),
+            json!({ "start": 5 }),
+            json!({ "start": "2026-12-24T21:10:00Z", "end": "2026-12-24T22:10:00Z" }),
+        ] {
+            let said = of(wrong.clone()).unwrap_err().to_string();
+            assert!(said.contains("actualPeriod"), "{wrong}: {said}");
+            assert!(!said.contains("2026"), "{said}");
+        }
         for bad in [
             json!({ "status": "planned" }),
             json!({ "status": "in-progress" }),

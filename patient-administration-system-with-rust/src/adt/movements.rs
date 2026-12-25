@@ -21,15 +21,15 @@ impl AdtService {
             .await
     }
 
-    /// [`Self::transfer`] when another system says when it was (FR-281). `transferred_at` is the time used.
+    /// [`Self::transfer`], saying when it was (FR-281). `transferred_at` is the time used.
     pub async fn transfer_at(
         &self,
         admission_id: Uuid,
         new_bed_id: Uuid,
-        at: Option<jiff::Timestamp>,
+        when: When,
         ctx: &UserContext,
     ) -> Result<Transfer> {
-        self.move_to_bed(admission_id, new_bed_id, None, at, ctx)
+        self.move_to_bed(admission_id, new_bed_id, None, when, ctx)
             .await
     }
 
@@ -43,16 +43,17 @@ impl AdtService {
         expected: Option<jiff::Timestamp>,
         ctx: &UserContext,
     ) -> Result<Transfer> {
-        self.move_to_bed(admission_id, new_bed_id, expected, None, ctx)
+        self.move_to_bed(admission_id, new_bed_id, expected, When::Now, ctx)
             .await
     }
 
-    async fn move_to_bed(
+    /// [`Self::transfer_if_unchanged`] and [`Self::transfer_at`] together (FR-282).
+    pub async fn move_to_bed(
         &self,
         admission_id: Uuid,
         new_bed_id: Uuid,
         expected: Option<jiff::Timestamp>,
-        at: Option<jiff::Timestamp>,
+        when: When,
         ctx: &UserContext,
     ) -> Result<Transfer> {
         let ctx_clone = ctx.clone();
@@ -86,7 +87,11 @@ impl AdtService {
                     let enc = Self::encounter_of(txn, &adm).await?;
                     let left =
                         AdmissionRepository::last_left(txn, enc.person_id, new_bed_id).await?;
-                    let at = Self::happened_at(at, left.max(Some(active_ba.assigned_at)));
+                    let at = Self::happened_at(
+                        when,
+                        left.max(Some(active_ba.assigned_at)),
+                        "is before the patient came to the bed they are in, or before the last patient left the new one",
+                    )?;
                     AdmissionRepository::release_bed_assignment_at(txn, active_ba.id, at).await?;
                     Self::vacate_bed(txn, old_bed_id, &ctx_clone).await?;
                     BedRepository::update_status(txn, new_bed_id, BedStatus::Occupied).await?;
@@ -156,6 +161,19 @@ impl AdtService {
         source: Option<&str>,
         ctx: &UserContext,
     ) -> Result<AdmissionResult> {
+        self.change_to_inpatient_at(person_id, bed_id, source, When::Now, ctx)
+            .await
+    }
+
+    /// [`Self::change_to_inpatient`], saying when it was (FR-282). `admitted_at` in the answer is the time used.
+    pub async fn change_to_inpatient_at(
+        &self,
+        person_id: Uuid,
+        bed_id: Uuid,
+        source: Option<&str>,
+        when: When,
+        ctx: &UserContext,
+    ) -> Result<AdmissionResult> {
         let ctx_clone = ctx.clone();
         let source_owned = source.map(std::string::ToString::to_string);
         let res = self
@@ -182,6 +200,12 @@ impl AdtService {
                             "patient {person_id} has no active ambulatory encounter to promote"
                         ))
                     })?;
+                    let left = AdmissionRepository::last_left(txn, person_id, bed_id).await?;
+                    let at = Self::happened_at(
+                        when,
+                        left.max(Some(enc.period_start)),
+                        "is before the visit began, before the patient's last stay ended, or before the last patient left that bed",
+                    )?;
                     let enc =
                         EncounterRepository::set_class(txn, enc.id, EncounterClass::Inpatient)
                             .await?;
@@ -192,9 +216,11 @@ impl AdtService {
                         enc
                     };
                     BedRepository::update_status(txn, bed_id, BedStatus::Occupied).await?;
-                    let ba = BedAssignment::new(enc.id, bed_id);
+                    let mut ba = BedAssignment::new(enc.id, bed_id);
+                    ba.assigned_at = at;
                     let ba = AdmissionRepository::create_bed_assignment(txn, &ba).await?;
-                    let adm = Admission::new(enc.id, bed_id);
+                    let mut adm = Admission::new(enc.id, bed_id);
+                    adm.admitted_at = at;
                     let adm = AdmissionRepository::create(txn, &adm).await?;
                     AuditLogRepository::log(
                         txn,
@@ -204,6 +230,7 @@ impl AdtService {
                         None,
                         Some(serde_json::json!({
                             "admission_id": adm.id,
+                            "admitted_at": adm.admitted_at,
                             "bed_id": bed_id,
                         })),
                         &ctx_clone,

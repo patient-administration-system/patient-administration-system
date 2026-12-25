@@ -67,7 +67,7 @@ fn answer(request: &str) -> (u16, String) {
     let id = "00000000-0000-0000-0000-0000000000bb";
     let data = if path.contains("/api/admissions") {
         format!(
-            r#"{{"admission":{{"id":"{id}","bed_id":"{id}","encounter_id":"{id}"}},"encounter":{{"id":"{id}","person_id":"{SUCCEEDS}"}}}}"#
+            r#"{{"admission":{{"id":"{id}","bed_id":"{id}","encounter_id":"{id}","admitted_at":"2030-07-01T08:30:00Z"}},"encounter":{{"id":"{id}","person_id":"{SUCCEEDS}"}}}}"#
         )
     } else if path.contains("/book") {
         format!(

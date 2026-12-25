@@ -30,6 +30,8 @@ struct Pas {
     log_is_down: AtomicBool,
     /// The keys of the admissions made: one each, however often it is asked.
     admitted: Mutex<BTreeSet<String>>,
+    /// The time each admission was asked for, or null.
+    times: Mutex<Vec<Value>>,
     /// Admit, and lose the answer on its way back.
     answers_are_lost: AtomicBool,
 }
@@ -76,6 +78,7 @@ async fn record(State(pas): State<Arc<Pas>>, headers: HeaderMap, Json(b): Json<V
 async fn admit(State(pas): State<Arc<Pas>>, headers: HeaderMap, Json(b): Json<Value>) -> Response {
     let key = header(&headers, "idempotency-key");
     pas.admitted.lock().unwrap().insert(key);
+    pas.times.lock().unwrap().push(b["admitted_at"].clone());
     if pas.answers_are_lost.swap(false, Ordering::SeqCst) {
         let broken = axum::body::Bytes::from_static(b"{\"success\":");
         return Response::builder()
@@ -84,8 +87,10 @@ async fn admit(State(pas): State<Arc<Pas>>, headers: HeaderMap, Json(b): Json<Va
             .unwrap();
     }
     let id = Uuid::new_v4();
+    let at = b.get("admitted_at").cloned();
+    let at = at.unwrap_or(json!("2030-07-01T08:30:00Z"));
     Json(json!({ "success": true, "data": {
-        "admission": { "id": id, "bed_id": b["bed_id"], "encounter_id": id },
+        "admission": { "id": id, "bed_id": b["bed_id"], "encounter_id": id, "admitted_at": at },
         "encounter": { "id": id, "person_id": b["person_id"] },
     }}))
     .into_response()
@@ -307,6 +312,65 @@ async fn asking_again_after_a_lost_answer_does_nothing_twice() {
         assert_eq!(made.admitted.lock().unwrap().len(), 2);
     })
     .await;
+}
+
+/// FND-131, FR-282: a late admission is entered at its own time, on the clinic's clock. A zone that is never UTC.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DB_URL); run with `cargo test -- --ignored`"]
+#[serial]
+async fn a_late_admission_is_entered_with_its_own_time() {
+    let pas = stand_in().await;
+    let before = std::env::var("PAS_TIMEZONE").ok();
+    // SAFETY: serialized with the other tests that set it, and set before the service reads it.
+    unsafe { std::env::set_var("PAS_TIMEZONE", "Asia/Kolkata") };
+    let made = Arc::clone(&pas);
+    request::<App, _, _>(|request, _ctx| async move {
+        let key = Uuid::new_v4().to_string();
+        let press = async |at: &str| {
+            let page = request
+                .post("/admissions/new")
+                .add_header("cookie", "pas_csrf=the-token")
+                .form(&[
+                    ("person_id", Uuid::nil().to_string()),
+                    ("bed_id", Uuid::nil().to_string()),
+                    ("admitted_at", at.to_string()),
+                    ("form_key", key.clone()),
+                    ("csrf_token", "the-token".to_string()),
+                ])
+                .await;
+            page.assert_status_ok();
+            page.text()
+        };
+        // Not a time: nothing is sent.
+        let page = press("last night").await;
+        assert!(page.contains("Nothing was done"), "{page}");
+        assert!(made.admitted.lock().unwrap().is_empty());
+
+        // The answer is lost, and the time is kept for asking again.
+        made.answers_are_lost.store(true, Ordering::SeqCst);
+        let unknown = press("2026-12-24T22:10").await;
+        let kept = field(&unknown, "result-unknown", "admitted_at");
+        assert_eq!(kept, "2026-12-24T22:10");
+        let page = press(&kept).await;
+        assert!(
+            page.contains("</strong> at 2026-12-24 22:10:00 (Asia/Kolkata)"),
+            "{page}"
+        );
+        assert_eq!(made.admitted.lock().unwrap().len(), 1, "one admission");
+        assert_eq!(made.times.lock().unwrap()[1], "2026-12-24T16:40:00Z");
+
+        // With no time none is sent: the PAS says when now is.
+        press("").await;
+        assert_eq!(made.times.lock().unwrap()[2], Value::Null);
+    })
+    .await;
+    // SAFETY: as above.
+    unsafe {
+        match before {
+            Some(zone) => std::env::set_var("PAS_TIMEZONE", zone),
+            None => std::env::remove_var("PAS_TIMEZONE"),
+        }
+    }
 }
 
 /// FND-98: the hospital's number is the one the record says is, and nothing marked old is shown.

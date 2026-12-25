@@ -1,6 +1,7 @@
 //! Part of [`super`]: adt.
 
 use super::*;
+use crate::adt::When;
 use crate::db::sql::Transact;
 
 #[utoipa::path(
@@ -94,7 +95,11 @@ pub async fn admit(
         Err(e) => return ae(&h.inbound, &client_text(&e)),
     };
     let when = event_time(&msg, Some(44));
-    match state.adt.admit_at(person_id, bed.id, when.at, &audit).await {
+    match state
+        .adt
+        .admit_at(person_id, bed.id, When::told(when.at), &audit)
+        .await
+    {
         Ok(result) => aa(
             &h.inbound,
             Some(&format!(
@@ -167,7 +172,7 @@ pub async fn transfer(
     let when = event_time(&msg, None);
     match state
         .adt
-        .transfer_at(admission.id, bed.id, when.at, &audit)
+        .transfer_at(admission.id, bed.id, When::told(when.at), &audit)
         .await
     {
         Ok(t) => aa(
@@ -231,7 +236,11 @@ pub async fn discharge(
         Err(e) => return ae(&h.inbound, &client_text(&e)),
     };
     let when = event_time(&msg, Some(45));
-    match state.adt.discharge_at(admission.id, when.at, &audit).await {
+    match state
+        .adt
+        .discharge_at(admission.id, When::told(when.at), &audit)
+        .await
+    {
         Ok(d) => aa(
             &h.inbound,
             Some(&format!(

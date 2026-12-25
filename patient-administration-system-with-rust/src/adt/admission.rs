@@ -24,22 +24,22 @@ impl AdtService {
         bed_id: Uuid,
         ctx: &UserContext,
     ) -> Result<AdmissionResult> {
-        self.admit_at(person_id, bed_id, None, ctx).await
+        self.admit_at(person_id, bed_id, When::Now, ctx).await
     }
 
-    /// [`Self::admit`] when another system says when it was (FR-281). `admitted_at` in the answer is the time used.
+    /// [`Self::admit`], saying when it was (FR-281, FR-282). `admitted_at` in the answer is the time used.
     pub async fn admit_at(
         &self,
         person_id: Uuid,
         bed_id: Uuid,
-        at: Option<jiff::Timestamp>,
+        when: When,
         ctx: &UserContext,
     ) -> Result<AdmissionResult> {
         let ctx = ctx.clone();
         let res = self
             .db
             .in_txn::<_, AdmissionResult>(|txn| {
-                Box::pin(async move { Self::admit_tx(txn, person_id, bed_id, at, &ctx).await })
+                Box::pin(async move { Self::admit_tx(txn, person_id, bed_id, when, &ctx).await })
             })
             .await?;
         self.publish_admitted(&res).await;
@@ -52,7 +52,7 @@ impl AdtService {
         txn: &crate::db::sql::Txn,
         person_id: Uuid,
         bed_id: Uuid,
-        at: Option<jiff::Timestamp>,
+        when: When,
         ctx: &UserContext,
     ) -> Result<AdmissionResult> {
         Self::hold_unadmitted_patient(txn, person_id).await?;
@@ -67,7 +67,7 @@ impl AdtService {
         }
 
         let left = AdmissionRepository::last_left(txn, person_id, bed_id).await?;
-        let at = Self::happened_at(at, left);
+        let at = Self::happened_at(when, left, BEFORE_LAST_LEFT)?;
 
         // Create encounter and advance status to InProgress.
         let mut enc = Encounter::new(person_id, EncounterClass::Inpatient);

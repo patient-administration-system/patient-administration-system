@@ -3,7 +3,7 @@
 //! A person reads "09:30" as the time on the wall. So a page shows a time in the clinic's zone and names the zone.
 //! There is no default zone (NFR-41): with the setting unset a page shows UTC, and says "UTC".
 
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::{Timestamp, civil::DateTime, tz::TimeZone};
 
 /// The setting that names the clinic's IANA time zone.
 pub const SETTING: &str = "PAS_TIMEZONE";
@@ -64,6 +64,15 @@ impl Clock {
         )
     }
 
+    /// The instant a person means by a date and a time on the clinic's clock, as a `datetime-local` field sends it. `None`
+    /// when it is not one, or is in the hour that is skipped when the clocks go forward. In the hour that comes twice when
+    /// they go back it is the first.
+    pub fn instant(&self, entered: &str) -> Option<Timestamp> {
+        let on_the_wall: DateTime = entered.trim().parse().ok()?;
+        let zoned = on_the_wall.to_zoned_datetime(self.zone.clone()).ok()?;
+        (zoned.datetime() == on_the_wall).then(|| zoned.timestamp())
+    }
+
     /// `2027-07-14 09:30:05`.
     pub fn to_the_second(&self, at: Timestamp) -> String {
         at.to_zoned_datetime(self.zone.clone())
@@ -89,6 +98,21 @@ mod tests {
         // The day is the clinic's too.
         let late = "2027-07-14T23:30:00Z".parse().unwrap();
         assert!(clinic.to_the_second(late).starts_with("2027-07-15"));
+    }
+
+    #[test]
+    fn a_time_entered_is_on_the_clinics_clock() {
+        let clinic = Clock::named(Some("Europe/London")).unwrap();
+        let is = |entered: &str, at: &str| {
+            assert_eq!(clinic.instant(entered), Some(at.parse().unwrap()));
+        };
+        is("2027-07-14T09:30", "2027-07-14T08:30:00Z");
+        is(" 2027-01-14T09:30:05 ", "2027-01-14T09:30:05Z");
+        // The hour that comes twice, and the one that never comes.
+        is("2027-10-31T01:30", "2027-10-31T00:30:00Z");
+        for no in ["2027-03-28T01:30", "", "yesterday", "14/07/2027 09:30"] {
+            assert_eq!(clinic.instant(no), None, "{no}");
+        }
     }
 
     #[test]

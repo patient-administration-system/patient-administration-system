@@ -12,6 +12,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::ask_again::AskAgain;
+use crate::clinic_time::Clock;
 use crate::csrf;
 use crate::models::{
     bed::{count_available, list_available},
@@ -69,6 +70,7 @@ async fn render_form(
             "csrf_token": csrf_token,
             // A new form is a new request.
             "form_key": Uuid::new_v4(),
+            "time_zone": Clock::of_the_clinic().name,
             "ask_again": outcome.ask_again,
             "error": outcome.error,
             "result": outcome.result,
@@ -80,6 +82,9 @@ async fn render_form(
 pub struct AdmitForm {
     pub person_id: Uuid,
     pub bed_id: Uuid,
+    /// When it was, on the clinic's clock; blank is now.
+    #[serde(default)]
+    pub admitted_at: String,
     pub form_key: Uuid,
     pub csrf_token: String,
 }
@@ -94,18 +99,34 @@ pub async fn submit(
 ) -> Result<(CookieJar, Response)> {
     csrf::verify_token(&jar, &form.csrf_token)?;
     let (csrf_token, jar) = csrf::ensure_token(jar, &ctx.environment);
+    let clock = Clock::of_the_clinic();
+    let entered = form.admitted_at.trim().to_string();
+    let admitted_at = clock.instant(&entered);
+    if admitted_at.is_none() && !entered.is_empty() {
+        let outcome = Outcome {
+            error: Some(format!(
+                "The time admitted is not a date and a time on the clinic's clock ({}). Nothing was done.",
+                clock.name
+            )),
+            ..Outcome::default()
+        };
+        let resp = render_form(&v, &ctx, &csrf_token, outcome).await?;
+        return Ok((jar, resp));
+    }
     let req = AdmitRequest {
         person_id: form.person_id,
         bed_id: form.bed_id,
+        admitted_at,
     };
     let (person, bed) = (form.person_id.to_string(), form.bed_id.to_string());
-    let outcome = match admit(&req, &once(form.form_key, &[&person, &bed])).await {
+    let outcome = match admit(&req, &once(form.form_key, &[&person, &bed, &entered])).await {
         Ok(out) => Outcome {
             result: Some(serde_json::json!({
                 "admission_id": out.admission.id,
                 "encounter_id": out.encounter.id,
                 "person_id": out.encounter.person_id,
                 "bed_id": out.admission.bed_id,
+                "admitted_at": clock.to_the_second(out.admission.admitted_at),
             })),
             ..Outcome::default()
         },
@@ -115,7 +136,11 @@ pub async fn submit(
                 ask_again: Some(AskAgain {
                     action: "/admissions/new",
                     form_key: form.form_key,
-                    fields: vec![("person_id", person), ("bed_id", bed)],
+                    fields: vec![
+                        ("person_id", person),
+                        ("bed_id", bed),
+                        ("admitted_at", entered),
+                    ],
                 }),
                 ..Outcome::default()
             }
@@ -141,7 +166,9 @@ fn format_err(e: PasApiError) -> String {
         }
         PasApiError::Status {
             status: 400 | 422, ..
-        } => "The admission request could not be accepted. Check the selected fields.".to_string(),
+        } => "The admission request could not be accepted. Check the patient, the bed and the time admitted. The time \
+              cannot be in the future, before the patient's last stay ended, or before the last patient left that bed."
+            .to_string(),
         PasApiError::Status { .. } => {
             "The PAS API could not complete the admission right now.".to_string()
         }

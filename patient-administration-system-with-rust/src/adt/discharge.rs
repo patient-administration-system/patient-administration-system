@@ -151,14 +151,14 @@ impl AdtService {
         self.discharge_if_unchanged(admission_id, None, ctx).await
     }
 
-    /// [`Self::discharge`] when another system says when it was (FR-281). `discharged_at` is the time used.
+    /// [`Self::discharge`], saying when it was (FR-281). `discharged_at` is the time used.
     pub async fn discharge_at(
         &self,
         admission_id: Uuid,
-        at: Option<jiff::Timestamp>,
+        when: When,
         ctx: &UserContext,
     ) -> Result<Discharge> {
-        self.end_stay(admission_id, None, at, ctx).await
+        self.end_stay(admission_id, None, when, ctx).await
     }
 
     /// [`Self::discharge`] for a caller that read the admission (OFH-1): `expected` is the `updated_at` it saw.
@@ -170,14 +170,15 @@ impl AdtService {
         expected: Option<jiff::Timestamp>,
         ctx: &UserContext,
     ) -> Result<Discharge> {
-        self.end_stay(admission_id, expected, None, ctx).await
+        self.end_stay(admission_id, expected, When::Now, ctx).await
     }
 
-    async fn end_stay(
+    /// [`Self::discharge_if_unchanged`] and [`Self::discharge_at`] together (FR-282).
+    pub async fn end_stay(
         &self,
         admission_id: Uuid,
         expected: Option<jiff::Timestamp>,
-        at: Option<jiff::Timestamp>,
+        when: When,
         ctx: &UserContext,
     ) -> Result<Discharge> {
         let ctx_clone = ctx.clone();
@@ -205,7 +206,11 @@ impl AdtService {
                     .await?;
                     let last_bed_id = last.as_ref().map(|ba| ba.bed_id);
                     let in_bed = last.map(|ba| ba.released_at.unwrap_or(ba.assigned_at));
-                    let at = Self::happened_at(at, in_bed.max(Some(adm.admitted_at)));
+                    let at = Self::happened_at(
+                        when,
+                        in_bed.max(Some(adm.admitted_at)),
+                        "is before the patient came to the bed they are in",
+                    )?;
 
                     // Release the active bed assignment (if any) and free
                     // the bed.

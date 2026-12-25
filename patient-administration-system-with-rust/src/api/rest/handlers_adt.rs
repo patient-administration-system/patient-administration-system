@@ -6,13 +6,25 @@ use axum::{extract::State, http::HeaderMap};
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::adt::When;
 use crate::api::rest::AppState;
+use crate::api::rest::extract::OptionalJson;
 use crate::api::rest::handlers::{HandlerResult, error_to_response};
 use crate::api::rest::handlers::{audit_ctx, ok_json};
 use crate::api::rest::upstream_proxy::user_context_from_headers;
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct AdmitBody {
+    pub person_id: Uuid,
+    pub bed_id: Uuid,
+    /// When the patient was admitted, for one entered late. Absent is now. RFC 3339 with an offset, or `now`; one that cannot be right is refused (FR-282).
+    #[serde(default, deserialize_with = "crate::entry_time::optional")]
+    pub admitted_at: Option<jiff::Timestamp>,
+}
+
+/// The body of `POST /api/admissions/cancel-pre-admit`.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct CancelPreAdmitBody {
     pub person_id: Uuid,
     pub bed_id: Uuid,
 }
@@ -31,6 +43,17 @@ pub struct PreAdmitBody {
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct TransferBody {
     pub new_bed_id: Uuid,
+    /// When the patient was moved, for a transfer entered late. Absent is now. RFC 3339 with an offset, or `now`; one that cannot be right is refused (FR-282).
+    #[serde(default, deserialize_with = "crate::entry_time::optional")]
+    pub transferred_at: Option<jiff::Timestamp>,
+}
+
+/// The body of `POST /api/admissions/{id}/discharge`, which may be left out.
+#[derive(Debug, Default, Deserialize, utoipa::ToSchema)]
+pub struct DischargeBody {
+    /// When the patient left, for a discharge entered late. Absent is now. RFC 3339 with an offset, or `now`; one that cannot be right is refused (FR-282).
+    #[serde(default, deserialize_with = "crate::entry_time::optional")]
+    pub discharged_at: Option<jiff::Timestamp>,
 }
 
 /// The answer to cancelling a discharge.
@@ -48,7 +71,7 @@ pub struct Reverted {
 }
 
 /// `POST /api/admissions` — admit a person to a bed. Body:
-/// `{ "person_id": "<uuid>", "bed_id": "<uuid>" }`.
+/// `{ "person_id": "<uuid>", "bed_id": "<uuid>", "admitted_at"?: "<when>" }`.
 #[utoipa::path(
     post,
     path = "/api/admissions",
@@ -66,14 +89,19 @@ pub async fn admit(
     Json(body): Json<AdmitBody>,
 ) -> HandlerResult {
     let ctx = audit_ctx(&user_context_from_headers(&headers));
-    match state.adt.admit(body.person_id, body.bed_id, &ctx).await {
+    let when = When::entered(body.admitted_at);
+    match state
+        .adt
+        .admit_at(body.person_id, body.bed_id, when, &ctx)
+        .await
+    {
         Ok(result) => ok_json(result),
         Err(e) => error_to_response(e),
     }
 }
 
 /// `POST /api/admissions/:id/transfer` — move the patient to a new bed.
-/// Body: `{ "new_bed_id": "<uuid>" }`.
+/// Body: `{ "new_bed_id": "<uuid>", "transferred_at"?: "<when>" }`.
 #[utoipa::path(
     post,
     path = "/api/admissions/{id}/transfer",
@@ -99,7 +127,13 @@ pub async fn transfer(
     };
     match state
         .adt
-        .transfer_if_unchanged(admission_id, body.new_bed_id, expected, &ctx)
+        .move_to_bed(
+            admission_id,
+            body.new_bed_id,
+            expected,
+            When::entered(body.transferred_at),
+            &ctx,
+        )
         .await
     {
         Ok(transfer) => ok_json(transfer),
@@ -139,12 +173,13 @@ pub async fn get_admission(
 }
 
 /// `POST /api/admissions/:id/discharge` — discharge the open admission.
-/// Empty body.
+/// No body, or `{ "discharged_at": "<when>" }`.
 #[utoipa::path(
     post,
     path = "/api/admissions/{id}/discharge",
     tag = "Admissions",
     params(("id" = String, Path, description = "Path parameter `id`")),
+    request_body = Option<DischargeBody>,
     responses(
         (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<crate::models::admission::Discharge>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
@@ -155,6 +190,7 @@ pub async fn discharge(
     State(state): State<AppState>,
     Path(admission_id): Path<Uuid>,
     headers: HeaderMap,
+    OptionalJson(body): OptionalJson<DischargeBody>,
 ) -> HandlerResult {
     let ctx = audit_ctx(&user_context_from_headers(&headers));
     let expected = match crate::api::rest::concurrency::require_if_match(&headers, "admission") {
@@ -163,7 +199,12 @@ pub async fn discharge(
     };
     match state
         .adt
-        .discharge_if_unchanged(admission_id, expected, &ctx)
+        .end_stay(
+            admission_id,
+            expected,
+            When::entered(body.and_then(|b| b.discharged_at)),
+            &ctx,
+        )
         .await
     {
         Ok(discharge) => ok_json(discharge),
@@ -311,7 +352,7 @@ pub async fn pre_admit(
     post,
     path = "/api/admissions/cancel-pre-admit",
     tag = "Admissions",
-    request_body = AdmitBody,
+    request_body = CancelPreAdmitBody,
     responses(
         (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<crate::models::encounter::Encounter>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
@@ -321,7 +362,7 @@ pub async fn pre_admit(
 pub async fn cancel_pre_admit(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(body): Json<AdmitBody>,
+    Json(body): Json<CancelPreAdmitBody>,
 ) -> HandlerResult {
     let ctx = audit_ctx(&user_context_from_headers(&headers));
     match state
@@ -402,7 +443,7 @@ pub async fn leave_end(
 
 /// `POST /api/admissions/change-to-inpatient` — promote the person's
 /// most-recent active ambulatory encounter to Inpatient + bed allocation.
-/// Body: `{ person_id, bed_id }`.
+/// Body: `{ person_id, bed_id, admitted_at? }`.
 #[utoipa::path(
     post,
     path = "/api/admissions/change-to-inpatient",
@@ -422,7 +463,13 @@ pub async fn change_to_inpatient(
     let ctx = audit_ctx(&user_context_from_headers(&headers));
     match state
         .adt
-        .change_to_inpatient(body.person_id, body.bed_id, None, &ctx)
+        .change_to_inpatient_at(
+            body.person_id,
+            body.bed_id,
+            None,
+            When::entered(body.admitted_at),
+            &ctx,
+        )
         .await
     {
         Ok(e) => ok_json(e),

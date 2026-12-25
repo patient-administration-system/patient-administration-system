@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use axum::Extension;
 
 use super::*;
-use crate::adt::{AdmissionResult, AdtService};
+use crate::adt::{AdmissionResult, AdtService, When};
 use crate::api::rest::handlers::request_audit_ctx;
 use crate::api::rest::user_auth::RequestAuth;
 use crate::db::repositories::audit::{AuditLogRepository, UserContext};
@@ -55,8 +55,15 @@ enum Plan {
     Schedule(Schedule),
     Slot(Slot),
     Coverage(Box<Coverage>),
-    Appointment { slot_id: Uuid, person_id: Uuid },
-    Encounter { person_id: Uuid, bed_id: Uuid },
+    Appointment {
+        slot_id: Uuid,
+        person_id: Uuid,
+    },
+    Encounter {
+        person_id: Uuid,
+        bed_id: Uuid,
+        when: When,
+    },
 }
 
 impl Plan {
@@ -251,8 +258,12 @@ fn plan_of(write: &Write, refs: &HashMap<String, String>) -> Result<Plan, Error>
             Plan::Appointment { slot_id, person_id }
         }
         Write::Encounter(body) => {
-            let (person_id, bed_id) = admission_from(body)?;
-            Plan::Encounter { person_id, bed_id }
+            let (person_id, bed_id, when) = admission_from(body)?;
+            Plan::Encounter {
+                person_id,
+                bed_id,
+                when,
+            }
         }
     })
 }
@@ -298,8 +309,12 @@ async fn save(txn: &Txn, plan: &Plan, ctx: &UserContext) -> Result<(String, Afte
                 After::Booked(Box::new(booked)),
             ))
         }
-        Plan::Encounter { person_id, bed_id } => {
-            let admitted = AdtService::admit_tx(txn, *person_id, *bed_id, None, ctx).await?;
+        Plan::Encounter {
+            person_id,
+            bed_id,
+            when,
+        } => {
+            let admitted = AdtService::admit_tx(txn, *person_id, *bed_id, *when, ctx).await?;
             Ok((
                 format!("Encounter/{}", admitted.encounter.id),
                 After::Admitted(Box::new(admitted)),

@@ -781,3 +781,185 @@ async fn a_visit_registered_late_began_when_the_patient_came() {
     assert!(said && start >= before - jiff::SignedDuration::from_secs(1));
     assert!(!began("").await.1);
 }
+
+/// `POST` to an admission with the version just read.
+async fn act_on(s: &AppState, admission: &str, what: &str, body: Value) -> (StatusCode, Value) {
+    let uri = format!("/api/admissions/{admission}");
+    let read = Request::get(&uri).body(Body::empty()).unwrap();
+    let (_, seen) = call(s, false, read).await;
+    let version = seen["data"]["updated_at"].as_str().unwrap();
+    let req = Request::post(format!("{uri}/{what}"))
+        .header("content-type", "application/json")
+        .header("if-match", format!("\"{version}\""))
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    call(s, false, req).await
+}
+
+async fn post_json(s: &AppState, uri: &str, body: Value) -> (StatusCode, Value) {
+    let req = Request::post(uri)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    call(s, uri.starts_with("/fhir"), req).await
+}
+
+/// To the second, so that what is written is what is read.
+fn hours_ago(hours: i64) -> jiff::Timestamp {
+    let t = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(hours);
+    jiff::Timestamp::from_second(t.as_second()).unwrap()
+}
+
+/// FND-131, FR-282: a member of staff records a stay after it happened.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_stay_entered_late_has_the_times_the_person_gave() {
+    let s = state().await;
+    let (b1, b2) = (any_bed(&s).await, any_bed(&s).await);
+    let person = Uuid::new_v4();
+    let (came, moved, left) = (hours_ago(50), hours_ago(30), hours_ago(20));
+    let refused = |(status, body): (StatusCode, Value), why: &str| {
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(body.to_string().contains(why), "{why}: {body}");
+    };
+    let admit =
+        |bed: Uuid, at: Value| json!({ "person_id": person, "bed_id": bed, "admitted_at": at });
+
+    // What cannot be right is refused, and nothing is written.
+    for (at, why) in [
+        (json!(hours_ago(-2)), "in the future"),
+        (json!("0026-12-24T22:10:00Z"), "before 1900"),
+    ] {
+        refused(post_json(&s, "/api/admissions", admit(b1, at)).await, why);
+    }
+    // A time with no offset is not an instant.
+    let no_offset = admit(b1, json!("2026-12-24T22:10:00"));
+    let (status, body) = post_json(&s, "/api/admissions", no_offset).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["errors"][0]["pointer"], "#/admitted_at");
+    assert_eq!(count(&s, ACTIVE_BEDS, person).await, 0);
+    assert_eq!(bed(&s, b1).await.status, BedStatus::Available);
+
+    let (status, body) = post_json(&s, "/api/admissions", admit(b1, json!(came))).await;
+    assert!(status.is_success(), "{body}");
+    let of = &body["data"];
+    for at in [
+        &of["admission"]["admitted_at"],
+        &of["encounter"]["period_start"],
+        &of["bed_assignment"]["assigned_at"],
+    ] {
+        assert_eq!(at, &json!(came));
+    }
+    let id = of["admission"]["id"].as_str().unwrap().to_string();
+    let to = |at| json!({ "new_bed_id": b2, "transferred_at": at });
+    refused(
+        act_on(&s, &id, "transfer", to(hours_ago(51))).await,
+        "came to the bed",
+    );
+    let (status, body) = act_on(&s, &id, "transfer", to(moved)).await;
+    assert!(status.is_success(), "{body}");
+    assert_eq!(body["data"]["transferred_at"], json!(moved));
+    let gone = |at| json!({ "discharged_at": at });
+    refused(
+        act_on(&s, &id, "discharge", gone(hours_ago(31))).await,
+        "came to the bed",
+    );
+    refused(
+        act_on(&s, &id, "discharge", gone(hours_ago(-1))).await,
+        "in the future",
+    );
+    let (status, body) = act_on(&s, &id, "discharge", gone(left)).await;
+    assert!(status.is_success(), "{body}");
+    assert_eq!(body["data"]["discharged_at"], json!(left));
+    let stay = encounter_of(&s, Uuid::parse_str(&id).unwrap()).await;
+    assert_eq!((stay.period_start, stay.period_end), (came, Some(left)));
+
+    // The next stay cannot begin before this one ended; at that moment it can.
+    let b3 = any_bed(&s).await;
+    let early = admit(b3, json!(hours_ago(21)));
+    refused(
+        post_json(&s, "/api/admissions", early).await,
+        "last stay ended",
+    );
+    let (status, body) = post_json(&s, "/api/admissions", admit(b3, json!(left))).await;
+    assert!(status.is_success(), "{body}");
+    assert_eq!(body["data"]["admission"]["admitted_at"], json!(left));
+    // With no time, and with no body, it is now.
+    let id = body["data"]["admission"]["id"].as_str().unwrap();
+    let before = jiff::Timestamp::now() - jiff::SignedDuration::from_secs(1);
+    let (status, body) = act_on(&s, id, "discharge", json!({})).await;
+    assert!(status.is_success(), "{body}");
+    let at: jiff::Timestamp = body["data"]["discharged_at"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(at >= before, "{at}");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn an_admission_from_a_visit_or_by_fhir_is_entered_late_too() {
+    let s = state().await;
+    // A visit that became an admission.
+    let person = Uuid::new_v4();
+    let (came, admitted) = (hours_ago(9), hours_ago(5));
+    let mut visit = Encounter::new(person, EncounterClass::Emergency);
+    visit.period_start = came;
+    visit.status = EncounterStatus::Arrived;
+    EncounterRepository::create(&s.db, &visit).await.unwrap();
+    let bed = any_bed(&s).await;
+    let promote = |at| {
+        let body = json!({ "person_id": person, "bed_id": bed, "admitted_at": at });
+        post_json(&s, "/api/admissions/change-to-inpatient", body)
+    };
+    let (status, body) = promote(hours_ago(10)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body.to_string().contains("before the visit began"),
+        "{body}"
+    );
+    let (status, body) = promote(admitted).await;
+    assert!(status.is_success(), "{body}");
+    let of = &body["data"];
+    assert_eq!(of["admission"]["admitted_at"], json!(admitted));
+    assert_eq!(of["bed_assignment"]["assigned_at"], json!(admitted));
+    assert_eq!(of["encounter"]["period_start"], json!(came));
+
+    // By FHIR.
+    let (person, bed) = (Uuid::new_v4(), any_bed(&s).await);
+    let bundle = |period: Value| {
+        json!({ "resourceType": "Bundle", "type": "transaction", "entry": [{
+            "resource": {
+                "resourceType": "Encounter", "status": "in-progress",
+                "class": [{ "coding": [{ "code": "IMP" }] }],
+                "subject": { "reference": format!("Patient/{person}") },
+                "location": [{ "location": { "reference": format!("Location/{bed}") } }],
+                "actualPeriod": period,
+            },
+            "request": { "method": "POST", "url": "Encounter" },
+        }]})
+    };
+    for (period, why) in [
+        (json!({ "start": hours_ago(-1) }), "in the future"),
+        (json!({ "start": "2026-12-24" }), "actualPeriod.start"),
+        (
+            json!({ "start": hours_ago(4), "end": hours_ago(3) }),
+            "actualPeriod.end",
+        ),
+    ] {
+        let (status, body) = post_json(&s, "/fhir", bundle(period)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(body.to_string().contains(why), "{body}");
+    }
+    assert_eq!(count(&s, ACTIVE_BEDS, person).await, 0);
+    let came = hours_ago(4);
+    let (status, body) = post_json(&s, "/fhir", bundle(json!({ "start": came }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let at = body["entry"][0]["response"]["location"].as_str().unwrap();
+    let read = Request::get(format!("/fhir/{at}"))
+        .body(Body::empty())
+        .unwrap();
+    let (_, saved) = call(&s, true, read).await;
+    assert_eq!(saved["actualPeriod"]["start"], json!(came), "{saved}");
+}

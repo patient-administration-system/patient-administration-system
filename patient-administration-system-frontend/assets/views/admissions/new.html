@@ -15,7 +15,7 @@
 
   {% if result %}
     <div class="alert s-result-ok" role="status" data-status="ok">
-      <strong>Admitted</strong> — admission <code class="code">{{ result.admission_id }}</code> · encounter <code class="code">{{ result.encounter_id }}</code> ·
+      <strong>Admitted</strong> at {{ result.admitted_at }} ({{ time_zone }}) — admission <code class="code">{{ result.admission_id }}</code> · encounter <code class="code">{{ result.encounter_id }}</code> ·
       <a href="/patients/{{ result.person_id }}">view patient</a>
     </div>
   {% endif %}
@@ -53,6 +53,12 @@
         {% if total_beds > beds | length %}
           <p class="s-hint" id="beds-cut-short">This list holds the first {{ beds | length }} of {{ total_beds }} available beds, by bed code.</p>
         {% endif %}
+      </div>
+
+      <div class="field">
+        <label class="label s-field-label" for="admitted_at">Time admitted, if not now ({{ time_zone }})</label>
+        <input class="input s-field" id="admitted_at" name="admitted_at" type="datetime-local" aria-describedby="admitted-at-hint">
+        <p class="s-hint" id="admitted-at-hint">For an admission entered late. Leave it empty when the patient is admitted now.</p>
       </div>
 
       <div>

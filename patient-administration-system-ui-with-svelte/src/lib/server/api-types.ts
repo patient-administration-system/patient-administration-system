@@ -305,7 +305,7 @@ export interface paths {
     put?: never;
     /**
      * `POST /api/admissions` — admit a person to a bed. Body:
-     *     `{ "person_id": "<uuid>", "bed_id": "<uuid>" }`.
+     *     `{ "person_id": "<uuid>", "bed_id": "<uuid>", "admitted_at"?: "<when>" }`.
      */
     post: operations["post_api_admissions"];
     delete?: never;
@@ -346,7 +346,7 @@ export interface paths {
     /**
      * `POST /api/admissions/change-to-inpatient` — promote the person's
      *     most-recent active ambulatory encounter to Inpatient + bed allocation.
-     *     Body: `{ person_id, bed_id }`.
+     *     Body: `{ person_id, bed_id, admitted_at? }`.
      */
     post: operations["post_api_admissions_change_to_inpatient"];
     delete?: never;
@@ -486,7 +486,7 @@ export interface paths {
     put?: never;
     /**
      * `POST /api/admissions/:id/discharge` — discharge the open admission.
-     *     Empty body.
+     *     No body, or `{ "discharged_at": "<when>" }`.
      */
     post: operations["post_api_admissions__id__discharge"];
     delete?: never;
@@ -546,7 +546,7 @@ export interface paths {
     put?: never;
     /**
      * `POST /api/admissions/:id/transfer` — move the patient to a new bed.
-     *     Body: `{ "new_bed_id": "<uuid>" }`.
+     *     Body: `{ "new_bed_id": "<uuid>", "transferred_at"?: "<when>" }`.
      */
     post: operations["post_api_admissions__id__transfer"];
     delete?: never;
@@ -6805,6 +6805,11 @@ export interface components {
       encounter: components["schemas"]["Encounter"];
     };
     AdmitBody: {
+      /**
+       * Format: date-time
+       * @description When the patient was admitted, for one entered late. Absent is now. RFC 3339 with an offset, or `now`; one that cannot be right is refused (FR-282).
+       */
+      admitted_at?: string | null;
       /** Format: uuid */
       bed_id: string;
       /** Format: uuid */
@@ -11549,6 +11554,13 @@ export interface components {
       /** @description Free text from older callers. Accepted and ignored; use `barrier_code`. */
       reason?: string | null;
     };
+    /** @description The body of `POST /api/admissions/cancel-pre-admit`. */
+    CancelPreAdmitBody: {
+      /** Format: uuid */
+      bed_id: string;
+      /** Format: uuid */
+      person_id: string;
+    };
     /**
      * @description Reason an appointment was cancelled.
      * @enum {string}
@@ -12060,6 +12072,14 @@ export interface components {
       /** Format: uuid */
       id: string;
       notes: string | null;
+    };
+    /** @description The body of `POST /api/admissions/{id}/discharge`, which may be left out. */
+    DischargeBody: {
+      /**
+       * Format: date-time
+       * @description When the patient left, for a discharge entered late. Absent is now. RFC 3339 with an offset, or `now`; one that cannot be right is refused (FR-282).
+       */
+      discharged_at?: string | null;
     };
     /** @description A decision about one class of a patient's records, as it was made. */
     Disposition: {
@@ -14482,6 +14502,11 @@ export interface components {
     TransferBody: {
       /** Format: uuid */
       new_bed_id: string;
+      /**
+       * Format: date-time
+       * @description When the patient was moved, for a transfer entered late. Absent is now. RFC 3339 with an offset, or `now`; one that cannot be right is refused (FR-282).
+       */
+      transferred_at?: string | null;
     };
     TriageAssessment: {
       /** Format: date-time */
@@ -15870,7 +15895,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["AdmitBody"];
+        "application/json": components["schemas"]["CancelPreAdmitBody"];
       };
     };
     responses: {
@@ -16170,7 +16195,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["DischargeBody"] | null;
+      };
+    };
     responses: {
       /** @description Success; the `ApiResponse` envelope */
       200: {

@@ -47,6 +47,37 @@ pub struct AdmissionResult {
     pub bed_assignment: BedAssignment,
 }
 
+/// When an admission, a transfer or a discharge happened (FR-281, FR-282).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum When {
+    /// As it is recorded.
+    Now,
+    /// When another system says it was. It has happened whatever its clock says, so a time that cannot be right is
+    /// not used, and it is recorded as happening now.
+    Told(jiff::Timestamp),
+    /// When the person who enters it says it was. They can put it right, so a time that cannot be right is refused.
+    Entered(jiff::Timestamp),
+}
+
+impl When {
+    /// [`Self::Told`], or now when it was not said.
+    pub fn told(at: Option<jiff::Timestamp>) -> Self {
+        at.map_or(Self::Now, Self::Told)
+    }
+
+    /// [`Self::Entered`], or now when none was.
+    pub fn entered(at: Option<jiff::Timestamp>) -> Self {
+        at.map_or(Self::Now, Self::Entered)
+    }
+}
+
+/// Why an admission cannot be so early. Whose stay it was is not said: it may have been another patient's.
+const BEFORE_LAST_LEFT: &str =
+    "is before the patient's last stay ended, or before the last patient left that bed";
+
+/// 1900-01-01. A date field takes a year of two digits as the first century.
+const EARLIEST: jiff::Timestamp = jiff::Timestamp::constant(-2_208_988_800, 0);
+
 /// Application service for inpatient ADT (admission / discharge / transfer).
 pub struct AdtService {
     db: Pool,
@@ -77,16 +108,33 @@ impl AdtService {
         Ok(())
     }
 
-    /// When something happened (FR-281): the time `said` by the system that tells us, when it can be right. One still
-    /// to come, or before `after`, which it must follow, cannot be, and the time it is recorded is used.
+    /// When something happened (FR-281, FR-282). It cannot be still to come, nor before `after`, which it follows;
+    /// `early` says what that is, for the person who entered it.
     pub(super) fn happened_at(
-        said: Option<jiff::Timestamp>,
+        when: When,
         after: Option<jiff::Timestamp>,
-    ) -> jiff::Timestamp {
+        early: &str,
+    ) -> Result<jiff::Timestamp> {
         let now = jiff::Timestamp::now();
-        // RCA-DECL-1: with no time that can be right, it happens now.
-        said.filter(|t| *t <= now && after.is_none_or(|a| *t >= a))
-            .unwrap_or(now)
+        let wrong = |t: jiff::Timestamp| {
+            if t > now {
+                Some("is in the future")
+            } else if t < EARLIEST {
+                Some("is before 1900")
+            } else if after.is_some_and(|a| t < a) {
+                Some(early)
+            } else {
+                None
+            }
+        };
+        match when {
+            When::Now => Ok(now),
+            When::Told(t) => Ok(if wrong(t).is_none() { t } else { now }),
+            When::Entered(t) => match wrong(t) {
+                None => Ok(t),
+                Some(why) => Err(Error::validation(format!("the time given {why}"))),
+            },
+        }
     }
 
     /// The payload of an event about a stay in a bed. All of them name the same patient, so the outbox delivers one

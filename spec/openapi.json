@@ -432,6 +432,14 @@
       },
       "AdmitBody": {
         "properties": {
+          "admitted_at": {
+            "description": "When the patient was admitted, for one entered late. Absent is now. RFC 3339 with an offset, or `now`; one that cannot be right is refused (FR-282).",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "bed_id": {
             "format": "uuid",
             "type": "string"
@@ -14235,6 +14243,24 @@
         },
         "type": "object"
       },
+      "CancelPreAdmitBody": {
+        "description": "The body of `POST /api/admissions/cancel-pre-admit`.",
+        "properties": {
+          "bed_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "bed_id"
+        ],
+        "type": "object"
+      },
       "CancellationReason": {
         "description": "Reason an appointment was cancelled.",
         "enum": [
@@ -15432,6 +15458,20 @@
           "notes",
           "created_at"
         ],
+        "type": "object"
+      },
+      "DischargeBody": {
+        "description": "The body of `POST /api/admissions/{id}/discharge`, which may be left out.",
+        "properties": {
+          "discharged_at": {
+            "description": "When the patient left, for a discharge entered late. Absent is now. RFC 3339 with an offset, or `now`; one that cannot be right is refused (FR-282).",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "Disposition": {
@@ -22195,6 +22235,14 @@
           "new_bed_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "transferred_at": {
+            "description": "When the patient was moved, for a transfer entered late. Absent is now. RFC 3339 with an offset, or `now`; one that cannot be right is refused (FR-282).",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -24950,7 +24998,7 @@
             "bearer": []
           }
         ],
-        "summary": "`POST /api/admissions` — admit a person to a bed. Body:\n`{ \"person_id\": \"<uuid>\", \"bed_id\": \"<uuid>\" }`.",
+        "summary": "`POST /api/admissions` — admit a person to a bed. Body:\n`{ \"person_id\": \"<uuid>\", \"bed_id\": \"<uuid>\", \"admitted_at\"?: \"<when>\" }`.",
         "tags": [
           "Admissions"
         ]
@@ -24963,7 +25011,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AdmitBody"
+                "$ref": "#/components/schemas/CancelPreAdmitBody"
               }
             }
           },
@@ -25034,7 +25082,7 @@
             "bearer": []
           }
         ],
-        "summary": "`POST /api/admissions/change-to-inpatient` — promote the person's\nmost-recent active ambulatory encounter to Inpatient + bed allocation.\nBody: `{ person_id, bed_id }`.",
+        "summary": "`POST /api/admissions/change-to-inpatient` — promote the person's\nmost-recent active ambulatory encounter to Inpatient + bed allocation.\nBody: `{ person_id, bed_id, admitted_at? }`.",
         "tags": [
           "Admissions"
         ]
@@ -25311,6 +25359,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DischargeBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -25334,7 +25398,7 @@
             "bearer": []
           }
         ],
-        "summary": "`POST /api/admissions/:id/discharge` — discharge the open admission.\nEmpty body.",
+        "summary": "`POST /api/admissions/:id/discharge` — discharge the open admission.\nNo body, or `{ \"discharged_at\": \"<when>\" }`.",
         "tags": [
           "Admissions"
         ]
@@ -25473,7 +25537,7 @@
             "bearer": []
           }
         ],
-        "summary": "`POST /api/admissions/:id/transfer` — move the patient to a new bed.\nBody: `{ \"new_bed_id\": \"<uuid>\" }`.",
+        "summary": "`POST /api/admissions/:id/transfer` — move the patient to a new bed.\nBody: `{ \"new_bed_id\": \"<uuid>\", \"transferred_at\"?: \"<when>\" }`.",
         "tags": [
           "Admissions"
         ]

@@ -14,6 +14,8 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+- **A stay can be entered late, with its own times** (FND-131, FR-282). An admission, a transfer or a discharge that staff recorded after it happened was saved as happening at that moment. The staff admission form now has a time, on the clinic's clock; the REST routes take `admitted_at`, `transferred_at` and `discharged_at`; and a FHIR Bundle's `Encounter` is read with its `actualPeriod.start`. Left out, it is now. A time that cannot be right is refused, with the reason. **When upgrading:** a FHIR client that already sends `actualPeriod.start` with an admission will have it used, and refused if it cannot be right; it was ignored.
+
 ## 2026-12-24 - Release 0.56.0 (REL-9)
 
 - **Release 0.56.0 (REL-9):** server, domain and HL7 v2 crates `0.56.0`. The migrations crate stays at `0.6.0`: there is no new migration.

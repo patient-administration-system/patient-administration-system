@@ -6,13 +6,15 @@
 
 use axa::extract::Json;
 use axum::{
+    body::HttpBody,
     extract::{FromRequest, Request},
     http::header::CONTENT_TYPE,
 };
 use serde::de::DeserializeOwned;
 
-/// A JSON body, or `None` when the request has no `content-type`, as Axum's `Option<Json<T>>`. A body that
-/// is sent is read by axa's [`Json`], so a malformed one is refused, not taken as missing.
+/// A JSON body, or `None` when the request has no `content-type`, as Axum's `Option<Json<T>>`, or has one and nothing
+/// after it, as many clients send. A body that is sent is read by axa's [`Json`], so a malformed one is refused, not
+/// taken as missing.
 #[derive(Debug, Clone, Default)]
 pub struct OptionalJson<T>(pub Option<T>);
 
@@ -24,7 +26,7 @@ where
     type Rejection = axa::Error;
 
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
-        if !req.headers().contains_key(CONTENT_TYPE) {
+        if !req.headers().contains_key(CONTENT_TYPE) || req.body().is_end_stream() {
             return Ok(Self(None));
         }
         let Json(value) = Json::<T>::from_request(req, state).await?;
@@ -71,6 +73,7 @@ mod tests {
     async fn no_body_is_none_and_a_body_is_read() {
         let empty = Request::post("/").body(Body::empty()).unwrap();
         assert_eq!(call(empty).await, (StatusCode::OK, "none".into()));
+        assert_eq!(call(json("")).await, (StatusCode::OK, "none".into()));
         assert_eq!(
             call(json(r#"{"text":"hi"}"#)).await,
             (StatusCode::OK, "hi".into())
