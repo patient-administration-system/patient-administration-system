@@ -7,14 +7,19 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Upgrade notes
 - An `Encounter` in a FHIR Bundle is recorded at its `actualPeriod.start`, which was ignored. One that is in the future, has no time or offset, or comes with an `end`, is refused.
+- An HL7 v2 message whose only patient number is a word such as `UNKNOWN`, zeros or a sign is refused with an AE. Give each person not yet identified a number of their own.
 
 ### Added
 - `admitted_at` on `POST /api/admissions` and `/api/admissions/change-to-inpatient`, `transferred_at` on `/transfer` and `discharged_at` on `/discharge`, whose body may be left out: for a stay entered late (FND-131, FR-282).
 - `adt::When`, `AdtService::change_to_inpatient_at`, `move_to_bed` and `end_stay`.
+- `identifiers::names_nothing` in the domain crate.
 
 ### Changed
 - **Breaking (Rust API):** `AdtService::admit_at`, `transfer_at` and `discharge_at` take a `When` instead of an optional time.
 - An optional JSON body that is empty is read as one left out, also when the request has a `content-type`.
+
+### Fixed
+- A word, zeros or a sign in PID-3, MRG-1 or SCH-1 of an HL7 v2 message is read as no number, not as one that several people or appointments share (FND-132, FR-257, FR-259).
 
 ## [0.56.0] - 2026-12-24
 

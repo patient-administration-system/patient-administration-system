@@ -230,6 +230,7 @@ HL7V2_OUTBOUND_PEER=emr.example.com:2575 cargo run --bin patient-administration-
 
 - No batch envelope (`FHS` / `BHS`); one message per POST.
 - Escape sequences `\F\`/`\S\`/`\T\`/`\R\`/`\E\` are honored at the domain↔wire boundary by `pid_from_patient` (escape on encode) and `patient_from_pid` (unescape on decode). A patient name like `O^Brien-Jones` round-trips losslessly. Unknown sequences (`\H\`, `\X41\`, vendor extensions) pass through verbatim rather than being silently dropped.
+- A word (`UNKNOWN`, `N/A`), zeros only or a sign in PID-3.1, MRG-1.1 or SCH-1.1 is no number (`identifiers::names_nothing`, FR-257, FR-259).
 - ADT^A02 / ADT^A03 lookup uses PID-3.1 (the MRN value) — PV1-19 (visit number) is **not** consulted. If two patients share an MRN value (they shouldn't, but the schema doesn't enforce it across systems), the first match wins.
 - A02 / A03 require the patient to have exactly one currently-open inpatient admission. If they have none, the ACK is AE with `no currently-open admission`. If they somehow have multiple (an invariant violation), the most-recently-assigned one is chosen.
 - MLLP TCP listener is opt-in via `HL7V2_MLLP_BIND` (typically `:2575`). When off, the HTTP endpoints are the only path. The MLLP listener routes incoming frames to the same handlers as the HTTP endpoints — there is no separate dispatch path.

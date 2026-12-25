@@ -16,6 +16,8 @@ the member crates at a point in time. For per-crate detail, see:
 
 - **A stay can be entered late, with its own times** (FND-131, FR-282). An admission, a transfer or a discharge that staff recorded after it happened was saved as happening at that moment. The staff admission form now has a time, on the clinic's clock; the REST routes take `admitted_at`, `transferred_at` and `discharged_at`; and a FHIR Bundle's `Encounter` is read with its `actualPeriod.start`. Left out, it is now. A time that cannot be right is refused, with the reason. **When upgrading:** a FHIR client that already sends `actualPeriod.start` with an admission will have it used, and refused if it cannot be right; it was ignored.
 
+- **Safety fix, "UNKNOWN" is not a hospital number** (FND-132, FR-257, FR-259, H-23). An HL7 v2 message with a word such as `UNKNOWN` or `N/A`, zeros only or a sign for the patient's number (PID-3) was matched to whoever was first sent with it, unless both dates of birth were known and differed. It is now refused with an AE, as a message with no number is, and so is a merge that names one (MRG-1). In an appointment's id (SCH-1) it is read as none, where it stopped every other booking sent with it. **When upgrading:** a site whose emergency department sends such a word for people not yet identified must give each a number of their own. **Not done / not verified:** the words are English only, records already mixed are not looked for, no real sender has been tried, and 0.56.0 has the fault.
+
 ## 2026-12-24 - Release 0.56.0 (REL-9)
 
 - **Release 0.56.0 (REL-9):** server, domain and HL7 v2 crates `0.56.0`. The migrations crate stays at `0.6.0`: there is no new migration.

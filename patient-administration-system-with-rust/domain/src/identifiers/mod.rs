@@ -103,6 +103,39 @@ pub fn check_person_identifiers(fields: &serde_json::Map<String, serde_json::Val
     Ok(())
 }
 
+/// What senders write for a number that is not there, in capitals and without spaces or signs. English only.
+const NO_NUMBER: &[&str] = &[
+    "ANONYMOUS",
+    "NA",
+    "NEW",
+    "NIL",
+    "NONE",
+    "NOTAPPLICABLE",
+    "NOTAVAILABLE",
+    "NOTKNOWN",
+    "NOTRECORDED",
+    "NULL",
+    "PENDING",
+    "TBA",
+    "TBC",
+    "TBD",
+    "TEMP",
+    "UNIDENTIFIED",
+    "UNK",
+    "UNKNOWN",
+];
+
+/// Whether a number names nothing: a word for "no number", zeros only, or nothing but signs. Two messages that hold the
+/// same one are not about one person or one appointment (FR-257, FR-259).
+pub fn names_nothing(value: &str) -> bool {
+    let said: String = value
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_uppercase)
+        .collect();
+    said.chars().all(|c| c == '0') || NO_NUMBER.contains(&said.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,6 +149,28 @@ mod tests {
             assert!(systems.insert(s.system), "{} twice", s.system);
             assert!(s.system.starts_with("https://") || s.system.starts_with("urn:"));
             assert!(!s.name.trim().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_word_or_zeros_in_place_of_a_number_name_nothing() {
+        for word in [
+            "UNKNOWN",
+            "Unk.",
+            "N/A",
+            "not known",
+            "T.B.C.",
+            "none",
+            "pending",
+            "0",
+            "000-000",
+            "-",
+            "",
+        ] {
+            assert!(names_nothing(word), "{word:?}");
+        }
+        for number in ["M-1", "NA-1", "10", "0001", "UNKNOWN1", "NEWMAN"] {
+            assert!(!names_nothing(number), "{number:?}");
         }
     }
 

@@ -15,14 +15,14 @@ const NO_START: &str =
 const OVERLAPS: &str = " overlap=kept";
 
 /// The sender's own id for the appointment (SCH-1), with its issuer: the OID or the name in the field, or the
-/// sending application and facility when it names neither (FR-259).
+/// sending application and facility when it names neither (FR-259). A word such as `N/A` in place of an id is none.
 fn placer_of(r: &ResolvedHeader) -> Result<Option<PlacerId>, crate::Error> {
     let Some(sch) = r.message.segment("SCH") else {
         return Ok(None);
     };
     let part = |n| sch.component_text(1, n).trim().to_string();
     let value = part(1);
-    if value.is_empty() {
+    if crate::identifiers::names_nothing(&value) {
         return Ok(None);
     }
     let (name, oid) = (part(2), part(3));

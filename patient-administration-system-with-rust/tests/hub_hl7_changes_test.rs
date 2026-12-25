@@ -576,6 +576,15 @@ async fn the_same_number_from_two_hospitals_is_two_people_and_merges_only_its_ow
         "{other_day}"
     );
 
+    // A word in place of a number is nobody's: the second person sent with it is not the first (H-23).
+    for born in ["", "19850203"] {
+        let nobody = add("UNKNOWN^^^NORTH^MR", born).await;
+        assert!(
+            nobody.contains("MSA|AE|") && nobody.contains("PID-3.1 (MRN) is required"),
+            "{nobody}"
+        );
+    }
+
     // A merge of EAST's number takes neither of them; of SOUTH's, only SOUTH's.
     let kept = format!("KEEP-{}^^^NORTH^MR", w.mrn);
     assert!(add(&kept, "19900115").await.contains("created person"));

@@ -10,6 +10,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::hl7v2::escape::unescape_value;
+use crate::identifiers::names_nothing;
 use crate::upstream::Person;
 use crate::{Error, Result};
 
@@ -24,7 +25,8 @@ pub struct MessageId {
 }
 
 impl MessageId {
-    /// Read a raw CX field. `None` when it holds no value.
+    /// Read a raw CX field. `None` when it holds no value, or a word such as `UNKNOWN` in place of one: several people
+    /// are sent with that, and the first of them would be taken for all.
     pub fn read(raw: &str) -> Option<Self> {
         let text = |s: Option<&str>| {
             s.map(|s| unescape_value(s.trim()))
@@ -32,7 +34,7 @@ impl MessageId {
         };
         // RCA-DECL-1: `split` always gives a first part, so the fallback is never used.
         let mut parts = raw.split('~').next().unwrap_or("").split('^');
-        let value = text(parts.next())?;
+        let value = text(parts.next()).filter(|v| !names_nothing(v))?;
         let mut authority = parts.nth(2).unwrap_or("").split('&');
         Some(Self {
             value,
@@ -205,6 +207,8 @@ mod tests {
         assert_eq!(MessageId::read("^^^HOSP"), None);
         assert_eq!(MessageId::read(""), None);
         assert_eq!(MessageId::read("\"\"^^^HOSP"), None, "HL7's explicit null");
+        assert_eq!(MessageId::read("UNKNOWN^^^HOSP"), None, "nobody's number");
+        assert_eq!(MessageId::read("0000^^^HOSP"), None, "nobody's number");
     }
 
     #[test]

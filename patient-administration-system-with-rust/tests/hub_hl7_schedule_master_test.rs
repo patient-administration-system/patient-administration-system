@@ -664,6 +664,14 @@ async fn a_booking_made_elsewhere_is_followed_by_the_senders_own_id() {
         ("cancelled", Some("system"))
     );
 
+    // A word in place of an id is no id: it stops no other booking, and names no appointment (H-23).
+    for start in ["20271212093000", "20271213093000"] {
+        let booked = book("N/A^NORTH", start).await;
+        assert_eq!(code(&booked), "AA", "{booked:?}");
+    }
+    let which = send("S15", "schedule-cancel", "N/A^NORTH", "", "").await;
+    assert!(which.contains("SCH-1 or SCH-2 is required"), "{which:?}");
+
     let long = book(&"9".repeat(201), "20271211093000").await;
     assert!(long.contains("SCH-1 is too long"), "{long:?}");
 }
