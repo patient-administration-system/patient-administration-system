@@ -16,6 +16,7 @@ const NAMES = [
   "OIDC_ISSUER",
   "OIDC_CLIENT_ID",
   "OIDC_CLIENT_SECRET",
+  "OIDC_CLIENT_SECRET_FILE",
   "OIDC_SCOPES",
   "OIDC_TENANT_ID",
   "OIDC_IDP_HINT",
@@ -25,6 +26,7 @@ const NAMES = [
   "OIDC_END_SESSION",
   "OIDC_SESSION_STORE",
   "REDIS_URL",
+  "REDIS_URL_FILE",
   "PAS_TIMEZONE",
 ];
 
@@ -134,6 +136,38 @@ describe("OIDC settings", () => {
     expect(local.config.oidcConfig()?.clientSecret).toBe("pas_dev_client_secret");
   });
 
+  it("reads OIDC_CLIENT_SECRET_FILE and fails closed on missing or empty files", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pas-oidc-secret-"));
+    const secretFile = join(dir, "secret");
+    const emptyFile = join(dir, "empty");
+    const missingFile = join(dir, "missing");
+    try {
+      writeFileSync(secretFile, "mounted-oidc-secret\n");
+      writeFileSync(emptyFile, "   \n");
+      const ok = await withEnv({
+        OIDC_ISSUER: "https://idp.nhs.example",
+        OIDC_CLIENT_ID: "pas-ui",
+        OIDC_CLIENT_SECRET: "ignored",
+        OIDC_CLIENT_SECRET_FILE: secretFile,
+      });
+      expect(ok.config.oidcConfig()?.clientSecret).toBe("mounted-oidc-secret");
+      const empty = await withEnv({
+        OIDC_ISSUER: "https://idp.nhs.example",
+        OIDC_CLIENT_ID: "pas-ui",
+        OIDC_CLIENT_SECRET_FILE: emptyFile,
+      });
+      expect(() => empty.config.oidcConfig()).toThrow(/OIDC_CLIENT_SECRET_FILE.*empty/);
+      const missing = await withEnv({
+        OIDC_ISSUER: "https://idp.nhs.example",
+        OIDC_CLIENT_ID: "pas-ui",
+        OIDC_CLIENT_SECRET_FILE: missingFile,
+      });
+      expect(() => missing.config.oidcConfig()).toThrow(/OIDC_CLIENT_SECRET_FILE could not be read/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("default to an 8-hour session and 30 idle minutes, and refuse nonsense", async () => {
     expect((await withEnv({})).config.oidcOptions()).toEqual({
       redirectUri: undefined,
@@ -175,5 +209,25 @@ describe("the session store", () => {
   it("stops the server on a misconfiguration", async () => {
     expect((await withEnv({ OIDC_SESSION_STORE: "redis" })).instance.sessions).toThrow(/REDIS_URL/);
     expect((await withEnv({ OIDC_SESSION_STORE: "postgres" })).instance.sessions).toThrow(/memory or redis/);
+  });
+
+  it("reads REDIS_URL_FILE before REDIS_URL and fails closed when missing", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pas-redis-url-"));
+    const urlFile = join(dir, "redis-url");
+    try {
+      writeFileSync(urlFile, "rediss://cache.internal:6380\n");
+      const ok = await withEnv({
+        OIDC_SESSION_STORE: "redis",
+        REDIS_URL_FILE: urlFile,
+      });
+      expect(ok.instance.sessions()).toBeInstanceOf(ok.stores.RedisSessionStore);
+      const missing = await withEnv({
+        OIDC_SESSION_STORE: "redis",
+        REDIS_URL_FILE: join(dir, "missing"),
+      });
+      expect(() => missing.instance.sessions()).toThrow(/REDIS_URL_FILE could not be read/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

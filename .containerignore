@@ -1,6 +1,6 @@
 # Build context for the API image (patient-administration-system-with-rust/Containerfile), which builds
 # from the workspace root so it uses the root Cargo.lock with --locked (QUAL-3). Only the Rust workspace
-# is needed; everything else stays out of the context.
+# and the offline CycloneDX SBOM helper stay in the context; secrets, dumps, keys and caches stay out.
 **/target
 **/node_modules
 .git
@@ -11,6 +11,16 @@
 .env
 .env.*
 !.env.example
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.crt
+**/*.sig
+**/*.dump
+**/*.sql.gz
+**/*.oci.tar
+**/mutants.out*
 **/.DS_Store
 lcov.info
 *.profraw
@@ -24,7 +34,8 @@ spec
 governance
 operations
 podman
-scripts
+scripts/*
+!scripts/cargo-lock-to-cdx.py
 agents
 LICENSES
 patient-administration-system-frontend/Cargo.lock

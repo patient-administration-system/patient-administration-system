@@ -94,6 +94,34 @@ fn stop(server: &mut Server) {
 }
 
 #[test]
+fn healthcheck_flag_probes_local_listener_without_a_database() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind local listener");
+    let port = listener.local_addr().expect("local addr").port();
+    let handle = std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut req = [0_u8; 512];
+            let _ = stream.read(&mut req);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+        }
+    });
+    let ok = common::bare_command(env!("CARGO_BIN_EXE_patient-administration-system"))
+        .arg("--healthcheck")
+        .arg("/api/health")
+        .env("SERVER_PORT", port.to_string())
+        .status()
+        .expect("run --healthcheck");
+    assert!(ok.success(), "expected --healthcheck to succeed");
+    let _ = handle.join();
+    let fail = common::bare_command(env!("CARGO_BIN_EXE_patient-administration-system"))
+        .arg("--healthcheck")
+        .arg("/api/health")
+        .env("SERVER_PORT", port.to_string())
+        .status()
+        .expect("run --healthcheck against closed port");
+    assert!(!fail.success(), "expected --healthcheck to fail");
+}
+
+#[test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 fn the_server_starts_answers_and_ends_by_itself_when_asked_to_stop() {
     let (mut server, port, health) = start();

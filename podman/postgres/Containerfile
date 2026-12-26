@@ -1,0 +1,33 @@
+# Independent PostgreSQL 19 OCI image built directly from Debian trixie + signed
+# PostgreSQL Global Development Group (PGDG) packages (apt.postgresql.org).
+# Workable zero-Docker alternative to mirroring docker-library/postgres.
+#
+#   podman build --format oci -f podman/postgres/Containerfile -t localhost/pas-postgres:19 podman/postgres
+
+# debian:13-trixie-slim
+FROM public.ecr.aws/debian/debian:trixie-slim@sha256:3910dcf0fed8eee3ac04696372a367e9ec6c8e4195e4bb6311fd7e85a6811496
+
+ARG PG_MAJOR=19
+ENV PGDATA=/var/lib/postgresql/data \
+    PATH="/usr/lib/postgresql/${PG_MAJOR}/bin:${PATH}" \
+    LANG=C.UTF-8
+
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates curl gnupg; \
+    install -d -m 0755 /etc/apt/keyrings; \
+    curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /etc/apt/keyrings/postgresql.gpg; \
+    echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" \
+      > /etc/apt/sources.list.d/pgdg.list; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends "postgresql-${PG_MAJOR}" "postgresql-client-${PG_MAJOR}"; \
+    rm -rf /var/lib/apt/lists/*; \
+    install -d -o postgres -g postgres -m 0700 /var/lib/postgresql /var/lib/postgresql/data /run/postgresql
+
+COPY entrypoint.sh /usr/local/bin/pas-pg-entrypoint
+RUN chmod 0755 /usr/local/bin/pas-pg-entrypoint
+
+USER postgres
+VOLUME ["/var/lib/postgresql/data"]
+EXPOSE 5432
+ENTRYPOINT ["/usr/local/bin/pas-pg-entrypoint"]

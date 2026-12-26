@@ -1,0 +1,321 @@
+#!/usr/bin/env python3
+"""Package, generate SLSA v1.0 provenance, sign with independent Ed25519 SSH keys,
+verify offline against a separately trusted allowed_signers file, and publish/restore
+portable OCI archives to any replaceable OCI registry.
+
+Subcommands:
+  package --image REF --out-dir DIR --name NAME --version VER --key PRIVKEY --principal EMAIL [--revision SHA] [--source URL]
+  verify  --bundle-dir DIR --allowed-signers FILE --principal EMAIL
+  publish --bundle-dir DIR --allowed-signers FILE --principal EMAIL --target REGISTRY/REPO:TAG
+  --self-test
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+SIGN_NAMESPACE = "pas-container-release"
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def extract_manifest_digest(oci_tar: Path) -> str:
+    with tarfile.open(oci_tar, "r") as tf:
+        idx_member = tf.extractfile("index.json")
+        if idx_member is None:
+            raise ValueError("OCI archive is missing index.json")
+        index = json.loads(idx_member.read().decode("utf-8"))
+        manifests = index.get("manifests") or []
+        if not manifests:
+            raise ValueError("OCI archive index.json has no manifests")
+        digest = manifests[0].get("digest", "")
+        if not digest.startswith("sha256:"):
+            raise ValueError(f"unexpected manifest digest: {digest!r}")
+        return digest
+
+
+def extract_embedded_sbom(oci_tar: Path, dest: Path) -> bool:
+    with tempfile.TemporaryDirectory() as tmp:
+        with tarfile.open(oci_tar, "r") as tf:
+            tf.extractall(tmp)
+        blobs = Path(tmp) / "blobs" / "sha256"
+        if not blobs.is_dir():
+            return False
+        for blob in sorted(blobs.iterdir()):
+            if not blob.is_file():
+                continue
+            try:
+                with tarfile.open(blob, "r:*") as layer:
+                    for member in layer.getmembers():
+                        if "usr/share/sbom/" in member.name and member.name.endswith(".cdx.json"):
+                            src = layer.extractfile(member)
+                            if src is not None:
+                                dest.write_bytes(src.read())
+                                return True
+            except tarfile.TarError:
+                continue
+    return False
+
+
+def sign_file(path: Path, key_path: Path, principal: str) -> None:
+    sig_path = path.with_name(path.name + ".sig")
+    if sig_path.exists():
+        sig_path.unlink()
+    subprocess.run(
+        ["ssh-keygen", "-Y", "sign", "-f", str(key_path), "-n", SIGN_NAMESPACE, str(path)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+
+def verify_file(path: Path, allowed_signers: Path, principal: str) -> None:
+    sig_path = path.with_name(path.name + ".sig")
+    if not sig_path.exists():
+        raise ValueError(f"missing signature: {sig_path}")
+    data = path.read_bytes()
+    res = subprocess.run(
+        [
+            "ssh-keygen",
+            "-Y",
+            "verify",
+            "-f",
+            str(allowed_signers),
+            "-I",
+            principal,
+            "-n",
+            SIGN_NAMESPACE,
+            "-s",
+            str(sig_path),
+        ],
+        input=data,
+        capture_output=True,
+    )
+    if res.returncode != 0:
+        raise ValueError(f"signature verification failed for {path.name}: {res.stderr.decode(errors='replace').strip()}")
+
+
+def build_provenance(name: str, version: str, manifest_digest: str, archive_sha256: str, revision: str, source: str, deps_sha256: str) -> dict:
+    hex_digest = manifest_digest.split(":", 1)[1]
+    return {
+        "_type": "https://in-toto.io/Statement/v1",
+        "subject": [
+            {
+                "name": name,
+                "digest": {"sha256": hex_digest},
+            },
+            {
+                "name": f"{name}-{version}.oci.tar",
+                "digest": {"sha256": archive_sha256},
+            },
+        ],
+        "predicateType": "https://slsa.dev/provenance/v1",
+        "predicate": {
+            "buildDefinition": {
+                "buildType": "https://patient-administration-system.invalid/podman-oci/v1",
+                "externalParameters": {
+                    "version": version,
+                    "revision": revision,
+                    "source": source,
+                },
+                "internalParameters": {
+                    "dependencies_json_sha256": deps_sha256,
+                },
+            },
+            "runDetails": {
+                "builder": {
+                    "id": "rootless-podman-containerfile",
+                },
+                "metadata": {
+                    "finishedOn": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                },
+            },
+        },
+    }
+
+
+def cmd_package(args: argparse.Namespace) -> None:
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    oci_tar = out_dir / f"{args.name}-{args.version}.oci.tar"
+    sbom_file = out_dir / f"{args.name}-{args.version}.cdx.json"
+    digest_file = out_dir / f"{args.name}-{args.version}.digest.txt"
+    prov_file = out_dir / f"{args.name}-{args.version}.intoto.jsonl"
+
+    subprocess.run(["podman", "save", "--format", "oci-archive", "-o", str(oci_tar), args.image], check=True)
+    manifest_digest = extract_manifest_digest(oci_tar)
+    archive_sha256 = sha256_file(oci_tar)
+    digest_file.write_text(f"{manifest_digest}\n{archive_sha256}  {oci_tar.name}\n", encoding="utf-8")
+
+    if not extract_embedded_sbom(oci_tar, sbom_file):
+        raise ValueError(f"image {args.image} contains no embedded /usr/share/sbom/*.cdx.json")
+
+    deps_path = Path(args.deps_file)
+    deps_sha = sha256_file(deps_path) if deps_path.exists() else "missing"
+    prov = build_provenance(args.name, args.version, manifest_digest, archive_sha256, args.revision, args.source, deps_sha)
+    prov_file.write_text(json.dumps(prov, indent=2) + "\n", encoding="utf-8")
+
+    key_path = Path(args.key)
+    for f in (digest_file, sbom_file, prov_file):
+        sign_file(f, key_path, args.principal)
+    print(f"ok: packaged and signed {args.name} {args.version} ({manifest_digest}) in {out_dir}")
+
+
+def cmd_verify(args: argparse.Namespace) -> dict:
+    bundle = Path(args.bundle_dir)
+    allowed = Path(args.allowed_signers)
+    digest_files = sorted(bundle.glob("*.digest.txt"))
+    if len(digest_files) != 1:
+        raise ValueError(f"expected exactly 1 *.digest.txt in {bundle}, found {len(digest_files)}")
+    digest_file = digest_files[0]
+    prefix = digest_file.name.removesuffix(".digest.txt")
+    oci_tar = bundle / f"{prefix}.oci.tar"
+    sbom_file = bundle / f"{prefix}.cdx.json"
+    prov_file = bundle / f"{prefix}.intoto.jsonl"
+
+    for f in (digest_file, sbom_file, prov_file):
+        if not f.exists():
+            raise ValueError(f"missing bundle file: {f}")
+        verify_file(f, allowed, args.principal)
+
+    lines = digest_file.read_text(encoding="utf-8").splitlines()
+    signed_manifest_digest = lines[0].strip()
+    signed_archive_sha = lines[1].split()[0].strip()
+    actual_manifest_digest = extract_manifest_digest(oci_tar)
+    actual_archive_sha = sha256_file(oci_tar)
+    if signed_manifest_digest != actual_manifest_digest:
+        raise ValueError(f"manifest digest mismatch: signed={signed_manifest_digest} actual={actual_manifest_digest}")
+    if signed_archive_sha != actual_archive_sha:
+        raise ValueError(f"archive sha256 mismatch: signed={signed_archive_sha} actual={actual_archive_sha}")
+
+    prov = json.loads(prov_file.read_text(encoding="utf-8"))
+    subjects = {s["name"]: s["digest"]["sha256"] for s in prov.get("subject", [])}
+    hex_digest = actual_manifest_digest.split(":", 1)[1]
+    if hex_digest not in subjects.values():
+        raise ValueError("provenance subject does not match OCI manifest digest")
+    if actual_archive_sha not in subjects.values():
+        raise ValueError("provenance subject does not match OCI archive SHA-256")
+    json.loads(sbom_file.read_text(encoding="utf-8"))
+    print(f"ok: verified {oci_tar.name} ({actual_manifest_digest}) signed by {args.principal}")
+    return {"oci_tar": str(oci_tar), "manifest_digest": actual_manifest_digest, "archive_sha256": actual_archive_sha}
+
+
+def cmd_publish(args: argparse.Namespace) -> None:
+    info = cmd_verify(args)
+    loaded = subprocess.run(["podman", "load", "-i", info["oci_tar"]], check=True, capture_output=True, text=True)
+    # Extract loaded image reference/id from podman load output.
+    ref = ""
+    for line in loaded.stdout.splitlines():
+        if "Loaded image:" in line:
+            ref = line.split("Loaded image:", 1)[1].strip()
+        elif "Loaded image(" in line:
+            ref = line.split(":", 1)[1].strip()
+    if not ref:
+        raise ValueError(f"could not determine loaded image id from podman load output: {loaded.stdout!r}")
+    subprocess.run(["podman", "tag", ref, args.target], check=True)
+    push_cmd = ["podman", "push", "--format", "oci"]
+    if args.tls_verify == "false":
+        push_cmd.append("--tls-verify=false")
+    push_cmd.append(args.target)
+    subprocess.run(push_cmd, check=True)
+    print(f"ok: published verified image to {args.target}")
+
+
+def self_test() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        bundle = d / "bundle"
+        bundle.mkdir()
+        key = d / "signer"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+        pub = (d / "signer.pub").read_text(encoding="utf-8").strip()
+        allowed = d / "allowed_signers"
+        principal = "release@pas.example"
+        allowed.write_text(f"{principal} {pub}\n", encoding="utf-8")
+
+        oci_tar = bundle / "demo-1.0.0.oci.tar"
+        manifest_digest = "sha256:" + "a" * 64
+        with tarfile.open(oci_tar, "w") as tf:
+            idx = json.dumps({"schemaVersion": 2, "manifests": [{"digest": manifest_digest}]}).encode("utf-8")
+            import io
+            ti = tarfile.TarInfo("index.json")
+            ti.size = len(idx)
+            tf.addfile(ti, io.BytesIO(idx))
+        archive_sha = sha256_file(oci_tar)
+        digest_file = bundle / "demo-1.0.0.digest.txt"
+        sbom_file = bundle / "demo-1.0.0.cdx.json"
+        prov_file = bundle / "demo-1.0.0.intoto.jsonl"
+        digest_file.write_text(f"{manifest_digest}\n{archive_sha}  {oci_tar.name}\n", encoding="utf-8")
+        sbom_file.write_text(json.dumps({"bomFormat": "CycloneDX", "components": []}), encoding="utf-8")
+        prov_file.write_text(json.dumps(build_provenance("demo", "1.0.0", manifest_digest, archive_sha, "abc", "src", "def")), encoding="utf-8")
+        for f in (digest_file, sbom_file, prov_file):
+            sign_file(f, key, principal)
+
+        ns = argparse.Namespace(bundle_dir=str(bundle), allowed_signers=str(allowed), principal=principal)
+        cmd_verify(ns)
+
+        # Tamper must fail verification.
+        prov_file.write_text(prov_file.read_text(encoding="utf-8") + " ", encoding="utf-8")
+        try:
+            cmd_verify(ns)
+        except ValueError:
+            print("container-release self-test passed")
+            return
+        raise AssertionError("tampered provenance unexpectedly passed verification")
+
+
+def main() -> int:
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
+        return 0
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("package")
+    p.add_argument("--image", required=True)
+    p.add_argument("--out-dir", required=True)
+    p.add_argument("--name", required=True)
+    p.add_argument("--version", required=True)
+    p.add_argument("--key", required=True)
+    p.add_argument("--principal", required=True)
+    p.add_argument("--revision", default="unknown")
+    p.add_argument("--source", default="unknown")
+    p.add_argument("--deps-file", default="podman/dependencies.json")
+
+    v = sub.add_parser("verify")
+    v.add_argument("--bundle-dir", required=True)
+    v.add_argument("--allowed-signers", required=True)
+    v.add_argument("--principal", required=True)
+
+    pub = sub.add_parser("publish")
+    pub.add_argument("--bundle-dir", required=True)
+    pub.add_argument("--allowed-signers", required=True)
+    pub.add_argument("--principal", required=True)
+    pub.add_argument("--target", required=True)
+    pub.add_argument("--tls-verify", default="true", choices=("true", "false"))
+
+    args = parser.parse_args()
+    if args.cmd == "package":
+        cmd_package(args)
+    elif args.cmd == "verify":
+        cmd_verify(args)
+    elif args.cmd == "publish":
+        cmd_publish(args)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

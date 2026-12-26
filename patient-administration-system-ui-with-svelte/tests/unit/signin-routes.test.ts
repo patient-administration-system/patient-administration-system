@@ -6,6 +6,7 @@ vi.mock("$app/env/private", () => ({
   OIDC_ISSUER: "https://provider.test",
   OIDC_CLIENT_ID: "pas",
   OIDC_CLIENT_SECRET: "",
+  OIDC_CLIENT_SECRET_FILE: "",
   OIDC_REDIRECT_URI: "",
   OIDC_SCOPES: "",
   OIDC_TENANT_ID: "",

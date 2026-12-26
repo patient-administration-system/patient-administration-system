@@ -151,9 +151,46 @@ fn var(name: &str) -> Option<&'static Var> {
     VARS.iter().find(|v| v.name == name)
 }
 
+/// The environment variables that carry secrets and may be supplied through a mounted `<NAME>_FILE` path
+/// instead of a plain environment value (NFR-14, NFR-52).
+pub const SECRETS: &[&str] = &[
+    "DATABASE_URL",
+    "API_TOKEN",
+    "PAS_WEBHOOK_SECRET",
+    "PAS_CARRIER_SECRETS",
+    "PAS_CURSOR_KEY",
+    "PAS_EXPORT_KEY",
+    "PERSON_SERVICE_TOKEN",
+    "WORKER_SERVICE_TOKEN",
+    "PERSON_SERVICE_WEBHOOK_SECRET",
+    "WORKER_SERVICE_WEBHOOK_SECRET",
+];
+
 /// The value as set, or `None` when unset, blank or not valid text.
 pub fn text(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.trim().is_empty())
+}
+
+/// Read a secret from `<NAME>_FILE` when set and non-blank, otherwise from `<NAME>`.
+/// If `<NAME>_FILE` is set to an unreadable or empty file, returns an error naming `<NAME>_FILE` without
+/// echoing the file's contents (RCA-IN-2, NFR-14).
+pub fn secret(name: &str) -> Result<Option<String>, crate::error::Error> {
+    let file_var = format!("{name}_FILE");
+    match text(&file_var) {
+        Some(path) => {
+            let raw = std::fs::read_to_string(&path).map_err(|_| {
+                crate::error::Error::config(format!("{file_var} could not be read"))
+            })?;
+            let value = raw.trim().to_string();
+            if value.is_empty() {
+                return Err(crate::error::Error::config(format!(
+                    "{file_var} points to an empty file"
+                )));
+            }
+            Ok(Some(value))
+        }
+        None => Ok(text(name)),
+    }
 }
 
 /// `true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off`, in any case.
@@ -375,6 +412,54 @@ pub(crate) mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn secret_prefers_file_falls_back_to_env_and_refuses_unreadable_or_empty_files() {
+        let dir =
+            std::env::temp_dir().join(format!("pas-secret-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("token");
+        let empty = dir.join("empty");
+        let missing = dir.join("missing");
+        std::fs::write(&file, "file-secret-value\r\n").unwrap();
+        std::fs::write(&empty, "  \n\t").unwrap();
+
+        with_var("PAS_TEST_SECRET", Some("env-value"), || {
+            let file_var = "PAS_TEST_SECRET_FILE";
+            let old = std::env::var(file_var).ok();
+            // SAFETY: serialized by with_var's mutex and restored before returning.
+            unsafe { std::env::remove_var(file_var) };
+            assert_eq!(
+                secret("PAS_TEST_SECRET").unwrap().as_deref(),
+                Some("env-value")
+            );
+            unsafe { std::env::set_var(file_var, "   ") };
+            assert_eq!(
+                secret("PAS_TEST_SECRET").unwrap().as_deref(),
+                Some("env-value")
+            );
+            unsafe { std::env::set_var(file_var, &file) };
+            assert_eq!(
+                secret("PAS_TEST_SECRET").unwrap().as_deref(),
+                Some("file-secret-value")
+            );
+            unsafe { std::env::set_var(file_var, &empty) };
+            let err = secret("PAS_TEST_SECRET").unwrap_err().to_string();
+            assert!(err.contains("PAS_TEST_SECRET_FILE"), "{err}");
+            assert!(err.contains("empty"), "{err}");
+            unsafe { std::env::set_var(file_var, &missing) };
+            let err = secret("PAS_TEST_SECRET").unwrap_err().to_string();
+            assert!(err.contains("PAS_TEST_SECRET_FILE"), "{err}");
+            assert!(!err.contains("env-value"), "{err}");
+            unsafe {
+                match old {
+                    Some(v) => std::env::set_var(file_var, v),
+                    None => std::env::remove_var(file_var),
+                }
+            }
+        });
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

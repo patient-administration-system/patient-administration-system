@@ -119,86 +119,100 @@ jobs:
         run: python3 scripts/release-gate.py --sha "$SHA" --repo "$REPO" --wait 3600
 
   # The images wait for the gate and for the SBOMs, so a failure in either leaves the registry untouched.
+  # Builds pure OCI archives with rootless Podman, scans OS + static app packages (Trivy via ghcr.io),
+  # generates SLSA v1.0 provenance, signs with independent Ed25519 keys, verifies signatures before push,
+  # and publishes portable .oci.tar archives + verification material to the release.
   images:
-    name: Container images
+    name: Container images (Podman OCI)
     needs: [verify, deny, sbom, gate]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
       contents: read
       packages: write
-      id-token: write
-      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - if: github.event_name == 'push'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - id: server
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: patient-administration-system-with-rust/Containerfile
-          push: ${{ github.event_name == 'push' }}
-          load: ${{ github.event_name != 'push' }}
-          provenance: ${{ github.event_name == 'push' && 'mode=max' || 'false' }}
-          sbom: ${{ github.event_name == 'push' }}
-          tags: ghcr.io/${{ github.repository }}/server:v${{ needs.verify.outputs.version }}
-          build-args: |
-            VERSION=${{ needs.verify.outputs.version }}
-            REVISION=${{ github.sha }}
-            SOURCE=${{ github.server_url }}/${{ github.repository }}
-      - if: github.event_name == 'push'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ghcr.io/${{ github.repository }}/server
-          subject-digest: ${{ steps.server.outputs.digest }}
-          push-to-registry: true
-      - name: The server image carries the verified version
+      - name: Build, scan, sign, verify, and optionally publish OCI images
         env:
-          IMAGE: ghcr.io/${{ github.repository }}/server:v${{ needs.verify.outputs.version }}
           VERSION: ${{ needs.verify.outputs.version }}
+          REVISION: ${{ github.sha }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
           EVENT: ${{ github.event_name }}
+          REGISTRY: ${{ vars.PAS_OCI_REGISTRY || format('ghcr.io/{0}', github.repository) }}
+          ACTOR: ${{ github.actor }}
+          REG_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNING_KEY: ${{ secrets.PAS_RELEASE_SIGNING_KEY }}
+          SIGNER_PRINCIPAL: ${{ vars.PAS_RELEASE_SIGNER_PRINCIPAL || 'release@patient-administration-system.invalid' }}
         run: |
-          # A real release pulls what it pushed; a dry run built it locally.
-          if [ "$EVENT" = push ]; then docker pull "$IMAGE" >/dev/null; fi
-          got="$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$IMAGE")"
-          [ "$got" = "$VERSION" ] || { echo "image label $got != $VERSION" >&2; exit 1; }
-      - id: ui
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+          set -euo pipefail
+          out_dir="release-oci"
+          mkdir -p "$out_dir"
+          podman build --format oci \
+            -f patient-administration-system-with-rust/Containerfile \
+            --build-arg "VERSION=$VERSION" \
+            --build-arg "REVISION=$REVISION" \
+            --build-arg "SOURCE=$SOURCE" \
+            -t "localhost/pas-server:v$VERSION" .
+          podman build --format oci \
+            -f patient-administration-system-ui-with-svelte/Containerfile \
+            --build-arg "VERSION=$VERSION" \
+            --build-arg "REVISION=$REVISION" \
+            --build-arg "SOURCE=$SOURCE" \
+            -t "localhost/pas-ui:v$VERSION" patient-administration-system-ui-with-svelte
+
+          scripts/scan-container.sh "localhost/pas-server:v$VERSION" --min-os-pkgs 1 --min-app-pkgs 400
+          scripts/scan-container.sh "localhost/pas-ui:v$VERSION" --min-os-pkgs 1 --min-app-pkgs 5
+
+          key_dir="$(mktemp -d)"
+          trap 'rm -rf "$key_dir"' EXIT
+          if [ -n "${SIGNING_KEY:-}" ]; then
+            printf '%s\n' "$SIGNING_KEY" > "$key_dir/release_key"
+            chmod 0600 "$key_dir/release_key"
+            ssh-keygen -y -f "$key_dir/release_key" > "$key_dir/release_key.pub"
+          else
+            ssh-keygen -q -t ed25519 -N "" -f "$key_dir/release_key"
+            if [ "$EVENT" = "push" ]; then
+              echo "::warning::PAS_RELEASE_SIGNING_KEY secret is unset; using an ephemeral Ed25519 key for this release (allowed_signers is attached to the release)." >&2
+              echo "WARNING: \`PAS_RELEASE_SIGNING_KEY\` secret is unset; this release was signed with an ephemeral Ed25519 key whose public key is published in \`allowed_signers\`." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          printf '%s %s\n' "$SIGNER_PRINCIPAL" "$(cat "$key_dir/release_key.pub")" > "$out_dir/allowed_signers"
+
+          for pair in "pas-server:server" "pas-ui:ui"; do
+            name="${pair%%:*}"
+            repo="${pair##*:}"
+            bundle="$out_dir/$name"
+            python3 scripts/container-release.py package \
+              --image "localhost/$name:v$VERSION" \
+              --out-dir "$bundle" \
+              --name "$name" \
+              --version "$VERSION" \
+              --key "$key_dir/release_key" \
+              --principal "$SIGNER_PRINCIPAL" \
+              --revision "$REVISION" \
+              --source "$SOURCE"
+            python3 scripts/container-release.py verify \
+              --bundle-dir "$bundle" \
+              --allowed-signers "$out_dir/allowed_signers" \
+              --principal "$SIGNER_PRINCIPAL"
+            got="$(podman inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "localhost/$name:v$VERSION")"
+            [ "$got" = "$VERSION" ] || { echo "image label $got != $VERSION" >&2; exit 1; }
+            if [ "$EVENT" = "push" ]; then
+              reg_host="${REGISTRY%%/*}"
+              printf '%s' "$REG_TOKEN" | podman login "$reg_host" -u "$ACTOR" --password-stdin
+              python3 scripts/container-release.py publish \
+                --bundle-dir "$bundle" \
+                --allowed-signers "$out_dir/allowed_signers" \
+                --principal "$SIGNER_PRINCIPAL" \
+                --target "$REGISTRY/$repo:v$VERSION"
+            fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          context: patient-administration-system-ui-with-svelte
-          file: patient-administration-system-ui-with-svelte/Containerfile
-          push: ${{ github.event_name == 'push' }}
-          load: ${{ github.event_name != 'push' }}
-          provenance: ${{ github.event_name == 'push' && 'mode=max' || 'false' }}
-          sbom: ${{ github.event_name == 'push' }}
-          tags: ghcr.io/${{ github.repository }}/ui:v${{ needs.verify.outputs.version }}
-          build-args: |
-            VERSION=${{ needs.verify.outputs.version }}
-            REVISION=${{ github.sha }}
-            SOURCE=${{ github.server_url }}/${{ github.repository }}
-      - if: github.event_name == 'push'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ghcr.io/${{ github.repository }}/ui
-          subject-digest: ${{ steps.ui.outputs.digest }}
-          push-to-registry: true
-      - name: The UI image carries the verified version
-        env:
-          IMAGE: ghcr.io/${{ github.repository }}/ui:v${{ needs.verify.outputs.version }}
-          VERSION: ${{ needs.verify.outputs.version }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT" = push ]; then docker pull "$IMAGE" >/dev/null; fi
-          got="$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$IMAGE")"
-          [ "$got" = "$VERSION" ] || { echo "image label $got != $VERSION" >&2; exit 1; }
+          name: oci-release
+          path: release-oci
 
   release:
     name: GitHub release
@@ -212,8 +226,13 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: release-notes }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: sboms }
+        with: { name: sboms, path: sboms }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: oci-release, path: release-oci }
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           body_path: release-notes.md
-          files: "**/*.cdx.json"
+          files: |
+            sboms/**/*.cdx.json
+            release-oci/allowed_signers
+            release-oci/*/*.*

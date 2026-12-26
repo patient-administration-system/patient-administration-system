@@ -1,49 +1,154 @@
+# Multi-stage OCI production build for the PAS server (spec/containerization-with-podman/index.md, NFR-52).
 #
-# Multi-stage production build for the PAS server.
+# Build from the workspace root so the root Cargo.lock is used with --locked (QUAL-3):
+#   podman build --format oci -f patient-administration-system-with-rust/Containerfile -t pas-server .
 #
-# Stage 1 (builder): compiles the `patient-administration-system`, `pas-token-issuer` and `pas-migrate` binaries
-# in release mode. The build context is the WORKSPACE ROOT, so the image is built from the root `Cargo.lock`
-# (the one CI tests) with `--locked`, and from the toolchain pinned in `rust-toolchain.toml` (QUAL-3):
+# Offline rebuild using cached inputs only:
+#   podman build --format oci --no-cache --pull=never --network=none --build-arg OFFLINE=1 \
+#     -f patient-administration-system-with-rust/Containerfile -t pas-server .
 #
-#   podman build --format docker -f patient-administration-system-with-rust/Containerfile -t pas-server .
-#
-# Every workspace member's sources are copied because Cargo loads the whole workspace; only the server
-# is built. The registry and `target/` are cache mounts, so a rebuild reuses compiled dependencies.
-#
-# Stage 2 (runtime): minimal Debian image carrying only the binaries, TLS roots,
-# libssl, and curl (for the HTTP healthcheck). Runs as a non-root user.
+# Stage 1 (builder): pinned Debian trixie-slim + SHA-256-verified Rust 1.100.1 + musl stdlib.
+#   Compiles fully static musl binaries (verified with readelf -l) and builds a CycloneDX SBOM offline.
+# Stage 2 (runtime): FROM scratch with only static binaries, CA bundle, explicit UID/GID 10001:10001,
+#   minimal dpkg status metadata, and embedded SBOM. No shell, compiler, package manager, or curl.
 
-FROM docker.io/library/rust:1-slim AS builder
-WORKDIR /app
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        pkg-config \
-        libssl-dev \
+# debian:13-trixie-slim (override with a podman/base/build-base.sh image via BASE_IMAGE)
+ARG BASE_IMAGE=public.ecr.aws/debian/debian:trixie-slim@sha256:3910dcf0fed8eee3ac04696372a367e9ec6c8e4195e4bb6311fd7e85a6811496
+
+FROM ${BASE_IMAGE} AS builder
+ARG OFFLINE=0
+ARG RUST_VERSION=1.100.1
+ARG RUST_GNU_SHA256_X86_64=cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea
+ARG RUST_MUSL_SHA256_X86_64=077a34ee391534782ff4b33e7d47f9517f694b92ae7c60e2a8526cce043da8ad
+ARG RUST_GNU_SHA256_AARCH64=480fe52727ce7372f0b2597c24e462bb3f25d1dc534a05c3e003cf7254e69153
+ARG RUST_MUSL_SHA256_AARCH64=af15016b12ee0e63c54c6142c4dd141a6cdbd98cba2ccecbc1e1ab22eadc7353
+
+# Keep downloaded .deb archives inside the cache mount so OFFLINE=1 works without network access.
+RUN --mount=type=cache,id=pas-apt-cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=pas-apt-lists,target=/var/lib/apt/lists,sharing=locked \
+    set -eux; \
+    rm -f /etc/apt/apt.conf.d/docker-clean; \
+    printf 'Binary::apt::APT::Keep-Downloaded-Packages "true";\n' > /etc/apt/apt.conf.d/99keep-cache; \
+    if [ "${OFFLINE}" != "1" ]; then apt-get update; fi; \
+    no_update=""; \
+    if [ "${OFFLINE}" = "1" ]; then no_update="--no-download"; fi; \
+    apt-get install -y --no-install-recommends ${no_update} \
         ca-certificates \
         curl \
-    && rm -rf /var/lib/apt/lists/*
+        xz-utils \
+        gcc \
+        libc6-dev \
+        make \
+        cmake \
+        musl-tools \
+        musl-dev \
+        linux-libc-dev \
+        binutils \
+        pkg-config \
+        python3
 
-# The workspace's release profile asks for fat LTO with one codegen unit, whose final link needs more memory
-# than a 12 GB build VM has (killed by SIGKILL). Thin LTO is the image default; a builder with room can pass
-# `--build-arg CARGO_PROFILE_RELEASE_LTO=fat --build-arg CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`.
+RUN --mount=type=cache,id=pas-downloads,target=/cache/downloads,sharing=locked \
+    set -eux; \
+    arch="$(uname -m)"; \
+    case "${arch}" in \
+      x86_64) \
+        gnu_sha="${RUST_GNU_SHA256_X86_64}"; \
+        musl_sha="${RUST_MUSL_SHA256_X86_64}"; \
+        ;; \
+      aarch64) \
+        gnu_sha="${RUST_GNU_SHA256_AARCH64}"; \
+        musl_sha="${RUST_MUSL_SHA256_AARCH64}"; \
+        ;; \
+      *) echo "unsupported architecture: ${arch}" >&2; exit 1 ;; \
+    esac; \
+    gnu_tar="rust-${RUST_VERSION}-${arch}-unknown-linux-gnu.tar.xz"; \
+    musl_tar="rust-std-${RUST_VERSION}-${arch}-unknown-linux-musl.tar.xz"; \
+    if [ ! -f "/cache/downloads/${gnu_tar}" ]; then \
+      [ "${OFFLINE}" != "1" ] || { echo "missing cached ${gnu_tar}" >&2; exit 1; }; \
+      curl -fsSL "https://static.rust-lang.org/dist/${gnu_tar}" -o "/cache/downloads/${gnu_tar}"; \
+    fi; \
+    if [ ! -f "/cache/downloads/${musl_tar}" ]; then \
+      [ "${OFFLINE}" != "1" ] || { echo "missing cached ${musl_tar}" >&2; exit 1; }; \
+      curl -fsSL "https://static.rust-lang.org/dist/${musl_tar}" -o "/cache/downloads/${musl_tar}"; \
+    fi; \
+    echo "${gnu_sha}  /cache/downloads/${gnu_tar}" | sha256sum -c -; \
+    echo "${musl_sha}  /cache/downloads/${musl_tar}" | sha256sum -c -; \
+    mkdir -p /tmp/rust-gnu /tmp/rust-musl; \
+    tar -xJf "/cache/downloads/${gnu_tar}" -C /tmp/rust-gnu --strip-components=1; \
+    tar -xJf "/cache/downloads/${musl_tar}" -C /tmp/rust-musl --strip-components=1; \
+    /tmp/rust-gnu/install.sh --prefix=/usr/local --disable-ldconfig --components="rustc,cargo,rust-std-${arch}-unknown-linux-gnu"; \
+    /tmp/rust-musl/install.sh --prefix=/usr/local --disable-ldconfig; \
+    rm -rf /tmp/rust-gnu /tmp/rust-musl; \
+    ln -snf /usr/include/linux "/usr/include/${arch}-linux-musl/linux"; \
+    ln -snf /usr/include/asm-generic "/usr/include/${arch}-linux-musl/asm-generic"; \
+    ln -snf "/usr/include/${arch}-linux-gnu/asm" "/usr/include/${arch}-linux-musl/asm"; \
+    printf '%s\n' "${arch}-unknown-linux-musl" > /etc/pas-musl-target
+
+WORKDIR /app
+ARG VERSION=unknown
 ARG CARGO_PROFILE_RELEASE_LTO=thin
 ARG CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 ENV CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO} \
-    CARGO_PROFILE_RELEASE_CODEGEN_UNITS=${CARGO_PROFILE_RELEASE_CODEGEN_UNITS}
+    CARGO_PROFILE_RELEASE_CODEGEN_UNITS=${CARGO_PROFILE_RELEASE_CODEGEN_UNITS} \
+    CARGO_HOME=/usr/local/cargo
 
 COPY rust-toolchain.toml Cargo.toml Cargo.lock ./
 COPY patient-administration-system-with-rust ./patient-administration-system-with-rust
 COPY patient-administration-system-frontend ./patient-administration-system-frontend
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/app/target \
-    cargo build --release --locked -p patient-administration-system -p patient-administration-system-migrations \
-        --bin patient-administration-system --bin pas-token-issuer --bin pas-migrate \
-    && mkdir -p /out \
-    && cp target/release/patient-administration-system target/release/pas-token-issuer target/release/pas-migrate /out/
+COPY scripts/cargo-lock-to-cdx.py ./scripts/cargo-lock-to-cdx.py
 
-FROM docker.io/library/debian:trixie-slim AS runtime
-# Provenance labels. The release workflow passes the version it verified against the tag, the server crate's
-# version and the changelog (scripts/release-notes.sh), and checks the built image carries it.
+RUN --mount=type=cache,id=pas-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=pas-cargo-target,target=/app/target,sharing=locked \
+    set -eux; \
+    target="$(cat /etc/pas-musl-target)"; \
+    arch="$(uname -m)"; \
+    offline_flag=""; \
+    if [ "${OFFLINE}" = "1" ]; then offline_flag="--offline"; fi; \
+    # Build fully static binaries against musl; verify no PT_INTERP dynamic loader remains.
+    export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc; \
+    export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc; \
+    export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C target-feature=+crt-static"; \
+    export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C target-feature=+crt-static"; \
+    export CC_x86_64_unknown_linux_musl=musl-gcc; \
+    export CC_aarch64_unknown_linux_musl=musl-gcc; \
+    export SWAGGER_UI_DOWNLOAD_URL="file:///missing-swagger-ui.zip"; \
+    cargo build --release --locked ${offline_flag} --target "${target}" \
+        -p patient-administration-system \
+        -p patient-administration-system-migrations \
+        --bin patient-administration-system \
+        --bin pas-token-issuer \
+        --bin pas-migrate; \
+    mkdir -p /runtime-rootfs/usr/local/bin \
+             /runtime-rootfs/etc/ssl/certs \
+             /runtime-rootfs/var/lib/dpkg/status.d \
+             /runtime-rootfs/usr/share/sbom \
+             /runtime-rootfs/tmp; \
+    chmod 1777 /runtime-rootfs/tmp; \
+    for pair in "patient-administration-system:pas" "pas-token-issuer:pas-token-issuer" "pas-migrate:pas-migrate"; do \
+      src="target/${target}/release/${pair%%:*}"; \
+      dst="/runtime-rootfs/usr/local/bin/${pair##*:}"; \
+      cp "${src}" "${dst}"; \
+      strip "${dst}"; \
+      if readelf -l "${dst}" | grep -q INTERP; then \
+        echo "ERROR: ${dst} is dynamically linked (PT_INTERP present)" >&2; \
+        exit 1; \
+      fi; \
+    done; \
+    cp /etc/ssl/certs/ca-certificates.crt /runtime-rootfs/etc/ssl/certs/ca-certificates.crt; \
+    cp /etc/os-release /runtime-rootfs/etc/os-release; \
+    cp /etc/debian_version /runtime-rootfs/etc/debian_version; \
+    printf 'pas:x:10001:10001:PAS:/nonexistent:/sbin/nologin\n' > /runtime-rootfs/etc/passwd; \
+    printf 'pas:x:10001:\n' > /runtime-rootfs/etc/group; \
+    : > /runtime-rootfs/var/lib/dpkg/status; \
+    for pkg in base-files ca-certificates musl; do \
+      dpkg-query -s "${pkg}" > "/runtime-rootfs/var/lib/dpkg/status.d/${pkg}"; \
+      printf '\n' >> "/runtime-rootfs/var/lib/dpkg/status.d/${pkg}"; \
+      cat "/runtime-rootfs/var/lib/dpkg/status.d/${pkg}" >> /runtime-rootfs/var/lib/dpkg/status; \
+    done; \
+    python3 scripts/cargo-lock-to-cdx.py Cargo.lock /runtime-rootfs/usr/share/sbom/pas-server.cdx.json \
+      --name patient-administration-system --version "${VERSION}"
+
+FROM scratch AS runtime
 ARG VERSION=unknown
 ARG REVISION=unknown
 ARG SOURCE=unknown
@@ -52,23 +157,9 @@ LABEL org.opencontainers.image.title="patient-administration-system" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.source="${SOURCE}" \
       org.opencontainers.image.licenses="MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0 OR CECILL-B"
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        ca-certificates \
-        libssl3 \
-        curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd -m -u 10001 pas
-USER pas
-WORKDIR /app
-COPY --from=builder /out/patient-administration-system /usr/local/bin/pas
-# The token issuer ships in the same image so one image can run both roles (see operations/deployment.md).
-COPY --from=builder /out/pas-token-issuer /usr/local/bin/pas-token-issuer
-# The migrations of this very version: `--entrypoint pas-migrate <image> up` (FND-65).
-COPY --from=builder /out/pas-migrate /usr/local/bin/pas-migrate
+COPY --from=builder /runtime-rootfs/ /
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    RUST_LOG=info
+USER 10001:10001
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD curl -fsS http://localhost:8080/api/health || exit 1
-ENV RUST_LOG=info
 ENTRYPOINT ["/usr/local/bin/pas"]

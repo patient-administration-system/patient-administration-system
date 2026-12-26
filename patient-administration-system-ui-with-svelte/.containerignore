@@ -5,3 +5,10 @@ test-results
 playwright-report
 .env
 .env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.sig
+*.oci.tar

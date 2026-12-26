@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 engine="${CONTAINER_CMD:-podman}"
-image="${PG_IMAGE:-docker.io/library/postgres:19}"
+image="${PG_IMAGE:-public.ecr.aws/docker/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8}"
 name="pas-pqc-pg-$$"
 trap '"$engine" rm -f -v "$name" >/dev/null 2>&1 || true' EXIT
 

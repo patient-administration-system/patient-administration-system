@@ -32,3 +32,30 @@ test("asked to stop, the container's server finishes the request under way and e
   expect(await page).toBe("whole");
   expect(await ended).toEqual([0, null]);
 }, 15_000);
+
+test("--healthcheck exits 0 for healthy, 1 for 500 or unreachable", async () => {
+  const { createServer } = await import("node:http");
+  const server = createServer((req, res) => {
+    res.statusCode = req.url === "/bad" ? 500 : 200;
+    res.end("ok");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  const port = typeof address === "object" && address ? address.port : 0;
+  try {
+    const runProbe = async (args: string[], p: number) => {
+      const proc = spawn(process.execPath, ["container-server.mjs", "--healthcheck", ...args], {
+        env: { PATH: process.env.PATH, PORT: String(p) },
+      });
+      const [code] = await once(proc, "exit");
+      return code;
+    };
+    expect(await runProbe(["/signin"], port)).toBe(0);
+    expect(await runProbe(["/bad"], port)).toBe(1);
+    server.close();
+    await once(server, "close");
+    expect(await runProbe(["/signin"], port)).toBe(1);
+  } finally {
+    server.close();
+  }
+}, 15_000);

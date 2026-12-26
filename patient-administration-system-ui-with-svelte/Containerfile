@@ -1,26 +1,133 @@
-# Container build for the Patient Administration System UI (SvelteKit, adapter-node).
+# Multi-stage OCI build for the Patient Administration System UI (SvelteKit, adapter-node).
+# Conforms to spec/containerization-with-podman/index.md (NFR-52).
 #
-# BUILD CONTEXT IS THIS DIRECTORY:
+# Build context is this directory:
+#   podman build --format oci -f Containerfile -t pas-ui .
 #
-#   podman build --format docker -f Containerfile -t patient-administration-system-ui .
+# Offline rebuild using cached inputs only:
+#   podman build --format oci --no-cache --pull=never --network=none --build-arg OFFLINE=1 \
+#     -f Containerfile -t pas-ui .
 #
-# The server side of the UI is a back-end for the browser (sign-in, session cookie, a proxy to the PAS API),
-# so it needs PAS_API_URL, PAS_API_TOKEN, OIDC_ISSUER, OIDC_CLIENT_ID (and OIDC_CLIENT_SECRET for a confidential
-# client). Behind a TLS-terminating proxy, have it send X-Forwarded-Proto: https (container-server.mjs explains why).
-# The Node version equals `engines.node` in package.json.
+# Stage 1 (builder): pinned Debian trixie-slim + SHA-256-verified Node 26.15.1 + pnpm 12.10.1.
+#   Assembles /runtime-rootfs containing node, only the exact shared libraries/loader reported by ldd,
+#   CA roots, explicit UID/GID 10001:10001, dpkg status metadata, CycloneDX SBOM, and locked prod deps.
+# Stage 2 (runtime): FROM scratch — no shell, compiler, package manager, or curl.
 
-FROM docker.io/library/node:26-slim AS builder
-RUN npm install --global pnpm@12.10.1
+# debian:13-trixie-slim (override with a podman/base/build-base.sh image via BASE_IMAGE)
+ARG BASE_IMAGE=public.ecr.aws/debian/debian:trixie-slim@sha256:3910dcf0fed8eee3ac04696372a367e9ec6c8e4195e4bb6311fd7e85a6811496
+
+FROM ${BASE_IMAGE} AS builder
+ARG OFFLINE=0
+ARG NODE_VERSION=26.15.1
+ARG NODE_SHA256_X64=382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
+ARG NODE_SHA256_ARM64=47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420
+ARG PNPM_VERSION=12.10.1
+ARG PNPM_SHA256_X64=636abc81221a03b94f0c362bebbf0007dfce977226ad5290afed1fdaa5320aa4
+ARG PNPM_SHA256_ARM64=45026cc79a8c5d06c604a4a624198cf96fcad7d9ab960c9a92401a0c97c93388
+
+RUN --mount=type=cache,id=pas-ui-apt-cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=pas-ui-apt-lists,target=/var/lib/apt/lists,sharing=locked \
+    set -eux; \
+    rm -f /etc/apt/apt.conf.d/docker-clean; \
+    printf 'Binary::apt::APT::Keep-Downloaded-Packages "true";\n' > /etc/apt/apt.conf.d/99keep-cache; \
+    if [ "${OFFLINE}" != "1" ]; then apt-get update; fi; \
+    no_update=""; \
+    if [ "${OFFLINE}" = "1" ]; then no_update="--no-download"; fi; \
+    apt-get install -y --no-install-recommends ${no_update} \
+        ca-certificates \
+        curl \
+        xz-utils \
+        binutils \
+        libatomic1 \
+        libstdc++6
+
+RUN --mount=type=cache,id=pas-downloads,target=/cache/downloads,sharing=locked \
+    set -eux; \
+    arch="$(uname -m)"; \
+    case "${arch}" in \
+      x86_64) node_arch="x64"; node_sha="${NODE_SHA256_X64}"; pnpm_sha="${PNPM_SHA256_X64}" ;; \
+      aarch64) node_arch="arm64"; node_sha="${NODE_SHA256_ARM64}"; pnpm_sha="${PNPM_SHA256_ARM64}" ;; \
+      *) echo "unsupported architecture: ${arch}" >&2; exit 1 ;; \
+    esac; \
+    node_tar="node-v${NODE_VERSION}-linux-${node_arch}.tar.xz"; \
+    pnpm_tar="pnpm-exe-${PNPM_VERSION}-${node_arch}.tgz"; \
+    if [ ! -f "/cache/downloads/${node_tar}" ]; then \
+      [ "${OFFLINE}" != "1" ] || { echo "missing cached ${node_tar}" >&2; exit 1; }; \
+      curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/${node_tar}" -o "/cache/downloads/${node_tar}"; \
+    fi; \
+    if [ ! -f "/cache/downloads/${pnpm_tar}" ]; then \
+      [ "${OFFLINE}" != "1" ] || { echo "missing cached ${pnpm_tar}" >&2; exit 1; }; \
+      curl -fsSL "https://registry.npmjs.org/@pnpm/exe.linux-${node_arch}/-/exe.linux-${node_arch}-${PNPM_VERSION}.tgz" -o "/cache/downloads/${pnpm_tar}"; \
+    fi; \
+    echo "${node_sha}  /cache/downloads/${node_tar}" | sha256sum -c -; \
+    echo "${pnpm_sha}  /cache/downloads/${pnpm_tar}" | sha256sum -c -; \
+    tar -xJf "/cache/downloads/${node_tar}" -C /usr/local --strip-components=1; \
+    mkdir -p /opt/pnpm; \
+    tar -xzf "/cache/downloads/${pnpm_tar}" -C /opt/pnpm --strip-components=1; \
+    chmod 0755 /opt/pnpm/pnpm; \
+    ln -sf /opt/pnpm/pnpm /usr/local/bin/pnpm
+
 WORKDIR /ui
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
-RUN pnpm install --frozen-lockfile
-COPY . ./
-RUN pnpm run build \
- && pnpm install --frozen-lockfile --prod
+RUN --mount=type=cache,id=pas-pnpm-store,target=/pnpm-store,sharing=locked \
+    --mount=type=cache,id=pas-pnpm-cache,target=/root/.cache/pnpm,sharing=locked \
+    set -eux; \
+    offline_flag=""; \
+    if [ "${OFFLINE}" = "1" ]; then offline_flag="--offline"; fi; \
+    pnpm install --store-dir=/pnpm-store --frozen-lockfile ${offline_flag}
 
-FROM docker.io/library/node:26-slim
-# Provenance labels. The release workflow passes the version it verified against the tag and the changelog
-# (scripts/release-notes.sh), and checks the built image carries it.
+COPY . ./
+RUN --mount=type=cache,id=pas-pnpm-store,target=/pnpm-store,sharing=locked \
+    --mount=type=cache,id=pas-pnpm-cache,target=/root/.cache/pnpm,sharing=locked \
+    set -eux; \
+    offline_flag=""; \
+    if [ "${OFFLINE}" = "1" ]; then offline_flag="--offline"; fi; \
+    pnpm run build; \
+    pnpm sbom --sbom-format cyclonedx --lockfile-only --prod --out /tmp/pas-ui.cdx.json; \
+    pnpm install --store-dir=/pnpm-store --frozen-lockfile --prod ${offline_flag}
+
+# Assemble minimal FROM scratch rootfs with node and only its dynamic loader + shared libraries.
+RUN set -eux; \
+    rootfs=/runtime-rootfs; \
+    mkdir -p "${rootfs}/usr/local/bin" \
+             "${rootfs}/etc/ssl/certs" \
+             "${rootfs}/var/lib/dpkg/status.d" \
+             "${rootfs}/usr/share/sbom" \
+             "${rootfs}/app" \
+             "${rootfs}/tmp"; \
+    chmod 1777 "${rootfs}/tmp"; \
+    cp /usr/local/bin/node "${rootfs}/usr/local/bin/node"; \
+    strip "${rootfs}/usr/local/bin/node" || true; \
+    pkgs="base-files ca-certificates"; \
+    interp="$(readelf -l /usr/local/bin/node | sed -n 's/.*program interpreter: \([^]]*\).*/\1/p')"; \
+    for lib in $( (printf '%s\n' "${interp}"; ldd /usr/local/bin/node | awk '/=> \// {print $3} /^[[:space:]]*\// {print $1}') | grep '^/' | sort -u); do \
+      mkdir -p "${rootfs}$(dirname "${lib}")"; \
+      cp -L "${lib}" "${rootfs}${lib}"; \
+      real="$(readlink -f "${lib}")"; \
+      pkg="$(dpkg -S "${real}" 2>/dev/null | head -n1 | cut -d: -f1 || dpkg -S "${lib}" 2>/dev/null | head -n1 | cut -d: -f1 || true)"; \
+      if [ -n "${pkg}" ]; then pkgs="${pkgs} ${pkg}"; fi; \
+    done; \
+    mkdir -p "${rootfs}/var/lib/dpkg"; \
+    : > "${rootfs}/var/lib/dpkg/status"; \
+    for pkg in $(printf '%s\n' ${pkgs} | sort -u); do \
+      dpkg-query -s "${pkg}" > "${rootfs}/var/lib/dpkg/status.d/${pkg}"; \
+      printf '\n' >> "${rootfs}/var/lib/dpkg/status.d/${pkg}"; \
+      cat "${rootfs}/var/lib/dpkg/status.d/${pkg}" >> "${rootfs}/var/lib/dpkg/status"; \
+    done; \
+    cp /etc/ssl/certs/ca-certificates.crt "${rootfs}/etc/ssl/certs/ca-certificates.crt"; \
+    cp /etc/os-release "${rootfs}/etc/os-release"; \
+    cp /etc/debian_version "${rootfs}/etc/debian_version"; \
+    printf 'pasui:x:10001:10001:PAS UI:/app:/sbin/nologin\n' > "${rootfs}/etc/passwd"; \
+    printf 'pasui:x:10001:\n' > "${rootfs}/etc/group"; \
+    cp /tmp/pas-ui.cdx.json "${rootfs}/usr/share/sbom/pas-ui.cdx.json"; \
+    cp -r /ui/build "${rootfs}/app/build"; \
+    cp -r /ui/node_modules "${rootfs}/app/node_modules"; \
+    cp /ui/package.json "${rootfs}/app/package.json"; \
+    cp /ui/container-server.mjs "${rootfs}/app/container-server.mjs"; \
+    # Verify dynamic linkage inside the assembled scratch rootfs at build time.
+    chroot "${rootfs}" /usr/local/bin/node -e "process.exit(0)"
+
+FROM scratch AS runtime
 ARG VERSION=unknown
 ARG REVISION=unknown
 ARG SOURCE=unknown
@@ -29,14 +136,13 @@ LABEL org.opencontainers.image.title="patient-administration-system-ui" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.source="${SOURCE}" \
       org.opencontainers.image.licenses="MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0 OR CECILL-B"
-ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0 PROTOCOL_HEADER=x-forwarded-proto
+COPY --from=builder /runtime-rootfs/ /
 WORKDIR /app
-COPY --from=builder /ui/build ./build
-COPY --from=builder /ui/node_modules ./node_modules
-COPY --from=builder /ui/package.json ./package.json
-COPY container-server.mjs ./container-server.mjs
-USER node
+ENV NODE_ENV=production \
+    PORT=3000 \
+    HOST=0.0.0.0 \
+    PROTOCOL_HEADER=x-forwarded-proto \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+USER 10001:10001
 EXPOSE 3000
-HEALTHCHECK --interval=5s --timeout=3s --retries=20 --start-period=5s \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:3000/signin').then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"]
-CMD ["node", "container-server.mjs"]
+ENTRYPOINT ["/usr/local/bin/node", "/app/container-server.mjs"]

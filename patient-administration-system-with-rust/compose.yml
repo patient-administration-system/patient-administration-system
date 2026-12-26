@@ -13,7 +13,21 @@
 
 services:
   postgres:
-    image: docker.io/library/postgres:19
+    # postgres 19 (alternative: podman/postgres/Containerfile)
+    image: public.ecr.aws/docker/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - "ALL"
+    cap_add:
+      - "CHOWN"
+      - "DAC_OVERRIDE"
+      - "FOWNER"
+      - "SETGID"
+      - "SETUID"
+    pids_limit: 256
+    mem_limit: "1g"
+    cpus: "2.0"
     environment:
       POSTGRES_USER: pas
       POSTGRES_PASSWORD: pas_dev_password
@@ -32,6 +46,17 @@ services:
     build:
       context: ..
       dockerfile: patient-administration-system-with-rust/Containerfile
+    user: "10001:10001"
+    read_only: true
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - "ALL"
+    pids_limit: 64
+    mem_limit: "256m"
+    cpus: "1.0"
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,size=32m"
     entrypoint: ["/usr/local/bin/pas-migrate", "up"]
     environment:
       DATABASE_URL: postgres://pas:pas_dev_password@postgres:5432/pas
@@ -43,6 +68,17 @@ services:
     build:
       context: ..
       dockerfile: patient-administration-system-with-rust/Containerfile
+    user: "10001:10001"
+    read_only: true
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - "ALL"
+    pids_limit: 256
+    mem_limit: "512m"
+    cpus: "1.0"
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,size=64m"
     environment:
       DATABASE_URL: postgres://pas:pas_dev_password@postgres:5432/pas
       SERVER_HOST: 0.0.0.0

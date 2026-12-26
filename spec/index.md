@@ -32,6 +32,7 @@
 | 24 | [Post-quantum cryptography](post-quantum-cryptography/index.md): which rules and standards apply, how to find what is at risk, and an order of work (NFR-39, [inventory](../governance/cryptography-inventory.md)) |
 | 25 | [Test and local CI optimizations](tests/optimizations/index.md): local execution tiers, cache preservation, runner selection, Vitest `node` opt-in, and mirror hook deduplication (`TO-*`) |
 | 26 | [Figures](figures.md): each figure that reaches a person, a bill or another system: its unit, range, rounding, and what happens when it cannot be worked out (RCA-DECL-1) |
+| 27 | [Containerization with Podman](containerization-with-podman/index.md): rootless Podman, `Containerfile`, OCI images, minimal `FROM scratch` runtimes, least privilege, scanning, provenance, signing, and Docker-/Google-free independence checks (NFR-52) |
 | — | [Deviations from the standards](deviations.md): where the PAS knowingly differs from HL7 v2, FHIR or IHE, with a decision for the owner (HUB-10) |
 
 Cross-cutting chapters: [Locales](locales.md). Safety: [Hazards, who may remove one and on what evidence](hazard/index.md).

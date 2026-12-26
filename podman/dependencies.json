@@ -1,0 +1,228 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-26",
+  "owner": "maintainer (MAINTAINERS.md)",
+  "images": [
+    {
+      "id": "debian-trixie-slim",
+      "reference": "public.ecr.aws/debian/debian:trixie-slim@sha256:3910dcf0fed8eee3ac04696372a367e9ec6c8e4195e4bb6311fd7e85a6811496",
+      "registry": "public.ecr.aws",
+      "repository": "debian/debian",
+      "version": "13-trixie-slim",
+      "digest": "sha256:3910dcf0fed8eee3ac04696372a367e9ec6c8e4195e4bb6311fd7e85a6811496",
+      "architectures": ["linux/amd64", "linux/arm64"],
+      "uses": ["builder stage for pas-server", "builder stage for pas-ui", "Containerfile.test", "podman/postgres/Containerfile"],
+      "replacement": "Build a minimal Debian trixie rootfs from signed deb.debian.org packages with podman/base/build-base.sh (mmdebstrap + buildah) and pass BASE_IMAGE.",
+      "upstream_flags": []
+    },
+    {
+      "id": "postgres-19",
+      "reference": "public.ecr.aws/docker/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8",
+      "registry": "public.ecr.aws",
+      "repository": "docker/library/postgres",
+      "version": "19",
+      "digest": "sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8",
+      "architectures": ["linux/amd64", "linux/arm64"],
+      "uses": ["local compose", "CI database", "container tests", "restore drill", "TLS check"],
+      "replacement": "Build directly from Debian trixie + signed apt.postgresql.org PGDG postgresql-19 packages using podman/postgres/Containerfile (no Docker Hub or Docker Official Images rebuild required).",
+      "upstream_flags": [
+        "Mirrors docker-library/postgres on AWS Public ECR: pulls without contacting docker.io, but rebuilding the upstream mirror still follows Docker Official Images. Use podman/postgres/Containerfile for an independent build."
+      ]
+    },
+    {
+      "id": "keycloak",
+      "reference": "quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222",
+      "registry": "quay.io",
+      "repository": "keycloak/keycloak",
+      "version": "26.8.3",
+      "digest": "sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222",
+      "architectures": ["linux/amd64", "linux/arm64"],
+      "uses": ["development and E2E OIDC identity provider", "Keycloak restore drill"],
+      "replacement": "Any OpenID Connect 1.0 provider supporting Authorization Code + PKCE (e.g. Authentik, Dex, Zitadel, national eID broker) configured via OIDC_ISSUER, OIDC_CLIENT_ID, and OIDC_CLIENT_SECRET_FILE.",
+      "upstream_flags": []
+    },
+    {
+      "id": "valkey",
+      "reference": "ghcr.io/valkey-io/valkey:8-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1",
+      "registry": "ghcr.io",
+      "repository": "valkey-io/valkey",
+      "version": "8-alpine",
+      "digest": "sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1",
+      "architectures": ["linux/amd64", "linux/arm64"],
+      "uses": ["UI shared session store in local compose"],
+      "replacement": "Any RESP2-compatible key-value server (Valkey built from source, KeyDB, or single-replica memory session store via OIDC_SESSION_STORE=memory).",
+      "upstream_flags": []
+    },
+    {
+      "id": "prometheus",
+      "reference": "quay.io/prometheus/prometheus:v3.16.0@sha256:9332054523223e2ddc18d8101799d54a4a8d823b030c53216f063a6c117773cd",
+      "registry": "quay.io",
+      "repository": "prometheus/prometheus",
+      "version": "v3.16.0",
+      "digest": "sha256:9332054523223e2ddc18d8101799d54a4a8d823b030c53216f063a6c117773cd",
+      "architectures": ["linux/amd64", "linux/arm64"],
+      "uses": ["alert rule tests (promtool) in just alert-rules"],
+      "replacement": "Install promtool from signed Prometheus GitHub release tarballs or distribution packages.",
+      "upstream_flags": []
+    },
+    {
+      "id": "zot",
+      "reference": "ghcr.io/project-zot/zot:v2.1.24@sha256:d8e106547699efc16c0267d7ff29efd7b17d93ecfc8c3b4d76437c2a690d9030",
+      "registry": "ghcr.io",
+      "repository": "project-zot/zot",
+      "version": "v2.1.24",
+      "digest": "sha256:d8e106547699efc16c0267d7ff29efd7b17d93ecfc8c3b4d76437c2a690d9030",
+      "architectures": ["linux/amd64", "linux/arm64"],
+      "uses": ["self-hosted replaceable primary OCI registry (podman/zot)"],
+      "replacement": "Compile zot statically from Go source (CGO_ENABLED=0) into FROM scratch, or substitute Harbor/Distribution/Forgejo/GitLab container registry via PAS_OCI_REGISTRY.",
+      "upstream_flags": [
+        "Upstream single-arch manifest annotations reference gcr.io/distroless/base-nossl-debian13 as a base image hint; compile zot statically from source into FROM scratch to eliminate that upstream Google reference."
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "id": "rust-1.100.1-x86_64-gnu",
+      "version": "1.100.1",
+      "url": "https://static.rust-lang.org/dist/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz",
+      "sha256": "cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea",
+      "replacement": "Any Rust Foundation mirror or local download cache mounted at /cache/downloads."
+    },
+    {
+      "id": "rust-std-1.100.1-x86_64-musl",
+      "version": "1.100.1",
+      "url": "https://static.rust-lang.org/dist/rust-std-1.100.1-x86_64-unknown-linux-musl.tar.xz",
+      "sha256": "077a34ee391534782ff4b33e7d47f9517f694b92ae7c60e2a8526cce043da8ad",
+      "replacement": "Any Rust Foundation mirror or local download cache mounted at /cache/downloads."
+    },
+    {
+      "id": "rust-1.100.1-aarch64-gnu",
+      "version": "1.100.1",
+      "url": "https://static.rust-lang.org/dist/rust-1.100.1-aarch64-unknown-linux-gnu.tar.xz",
+      "sha256": "480fe52727ce7372f0b2597c24e462bb3f25d1dc534a05c3e003cf7254e69153",
+      "replacement": "Any Rust Foundation mirror or local download cache mounted at /cache/downloads."
+    },
+    {
+      "id": "rust-std-1.100.1-aarch64-musl",
+      "version": "1.100.1",
+      "url": "https://static.rust-lang.org/dist/rust-std-1.100.1-aarch64-unknown-linux-musl.tar.xz",
+      "sha256": "af15016b12ee0e63c54c6142c4dd141a6cdbd98cba2ccecbc1e1ab22eadc7353",
+      "replacement": "Any Rust Foundation mirror or local download cache mounted at /cache/downloads."
+    },
+    {
+      "id": "node-v26.15.1-linux-x64",
+      "version": "26.15.1",
+      "url": "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.xz",
+      "sha256": "382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae",
+      "replacement": "Any Node.js mirror or local download cache mounted at /cache/downloads."
+    },
+    {
+      "id": "node-v26.15.1-linux-arm64",
+      "version": "26.15.1",
+      "url": "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.xz",
+      "sha256": "47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420",
+      "replacement": "Any Node.js mirror or local download cache mounted at /cache/downloads."
+    },
+    {
+      "id": "pnpm-exe-12.10.1-linux-x64",
+      "version": "12.10.1",
+      "url": "https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.10.1.tgz",
+      "sha256": "636abc81221a03b94f0c362bebbf0007dfce977226ad5290afed1fdaa5320aa4",
+      "replacement": "Any npm mirror or local download cache mounted at /cache/downloads."
+    },
+    {
+      "id": "pnpm-exe-12.10.1-linux-arm64",
+      "version": "12.10.1",
+      "url": "https://registry.npmjs.org/@pnpm/exe.linux-arm64/-/exe.linux-arm64-12.10.1.tgz",
+      "sha256": "45026cc79a8c5d06c604a4a624198cf96fcad7d9ab960c9a92401a0c97c93388",
+      "replacement": "Any npm mirror or local download cache mounted at /cache/downloads."
+    },
+    {
+      "id": "actionlint-1.7.12",
+      "version": "1.7.12",
+      "checksums": {
+        "linux_amd64": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
+        "linux_arm64": "325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6",
+        "darwin_amd64": "5b44c3bc2255115c9b69e30efc0fecdf498fdb63c5d58e17084fd5f16324c644",
+        "darwin_arm64": "aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f"
+      },
+      "url_template": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_{os}_{arch}.tar.gz",
+      "replacement": "Build from source with Go or install via OS package manager."
+    },
+    {
+      "id": "trivy-0.77.0",
+      "version": "0.77.0",
+      "checksums": {
+        "Linux-64bit": "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6",
+        "Linux-ARM64": "fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595",
+        "macOS-ARM64": "83a0ed9b360e31c07b9bdfed3dadea0136f83fbe3b7f6f57112b2aa033783c5"
+      },
+      "url_template": "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_{os_arch}.tar.gz",
+      "replacement": "Install via Homebrew/OS package manager or replace scanner in scripts/scan-container.sh (e.g. Grype/OSV-Scanner)."
+    }
+  ],
+  "services": {
+    "package_mirrors": [
+      {
+        "name": "Debian APT archive",
+        "url": "https://deb.debian.org/debian",
+        "verification": "Debian archive GPG keyring (signed Release/InRelease)",
+        "replacement": "Any verified Debian mirror or local aptly/approx cache."
+      },
+      {
+        "name": "PostgreSQL Global Development Group (PGDG) APT archive",
+        "url": "https://apt.postgresql.org/pub/repos/apt",
+        "verification": "PGDG GPG signing key ACCC4CF8",
+        "replacement": "Internal Debian/PGDG mirror or compile PostgreSQL 19 from signed postgresql.org source tarball."
+      },
+      {
+        "name": "Crates.io",
+        "url": "https://index.crates.io",
+        "verification": "Cargo.lock SHA-256 checksums + cargo deny",
+        "replacement": "Vendored cargo directory (`cargo vendor`) or private Cargo sparse registry."
+      },
+      {
+        "name": "npm registry",
+        "url": "https://registry.npmjs.org",
+        "verification": "pnpm-lock.yaml SHA-512 integrity hashes + pnpm audit",
+        "replacement": "Local pnpm store / Verdaccio mirror."
+      }
+    ],
+    "vulnerability_databases": [
+      {
+        "name": "Trivy DB",
+        "repository": "ghcr.io/aquasecurity/trivy-db:2",
+        "note": "Explicitly overrides Trivy's default mirror.gcr.io/aquasec/* repositories via trivy.yaml and CLI flags.",
+        "replacement": "Host a mirror of trivy-db in self-hosted zot, or scan offline with --skip-db-update using a synced cache."
+      },
+      {
+        "name": "Trivy Java DB",
+        "repository": "ghcr.io/aquasecurity/trivy-java-db:1",
+        "replacement": "Mirror in self-hosted zot."
+      },
+      {
+        "name": "Trivy Checks Bundle",
+        "repository": "ghcr.io/aquasecurity/trivy-checks:2",
+        "replacement": "Mirror in self-hosted zot."
+      }
+    ],
+    "signing": {
+      "tool": "OpenSSH Ed25519 signatures (ssh-keygen -Y sign / verify)",
+      "namespace": "pas-container-release",
+      "replacement": "Any independently controlled key pair (e.g. hardware-backed SSH/Ed25519 key, minisign, or GPG); trusted public keys live separately in allowed_signers."
+    },
+    "registries": {
+      "primary": "Self-hosted OCI registry (podman/zot) or any OCI Distribution Spec registry set in PAS_OCI_REGISTRY",
+      "secondary": "ghcr.io/<owner>/<repo>",
+      "note": "Public builds and tests require no registry credentials; publishing is restricted to maintainers/release jobs."
+    },
+    "identity_provider": {
+      "default_dev": "Keycloak 26.8.3 (quay.io/keycloak/keycloak)",
+      "replacement": "Any OIDC 1.0 provider supporting Authorization Code + PKCE."
+    },
+    "ci_provider": {
+      "current": "GitHub Actions (.github/workflows/*.yml calling just recipes)",
+      "replacement": "Any CI runner executing the repository's justfile recipes and rootless Podman (e.g. Forgejo Actions, GitLab CI, Buildbot, Woodpecker)."
+    }
+  }
+}

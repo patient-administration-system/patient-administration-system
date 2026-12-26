@@ -112,10 +112,29 @@ fn status_line(applied: bool, version: i64, description: &str) -> String {
     format!("{state:8}{version} {description}")
 }
 
+fn database_url() -> Result<String, String> {
+    if let Some(path) = std::env::var("DATABASE_URL_FILE")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+    {
+        let raw = std::fs::read_to_string(&path)
+            .map_err(|_| "DATABASE_URL_FILE could not be read".to_string())?;
+        let value = raw.trim().to_string();
+        if value.is_empty() {
+            return Err("DATABASE_URL_FILE points to an empty file".to_string());
+        }
+        return Ok(value);
+    }
+    std::env::var("DATABASE_URL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .ok_or_else(|| "DATABASE_URL is required".to_string())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenvy::dotenv().ok();
-    let url = std::env::var("DATABASE_URL").map_err(|_| "DATABASE_URL is required")?;
+    let url = database_url()?;
     let args: Vec<String> = std::env::args().skip(1).collect();
     run(&url, &args, &Environment::from_env()).await
 }
@@ -211,6 +230,47 @@ mod tests {
         for keeps in ["up", "status"] {
             assert!(may(keeps, &Environment::Production), "{keeps}");
         }
+    }
+
+    #[test]
+    fn database_url_prefers_file_and_refuses_empty_or_missing_file() {
+        let dir = std::env::temp_dir().join(format!("pas-mig-url-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("db_url");
+        let empty = dir.join("empty");
+        std::fs::write(&file, "postgres://u:p@db/pas\n").unwrap();
+        std::fs::write(&empty, "  \n").unwrap();
+        let old_url = std::env::var("DATABASE_URL").ok();
+        let old_file = std::env::var("DATABASE_URL_FILE").ok();
+        // SAFETY: isolated test checking env helper.
+        unsafe {
+            std::env::set_var("DATABASE_URL", "postgres://fallback/pas");
+            std::env::set_var("DATABASE_URL_FILE", &file);
+        }
+        assert_eq!(database_url().unwrap(), "postgres://u:p@db/pas");
+        unsafe {
+            std::env::set_var("DATABASE_URL_FILE", &empty);
+        }
+        assert!(database_url().unwrap_err().contains("empty"));
+        unsafe {
+            std::env::set_var("DATABASE_URL_FILE", dir.join("missing"));
+        }
+        assert!(database_url().unwrap_err().contains("could not be read"));
+        unsafe {
+            std::env::remove_var("DATABASE_URL_FILE");
+        }
+        assert_eq!(database_url().unwrap(), "postgres://fallback/pas");
+        unsafe {
+            match old_url {
+                Some(v) => std::env::set_var("DATABASE_URL", v),
+                None => std::env::remove_var("DATABASE_URL"),
+            }
+            match old_file {
+                Some(v) => std::env::set_var("DATABASE_URL_FILE", v),
+                None => std::env::remove_var("DATABASE_URL_FILE"),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

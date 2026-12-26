@@ -86,7 +86,7 @@ impl Keys {
     /// From §PAS_EXPORT_KEY§; an error when it is unset or unusable, so no export is taken without one.
     pub fn from_env() -> Result<Self> {
         use base64::Engine;
-        let Some(text) = crate::config::env::text("PAS_EXPORT_KEY") else {
+        let Some(text) = crate::config::env::secret("PAS_EXPORT_KEY")? else {
             return Err(Error::config(
                 "bulk export is not configured: PAS_EXPORT_KEY is not set".to_string(),
             ));

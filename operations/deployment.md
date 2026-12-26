@@ -4,13 +4,14 @@
 
 | Piece | Image / command | Port | Needs |
 |---|---|---|---|
-| PostgreSQL 19 | `docker.io/library/postgres:19` | 5432 | Persistent volume at `/var/lib/postgresql` |
-| Keycloak (or any OIDC provider) | `quay.io/keycloak/keycloak:26.8.3` | 8080 | Its own database |
-| PAS API | `patient-administration-system-with-rust/Containerfile` | 8080 | `DATABASE_URL`, migrations applied |
-| UI | `patient-administration-system-ui-with-svelte/Containerfile` | 3000 | `PAS_API_URL`, `PAS_API_TOKEN`, `OIDC_*` |
+| PostgreSQL 19 | `public.ecr.aws/docker/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8` (alternative: `podman/postgres/Containerfile`) | 5432 | Persistent volume at `/var/lib/postgresql` |
+| Keycloak (or any OIDC provider) | `quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222` | 8080 | Its own database |
+| Valkey 8 (RESP2 session store) | `ghcr.io/valkey-io/valkey:8-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1` | 6379 | Optional; only for multi-replica UI sessions |
+| PAS API | `patient-administration-system-with-rust/Containerfile` (`FROM scratch`, UID `10001:10001`) | 8080 | `DATABASE_URL_FILE` (or `DATABASE_URL`), migrations applied |
+| UI | `patient-administration-system-ui-with-svelte/Containerfile` (`FROM scratch`, UID `10001:10001`) | 3000 | `PAS_API_URL`, `PAS_API_TOKEN_FILE`, `OIDC_*` |
 | Operator pages (optional) | `cargo run -p patient-administration-system-frontend` | 1241 | `DB_URL` (or `DB_URL_FILE`) |
 
-Development: `podman compose -f podman/compose.yml up -d` (ports overridable with `PAS_PG_PORT`, `PAS_KEYCLOAK_PORT`). Its passwords and the realm's users are **development only**. Never use them in production.
+Development: `podman compose -f podman/compose.yml up -d` (ports overridable with `PAS_PG_PORT`, `PAS_KEYCLOAK_PORT`, `PAS_REDIS_PORT`). Its passwords and the realm's users are **development only**. Never use them in production. See [`governance/container-dependencies.md`](../governance/container-dependencies.md) for the digest-pinned inventory, privilege exceptions, and replaceable registry (`podman/zot/`).
 
 ## Order
 
@@ -42,7 +43,7 @@ The restore reports `current user cannot be dropped` and `role "pas" already exi
 
 | Variable | Where | Effect |
 |---|---|---|
-| `DATABASE_URL` | API | Connection string |
+| `DATABASE_URL`, `DATABASE_URL_FILE` | API, migrations, seed | Connection string, or a mounted secret file path (preferred in containers; fails closed if unreadable or empty) |
 | `APP_ENV` | API | `development`, `test` or `production`; any other name is treated as production, and a release build with none set is production. It decides how strict the start-up checks are, whether `pas-seed` runs, and whether `pas-migrate down` and `fresh` need the database named |
 | `SERVER_HOST`, `SERVER_PORT` | API | The address and port the API listens on (default `0.0.0.0` and `8080`) |
 | `CORS_ORIGINS` | API | The web origins, comma-separated, whose pages may call the API from a browser. **Unset, any origin may**, and the server warns of it at start-up; the UI calls the API from its server and needs none. An entry that is not an origin stops the server |
@@ -53,7 +54,7 @@ The restore reports `current user cannot be dropped` and `role "pas" already exi
 | `PAS_API_URL`, `PAS_API_TOKEN` / `PAS_API_TOKEN_FILE` | Operator pages | Where the pages reach the API and the token they send. They need it to read as well: a page that shows a person is not shown when the API cannot record it. The token must be able to write |
 | `PAS_DASHBOARD_BEHIND_SIGN_IN` | Operator pages | The operator pages have no sign-in of their own. In production they refuse to start on an address other than loopback (`BINDING=127.0.0.1`) unless this is `true`, which says that a sign-in proxy, or a network only operators reach, stands in front of them (DASH-1). Their forms admit, book and write letters |
 | `PAS_PASETO_KEYS_URL` / `PAS_PASETO_KEYS_JSON`, `PAS_PASETO_ISSUER`, `PAS_PASETO_AUDIENCE` | API | Per-user authentication: PASETO v4.public keys (JWKS-style), expected issuer and audience. Keys re-fetched every `PAS_PASETO_KEYS_REFRESH_SECS` (default 300) |
-| `PAS_CARRIER_SECRETS` | API | One signing secret per message carrier: `twilio=<16+ chars>,whatsapp=<old>|<new>`. A carrier signs `timestamp.body` with HMAC-SHA256 (`X-Carrier-Id`, `X-Carrier-Timestamp`, `X-Carrier-Signature: sha256=<hex>`); it can reach `/api/write-back/*` only. To rotate, list both secrets with `|`, move the carrier over, then drop the old one |
+| `PAS_CARRIER_SECRETS`, `PAS_CARRIER_SECRETS_FILE` | API | One signing secret per message carrier: `twilio=<16+ chars>,whatsapp=<old>|<new>`. A carrier signs `timestamp.body` with HMAC-SHA256 (`X-Carrier-Id`, `X-Carrier-Timestamp`, `X-Carrier-Signature: sha256=<hex>`); it can reach `/api/write-back/*` only. To rotate, list both secrets with `|`, move the carrier over, then drop the old one |
 | `PAS_REMINDER_LADDER` | API | `true` runs the reminder ladder (CAP-13) instead of the single reminder. `PAS_REMINDER_STEPS` (default `main=7d,second=4d,call=3d,final=24h`), `PAS_REMINDER_MAX_TOUCHES` (default 4), `PAS_LINK_BASE_URL` (the UI's public address; links are `<base>/r/<token>`) |
 | `PAS_REQUIRED_LOCALES` | API | Languages every active template must have, default `en-001,cy-001`. Create variants together with `POST /api/letter-template-groups` |
 | `PAS_QUIET_HOURS` | API | Window when text-style reminders wait (clinic time), default `21:00-08:00`; `off` disables. See `governance/messaging-rules.md` |
@@ -65,16 +66,16 @@ The restore reports `current user cannot be dropped` and `role "pas" already exi
 | `PAS_SUSPICION_PROFILE` | API | Which suspected conditions are tracked, with each one's subtypes, target, cancel rule and booking priority (spec 20): `generic` (the default: no national lists, no targets), `wales` (the Suspected Cancer Pathway: cancer sites and 62 days), or the path of your own `.json` profile. Checked at start-up; a bad one stops the server. Changing it later does not rewrite suspicions already recorded |
 | `PAS_REQUIRE_AUTH` | API | `true` refuses to start without per-user auth. Set it in every real deployment |
 | `PERSON_SERVICE_URL`, `WORKER_SERVICE_URL` | API | Where the identity services are. Unset, letters, patient search and HL7 ADT fail |
-| `PERSON_SERVICE_TOKEN`, `WORKER_SERVICE_TOKEN` | API | The bearer token sent to each identity service. Unset, requests go without one, so set both wherever the service checks its callers |
+| `PERSON_SERVICE_TOKEN`, `PERSON_SERVICE_TOKEN_FILE`, `WORKER_SERVICE_TOKEN`, `WORKER_SERVICE_TOKEN_FILE` | API | The bearer token sent to each identity service (or mounted secret file). Unset, requests go without one, so set both wherever the service checks its callers |
 | `UPSTREAM_TIMEOUT_SECS` | API | How many seconds to wait for an identity service (default 10, 1 to 600) |
-| `PERSON_SERVICE_WEBHOOK_SECRET`, `WORKER_SERVICE_WEBHOOK_SECRET` | API | **Set both wherever the identity services merge records.** The secret each one signs its merge notices with (`POST /api/upstream/person-merged` and `/worker-merged`). Unset, every notice is refused, and a merged patient's bookings stay under the retired id |
+| `PERSON_SERVICE_WEBHOOK_SECRET`, `PERSON_SERVICE_WEBHOOK_SECRET_FILE`, `WORKER_SERVICE_WEBHOOK_SECRET`, `WORKER_SERVICE_WEBHOOK_SECRET_FILE` | API | **Set both wherever the identity services merge records.** The secret each one signs its merge notices with (`POST /api/upstream/person-merged` and `/worker-merged`), or a mounted secret file. Unset, every notice is refused, and a merged patient's bookings stay under the retired id |
 | `PAS_REQUIRE_UPSTREAMS` | API | `true` refuses to start without both URLs. It does not check that they answer, so an outage cannot stop a replica restarting; `/api/health` reports that. Set it in every real deployment |
 | `PAS_ALLOW_LEGACY_API_TOKEN` | API | `true` keeps the shared token working alongside per-user tokens (migration only) |
-| `API_TOKEN` | API | Shared bearer token, used when per-user auth is off. **Unset with no keys means trusted-caller mode** |
+| `API_TOKEN`, `API_TOKEN_FILE` | API | Shared bearer token (or mounted secret file), used when per-user auth is off. **Unset with no keys means trusted-caller mode** |
 | `PAS_API_URL`, `PAS_API_TOKEN` / `PAS_API_TOKEN_FILE` | UI | Where the UI reaches the API, and the token it sends (the file form is re-read, for a rotating service token) |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | UI | Sign-in |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_CLIENT_SECRET_FILE` | UI | Sign-in (prefer `OIDC_CLIENT_SECRET_FILE` in containers) |
 | `OIDC_SESSION_HOURS`, `OIDC_IDLE_MINUTES` | UI | Session limits (8 h, 30 min) |
-| `OIDC_SESSION_STORE=redis`, `REDIS_URL` | UI | Needed with more than one UI replica |
+| `OIDC_SESSION_STORE=redis`, `REDIS_URL`, `REDIS_URL_FILE` | UI | Needed with more than one UI replica (prefer `REDIS_URL_FILE` when the URL includes credentials) |
 | `PAS_PORTAL_URL` | API | Public address, exposed to templates as `portal_url` |
 | `PAS_REMINDERS_ENABLED`, `PAS_REMINDER_LEAD_HOURS` | API | Switch reminders on; lead time (default 24 h) |
 | `PAS_EMAIL_PROVIDER`, `PAS_WHATSAPP_PROVIDER`, `PAS_APPLE_MESSAGES_PROVIDER`, `PAS_SMS_PROVIDER` | API | `log` or off. **No real carrier exists yet** |
@@ -82,7 +83,7 @@ The restore reports `current user cannot be dropped` and `role "pas" already exi
 | `PAS_REBOOK_HORIZON_DAYS`, `PAS_REBOOK_MIN_NOTICE_HOURS`, `PAS_REBOOK_OFFER_MINUTES` | API | Rebook options (CAP-5): how far ahead alternatives are looked for (default 42 days), the least notice a slot offered may have (24 hours), and how long the patient has to choose (120 minutes) |
 | `PAS_TRANSPORT_PROVIDER` | API | Unset or `none` (the default): **no transport provider**, so no ride is booked. An eligible, consenting patient's confirmed appointment records `no_provider`, staff see it on their home page and at `GET /api/transport/not-booked`, and arrange the ride by hand; start-up logs a warning saying so. `demo` installs a client that makes rides up and shows them as booked: for demonstrations only, never with patients (PA-01). **No real provider exists yet** |
 | `PAS_CLINIC_ADDRESS` | API | Destination sent to the transport provider (CAP-15). Default `the clinic`, which no real provider can use: set it before transport is switched on |
-| `PAS_EXPORT_KEY` | API | 32 random bytes, base64-encoded, that seal bulk export files at rest and make the patient pseudonyms in them (OEMR-7). Every replica must have the same one. Unset, `GET /fhir/$export` answers `503` and nothing is exported. Changing it makes files already built unreadable and changes every pseudonym, so a warehouse can no longer link old and new exports |
+| `PAS_EXPORT_KEY`, `PAS_EXPORT_KEY_FILE` | API | 32 random bytes, base64-encoded (or mounted secret file), that seal bulk export files at rest and make the patient pseudonyms in them (OEMR-7). Every replica must have the same one. Unset, `GET /fhir/$export` answers `503` and nothing is exported. Changing it makes files already built unreadable and changes every pseudonym, so a warehouse can no longer link old and new exports |
 | `PAS_EXPORT_HOURS` | API | How long a finished bulk export's files are kept before they are deleted, default 24, 1 to 168 |
 | `PAS_FOLLOW_UP_HOURS` | API | When a follow-up task after a miss on a listed service is due (CAP-7), default 48 |
 | `PAS_RTT_BREACH_WEEKS` | API | The wait target, in weeks, that a new RTT pathway is given (default 18, the United Kingdom's; 1 to 520). Set it to your own country's or service's target. A pathway keeps the target it started with, so a change applies only to clocks started afterwards (FR-255) |
@@ -104,8 +105,8 @@ The restore reports `current user cannot be dropped` and `role "pas" already exi
 | `PAS_HL7_IDLE_SECONDS` | API | An MLLP connection with no frame for this long is closed (default 30, 1 to 86400) |
 | `PAS_HL7_MAX_CONNECTIONS` | API | MLLP connections open at once; one more is closed at once (default 64, 1 to 10000) |
 | `PAS_LOOP_LIMIT`, `PAS_LOOP_WINDOW_SECONDS` | API | A write (POST, PUT, PATCH, DELETE) that succeeds and repeats exactly, from the same caller to the same path with the same body, more than `PAS_LOOP_LIMIT` times (default 10) in `PAS_LOOP_WINDOW_SECONDS` (default 60) is refused with `429`, `code: repeated_change` and `Retry-After`, and logged once (`pas::loop_guard`), so a write-back loop with a subscriber is seen (TSC-12). `0` turns it off. Counted in each process, so with several replicas a loop is caught at the limit on each |
-| `PAS_WEBHOOK_URL`, `PAS_WEBHOOK_SECRET`, `PAS_WEBHOOK_TIMEOUT_SECS` | API | Where domain events are posted; with a secret each post carries `X-PAS-Signature-V1: t=<unix seconds>,v1=<hex>` (HMAC-SHA256 of the timestamp, a dot and the body), which receivers must verify in constant time, refusing a timestamp more than five minutes from their clock and an `X-PAS-Event-Id` already seen (TSC-13); the body-only `X-PAS-Signature: sha256=<hex>` is still sent beside it for this release and then goes, as it lets a captured delivery be replayed; timeout default 10 seconds. Each event is posted once per delivery attempt, from the outbox, with the outbox row's id in `X-PAS-Event-Id` (a retry repeats that id). With neither this nor `HL7V2_OUTBOUND_PEER` set, the server warns at start and outbox events are marked published and sent nowhere (subscriptions still get theirs) |
-| `PAS_CURSOR_KEY` | API | The secret, at least 32 bytes, that signs the cursor to a list's next page. Every replica must have the same one, and changing it makes every cursor already handed out fail with a `422` (the UI then goes back to the first page). Unset, each process makes its own, so a next page fails after a restart or on another replica; the server warns of this outside development. Shorter than 32 bytes stops start-up |
+| `PAS_WEBHOOK_URL`, `PAS_WEBHOOK_SECRET`, `PAS_WEBHOOK_SECRET_FILE`, `PAS_WEBHOOK_TIMEOUT_SECS` | API | Where domain events are posted; with a secret (or mounted secret file) each post carries `X-PAS-Signature-V1: t=<unix seconds>,v1=<hex>` (HMAC-SHA256 of the timestamp, a dot and the body), which receivers must verify in constant time, refusing a timestamp more than five minutes from their clock and an `X-PAS-Event-Id` already seen (TSC-13); the body-only `X-PAS-Signature: sha256=<hex>` is still sent beside it for this release and then goes, as it lets a captured delivery be replayed; timeout default 10 seconds. Each event is posted once per delivery attempt, from the outbox, with the outbox row's id in `X-PAS-Event-Id` (a retry repeats that id). With neither this nor `HL7V2_OUTBOUND_PEER` set, the server warns at start and outbox events are marked published and sent nowhere (subscriptions still get theirs) |
+| `PAS_CURSOR_KEY`, `PAS_CURSOR_KEY_FILE` | API | The secret (or mounted secret file), at least 32 bytes, that signs the cursor to a list's next page. Every replica must have the same one, and changing it makes every cursor already handed out fail with a `422` (the UI then goes back to the first page). Unset, each process makes its own, so a next page fails after a restart or on another replica; the server warns of this outside development. Shorter than 32 bytes stops start-up |
 | `PAS_RATE_LIMIT_RPM` | API | Requests per client IP address in each fixed minute (default 600; `0` turns it off). A client can send up to twice that across the end of a minute. Behind a proxy every request may share one address: check before going live. `PAS_RATE_LIMIT_BURST` is no longer read, and the server warns if it is set |
 | `LOCKOUT_CLIENT_ADDRESS_AFTER_COUNT` | API | `401`s from one client IP address in 15 minutes before it is refused (`429`) until they end (default `0`, off). The SvelteKit UI and the operator front-end call the API for all their users from their own address, so with them in front a lockout refuses every user once some have sent expired tokens: turn it on only where callers reach the API directly. Behind a proxy it likewise locks every client out together. Its old name, `PAS_AUTH_LOCKOUT_FAILURES`, is read only when this is not set, and the server warns at start-up while it is set |
 | `PAS_BED_HOLD_MINUTES` | API | How long a pre-admission holds a bed, 1 to 10080 minutes (OFH-4). `0` or unset (the default) means a hold never lapses, as before. A `hold_minutes` on the pre-admit request overrides it. A job runs every minute and gives back a bed whose hold has lapsed, cancelling the planned encounter |
@@ -142,8 +143,10 @@ Both images carry the standard OCI labels `org.opencontainers.image.version`, `.
 
 Before anything is built for publication, the release workflow's `gate` job requires the `ci-ok` check of `.github/workflows/ci.yml` to have passed for the tagged commit itself (`scripts/release-gate.py`; it waits up to an hour while CI is still running). Push the commit to `main`, let CI finish green, then tag it. A refused gate names the reason (`no ci-ok check run`, `concluded failure`, still `queued` at the deadline) and nothing reaches the registry.
 
-    podman build --format docker -f patient-administration-system-with-rust/Containerfile --build-arg VERSION=0.45.0 --build-arg REVISION=$(git rev-parse HEAD) -t pas-server .
+    podman build --format oci -f patient-administration-system-with-rust/Containerfile --build-arg VERSION=0.45.0 --build-arg REVISION=$(git rev-parse HEAD) -t pas-server .
     podman inspect pas-server --format '{{ index .Config.Labels "org.opencontainers.image.version" }}'
+
+Use `pas --healthcheck` (or `node /app/container-server.mjs --healthcheck` for the UI) as the orchestrator readiness/liveness probe; both `FROM scratch` images omit shells and `curl`. Verify and publish portable `.oci.tar` releases with `scripts/scan-container.sh` and `scripts/container-release.py` (see [`governance/container-dependencies.md`](../governance/container-dependencies.md)).
 
 ## Applying a change to the development realm
 

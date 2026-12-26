@@ -64,6 +64,12 @@ type Jobs = patient_administration_system::jobs::Jobs;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--healthcheck") {
+        return patient_administration_system::health_probe::from_env_path(
+            args.get(1).map(String::as_str),
+        );
+    }
     patient_administration_system::tls::ensure_provider();
     dotenvy::dotenv().ok();
     let cfg = Config::from_env()?;
@@ -762,7 +768,7 @@ fn start_mllp(cfg: &Config, app: &axum::Router) -> Result<()> {
 /// The key that signs list cursors, from `PAS_CURSOR_KEY`. Without it each process signs with its own, so a
 /// cursor fails after a restart or on another replica; outside development that is worth a warning.
 fn cursor_key() -> Result<()> {
-    let secret = patient_administration_system::config::env::text("PAS_CURSOR_KEY");
+    let secret = patient_administration_system::config::env::secret("PAS_CURSOR_KEY")?;
     let shared = patient_administration_system::paging::init_cursor_key(secret.as_deref())?;
     if !shared && axa_environment::Environment::from_env().is_production_like() {
         tracing::warn!(

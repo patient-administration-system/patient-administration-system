@@ -508,13 +508,14 @@ pub async fn person_merged_webhook(
 ) -> HandlerResult {
     // 1. Verify signature (config-gated). PERSON_SERVICE_WEBHOOK_SECRET
     //    must be set; otherwise every call refuses.
-    let secret = match crate::config::env::text("PERSON_SERVICE_WEBHOOK_SECRET") {
-        Some(s) => s,
-        None => {
+    let secret = match crate::config::env::secret("PERSON_SERVICE_WEBHOOK_SECRET") {
+        Ok(Some(s)) => s,
+        Ok(None) => {
             return error_to_response(Error::upstream(
                 "PERSON_SERVICE_WEBHOOK_SECRET unset; refusing inbound webhook",
             ));
         }
+        Err(e) => return error_to_response(e),
     };
     let sig = headers
         .get(SIG_HEADER)
@@ -576,13 +577,14 @@ pub async fn worker_merged_webhook(
     headers: HeaderMap,
     raw: axum::body::Bytes,
 ) -> HandlerResult {
-    let secret = match crate::config::env::text("WORKER_SERVICE_WEBHOOK_SECRET") {
-        Some(s) => s,
-        None => {
+    let secret = match crate::config::env::secret("WORKER_SERVICE_WEBHOOK_SECRET") {
+        Ok(Some(s)) => s,
+        Ok(None) => {
             return error_to_response(Error::upstream(
                 "WORKER_SERVICE_WEBHOOK_SECRET unset; refusing inbound webhook",
             ));
         }
+        Err(e) => return error_to_response(e),
     };
     let sig = headers
         .get(SIG_HEADER)

@@ -95,7 +95,7 @@ impl UserAuthConfig {
             legacy_token,
             allow_legacy: crate::config::env::flag("PAS_ALLOW_LEGACY_API_TOKEN")?,
             require_auth: crate::config::env::flag("PAS_REQUIRE_AUTH")?,
-            carrier_secrets: get("PAS_CARRIER_SECRETS"),
+            carrier_secrets: crate::config::env::secret("PAS_CARRIER_SECRETS")?,
         })
     }
 

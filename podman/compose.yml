@@ -1,22 +1,35 @@
-# podman/compose.yml — local PostgreSQL + Keycloak for development.
+# podman/compose.yml — local PostgreSQL + Keycloak + Valkey for development.
 #
 # Usage (from the repository root):
 #   podman compose -f podman/compose.yml up -d
 #   podman compose -f podman/compose.yml down       # keep data
 #   podman compose -f podman/compose.yml down -v    # wipe data
 #
-# Postgres:  postgres://pas:pas_dev_password@localhost:${PAS_PG_PORT:-5432}/pas
-# Keycloak:  http://localhost:${PAS_KEYCLOAK_PORT:-8180}  (admin / admin, development only)
-# Redis:     redis://localhost:${PAS_REDIS_PORT:-6379}  (no password, development only; used by UI when OIDC_SESSION_STORE=redis)
-#
 # Ports listen on 127.0.0.1 only: the passwords here are published, so nothing else on the network may reach
-# them. Ports are overridable when another stack already holds them, e.g.
+# them. Override ports when another stack already holds them:
 #   PAS_PG_PORT=5442 PAS_KEYCLOAK_PORT=8190 PAS_REDIS_PORT=6389 podman compose -f podman/compose.yml up -d
-#            realm "pas", imported from keycloak/pas-realm.json
+#
+# PostgreSQL note: public.ecr.aws/docker/library/postgres:19 is flagged in governance/container-dependencies.md;
+# podman/postgres/Containerfile is the independent PGDG alternative.
 
 services:
   postgres:
-    image: docker.io/library/postgres:19
+    # postgres 19
+    image: public.ecr.aws/docker/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - "ALL"
+    cap_add:
+      # Standard postgres entrypoint drops privileges to postgres via gosu on first start.
+      - "CHOWN"
+      - "DAC_OVERRIDE"
+      - "FOWNER"
+      - "SETGID"
+      - "SETUID"
+    pids_limit: 256
+    mem_limit: "1g"
+    cpus: "2.0"
     environment:
       POSTGRES_USER: pas
       POSTGRES_PASSWORD: pas_dev_password
@@ -33,7 +46,16 @@ services:
       retries: 10
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.3
+    # keycloak 26.8.3
+    image: quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+    user: "1000:0"
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - "ALL"
+    pids_limit: 512
+    mem_limit: "1g"
+    cpus: "2.0"
     command: ["start-dev", "--import-realm"]
     environment:
       KC_DB: postgres
@@ -51,14 +73,26 @@ services:
         condition: service_healthy
 
   redis:
-    image: docker.io/library/redis:8-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    # valkey 8-alpine (RESP2/3 drop-in for Redis)
+    image: ghcr.io/valkey-io/valkey:8-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
+    user: "999:1000"
+    read_only: true
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - "ALL"
+    pids_limit: 128
+    mem_limit: "256m"
+    cpus: "1.0"
+    command: ["valkey-server", "--appendonly", "yes"]
     ports:
       - "127.0.0.1:${PAS_REDIS_PORT:-6379}:6379"
     volumes:
       - pas_redisdata:/data
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,size=16m"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "valkey-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10

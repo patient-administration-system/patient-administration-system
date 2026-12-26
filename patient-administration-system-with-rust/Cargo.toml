@@ -2,8 +2,8 @@
 name = "patient-administration-system"
 version = "0.57.1"
 edition = "2024"
-# MSRV: two releases behind the pinned toolchain (rust-toolchain.toml); `cargo +1.98 check` proves it.
-rust-version = "1.98"
+# MSRV: 1.99 (required by axa 0.31; pinned toolchain is in rust-toolchain.toml).
+rust-version = "1.99"
 default-run = "patient-administration-system"
 # The integration tests are one binary, `tests/main.rs`, plus two that need a process of their own (see there).
 autotests = false
@@ -19,10 +19,10 @@ categories = ["science", "database"]
 patient-administration-system-domain = { path = "domain", version = "0.57.1" }
 # The HL7 v2 codec: messages, batches, acknowledgements, escaping and redaction.
 patient-administration-system-hl7v2 = { path = "hl7v2", version = "0.57.1" }
-er7 = "0.5.1"
-fhir = "4.2.9"
+er7 = "0.5.4"
+fhir = "4.2.11"
 # Async Runtime
-tokio = { version = "1.54", features = ["full"] }
+tokio = { version = "1.55", features = ["full"] }
 
 # Web Framework & HTTP
 axum = { version = "0.8", features = ["macros"] }
@@ -35,7 +35,7 @@ serde_json = "1.0"
 csv = "1.4"
 
 # Database (PostgreSQL, through src/db/sql.rs)
-axa-postgres-sqlx = "0.2.2"
+axa-postgres-sqlx = "0.2.5"
 sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-aws-lc-rs", "migrate", "uuid", "json"] }
 
 # Templating
@@ -69,19 +69,19 @@ ed25519-dalek = "3.0.0"
 rusty_paseto = { version = "0.10.2", default-features = false, features = ["v4_public", "serde_json"] }
 base64 = "0.23"
 # Sealing export files at rest (OFH-9, OEMR-7): AES-256-GCM, from the provider TLS already uses.
-aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "aws-lc-sys", "prebuilt-nasm"] }
+aws-lc-rs = { version = "1.20", default-features = false, features = ["alloc", "aws-lc-sys", "prebuilt-nasm"] }
 
 # Utilities
-axa-problem = "0.2"
+axa-problem = "0.2.2"
 # Json, Path and Query that refuse a bad request with a problem quoting nothing sent (`axa::extract`).
-axa = { version = "0.27.0", default-features = false }
+axa = { version = "0.31.0", default-features = false }
 # Requests per client, and the lockout after repeated 401s (`api::rest::rate_limit`).
-axa-request-rate-limit = "0.3"
+axa-request-rate-limit = "0.3.9"
 # Which environment this is, so that `pas-seed` refuses outside development and test.
-axa-environment = "0.2"
+axa-environment = "0.2.2"
 # Signed cursors to the next page of a list (`paging`).
-axa-cursor-pagination = "0.1"
-uuid = { version = "1.29", features = ["v4", "v5", "serde"] }
+axa-cursor-pagination = "0.1.7"
+uuid = { version = "1.30", features = ["v4", "v5", "serde"] }
 # Time (JIFF-1): instants are `jiff::Timestamp`, dates `jiff::civil::Date`; the time zone database is
 # bundled so a minimal container image needs none. `jiff-sqlx` binds and decodes them (through `db::sql`).
 jiff = { version = "1", features = ["serde", "tzdb-bundle-always"] }

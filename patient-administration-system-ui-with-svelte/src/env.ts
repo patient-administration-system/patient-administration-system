@@ -14,6 +14,7 @@ export const variables = defineEnvVars({
   OIDC_ISSUER: optional,
   OIDC_CLIENT_ID: optional,
   OIDC_CLIENT_SECRET: optional,
+  OIDC_CLIENT_SECRET_FILE: optional,
   OIDC_SCOPES: optional,
   OIDC_TENANT_ID: optional,
   OIDC_IDP_HINT: optional,
@@ -22,5 +23,6 @@ export const variables = defineEnvVars({
   OIDC_IDLE_MINUTES: optional,
   OIDC_SESSION_STORE: optional,
   REDIS_URL: optional,
+  REDIS_URL_FILE: optional,
   OIDC_END_SESSION: optional,
 });

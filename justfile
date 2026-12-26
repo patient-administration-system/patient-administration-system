@@ -14,8 +14,8 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 ui_dir := "patient-administration-system-ui-with-svelte"
-# Docker where a runner provides it (`docker compose`, GitHub); podman otherwise.
-container_cmd := env_var_or_default("CONTAINER_CMD", `command -v podman >/dev/null && echo podman || echo docker`)
+# Rootless Podman is the container engine (spec/containerization-with-podman/index.md, NFR-52).
+container_cmd := env_var_or_default("CONTAINER_CMD", "podman")
 
 [private]
 default:
@@ -183,22 +183,16 @@ ui-quick:
 e2e-build:
     cargo build --locked --bin pas-token-issuer --bin patient-administration-system --bin pas-migrate --bin pas-seed
 
-# PostgreSQL and Keycloak. On a laptop, `podman ps` first and pass that stack's port variables (AGENTS.md).
+# PostgreSQL, Keycloak and Valkey via rootless Podman. On a laptop, `podman ps` first and pass that stack's port variables (AGENTS.md).
 e2e-up:
-    {{ container_cmd }} compose -f podman/compose.yml up -d
+    scripts/podman-stack.sh up
 
 # Wait for Keycloak's realm, for up to three minutes.
 e2e-wait:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    url="${KEYCLOAK_URL:-http://localhost:8180}/realms/pas/.well-known/openid-configuration"
-    for _ in $(seq 1 60); do
-      if curl -sf "$url" -o /dev/null; then exit 0; fi
-      sleep 3
-    done
-    {{ container_cmd }} compose -f podman/compose.yml logs keycloak
-    echo "Keycloak did not become ready" >&2
-    exit 1
+    scripts/podman-stack.sh wait
+
+e2e-down:
+    scripts/podman-stack.sh down
 
 # The `ui-e2e` job's two suites: mocked API, then the real API (QUAL-20). Needs the browsers and `e2e-up`.
 e2e: e2e-ui-build
@@ -249,13 +243,10 @@ docs: docs-scripts script-tests
       echo "lychee is not installed: the offline link check was NOT run (CI runs it)" >&2
     fi
 
-# OPS-9: the example alert rules' own tests, with promtool from the Prometheus image (podman or docker).
+# OPS-9: the example alert rules' own tests, with promtool from the digest-pinned Prometheus image (Podman).
 alert-rules:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    run="$(command -v podman || command -v docker)"
-    "$run" run --rm -v "$PWD/operations/alerts:/r:ro" --entrypoint promtool \
-      docker.io/prom/prometheus:v3.16.0 test rules /r/pas.rules.test.yml
+    podman run --rm -v "$PWD/operations/alerts:/r:ro" --entrypoint promtool \
+      quay.io/prometheus/prometheus:v3.16.0@sha256:9332054523223e2ddc18d8101799d54a4a8d823b030c53216f063a6c117773cd test rules /r/pas.rules.test.yml
 
 # The conformance evidence for a release, naming its commit (OEMR-10): target/conformance/evidence-<commit>.md.
 conformance-release:
@@ -275,6 +266,7 @@ docs-scripts:
     python3 scripts/generate-conformance.py --check
     python3 scripts/generate-faq-schema.py --check
     python3 scripts/check-ci-entry-points.py
+    python3 scripts/check-containers.py
 
 # Tests of the local gate and the hook; no database or build needed.
 script-tests:
@@ -286,6 +278,11 @@ script-tests:
     python3 scripts/check-hazard-log.py --self-test
     python3 scripts/check-nfr-tests.py --self-test
     python3 scripts/check-ci-entry-points.py --self-test
+    python3 scripts/check-containers.py --self-test
+    python3 scripts/cargo-lock-to-cdx.py --self-test
+    python3 scripts/container-release.py --self-test
+    python3 scripts/update-container-digests.py --self-test
+    scripts/scan-container.sh --self-test
     python3 scripts/criterion-summary.py --self-test
     python3 scripts/coverage-summary.py --self-test
     python3 scripts/archive-tasks.py --self-test
@@ -318,9 +315,9 @@ generate:
     python3 scripts/generate-llms.py
     python3 scripts/generate-schema-map.py
 
-# The `workflows` job.
+# The `workflows` job: SHA-256-verified actionlint (no Docker Hub) + zizmor offline audits.
 workflows:
-    {{ container_cmd }} run --rm -v "$PWD:/repo" --workdir /repo docker.io/rhysd/actionlint:1.7.12 -color
+    scripts/run-actionlint.sh -color
     pipx run zizmor==1.31.1 --offline --min-severity low .github/workflows
 
 # The `restore` job's drill: needs a migrated database in the container named by PG_CONTAINER.
@@ -339,31 +336,55 @@ keycloak-restore-drill:
 need-pg-container:
     @test -n "${PG_CONTAINER:-}" || { echo "PG_CONTAINER is not set" >&2; exit 1; }
 
-# Start a throwaway PostgreSQL for `restore`, as CI does. Refuses if the name is taken; a laptop can pass its own.
+# Start a throwaway PostgreSQL for `restore` and DB CI jobs (digest-pinned, non-Docker).
 restore-up name="pg" port="5432":
     #!/usr/bin/env bash
     set -euo pipefail
-    podman run -d --name "{{ name }}" -e POSTGRES_USER=pas -e POSTGRES_PASSWORD=pas_dev_password \
-      -e POSTGRES_DB=pas -p "127.0.0.1:{{ port }}:5432" docker.io/library/postgres:19
-    for _ in $(seq 1 30); do
-      if podman exec "{{ name }}" pg_isready -U pas; then exit 0; fi
-      sleep 2
+    podman run -d --name "{{ name }}" \
+      --security-opt no-new-privileges \
+      --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID \
+      --pids-limit 256 --memory 1g --cpus 2 \
+      -e POSTGRES_USER=pas -e POSTGRES_PASSWORD=pas_dev_password \
+      -e POSTGRES_DB=pas -p "127.0.0.1:{{ port }}:5432" \
+      public.ecr.aws/docker/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+    for _ in $(seq 1 60); do
+      if podman exec "{{ name }}" pg_isready -q -h 127.0.0.1 -U pas; then exit 0; fi
+      sleep 1
     done
     echo "PostgreSQL did not become ready" >&2
     exit 1
 
 # The `container` job for one image: `just container server` or `just container ui`.
+# Builds an OCI image from scratch, scans OS + app packages (including static Cargo crates), and runs runtime tests.
 container image:
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{ image }}" in
-      server) file=patient-administration-system-with-rust/Containerfile; context=. ;;
-      ui) file={{ ui_dir }}/Containerfile; context={{ ui_dir }} ;;
+      server)
+        file=patient-administration-system-with-rust/Containerfile
+        context=.
+        min_app=400
+        ;;
+      ui)
+        file={{ ui_dir }}/Containerfile
+        context={{ ui_dir }}
+        min_app=5
+        ;;
       *) echo "unknown image: {{ image }} (server or ui)" >&2; exit 1 ;;
     esac
-    podman build --format docker -f "$file" -t "pas-{{ image }}" "$context"
-    # The server image migrates an empty database and serves a request from it (FND-65).
-    if [ "{{ image }}" = server ]; then CONTAINER_CMD=podman scripts/container-test.sh pas-server; fi
+    podman build --format oci -f "$file" -t "pas-{{ image }}" "$context"
+    scripts/scan-container.sh "pas-{{ image }}" --min-os-pkgs 1 --min-app-pkgs "$min_app"
+    CONTAINER_CMD=podman scripts/container-test.sh "pas-{{ image }}"
+
+# Run all 4 steps of spec/containerization-with-podman/index.md "Test independence".
+container-independence:
+    scripts/test-container-independence.sh
+
+# Regularly rescan released/local container images and report digest update proposals.
+container-rescan:
+    python3 scripts/update-container-digests.py --check || true
+    scripts/scan-container.sh pas-server --min-os-pkgs 1 --min-app-pkgs 400
+    scripts/scan-container.sh pas-ui --min-os-pkgs 1 --min-app-pkgs 5
 
 # The `fresh-clone` job's checks and builds, from the tree as it stands.
 fresh-clone: lockfile-checks

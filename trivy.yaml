@@ -1,0 +1,10 @@
+# Trivy configuration: use ghcr.io/aquasecurity/* instead of Trivy's default mirror.gcr.io/aquasec/*
+# (spec/containerization-with-podman/index.md, NFR-52).
+db:
+  repository:
+    - ghcr.io/aquasecurity/trivy-db:2
+  java-repository:
+    - ghcr.io/aquasecurity/trivy-java-db:1
+misconfiguration:
+  checks-bundle-repository: ghcr.io/aquasecurity/trivy-checks:2
+version-check: false

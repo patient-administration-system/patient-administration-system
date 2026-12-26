@@ -53,9 +53,16 @@ async fn main() {
         );
         std::process::exit(2);
     }
-    let Some(url) = env::text("DATABASE_URL") else {
-        eprintln!("pas-seed: DATABASE_URL is required");
-        std::process::exit(2);
+    let url = match env::secret("DATABASE_URL") {
+        Ok(Some(url)) => url,
+        Ok(None) => {
+            eprintln!("pas-seed: DATABASE_URL is required");
+            std::process::exit(2);
+        }
+        Err(e) => {
+            eprintln!("pas-seed: {e}");
+            std::process::exit(2);
+        }
     };
     let db = match patient_administration_system::db::connect(&url).await {
         Ok(db) => db,

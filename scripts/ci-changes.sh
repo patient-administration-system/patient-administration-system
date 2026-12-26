@@ -42,7 +42,10 @@ while IFS= read -r path; do
     patient-administration-system-*/CHANGELOG.md)
       l_docs=true ;;
     # Scripts that exercise the Rust server/FHIR/load suite.
-    scripts/validate-fhir.sh | scripts/load-test.sh | scripts/demo-test.sh | scripts/container-test.sh)
+    scripts/validate-fhir.sh | scripts/load-test.sh | scripts/demo-test.sh | scripts/container-test.sh | \
+    scripts/check-containers.py | scripts/scan-container.sh | scripts/container-release.py | \
+    scripts/test-container-independence.sh | scripts/cargo-lock-to-cdx.py | scripts/podman-stack.sh | \
+    scripts/ensure-trivy.sh | scripts/run-actionlint.sh | scripts/update-container-digests.py)
       rust=true
       l_rust=true
       l_docs=true
@@ -67,7 +70,10 @@ while IFS= read -r path; do
     # External files read by Rust crates/tests or checked by Rust/docs gates.
     governance/personal-data-inventory.csv | governance/retention-schedule.md | \
     governance/national-assumptions-baseline.csv | governance/cryptography-inventory.md | \
-    governance/crypto-inventory.csv | spec/locales.md | spec/figures.md | \
+    governance/crypto-inventory.csv | governance/container-dependencies.md | \
+    governance/container-vulnerability-exceptions.json | \
+    podman/dependencies.json | podman/postgres/* | podman/base/* | podman/zot/* | trivy.yaml | \
+    spec/locales.md | spec/figures.md | spec/containerization-with-podman/* | \
     operations/* | \
     LICENSE.md | LICENSES/* | SECURITY.md)
       rust=true

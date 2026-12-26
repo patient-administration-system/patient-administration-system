@@ -79,6 +79,7 @@ pub mod exports;
 pub mod follow_up;
 pub mod follow_up_delay;
 pub mod group_sessions;
+pub mod health_probe;
 pub mod history;
 pub mod hl7v2;
 pub mod identity;

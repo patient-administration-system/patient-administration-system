@@ -120,6 +120,7 @@ mod new9_read_audit_test;
 mod nfr23_bounded_patient_reads_test;
 mod nfr41_time_zone_test;
 mod nfr42_now_test;
+mod nfr52_containers_test;
 mod noshow_http_test;
 mod not4_receipts_test;
 mod not7_print_queue_test;

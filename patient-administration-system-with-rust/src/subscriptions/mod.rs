@@ -448,9 +448,11 @@ impl SubscriptionService {
             .header("x-pas-event-id", id.to_string())
             .header("x-pas-event-type", event_type);
         if let Some(name) = secret_env {
-            let secret = env::text(name).ok_or_else(|| {
-                format!("the signing secret {name} is not set; not sent unsigned")
-            })?;
+            let secret = env::secret(name)
+                .map_err(|_| format!("the signing secret file for {name} could not be read"))?
+                .ok_or_else(|| {
+                    format!("the signing secret {name} is not set; not sent unsigned")
+                })?;
             req = req
                 .header(
                     "x-pas-signature",

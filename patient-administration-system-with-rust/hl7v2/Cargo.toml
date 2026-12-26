@@ -19,11 +19,11 @@ path = "src/lib.rs"
 # (`tests/qual52_domain_boundary_test.rs` in the server crate).
 [dependencies]
 patient-administration-system-domain = { path = "../domain", version = "0.57.1" }
-er7 = "0.5.1"
+er7 = "0.5.4"
 # `string_enum!` derives these on the acknowledgement code.
 serde = { version = "1.0", features = ["derive"] }
 utoipa = { version = "6.0", features = ["jiff_0_2", "uuid"] }
-uuid = { version = "1.29", features = ["v4", "v5", "serde"] }
+uuid = { version = "1.30", features = ["v4", "v5", "serde"] }
 jiff = { version = "1", features = ["serde", "tzdb-bundle-always"] }
 
 # The derives are in the expansion of the domain crate's `string_enum!`, which a text search cannot see.

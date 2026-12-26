@@ -1,16 +1,35 @@
-#
-# Test image: single-stage Rust toolchain used by CI/CD to run the unit-test
-# suite. Builds and runs `cargo test --lib` against the workspace.
+# Test image: Debian trixie-slim + SHA-256-verified Rust 1.100.1 toolchain for running
+# unit tests without Docker Hub images (spec/containerization-with-podman/index.md, NFR-52).
 
-FROM docker.io/library/rust:1-slim
+# debian:13-trixie-slim
+ARG BASE_IMAGE=public.ecr.aws/debian/debian:trixie-slim@sha256:3910dcf0fed8eee3ac04696372a367e9ec6c8e4195e4bb6311fd7e85a6811496
+
+FROM ${BASE_IMAGE}
+ARG RUST_VERSION=1.100.1
+ARG RUST_GNU_SHA256_X86_64=cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea
+ARG RUST_GNU_SHA256_AARCH64=480fe52727ce7372f0b2597c24e462bb3f25d1dc534a05c3e003cf7254e69153
+
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates curl xz-utils gcc libc6-dev make cmake pkg-config; \
+    rm -rf /var/lib/apt/lists/*; \
+    arch="$(uname -m)"; \
+    case "${arch}" in \
+      x86_64) sha="${RUST_GNU_SHA256_X86_64}" ;; \
+      aarch64) sha="${RUST_GNU_SHA256_AARCH64}" ;; \
+      *) echo "unsupported architecture: ${arch}" >&2; exit 1 ;; \
+    esac; \
+    tarball="rust-${RUST_VERSION}-${arch}-unknown-linux-gnu.tar.xz"; \
+    curl -fsSL "https://static.rust-lang.org/dist/${tarball}" -o "/tmp/${tarball}"; \
+    echo "${sha}  /tmp/${tarball}" | sha256sum -c -; \
+    mkdir -p /tmp/rust; \
+    tar -xJf "/tmp/${tarball}" -C /tmp/rust --strip-components=1; \
+    /tmp/rust/install.sh --prefix=/usr/local --disable-ldconfig --components="rustc,cargo,rust-std-${arch}-unknown-linux-gnu"; \
+    rm -rf /tmp/rust "/tmp/${tarball}"
+
 WORKDIR /app
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        pkg-config \
-        libssl-dev \
-        ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
 COPY . .
 # The tests need a time zone; the server has no default (NFR-41).
 ENV PAS_TIMEZONE=Europe/London
+USER 10001:10001
 CMD ["cargo", "test", "--lib"]

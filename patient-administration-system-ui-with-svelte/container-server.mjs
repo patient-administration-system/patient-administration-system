@@ -6,30 +6,39 @@
 // it as cross-site (403). So: read the protocol from `x-forwarded-proto` (set PROTOCOL_HEADER), and when
 // no proxy set it, say `http`. Behind a TLS-terminating proxy that sets the header, nothing changes.
 import http from "node:http";
-import { handler } from "./build/handler.js";
 
 const host = process.env.HOST ?? "0.0.0.0";
 const port = Number(process.env.PORT ?? 3000);
 const fallback = (process.env.UI_PROTOCOL ?? "http").toLowerCase();
 
-const server = http
-  .createServer((req, res) => {
-    if (!req.headers["x-forwarded-proto"]) req.headers["x-forwarded-proto"] = fallback;
-    handler(req, res, () => {
-      res.statusCode = 404;
-      res.end();
-    });
-  })
-  .listen(port, host, () => console.log(`Listening on http://${host}:${port}`));
+if (process.argv.includes("--healthcheck")) {
+  const probePath = process.argv[process.argv.indexOf("--healthcheck") + 1] ?? "/signin";
+  const path = probePath.startsWith("/") ? probePath : "/signin";
+  fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(3000) }).then(
+    (r) => process.exit(r.status < 500 ? 0 : 1),
+    () => process.exit(1),
+  );
+} else {
+  const { handler } = await import("./build/handler.js");
+  const server = http
+    .createServer((req, res) => {
+      if (!req.headers["x-forwarded-proto"]) req.headers["x-forwarded-proto"] = fallback;
+      handler(req, res, () => {
+        res.statusCode = 404;
+        res.end();
+      });
+    })
+    .listen(port, host, () => console.log(`Listening on http://${host}:${port}`));
 
-// In a container this is process 1, for which the kernel does nothing at a signal that is not handled: without this
-// every stop waited for the runtime to lose patience and kill it, mid-request. Finish what is under way, then end; a
-// request that takes longer than STOP_SECONDS is cut off (a container runtime usually allows 10).
-const STOP_SECONDS = 8;
-for (const signal of ["SIGTERM", "SIGINT"]) {
-  process.once(signal, () => {
-    server.close(() => process.exit(0));
-    server.closeIdleConnections();
-    setTimeout(() => process.exit(0), STOP_SECONDS * 1000).unref();
-  });
+  // In a container this is process 1, for which the kernel does nothing at a signal that is not handled: without this
+  // every stop waited for the runtime to lose patience and kill it, mid-request. Finish what is under way, then end; a
+  // request that takes longer than STOP_SECONDS is cut off (a container runtime usually allows 10).
+  const STOP_SECONDS = 8;
+  for (const signal of ["SIGTERM", "SIGINT"]) {
+    process.once(signal, () => {
+      server.close(() => process.exit(0));
+      server.closeIdleConnections();
+      setTimeout(() => process.exit(0), STOP_SECONDS * 1000).unref();
+    });
+  }
 }

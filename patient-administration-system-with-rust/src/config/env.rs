@@ -38,6 +38,11 @@ pub fn validate() -> Result<()> {
     {
         problems.push(format!("PAS_REMINDER_STEPS: {e}"));
     }
+    for name in SECRETS {
+        if let Err(e) = secret(name) {
+            problems.push(e.to_string());
+        }
+    }
     if problems.is_empty() {
         Ok(())
     } else {
@@ -87,5 +92,25 @@ mod tests {
         }
         assert!(err.contains("PAS_QUIET_HOURS"), "{err}");
         assert!(err.contains("PAS_REMINDER_STEPS"), "{err}");
+    }
+
+    #[test]
+    fn validate_reports_unreadable_secret_file() {
+        let _lock = crate::config::TEST_ENV_LOCK.blocking_lock();
+        let key = "PAS_WEBHOOK_SECRET_FILE";
+        let old = std::env::var(key).ok();
+        // SAFETY: test holds TEST_ENV_LOCK and restores the variable before returning.
+        unsafe {
+            std::env::set_var(key, "/nonexistent/pas-test-secret-file");
+        }
+        let err = validate().unwrap_err().to_string();
+        // SAFETY: restore original value.
+        unsafe {
+            match old {
+                Some(v) => std::env::set_var(key, v),
+                None => std::env::remove_var(key),
+            }
+        }
+        assert!(err.contains("PAS_WEBHOOK_SECRET_FILE"), "{err}");
     }
 }

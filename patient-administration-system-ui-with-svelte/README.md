@@ -49,7 +49,7 @@ The Playwright suite builds the app and starts a small mock of the PAS API (`tes
 ## Container
 
 ```sh
-podman build --format docker -f Containerfile -t patient-administration-system-ui .
+podman build --format oci -f Containerfile -t patient-administration-system-ui .
 ```
 
 Behind a TLS-terminating proxy, have it send `X-Forwarded-Proto: https`; see `container-server.mjs`.

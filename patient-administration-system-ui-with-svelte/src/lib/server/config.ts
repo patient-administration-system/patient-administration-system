@@ -63,12 +63,30 @@ function isLocalIssuer(issuer: string): boolean {
   }
 }
 
+/** Read a secret from `<NAME>_FILE` when set, failing closed without echoing secret contents. */
+export function readSecretFile(filePath: string, varName: string): string {
+  let raw: string;
+  try {
+    raw = readFileSync(filePath, "utf8");
+  } catch {
+    throw new Error(`${varName} could not be read`);
+  }
+  const value = raw.trim();
+  if (!value) {
+    throw new Error(`${varName} points to an empty file`);
+  }
+  return value;
+}
+
 /** OpenID Connect settings, or `null` when `OIDC_ISSUER` and `OIDC_CLIENT_ID` are not both set. */
 export function oidcConfig(): OidcConfig | null {
   const issuer = (env.OIDC_ISSUER ?? "").trim();
   const clientId = (env.OIDC_CLIENT_ID ?? "").trim();
   if (!issuer || !clientId) return null;
-  const clientSecret = (env.OIDC_CLIENT_SECRET ?? "").trim() || undefined;
+  const secretFile = (env.OIDC_CLIENT_SECRET_FILE ?? "").trim();
+  const clientSecret = secretFile
+    ? readSecretFile(secretFile, "OIDC_CLIENT_SECRET_FILE")
+    : (env.OIDC_CLIENT_SECRET ?? "").trim() || undefined;
   if (clientSecret === DEV_OIDC_SECRET && !isLocalIssuer(issuer)) {
     throw new Error("OIDC_CLIENT_SECRET must not be the shipped development secret for a non-local issuer");
   }

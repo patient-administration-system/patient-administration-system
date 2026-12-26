@@ -158,9 +158,7 @@ is named in `spec/07-non-functional-requirements.md` or in the workflow that run
 - **Releases.** A release is built only from a tag whose version and changelog agree. It ships
   CycloneDX SBOMs for the Rust workspace and the UI, and its container images carry build-provenance
   attestations.
-- **Secrets.** Secrets come only from the environment (the operator front-end may also read its
-  database address from a file, `DB_URL_FILE`); the configuration's debug output redacts them. The repository holds no secret except the development defaults that
-  are labelled as such.
+- **Secrets.** Secrets come from mounted secret files (`<NAME>_FILE`, such as `DATABASE_URL_FILE`, `API_TOKEN_FILE`, `PAS_API_TOKEN_FILE`, `OIDC_CLIENT_SECRET_FILE`, `REDIS_URL_FILE`, `DB_URL_FILE`) or the environment, never from container build contexts, layers, build arguments or logs; the configuration's debug output redacts them. The repository holds no secret except the development defaults that are labelled as such.
 
 ## 9. What the software does today
 
