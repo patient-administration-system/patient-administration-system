@@ -5,6 +5,21 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-26
+
+### Upgrade notes
+- **MSRV is now Rust `1.99`** for `patient-administration-system`, `patient-administration-system-load`, and `patient-administration-system-frontend` (required by `axa 0.31.0`).
+- No new SQL migration; `patient-administration-system-migrations` is bumped to `0.7.1` for `DATABASE_URL_FILE` secret-mount support and dependency updates.
+- Container releases now publish portable `.oci.tar` archives, CycloneDX SBOMs, SLSA v1.0 provenance, Ed25519 signatures, and `allowed_signers` alongside the crate SBOMs. Configure `PAS_RELEASE_SIGNING_KEY` in repository secrets to use a persistent signing key; when unset, releases sign with an ephemeral Ed25519 key whose public key is published in `allowed_signers`.
+
+### Added
+- `<NAME>_FILE` secret-mount support for secrets across server configuration (`domain::config::env`), `pas-migrate` (`DATABASE_URL_FILE`), and the SvelteKit UI (`OIDC_CLIENT_SECRET_FILE`, `REDIS_URL_FILE`).
+- Built-in shell-less health probes (`--healthcheck` on `pas` and `container-server.mjs`).
+- Rootless Podman `FROM scratch` OCI `Containerfile`s, hardened compose stacks, Trivy scan gate, SLSA v1.0 provenance, Ed25519 signing/verification (`scripts/container-release.py`), dependency inventory, and 4-step independence suite (`NFR-52`, `OPS-10`).
+
+### Changed
+- Upgraded `axa` to `0.31.0`, `axa-test` to `0.22.0`, `axa-request-rate-limit` to `0.3.9`, `axa-cursor-pagination` to `0.1.7`, `axa-postgres-sqlx` to `0.2.5`, `axa-environment` to `0.2.2`, `axa-problem` to `0.2.2`, `er7` to `0.8.0`, and 25 compatible lockfile crates (`DEP-13`).
+
 ## [0.57.1] - 2026-12-25
 
 ### Fixed

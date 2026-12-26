@@ -14,6 +14,13 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased
 
+## 2026-12-26 - Release 0.58.0 (REL-12)
+
+- **Release 0.58.0 (REL-12):** server, domain and HL7 v2 crates `0.58.0`; migrations crate `0.7.1` (`DATABASE_URL_FILE` secret-mount support and updated `axa`/`tokio` dependencies; no new SQL migration).
+- **Rootless Podman `FROM scratch` OCI containerization (`NFR-52`, `OPS-10`):** both server and UI images build with rootless Podman into non-root (`10001:10001`) `FROM scratch` OCI archives with embedded CycloneDX SBOMs, `<NAME>_FILE` secret mounts across server, migrations and UI, shell-less built-in health probes (`pas --healthcheck`, `container-server.mjs --healthcheck`), Trivy vulnerability scanning (`trivy.yaml`, `.github/workflows/container-scan.yml`), SLSA v1.0 provenance, Ed25519 container signing (`scripts/container-release.py`), a self-hosted zot registry recipe (`podman/zot/`), a PGDG Postgres alternative (`podman/postgres/`), a shared base recipe (`podman/base/`), dependency inventory (`podman/dependencies.json`, `governance/container-dependencies.md`), and a 4-step independence test suite (`scripts/test-container-independence.sh`).
+- **Minimum supported Rust version raised to `1.99`** for the server, load and frontend crates to adopt `axa 0.31.0` and `axa-test 0.22.0` (`domain`, `hl7v2` and `migrations` remain `1.98`).
+- **Dependencies (`DEP-13`):** updated `er7` to `0.8.0`, `axa` to `0.31.0` (with `axa-request-rate-limit 0.3.9`, `axa-cursor-pagination 0.1.7`, `axa-postgres-sqlx 0.2.5`, `axa-environment 0.2.2`, `axa-problem 0.2.2`), 25 compatible Cargo lockfile crates, UI packages (`@lilydesignsystem/*`, `@sveltia/i18n 1.6.1`, `vite 8.4.6`), `taiki-e/install-action` (`v2.91.10`), and `softprops/action-gh-release` (`v3.1.1`). `fhir 5.1.1` was deferred due to a `libsqlite3-sys` conflict with `sqlx-sqlite 0.9.1`, and `typescript 7.1.2` was deferred pending `openapi-typescript` compatibility.
+
 ## 2026-12-25 - Release 0.57.1 (REL-11)
 
 - **Release 0.57.1 (REL-11):** server, domain and HL7 v2 crates `0.57.1`. No migration, so the migrations crate stays at `0.7.0`. **Upgrade from 0.57.0 or earlier if your person-service answers in bare JSON** (its changes after 0.6.0): those versions of the PAS cannot work with it.
