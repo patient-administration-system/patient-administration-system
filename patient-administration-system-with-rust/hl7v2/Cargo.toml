@@ -19,7 +19,7 @@ path = "src/lib.rs"
 # (`tests/qual52_domain_boundary_test.rs` in the server crate).
 [dependencies]
 patient-administration-system-domain = { path = "../domain", version = "0.57.1" }
-er7 = "0.5.4"
+er7 = "0.8.0"
 # `string_enum!` derives these on the acknowledgement code.
 serde = { version = "1.0", features = ["derive"] }
 utoipa = { version = "6.0", features = ["jiff_0_2", "uuid"] }
