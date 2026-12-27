@@ -8,3 +8,6 @@ minimumReleaseAgeExclude:
   # Our own design system, released by the same maintainer: taken as soon as it is published, for every package in
   # the scope. A standing exception approved by the owner on 2026-12-18, so it is not removed after a day.
   - "@lilydesignsystem/*"
+  # REL-13: maintainer-approved early updates for this release only. Remove both after 2026-12-28 01:05 UTC.
+  - "minimatch@11.0.28"
+  - "uri-js-replace@1.0.4"
