@@ -7,7 +7,9 @@ the member crates at a point in time. For per-crate detail, see:
 - [`patient-administration-system-frontend/CHANGELOG.md`](patient-administration-system-frontend/CHANGELOG.md)
 - [`patient-administration-system-ui-with-svelte/CHANGELOG.md`](patient-administration-system-ui-with-svelte/CHANGELOG.md)
 
-## 2026-12-27 - Audit corrections
+## 2026-12-27 - Release 0.59.0 (REL-13)
+
+- The server, domain and HL7 v2 crates move to `0.59.0` and migrations to `0.8.0`. This includes the unpublished 0.58.0 work and dependency refresh DEP-14.
 
 - Apply migration 107 and repeat both no-show reviews. Publishing requires a separately managed allowed-signers list. See [deployment](operations/deployment.md) and the [runbook](operations/runbook.md).
 - Correct patient contact, merge, staff support and historical reporting behaviour. Both demo-only mobile projects now test paginated HTTP sources. Harden load, mutation, container, dashboard and generated status checks.

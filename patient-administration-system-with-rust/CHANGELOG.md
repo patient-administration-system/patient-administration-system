@@ -5,6 +5,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-27
+
+- This release includes the container and secret-file support prepared for the unpublished 0.58.0 candidate. Rust 1.99 is required for the server. Use migrations 0.8.0 and regenerate API clients for optional score details.
+- Update Axa to 0.31.1 and use the R5 types directly from `fhir-r5` 4.4.0. Refresh the UI and Rust lockfiles.
+- Set `PAS_RELEASE_SIGNING_KEY` and the independent `PAS_RELEASE_ALLOWED_SIGNERS` trust list before publishing images.
+
 - Apply migration 107 before upgrade. Demographic refresh reports deferred failures separately. No-show scoring needs fresh approvals bound to the effective weights. Uncalibrated reasons contain names only. Completed visits retain their forecasts.
 - Recheck delivery consent, omit sender diagnostics, preserve retired contacts, require positive A40 recovery evidence and reject upstream HTTP failures.
 - Release signing now requires independent trust. Load and job failures propagate to their callers.
