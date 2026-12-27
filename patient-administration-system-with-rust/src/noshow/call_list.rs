@@ -10,11 +10,12 @@ pub struct CallItem {
     pub appointment_id: Uuid,
     pub task_id: Uuid,
     /// Present (not null) only once the weights are calibrated and the percentage is switched on.
-    #[schema(required = true)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
     pub probability_percent: Option<f64>,
     pub starts_at: Timestamp,
     pub sample_size: i32,
-    pub factors: Vec<Factor>,
+    pub factors: Vec<StaffFactor>,
 }
 
 impl NoShowService {
@@ -24,7 +25,7 @@ impl NoShowService {
     /// for a person to ring; it never touches a booking. Idempotent: an appointment is listed once, also after its call
     /// is closed. Calls left open for appointments that are past or not going ahead are closed first (FR-134).
     pub async fn refresh_call_list(&self) -> Result<u64> {
-        self.require_active().await?;
+        let version = self.require_active().await?;
         // A call about an appointment that is over, or not going ahead, is not work, and takes the place of one that is.
         self.db
             .run(Stmt::text(
@@ -41,7 +42,7 @@ impl NoShowService {
                  FROM noshow_assessments n JOIN appointments a ON a.id = n.appointment_id \
                  JOIN slots sl ON sl.id = a.slot_id JOIN schedules sc ON sc.id = sl.schedule_id \
                  JOIN noshow_rollout r ON r.service_type = sc.service_type AND r.stage = 'live' \
-                 WHERE a.status = 'booked' AND a.deleted_at IS NULL AND a.start_datetime > now() \
+                 WHERE n.model_version = $3 AND a.status = 'booked' AND a.deleted_at IS NULL AND a.start_datetime > now() \
                    AND a.start_datetime < now() + make_interval(days => $1::int) \
                    AND NOT EXISTS (SELECT 1 FROM staff_call_tasks t WHERE t.appointment_id = a.id AND t.reason = 'high_risk') \
                  ORDER BY n.probability DESC, a.start_datetime \
@@ -52,6 +53,7 @@ impl NoShowService {
                         .map_err(|_| Error::internal("PAS_NOSHOW_CALL_HORIZON_DAYS does not fit"))?
                         .into(),
                     call_capacity()?.into(),
+                    version.into(),
                 ],
             ))
 .await?;
@@ -64,16 +66,16 @@ impl NoShowService {
         rows: impl Into<crate::paging::Rows>,
     ) -> Result<Vec<CallItem>> {
         let rows = rows.into();
-        self.require_active().await?;
+        let version = self.require_active().await?;
         let show_percent = percent_shown()?;
         let rows = self
             .db
             .all(Stmt::new("SELECT n.appointment_id, n.probability, n.factors, n.sample_size, a.start_datetime, t.id AS task_id \
                  FROM noshow_assessments n JOIN appointments a ON a.id = n.appointment_id \
                  JOIN staff_call_tasks t ON t.appointment_id = n.appointment_id AND t.reason = 'high_risk' \
-                 WHERE a.status = 'booked' AND a.start_datetime > now() AND t.handled_at IS NULL \
+                 WHERE n.model_version = $3 AND a.deleted_at IS NULL AND a.status = 'booked' AND a.start_datetime > now() AND t.handled_at IS NULL \
                  ORDER BY n.probability DESC, a.start_datetime, n.appointment_id LIMIT $1 OFFSET $2",
-                [rows.fetch()?.into(), rows.offset()?.into()],
+                [rows.fetch()?.into(), rows.offset()?.into(), version.into()],
             ))
 .await?;
         rows.iter()
@@ -85,10 +87,12 @@ impl NoShowService {
                     probability_percent: show_percent.then(|| crate::arith::percent(p)),
                     starts_at: r.col::<Timestamp>("start_datetime")?,
                     sample_size: r.col::<i32>("sample_size")?,
-                    factors: serde_json::from_value(r.col::<serde_json::Value>("factors")?)
-                        .map_err(|e| {
-                            Error::internal(format!("stored factors are unreadable: {e}"))
-                        })?,
+                    factors: staff_factors(
+                        serde_json::from_value(r.col::<serde_json::Value>("factors")?).map_err(
+                            |e| Error::internal(format!("stored factors are unreadable: {e}")),
+                        )?,
+                        show_percent,
+                    ),
                 })
             })
             .collect()

@@ -35,7 +35,7 @@ Identity (`Patient`) and workforce (`Practitioner`) are **delegated over HTTP** 
 ├── tasks.md, plan.md   the work queue and the research behind it; tasks-done.md is what is finished
 ├── governance/      clinical safety, DPIA, data inventory, model cards, evaluation design, data routes
 ├── operations/      deployment, runbook (every switch), backup and restore
-├── podman/          PostgreSQL 19, Keycloak 26.8 and Redis 8 for development
+├── podman/          PostgreSQL 19, Keycloak 26.8 and Valkey 8 for development
 ├── scripts/         generators and checks used by CI
 ├── skills/          agent skills (user and maintainer)
 ├── AGENTS.md, CLAUDE.md   orientation for AI agents and contributors
@@ -66,7 +66,7 @@ just changed                                                   # smoke checks fo
 just ci                                                        # full non-image CI suite (needs DATABASE_URL)
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace                                         # unit tests
-cargo test --workspace -- --ignored --test-threads=1           # database tests (DATABASE_URL set)
+DB_URL="$DATABASE_URL" cargo test --workspace -- --ignored --test-threads=1  # dashboard reads DB_URL
 cd patient-administration-system-ui-with-svelte && pnpm run check && pnpm run lint && pnpm test && pnpm exec playwright test
 ```
 

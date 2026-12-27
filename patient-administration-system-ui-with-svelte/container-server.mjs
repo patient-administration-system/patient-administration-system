@@ -14,10 +14,16 @@ const fallback = (process.env.UI_PROTOCOL ?? "http").toLowerCase();
 if (process.argv.includes("--healthcheck")) {
   const probePath = process.argv[process.argv.indexOf("--healthcheck") + 1] ?? "/signin";
   const path = probePath.startsWith("/") ? probePath : "/signin";
-  fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(3000) }).then(
-    (r) => process.exit(r.status < 500 ? 0 : 1),
-    () => process.exit(1),
-  );
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+      signal: AbortSignal.timeout(3000),
+      redirect: "error",
+    });
+    const html = await response.text();
+    process.exit(response.status === 200 && html.includes('data-pas-page="signin"') ? 0 : 1);
+  } catch {
+    process.exit(1);
+  }
 } else {
   const { handler } = await import("./build/handler.js");
   const server = http

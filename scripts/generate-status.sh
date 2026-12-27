@@ -15,9 +15,10 @@ UI=patient-administration-system-ui-with-svelte
 count() { grep -rE "$1" "${@:2}" 2>/dev/null | wc -l | tr -d ' '; }
 files() { find "$@" 2>/dev/null | wc -l | tr -d ' '; }
 
-rust_tests=$(count '^\s*#\[(tokio::)?test' $RUST/src $RUST/tests $RUST/domain/src $RUST/hl7v2/src $RUST/migrations/src $FRONT/src $FRONT/tests)
-rust_ignored=$(count '^\s*#\[ignore' $RUST/src $RUST/tests $FRONT/tests)
-routes=$(count '^\s*\.route\(' $RUST/src/api)
+rust_sources=("$RUST/src" "$RUST/tests" "$RUST/domain/src" "$RUST/hl7v2/src" "$RUST/migrations/src" "$RUST/migrations/tests" "$FRONT/src" "$FRONT/tests")
+rust_tests=$(count '^\s*#\[(tokio::)?test' "${rust_sources[@]}")
+rust_ignored=$(count '^\s*#\[ignore' "${rust_sources[@]}")
+routes=$(count '^\s*\.route\(' "$RUST/src/api/rest/routes" "$RUST/src/api/fhir/routes.rs")
 migrations=$(files $RUST/migrations/sql -name '*.sql' -not -name '*.down.sql')
 ui_pages=$(files $UI/src/routes -name '+page.svelte')
 ui_unit=$(files $UI/tests/unit -name '*.test.ts')

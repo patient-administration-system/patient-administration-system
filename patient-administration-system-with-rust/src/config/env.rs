@@ -17,6 +17,9 @@ pub fn validate() -> Result<()> {
             problems.push(format!("{}={raw:?} {why}", v.name));
         }
     }
+    if let Err(e) = crate::noshow::Weights::from_env() {
+        problems.push(e.to_string());
+    }
     if let Err(e) = crate::communication::consent::QuietHours::from_env() {
         problems.push(format!("PAS_QUIET_HOURS: {e}"));
     }

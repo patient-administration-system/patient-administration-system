@@ -141,7 +141,12 @@ it("keeps a booked appointment visible if both optional support lookups fail", a
   const { args, fetch } = event("/appointments", "staff");
   const appointment = { id, status: "booked", start_datetime: new Date(Date.now() + 3600000).toISOString() };
   fetch.mockResolvedValueOnce(Response.json({ data: [appointment] })).mockRejectedValue(new Error("offline"));
-  expect(await load(args)).toMatchObject({ appointments: [appointment], adjustments: [], noshow: [] });
+  expect(await load(args)).toMatchObject({
+    appointments: [appointment],
+    adjustments: [],
+    noshow: [],
+    incompleteSupport: true,
+  });
   expect(fetch).toHaveBeenCalledTimes(3);
 });
 
@@ -149,4 +154,27 @@ it("reports unknown messaging status and keeps the templates if the status reque
   const { args, fetch } = event("/admin/reminders", "admin");
   fetch.mockResolvedValueOnce(Response.json({ data: [{ id }] })).mockRejectedValueOnce(new Error("offline"));
   expect(await reminders.load(args)).toMatchObject({ templates: [{ id }], pause: null });
+});
+
+it("retains support from successful batches and bounds requests", async () => {
+  const { load } = await import("../../src/routes/appointments/+page.server.js");
+  const { args, fetch } = event("/appointments", "staff");
+  const appointments = Array.from({ length: 501 }, (_, i) => ({
+    id: String(i),
+    status: "booked",
+    start_datetime: new Date(Date.now() + 3600000).toISOString(),
+  }));
+  let pending = 0;
+  let peak = 0;
+  const item = { appointment_id: "0" };
+  fetch.mockResolvedValueOnce(Response.json({ data: appointments })).mockImplementation(async (url) => {
+    peak = Math.max(peak, ++pending);
+    await Promise.resolve();
+    pending--;
+    if (String(url).endsWith("ids=500")) throw new Error("offline");
+    return Response.json({ data: String(url).includes("noshow") ? { items: [item] } : [item] });
+  });
+  expect(await load(args)).toMatchObject({ adjustments: [item], noshow: [item], incompleteSupport: true });
+  expect(peak).toBeLessThanOrEqual(2);
+  expect(fetch).toHaveBeenCalledTimes(5);
 });

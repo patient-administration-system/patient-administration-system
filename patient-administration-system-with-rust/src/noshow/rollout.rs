@@ -33,12 +33,12 @@ impl NoShowService {
     pub async fn rollout(&self) -> Result<Vec<RolloutRow>> {
         let rows = self
             .db
-            .all(Stmt::text("SELECT s.svc, COALESCE(r.stage, 'shadow') AS stage, r.changed_by, r.live_since, s.first_at, s.n \
+            .all(Stmt::new("SELECT s.svc, COALESCE(r.stage, 'shadow') AS stage, r.changed_by, r.live_since, s.first_at, s.n \
                  FROM (SELECT sc.service_type AS svc, min(n.computed_at) AS first_at, count(*) AS n \
                        FROM noshow_assessments n JOIN appointments a ON a.id = n.appointment_id \
-                       JOIN slots sl ON sl.id = a.slot_id JOIN schedules sc ON sc.id = sl.schedule_id GROUP BY 1) s \
-                 LEFT JOIN noshow_rollout r ON r.service_type = s.svc ORDER BY s.svc"
-                    .to_string(),
+                       JOIN slots sl ON sl.id = a.slot_id JOIN schedules sc ON sc.id = sl.schedule_id WHERE n.model_version = $1 AND a.deleted_at IS NULL AND n.computed_at < a.start_datetime GROUP BY 1) s \
+                 LEFT JOIN noshow_rollout r ON r.service_type = s.svc ORDER BY s.svc",
+                [Weights::from_env()?.version()?.into()],
             ))
 .await?;
         let min = shadow_min_days()?;
@@ -86,13 +86,13 @@ impl NoShowService {
                     "going live needs a note (20 characters or more) saying why this clinic, now",
                 ));
             }
-            self.require_active().await?;
+            let version = self.require_active().await?;
             let row = self
                 .db
                 .one(Stmt::new("SELECT min(n.computed_at) AS first_at FROM noshow_assessments n \
                      JOIN appointments a ON a.id = n.appointment_id JOIN slots sl ON sl.id = a.slot_id \
-                     JOIN schedules sc ON sc.id = sl.schedule_id WHERE sc.service_type = $1",
-                    [svc.into()],
+                     JOIN schedules sc ON sc.id = sl.schedule_id WHERE sc.service_type = $1 AND n.model_version = $2 AND a.deleted_at IS NULL AND n.computed_at < a.start_datetime",
+                    [svc.into(),version.into()],
                 ))
 .await?;
             // `min` of no rows is NULL: no assessment yet is `None`; an unreadable column is an error.
@@ -152,6 +152,7 @@ impl NoShowService {
         let k = k.unwrap_or(0).max(AnalyticsService::minimum_k()?);
         let days = i32::try_from(in_range("days", days, 7, 1825)?)
             .map_err(|_| Error::validation("days must be from 7 to 1825"))?;
+        let version = Weights::from_env()?.version()?;
         let r3 = |x: f64| crate::arith::round_to(x, 3);
         let rows = self
             .db
@@ -159,8 +160,9 @@ impl NoShowService {
                    avg((a.status = 'no_show')::int)::float8 AS observed \
                  FROM noshow_assessments n JOIN appointments a ON a.id = n.appointment_id \
                  WHERE a.status IN ('fulfilled','arrived','no_show') AND a.start_datetime > now() - make_interval(days => $1) \
+                   AND n.model_version = $2 AND n.computed_at < a.start_datetime AND a.start_datetime < now() AND a.deleted_at IS NULL \
                  GROUP BY 1 ORDER BY 1",
-                [days.into()],
+                [days.into(),version.clone().into()],
             ))
 .await?;
         let counts: Vec<(Vec<(String, String)>, i64)> = rows
@@ -215,7 +217,7 @@ impl NoShowService {
                    SELECT COALESCE(sc.service_type,'unknown') AS svc, a.start_datetime AS at, (a.status = 'no_show') AS missed \
                    FROM appointments a LEFT JOIN slots sl ON sl.id = a.slot_id LEFT JOIN schedules sc ON sc.id = sl.schedule_id \
                    WHERE a.deleted_at IS NULL AND a.status IN ('fulfilled','arrived','no_show') \
-                     AND a.start_datetime > now() - make_interval(days => $1)) \
+                     AND a.start_datetime < now() AND a.start_datetime > now() - make_interval(days => $1)) \
                  SELECT r.service_type AS svc, r.live_since, \
                    count(*) FILTER (WHERE o.at < r.live_since)::bigint AS before_n, \
                    count(*) FILTER (WHERE o.at < r.live_since AND o.missed)::bigint AS before_missed, \
@@ -256,7 +258,7 @@ impl NoShowService {
             })
             .collect::<Result<_>>()?;
         Ok(Evaluation {
-            model_version: MODEL_VERSION.into(),
+            model_version: version,
             days: i64::from(days),
             k,
             calibration,

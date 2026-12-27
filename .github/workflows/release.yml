@@ -143,12 +143,19 @@ jobs:
           REGISTRY: ${{ vars.PAS_OCI_REGISTRY || format('ghcr.io/{0}', github.repository) }}
           ACTOR: ${{ github.actor }}
           REG_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SIGNING_KEY: ${{ secrets.PAS_RELEASE_SIGNING_KEY }}
+          SIGNING_KEY: ${{ github.event_name == 'push' && secrets.PAS_RELEASE_SIGNING_KEY || '' }}
+          ALLOWED_SIGNERS: ${{ vars.PAS_RELEASE_ALLOWED_SIGNERS }}
           SIGNER_PRINCIPAL: ${{ vars.PAS_RELEASE_SIGNER_PRINCIPAL || 'release@patient-administration-system.invalid' }}
         run: |
           set -euo pipefail
           out_dir="release-oci"
           mkdir -p "$out_dir"
+          key_dir="$(mktemp -d)"
+          trap 'rm -rf "$key_dir"' EXIT
+          python3 scripts/container-release.py prepare --event "$EVENT" \
+            --key "$key_dir/release_key" --principal "$SIGNER_PRINCIPAL" \
+            --allowed-signers "$out_dir/allowed_signers"
+          unset SIGNING_KEY
           podman build --format oci \
             -f patient-administration-system-with-rust/Containerfile \
             --build-arg "VERSION=$VERSION" \
@@ -164,21 +171,6 @@ jobs:
 
           scripts/scan-container.sh "localhost/pas-server:v$VERSION" --min-os-pkgs 1 --min-app-pkgs 400
           scripts/scan-container.sh "localhost/pas-ui:v$VERSION" --min-os-pkgs 1 --min-app-pkgs 5
-
-          key_dir="$(mktemp -d)"
-          trap 'rm -rf "$key_dir"' EXIT
-          if [ -n "${SIGNING_KEY:-}" ]; then
-            printf '%s\n' "$SIGNING_KEY" > "$key_dir/release_key"
-            chmod 0600 "$key_dir/release_key"
-            ssh-keygen -y -f "$key_dir/release_key" > "$key_dir/release_key.pub"
-          else
-            ssh-keygen -q -t ed25519 -N "" -f "$key_dir/release_key"
-            if [ "$EVENT" = "push" ]; then
-              echo "::warning::PAS_RELEASE_SIGNING_KEY secret is unset; using an ephemeral Ed25519 key for this release (allowed_signers is attached to the release)." >&2
-              echo "WARNING: \`PAS_RELEASE_SIGNING_KEY\` secret is unset; this release was signed with an ephemeral Ed25519 key whose public key is published in \`allowed_signers\`." >> "$GITHUB_STEP_SUMMARY"
-            fi
-          fi
-          printf '%s %s\n' "$SIGNER_PRINCIPAL" "$(cat "$key_dir/release_key.pub")" > "$out_dir/allowed_signers"
 
           for pair in "pas-server:server" "pas-ui:ui"; do
             name="${pair%%:*}"

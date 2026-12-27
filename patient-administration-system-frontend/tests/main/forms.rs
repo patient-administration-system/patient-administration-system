@@ -423,9 +423,7 @@ async fn some_of_everything(db: &sqlx::PgPool) -> (Uuid, String) {
             .bind(Uuid::new_v4()).bind(room).bind(format!("B{status}{tag}")).bind(status).execute(db).await.unwrap();
     }
     let pathway = Uuid::new_v4();
-    // The page reads the 500 oldest pathways, and a used database holds more, so this row starts before any other
-    // test's. The weeks waited come from the clock events below (TST-11).
-    sqlx::query("INSERT INTO rtt_pathways (id, person_id, target_service, breach_weeks, status, started_at, created_at, updated_at) VALUES ($1, $2, $3, 18, 'active', '1999-12-31', now(), now())")
+    sqlx::query("INSERT INTO rtt_pathways (id, person_id, target_service, breach_weeks, status, started_at, created_at, updated_at) VALUES ($1, $2, $3, 18, 'active', now() - interval '30 weeks', now(), now())")
         .bind(pathway).bind(Uuid::parse_str(SUCCEEDS).unwrap()).bind(format!("svc-{tag}")).execute(db).await.unwrap();
     for (kind, weeks_ago) in [("started", 30), ("paused", 20), ("resumed", 19)] {
         sqlx::query("INSERT INTO rtt_clock_events (id, pathway_id, kind, event_at, created_at) VALUES ($1, $2, $3, now() - make_interval(weeks => $4), now())")
@@ -448,7 +446,7 @@ async fn the_pages_render_the_rows_the_database_holds() {
         std::env::set_var("PERSON_SERVICE_URL", &url);
         std::env::set_var("PAS_API_URL", &url);
     }
-    request::<App, _, _>(|request, ctx| async move {
+    request::<crate::IsolatedApp, _, _>(|request, ctx| async move {
         let (ward, tag) = some_of_everything(&ctx.db).await;
         for path in [
             "/dashboard",
@@ -468,14 +466,8 @@ async fn the_pages_render_the_rows_the_database_holds() {
         let wards = request.get("/dashboard/wards").await.text();
         assert!(wards.contains(&format!("W{tag}")), "{wards}");
         let rtt = request.get("/rtt").await.text();
-        // Remove the early pathway before asserting, so that it never takes a place among another run's 500.
-        for sql in [
-            "DELETE FROM rtt_clock_events WHERE pathway_id IN (SELECT id FROM rtt_pathways WHERE target_service = $1)",
-            "DELETE FROM rtt_pathways WHERE target_service = $1",
-        ] {
-            sqlx::query(sql).bind(format!("svc-{tag}")).execute(&ctx.db).await.unwrap();
-        }
         assert!(rtt.contains(&format!("svc-{tag}")), "{rtt}");
+        crate::drop_fixture(&ctx.db).await;
     })
     .await;
 }
@@ -558,19 +550,22 @@ async fn a_list_that_stops_short_says_so() {
         std::env::set_var("PERSON_SERVICE_URL", &url);
         std::env::set_var("PAS_API_URL", &url);
     }
-    request::<App, _, _>(|request, ctx| async move {
+    request::<crate::IsolatedApp, _, _>(|request, ctx| async move {
         let db = &ctx.db;
         let (ward, tag) = some_of_everything(db).await;
-        // 501 more of each, whatever the database held.
+        // The letter picker is rendered only when a template is available.
+        sqlx::query("INSERT INTO letter_templates (id, name, subject, body_tera, channels, active, created_at, updated_at) VALUES (gen_random_uuid(), 'Appointment', 'Reminder', 'Body', '[\"print\"]', true, now(), now())")
+            .execute(db).await.unwrap();
+        // Add enough beds and pathways to exceed the page limits.
         sqlx::query(
             "INSERT INTO beds (id, room_id, name, code, status, created_at, updated_at) \
-             SELECT gen_random_uuid(), r.id, 'many', 'Z' || $2 || n, 'available', now(), now() \
+             SELECT gen_random_uuid(), r.id, 'many', $2 || '-' || n, 'available', now(), now() \
              FROM rooms r, generate_series(1, 501) n WHERE r.ward_id = $1",
         )
         .bind(ward).bind(&tag).execute(db).await.unwrap();
         sqlx::query(
             "INSERT INTO rtt_pathways (id, person_id, target_service, breach_weeks, status, started_at, created_at, updated_at) \
-             SELECT gen_random_uuid(), $1, $2, 18, 'active', '1999-12-30', now(), now() FROM generate_series(1, 501)",
+             SELECT gen_random_uuid(), $1, $2, 18, 'active', now() - interval '31 weeks', now(), now() FROM generate_series(1, 501)",
         )
         .bind(Uuid::parse_str(SUCCEEDS).unwrap()).bind(format!("many-{tag}")).execute(db).await.unwrap();
         let count = async |sql: &'static str| sqlx::query_scalar::<_, i64>(sql).fetch_one(db).await.unwrap();
@@ -583,13 +578,7 @@ async fn a_list_that_stops_short_says_so() {
         let letter = request.get("/letters/new").await.text();
         let patients = request.get("/patients").await.text();
 
-        for sql in [
-            "DELETE FROM rtt_clock_events WHERE pathway_id IN (SELECT id FROM rtt_pathways WHERE target_service IN ('svc-' || $1, 'many-' || $1))",
-            "DELETE FROM rtt_pathways WHERE target_service IN ('svc-' || $1, 'many-' || $1)",
-            "DELETE FROM beds WHERE name = 'many' AND code LIKE 'Z' || $1 || '%'",
-        ] {
-            sqlx::query(sql).bind(&tag).execute(db).await.unwrap();
-        }
+        crate::drop_fixture(db).await;
 
         let says = |page: &str, words: &str| assert!(page.contains(words), "not said: {words}");
         says(&admission, &format!("the first 500 of {beds} available beds"));

@@ -118,7 +118,7 @@ export interface NoShowLike {
   /** Absent until the weights are calibrated on real outcomes: staff then see the band and reasons only. */
   probability_percent?: number;
   band: "low" | "medium" | "high";
-  factors: { name: string; effect_points: number }[];
+  factors: { name: string; effect_points?: number }[];
   sample_size: number;
 }
 
@@ -131,10 +131,10 @@ const BAND_MARK = { low: "●", medium: "◆", high: "▲" } as const;
  */
 export function noshowText(n: NoShowLike, t: Translate): string {
   const why = n.factors
-    .filter((f) => Math.abs(f.effect_points) >= 0.05 && f.name !== "base_rate")
+    .filter((f) => (f.effect_points === undefined || Math.abs(f.effect_points) >= 0.05) && f.name !== "base_rate")
     .map((f) =>
       // The point sizes are as uncalibrated as the percentage, so they travel with it: no number, no sizes.
-      n.probability_percent === undefined
+      n.probability_percent === undefined || f.effect_points === undefined
         ? t(`noshow.factor.${f.name}`)
         : `${t(`noshow.factor.${f.name}`)} ${f.effect_points > 0 ? "+" : ""}${t("noshow.points", { points: f.effect_points })}`,
     );

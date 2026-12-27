@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Render uncalibrated reason labels, retain partial calendar support results and warn when data is incomplete. The container probe requires the sign-in page.
+
 ### Fixed
 - The "Goes by" heading in Italian, Japanese, Russian and `hi-np` (FR-283). Still first drafts.
 

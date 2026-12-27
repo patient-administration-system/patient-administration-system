@@ -21,9 +21,15 @@ jobs:
       - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: just
+      - name: Verify and scan the latest signed release archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOWED_SIGNERS: ${{ vars.PAS_RELEASE_ALLOWED_SIGNERS }}
+          SIGNER_PRINCIPAL: ${{ vars.PAS_RELEASE_SIGNER_PRINCIPAL || 'release@patient-administration-system.invalid' }}
+        run: scripts/rescan-release.sh
       - name: Check upstream OCI digest updates
-        run: python3 scripts/update-container-digests.py --check || true
-      - name: Build and rescan server image
-        run: just container server
-      - name: Build and rescan UI image
-        run: just container ui
+        if: always()
+        run: |
+          rc=0
+          python3 scripts/update-container-digests.py --check || rc=$?
+          if [ "$rc" = 1 ]; then echo "::notice::Digest updates are available"; else exit "$rc"; fi

@@ -45,11 +45,13 @@ After every run: **every appointment booked over HTTP has its `book` audit row a
 | `load` | warm-up 8 workers 10 s, then 32 workers 60 s | budgets on the steady phase |
 | `stress` | 8, 16, 32, 64, 128, 256 workers, 20 s each | names the **knee**, the first step over budget, per scenario; a breach there does not fail the run |
 | `spike` | 4 workers 20 s, 128 workers 20 s, 4 workers 20 s | budgets before and after (it must recover), errors only during |
-| `soak` | warm-up, then 16 workers in one-minute windows for `--duration` (default 30 m) | budgets per window, and **drift**: each operation's p95 in the last window within twice the first's plus 5 ms |
+| `soak` | 10 s warm-up, then 16 workers for `--duration` per scenario (default 30 m), in windows of at most 60 s | budgets per window, and **drift**: each operation's p95 in the last window within twice the first's plus 5 ms |
 
 `--workers`, `--duration` and `--rate` change the main phase. Without `--rate` a phase is **closed**: each worker sends its next request when the last one answers, so a slow server gets fewer requests and its queueing is partly hidden. With `--rate N` it is **open**: N requests a second start whatever the server does, at most `--workers` in flight, and one that cannot start is counted as **shed**. Use an open phase to ask "can it take N a second?".
 
-Latency is the time to the last byte of the body, at the client, in milliseconds; percentiles are exact (nearest rank over every sample). Exit status is 0 when every check passed, 1 when a budget or a correctness check failed, 2 when the run could not start.
+A soak of `90s` measures a 60 s window and a 30 s window after warm-up. Requests already in flight can finish after the deadline. The runner rejects zero workers, zero duration and rates that cannot produce a positive timer interval. A failed worker or a measured phase without samples fails the run.
+
+Latency is the time to the last byte of the body, at the client, in milliseconds; percentiles are exact (nearest rank over every sample). Exit status is 0 when every check passed, 1 when a budget or a correctness check failed, 2 when the runner cannot start or complete a valid measurement.
 
 ### Budgets
 

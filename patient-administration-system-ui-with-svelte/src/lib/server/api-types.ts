@@ -8674,6 +8674,8 @@ export interface components {
       /** @description How many people had their bands filled. */
       data?: {
         /** Format: int64 */
+        failed: number;
+        /** Format: int64 */
         updated: number;
       };
       meta?: components["schemas"]["PageMeta"] | null;
@@ -8877,7 +8879,7 @@ export interface components {
         band: components["schemas"]["Band"];
         /** Format: date-time */
         computed_at: string;
-        factors: components["schemas"]["Factor"][];
+        factors: components["schemas"]["StaffFactor"][];
         model_version: string;
         /**
          * Format: double
@@ -9568,12 +9570,12 @@ export interface components {
       data?: {
         /** Format: uuid */
         appointment_id: string;
-        factors: components["schemas"]["Factor"][];
+        factors: components["schemas"]["StaffFactor"][];
         /**
          * Format: double
          * @description Present (not null) only once the weights are calibrated and the percentage is switched on.
          */
-        probability_percent: number | null;
+        probability_percent?: number;
         /** Format: int32 */
         sample_size: number;
         /** Format: date-time */
@@ -11526,12 +11528,12 @@ export interface components {
     CallItem: {
       /** Format: uuid */
       appointment_id: string;
-      factors: components["schemas"]["Factor"][];
+      factors: components["schemas"]["StaffFactor"][];
       /**
        * Format: double
        * @description Present (not null) only once the weights are calibrated and the percentage is switched on.
        */
-      probability_percent: number | null;
+      probability_percent?: number;
       /** Format: int32 */
       sample_size: number;
       /** Format: date-time */
@@ -12261,16 +12263,6 @@ export interface components {
       name: string;
       /** Format: date-time */
       updated_at: string;
-    };
-    Factor: {
-      /** @description What was measured, in words a front-desk member can read. */
-      detail: string;
-      /**
-       * Format: double
-       * @description How far it moved the probability, in percentage points (can be zero).
-       */
-      effect_points: number;
-      name: string;
     };
     FairnessAudit: {
       cells: components["schemas"]["FairnessCell"][];
@@ -13712,6 +13704,8 @@ export interface components {
     /** @description How many people had their bands filled. */
     Refreshed: {
       /** Format: int64 */
+      failed: number;
+      /** Format: int64 */
       updated: number;
     };
     ReinstateBody: {
@@ -14036,7 +14030,7 @@ export interface components {
       band: components["schemas"]["Band"];
       /** Format: date-time */
       computed_at: string;
-      factors: components["schemas"]["Factor"][];
+      factors: components["schemas"]["StaffFactor"][];
       model_version: string;
       /**
        * Format: double
@@ -14131,6 +14125,13 @@ export interface components {
       segments: number;
       /** @description Length in the encoding's own units (septets, or UTF-16 code units). */
       units: number;
+    };
+    /** @description Staff see contributing reason labels alone until calibration. */
+    StaffFactor: {
+      detail?: string;
+      /** Format: double */
+      effect_points?: number;
+      name: string;
     };
     /** @description A row for the staff list. */
     StaffItem: {

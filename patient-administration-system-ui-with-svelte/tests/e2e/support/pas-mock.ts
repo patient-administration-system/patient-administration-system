@@ -484,11 +484,7 @@ export const mockApi = http
               sample_size: 4,
               model_version: "mock",
               computed_at: STAMP,
-              factors: [
-                { name: "base_rate", detail: "10%", effect_points: 10 },
-                { name: "past_visits", detail: "missed 3 of 4", effect_points: 62 },
-                { name: "lead_time", detail: "booked 14 days ahead", effect_points: 2 },
-              ],
+              factors: [{ name: "past_visits" }, { name: "lead_time" }],
             },
           ]
         : [];

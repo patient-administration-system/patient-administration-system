@@ -59,6 +59,28 @@ class AppointmentsTest {
         assertEquals(AppointmentList.of(listOf(a, b), noon), AppointmentList.of(listOf(b, a), noon))
     }
 
+    @Test
+    fun continuationStaysOnThePatientEndpointAndRejectsLoops() = runTest {
+        val past = (1..100).joinToString(",") {
+            """{"id":"${UUID.randomUUID()}","person_id":"${DemoAppointmentSource.personId}","start_datetime":"2026-10-01T12:00:00Z","end_datetime":"2026-10-01T12:30:00Z","status":"no_show"}"""
+        }
+        val first = """{"data":[$past],"meta":{"truncated":true,"next":"https://elsewhere.invalid/?cursor=abc_1"}}"""
+        fun client(last: String) = HttpAppointmentSource("https://pas.example", DemoAppointmentSource.personId, { url, headers ->
+            assertTrue(url.startsWith("https://pas.example/api/patients/"))
+            assertEquals("Bearer token", headers["Authorization"])
+            200 to if (url.endsWith("?cursor=abc_1")) last else first
+        }) { "token" }
+        val rows = client(fixture).appointments()
+        assertEquals(103, rows.size)
+        assertEquals(AppointmentStatus.Known.Booked, rows[100].status)
+        try {
+            client(first).appointments()
+            fail("repeated cursor")
+        } catch (error: LoadProblemException) {
+            assertEquals(LoadProblem.Unavailable, error.problem)
+        }
+    }
+
     private class Seen {
         var url: String? = null
         var headers: Map<String, String> = emptyMap()

@@ -53,6 +53,10 @@ Routes use `{param}` syntax (axum 0.8).
 | `PUT`/`DELETE` of **patients and practitioners** | **No: last writer wins** | This service only proxies them to the person-service and worker-service, which own the record and would have to honour `If-Match` themselves. Open: OFH-11 |
 
 HL7 v2 and FHIR writes that change an appointment's status without going through the routes above (`cancel_with`, for one) take no row lock either.
+## Staff support data and demographic refresh
+
+`GET /api/appointments/{id}/noshow`, `GET /api/noshow/for-appointments` and `GET /api/noshow/priority-list` return `StaffFactor` entries. Before calibration each entry contains only `name`. Once enabled the response includes `probability_percent` and the factors include `detail` and `effect_points`. The `model_version` includes the digest of all effective weights. `POST /api/analytics/demographics/refresh` returns `updated` (including unknown results) and `failed` (deferred lookups).
+
 ## Suspected conditions, patient enquiry and the ward overview (WPAS-1 to WPAS-4, spec 20)
 
 | Route | What it does |

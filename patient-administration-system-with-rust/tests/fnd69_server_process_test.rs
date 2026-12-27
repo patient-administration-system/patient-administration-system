@@ -101,7 +101,7 @@ fn healthcheck_flag_probes_local_listener_without_a_database() {
         if let Ok((mut stream, _)) = listener.accept() {
             let mut req = [0_u8; 512];
             let _ = stream.read(&mut req);
-            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"data\":{\"status\":\"ok\",\"database\":\"ok\"}}");
         }
     });
     let ok = common::bare_command(env!("CARGO_BIN_EXE_patient-administration-system"))

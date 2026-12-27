@@ -488,6 +488,7 @@ person_demographics,person_id,identifier,Link a record to a person held by perso
 person_demographics,age_band,health,"Administrative care information (why, where, what service, outcome)",record
 person_demographics,deprivation_quintile,health,"Administrative care information (why, where, what service, outcome)",record
 person_demographics,source,none,"Not personal data (structure, status, timestamps, places, templates)",record
+person_demographics,retry_after,none,"When to retry a failed upstream lookup",record
 person_demographics,updated_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 slot_offers,id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 slot_offers,release_id,none,"Not personal data (structure, status, timestamps, places, templates)",record

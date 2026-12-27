@@ -36,8 +36,8 @@ test("asked to stop, the container's server finishes the request under way and e
 test("--healthcheck exits 0 for healthy, 1 for 500 or unreachable", async () => {
   const { createServer } = await import("node:http");
   const server = createServer((req, res) => {
-    res.statusCode = req.url === "/bad" ? 500 : 200;
-    res.end("ok");
+    res.statusCode = req.url === "/bad" ? 500 : req.url === "/missing" ? 404 : 200;
+    res.end(req.url === "/signin" ? '<h1 data-pas-page="signin">Sign in</h1>' : "other");
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -51,7 +51,9 @@ test("--healthcheck exits 0 for healthy, 1 for 500 or unreachable", async () => 
       return code;
     };
     expect(await runProbe(["/signin"], port)).toBe(0);
-    expect(await runProbe(["/bad"], port)).toBe(1);
+    for (const path of ["/bad", "/missing", "/other"]) {
+      expect(await runProbe([path], port)).toBe(1);
+    }
     server.close();
     await once(server, "close");
     expect(await runProbe(["/signin"], port)).toBe(1);

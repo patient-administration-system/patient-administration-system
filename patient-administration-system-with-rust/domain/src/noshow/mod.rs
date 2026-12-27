@@ -27,7 +27,7 @@ pub enum Band {
 #[schema(as = noshow::Status)]
 pub struct Status {
     #[schema(value_type = String)]
-    pub model_version: &'static str,
+    pub model_version: String,
     pub switched_on: bool,
     pub fairness_approved: bool,
     pub clinical_safety_approved: bool,
@@ -44,6 +44,30 @@ pub struct Status {
     pub age_in_use: bool,
 }
 
+/// Staff see contributing reason labels alone until calibration.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct StaffFactor {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub detail: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub effect_points: Option<f64>,
+}
+
+pub fn staff_factors(factors: Vec<Factor>, calibrated: bool) -> Vec<StaffFactor> {
+    factors
+        .into_iter()
+        .filter(|f| calibrated || (f.name != "base_rate" && f.effect_points.abs() >= 0.05_f64))
+        .map(|f| StaffFactor {
+            name: f.name,
+            detail: calibrated.then_some(f.detail),
+            effect_points: calibrated.then_some(f.effect_points),
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct Shown {
     pub appointment_id: Uuid,
@@ -55,7 +79,7 @@ pub struct Shown {
     #[schema(nullable = false)]
     pub probability_percent: Option<f64>,
     pub band: Band,
-    pub factors: Vec<Factor>,
+    pub factors: Vec<StaffFactor>,
     pub sample_size: i64,
     pub model_version: String,
     pub computed_at: Timestamp,

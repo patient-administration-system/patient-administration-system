@@ -221,7 +221,10 @@ async fn it_is_off_until_it_is_switched_on_and_a_named_person_has_approved_fairn
     assert!(
         common::audit_count(
             &s.db,
-            Uuid::new_v5(&Uuid::NAMESPACE_OID, b"weighted-sum-1"),
+            Uuid::new_v5(
+                &Uuid::NAMESPACE_OID,
+                s.noshow.status().await.unwrap().model_version.as_bytes()
+            ),
             "review_approved"
         )
         .await
@@ -255,6 +258,7 @@ async fn a_new_booking_gets_a_probability_with_its_factors_and_a_rerun_the_same_
         .col("n")
         .unwrap();
     assert_eq!(scored, 1, "a new booking is scored when it is made");
+    set("PAS_NOSHOW_SHOW_PERCENT", "true");
     let shown = s.noshow.for_appointment(a.id).await.unwrap();
     assert_eq!(shown.sample_size, 4, "completed past visits only");
     let past = shown
@@ -262,7 +266,11 @@ async fn a_new_booking_gets_a_probability_with_its_factors_and_a_rerun_the_same_
         .iter()
         .find(|f| f.name == "past_visits")
         .unwrap();
-    assert!(past.detail.contains("missed 3 of 4"), "{}", past.detail);
+    assert!(
+        past.detail.as_deref().unwrap().contains("missed 3 of 4"),
+        "{:?}",
+        past.detail
+    );
     // The lead time is read in days from the booking's dates (a survivor of QUAL-18 when it was not checked).
     let lead = shown
         .factors
@@ -271,13 +279,15 @@ async fn a_new_booking_gets_a_probability_with_its_factors_and_a_rerun_the_same_
         .unwrap();
     let days: f64 = lead
         .detail
+        .as_deref()
+        .unwrap()
         .trim_start_matches("booked ")
         .trim_end_matches(" days ahead")
         .parse()
-        .unwrap_or_else(|_| panic!("{}", lead.detail));
+        .unwrap_or_else(|_| panic!("{:?}", lead.detail));
     assert!(
         (39.0..=41.0).contains(&days),
-        "booked 40 days ahead: {}",
+        "booked 40 days ahead: {:?}",
         lead.detail
     );
     assert!(
@@ -372,12 +382,10 @@ async fn the_call_list_is_the_top_few_matched_to_capacity_not_a_probability_cut_
 
     // Three in the coming week with different probabilities, and one far beyond the horizon.
     let mut ids = Vec::new();
-    for (base, days) in [(0.30, 3), (0.50, 4), (0.80, 5), (0.95, 30)] {
-        set(
-            "PAS_NOSHOW_WEIGHTS",
-            &format!(r#"{{"base":{base},"history":0,"lead":0,"age":{{}}}}"#),
-        );
-        let a = booked(&s, Uuid::new_v4(), days).await;
+    for (misses, days) in [(0, 3), (2, 4), (6, 5), (10, 30)] {
+        let person = Uuid::new_v4();
+        history(&s, person, "no_show", misses).await;
+        let a = booked(&s, person, days).await;
         s.noshow.for_appointment(a.id).await.unwrap();
         ids.push(a.id.to_string());
     }
@@ -395,7 +403,10 @@ async fn the_call_list_is_the_top_few_matched_to_capacity_not_a_probability_cut_
         "idempotent, and at capacity"
     );
     let item = &list[0];
-    assert!(item.factors.len() >= 4, "the list says why");
+    assert!(
+        item.factors.iter().any(|f| f.name == "past_visits"),
+        "the list says why"
+    );
     assert!(
         item.probability_percent.is_none(),
         "no number while uncalibrated"
@@ -458,15 +469,20 @@ async fn the_call_list_is_the_top_few_matched_to_capacity_not_a_probability_cut_
     );
     let ids = [String::new(), next[0].to_string()];
 
-    // Once calibrated, the list shows the percentage, to one decimal place (0.95 is 95.0).
+    // Once calibrated, the list and the individual booking show the same percentage.
     set("PAS_NOSHOW_SHOW_PERCENT", "true");
     let shown = common::every_page(|r| s.noshow.priority_list(r)).await;
+    assert!(shown.iter().all(|item| item.probability_percent.is_some()));
     let top = shown
         .iter()
         .find(|x| x.appointment_id.to_string() == ids[1]);
     assert_eq!(
         top.and_then(|x| x.probability_percent),
-        Some(95.0),
+        s.noshow
+            .for_appointment(next[0])
+            .await
+            .unwrap()
+            .probability_percent,
         "{shown:?}"
     );
     unset("PAS_NOSHOW_SHOW_PERCENT");
@@ -710,7 +726,8 @@ async fn the_fairness_audit_backtests_by_quintile_and_language_withholds_small_c
                 .set_demographics(person, Some("45-54"), Some(q), "ETL", &sys())
                 .await
                 .unwrap();
-            s.db.run(Stmt::new("INSERT INTO patient_communication_profiles (person_id, preferred_language) VALUES ($1,$2)",
+            s.db.run(Stmt::new("UPDATE person_demographics SET updated_at = now() - interval '30 days' WHERE person_id = $1",[person.into()])).await.unwrap();
+            s.db.run(Stmt::new("INSERT INTO patient_communication_profiles (person_id, preferred_language, updated_at) VALUES ($1,$2,now() - interval '30 days')",
                 [person.into(), lang.clone().into()],
             ))
             .await
@@ -756,6 +773,11 @@ async fn the_fairness_audit_backtests_by_quintile_and_language_withholds_small_c
     );
     let json = audit.to_string();
     assert!(!json.contains("person_id"));
+    let later = format!("y{}", &Uuid::new_v4().simple().to_string()[..6]);
+    s.db.run(Stmt::new("UPDATE patient_communication_profiles SET preferred_language = $2, updated_at = now() WHERE preferred_language = $1",[lang.into(),later.clone().into()])).await.unwrap();
+    let changed =
+        serde_json::to_string(&s.noshow.fairness_audit(365, None).await.unwrap()).unwrap();
+    assert!(!changed.contains(&later));
 }
 
 #[tokio::test]
@@ -814,6 +836,38 @@ async fn the_http_endpoints_report_status_the_card_and_refuse_while_off() {
     assert_eq!(st, StatusCode::OK);
     let (st, _) = call("GET", "/api/noshow/priority-list".into(), None).await;
     assert_eq!(st, StatusCode::CONFLICT);
+
+    set("PAS_NOSHOW_SCORE", "true");
+    approve_both(&s).await;
+    go_live(&s).await;
+    let b = booked(&s, Uuid::new_v4(), 4).await;
+    s.noshow.for_appointment(b.id).await.unwrap();
+    s.noshow.refresh_call_list().await.unwrap();
+    for enabled in [false, true] {
+        set(
+            "PAS_NOSHOW_SHOW_PERCENT",
+            if enabled { "true" } else { "false" },
+        );
+        for path in [
+            format!("/api/appointments/{}/noshow", b.id),
+            format!("/api/noshow/for-appointments?ids={}", b.id),
+            "/api/noshow/priority-list".to_string(),
+        ] {
+            let (st, v) = call("GET", path, None).await;
+            assert_eq!(st, StatusCode::OK, "{v}");
+            let body = v["data"].to_string();
+            assert!(body.contains("lead_time"), "{body}");
+            for key in [
+                "effect_points",
+                "probability_percent",
+                "base_rate",
+                "%",
+                "detail",
+            ] {
+                assert_eq!(body.contains(key), enabled, "{key} in {body}");
+            }
+        }
+    }
     reset(&s).await;
 }
 
@@ -976,6 +1030,16 @@ async fn the_evaluation_reports_calibration_and_before_after_against_clinics_sti
         .unwrap();
     }
     let _ = SignedDuration::ZERO;
+    // Moving visits into the past left only post-visit computations. None qualifies.
+    assert!(
+        s.noshow
+            .evaluation(180, None)
+            .await
+            .unwrap()
+            .calibration
+            .is_empty()
+    );
+    s.db.run(Stmt::new("UPDATE noshow_assessments n SET computed_at = a.start_datetime - interval '1 day' FROM appointments a JOIN slots sl ON sl.id = a.slot_id WHERE n.appointment_id = a.id AND sl.schedule_id = $1", [schedule.into()])).await.unwrap();
     let v = serde_json::to_value(s.noshow.evaluation(180, None).await.unwrap()).unwrap();
     let cal: Vec<&serde_json::Value> = v["calibration"]
         .as_array()
@@ -1202,8 +1266,9 @@ async fn the_fairness_audit_figures_follow_the_lead_time_and_the_top_tenth() {
                 .set_demographics(person, Some("45-54"), Some(4), "ETL", &sys())
                 .await
                 .unwrap();
+            s.db.run(Stmt::new("UPDATE person_demographics SET updated_at = now() - interval '30 days' WHERE person_id = $1",[person.into()])).await.unwrap();
             s.db.run(Stmt::new(
-                "INSERT INTO patient_communication_profiles (person_id, preferred_language) VALUES ($1,$2)",
+                "INSERT INTO patient_communication_profiles (person_id, preferred_language, updated_at) VALUES ($1,$2,now() - interval '30 days')",
                 [person.into(), lang(lead).into()],
             ))
             .await
@@ -1261,5 +1326,116 @@ async fn the_fairness_audit_figures_follow_the_lead_time_and_the_top_tenth() {
         };
         assert!(0.0 < x && top, "overall {f} is a proportion: {all}");
     }
+    reset(&s).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn changed_weights_need_new_reviews_and_a_fresh_assessment() {
+    let s = state().await;
+    reset(&s).await;
+    set("PAS_NOSHOW_SCORE", "true");
+    approve_both(&s).await;
+    go_live(&s).await;
+    let a = booked(&s, Uuid::new_v4(), 3).await;
+    let first = s.noshow.for_staff(a.id).await.unwrap();
+    set("PAS_NOSHOW_WEIGHTS", r#"{"age":{"16-24":0.03},"base":0.6}"#);
+    let status = s.noshow.status().await.unwrap();
+    assert!(!status.active && !status.fairness_approved && !status.clinical_safety_approved);
+    assert!(s.noshow.for_staff(a.id).await.is_err());
+    for kind in ["fairness", "clinical_safety"] {
+        s.noshow
+            .record_review(
+                kind,
+                "Dr A. Reviewer",
+                "approved",
+                "The audit justifies the age adjustment for this population.",
+                &sys(),
+            )
+            .await
+            .unwrap();
+    }
+    assert!(
+        s.noshow
+            .for_appointments(&[a.id])
+            .await
+            .unwrap()
+            .1
+            .is_empty()
+    );
+    let next = s.noshow.for_staff(a.id).await.unwrap();
+    assert_ne!(first.model_version, next.model_version);
+    assert!(next.probability > first.probability);
+    reset(&s).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn completed_visit_preserves_its_original_prediction() {
+    let s = state().await;
+    reset(&s).await;
+    set("PAS_NOSHOW_SCORE", "true");
+    approve_both(&s).await;
+    go_live(&s).await;
+    let person = Uuid::new_v4();
+    let a = booked(&s, person, 3).await;
+    s.noshow.for_staff(a.id).await.unwrap();
+    s.db.run(Stmt::new("UPDATE noshow_assessments SET computed_at = now() - interval '21 days', computed_on = current_date - 21 WHERE appointment_id = $1", [a.id.into()])).await.unwrap();
+    let before = s
+        .noshow
+        .for_appointments(&[a.id])
+        .await
+        .unwrap()
+        .1
+        .remove(0);
+    s.db.run(Stmt::new("UPDATE appointments SET start_datetime = now() - interval '20 days', status = 'fulfilled' WHERE id = $1", [a.id.into()])).await.unwrap();
+    history(&s, person, "no_show", 2).await;
+    let after = s.noshow.for_staff(a.id).await.unwrap();
+    assert_eq!(after.computed_at, before.computed_at);
+    assert_eq!(after.sample_size, before.sample_size);
+    reset(&s).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn scheduled_assessment_fault_is_a_failed_tick() {
+    use patient_administration_system::jobs::{Outcome, run_exclusive};
+    use patient_administration_system::noshow::NoShowService;
+    let s = state().await;
+    reset(&s).await;
+    set("PAS_NOSHOW_SCORE", "true");
+    assert_eq!(s.noshow.scheduled_pass().await.unwrap(), None);
+    approve_both(&s).await;
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&common::database_url().unwrap())
+        .await
+        .unwrap();
+    // Only this connection sees an incomplete appointments table.
+    db.run(Stmt::text("CREATE TEMP TABLE appointments (id uuid)"))
+        .await
+        .unwrap();
+    let service = NoShowService::new(db);
+    assert!(service.status().await.unwrap().active);
+    let name = format!("test-{}", Uuid::new_v4());
+    let outcome = run_exclusive(&s.db, &name, || async move {
+        service.scheduled_pass().await.map(|_| ())
+    })
+    .await;
+    assert_eq!(outcome, Outcome::Failed);
+    let row =
+        s.db.one(Stmt::new(
+            "SELECT failures, last_success_at FROM job_leases WHERE name = $1",
+            [name.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.col::<i64>("failures").unwrap(), 1);
+    assert!(
+        row.col::<Option<Timestamp>>("last_success_at")
+            .unwrap()
+            .is_none()
+    );
     reset(&s).await;
 }

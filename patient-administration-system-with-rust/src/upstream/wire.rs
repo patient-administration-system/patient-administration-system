@@ -74,7 +74,7 @@ async fn answer(rb: reqwest::RequestBuilder) -> Result<Value> {
                 .unwrap_or_else(|| odd("refusal without a code")));
         }
         return match value {
-            Value::Object(mut envelope) if success => {
+            Value::Object(mut envelope) if success && status.is_success() => {
                 Ok(envelope.remove("data").unwrap_or(Value::Null))
             }
             _ => Err(odd("refusal without an error")),
@@ -315,8 +315,10 @@ fn say_use(item: &mut Map<String, Value>, known: &[&str]) {
     let said = [item.remove("use"), item.remove("use_type")]
         .into_iter()
         .flatten()
-        .find_map(|u| u.as_str().map(|u| u.trim().to_lowercase()))
-        .filter(|u| known.contains(&u.as_str()));
+        .filter_map(|u| u.as_str().map(|u| u.trim().to_ascii_lowercase()))
+        .filter(|u| known.contains(&u.as_str()))
+        // A retirement in either spelling wins, even over a valid current use.
+        .min_by_key(|u| u != "old");
     if let Some(said) = said {
         item.insert("use_type".to_string(), json!(said));
     }
@@ -411,6 +413,31 @@ mod tests {
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         crate::tls::ensure_provider();
         reqwest::Client::new().get(format!("http://{addr}/"))
+    }
+
+    #[test]
+    fn retirement_survives_conflicting_contact_fields() {
+        for field in ["telecom", "addresses"] {
+            for other in ["", "home", "unknown"] {
+                let sent = out(json!({(field): [
+                    {"use":other,"use_type":" OLD "},
+                    {"use":"old","use_type":other}
+                ]}));
+                for item in sent[field].as_array().unwrap() {
+                    assert_eq!(item["use_type"], "old");
+                    assert!(item.get("use").is_none());
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn http_failure_overrides_legacy_success() {
+        let body = r#"{"success":true,"data":{"id":1}}"#;
+        for status in [404, 500] {
+            assert!(done(said(status, body).await).await.is_err());
+            assert!(one::<Value>(said(status, body).await).await.is_err());
+        }
     }
 
     /// FND-144: a patient a hospital message registers is a record that the service takes.

@@ -41,7 +41,7 @@ It is on only when **all** of these hold:
 
 `GET /api/noshow/fairness-audit?days=365` backtests the model on appointments that already have an outcome, scoring each as the model would have with only what was known at the time, and splits the result by **deprivation quintile and language**: how many, mean predicted rate, observed no-show rate, the gap between them, and the share that fall in the top tenth of predicted values (the call list takes the top few, so this asks who would be called). Cells under `k` (10 or more) are withheld, with the same rules as the analytics feed. It works while the score is off, so the evidence exists before the approval.
 
-What a reviewer should look for: a group with a much larger share in the top tenth than its observed rate supports; a large calibration gap of either sign in a group; a group where the model under-predicts or over-predicts consistently. Any of these is a reason to **reject, or change the weights and review again** (a changed weight set is a new decision, and the version string should be bumped in code with it).
+What a reviewer should look for: a group with a much larger share in the top tenth than its observed rate supports; a large calibration gap of either sign in a group; a group where the model under-predicts or over-predicts consistently. Any of these is a reason to **reject, or change the weights and review again** (the server derives the version from the algorithm and effective weights, so a change requires new approvals).
 
 ## What this code cannot decide
 

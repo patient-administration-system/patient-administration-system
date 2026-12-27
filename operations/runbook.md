@@ -64,11 +64,17 @@ It is off, and the server will not turn it on for you. Read `governance/noshow-m
 
 The medium line (`PAS_NOSHOW_MEDIUM`), the call list size (`PAS_NOSHOW_CALL_CAPACITY`, `PAS_NOSHOW_CALL_HORIZON_DAYS`), the percentage switch (`PAS_NOSHOW_SHOW_PERCENT`, leave off until calibrated) and weights (`PAS_NOSHOW_WEIGHTS`, JSON) are configuration. A change to the weights is a new decision: re-run the audit and review again.
 
+On upgrade, keep percentage display off, inspect `model_version` on the status endpoint and obtain both reviews again. Old approvals lack the weight digest. Unknown keys or age bands stop startup. Repeat calibration after a weight change. A missing approval skips the scheduled pass. Investigate any failed pass in the job status report.
+
+## Recovering interrupted A40 merges
+
+If a retry cannot verify the intended survivor in the source's `replaced_by`, leave the pending row in place. Reconcile both identities with person-service and request a confirmed replacement or its authenticated merge event before moving PAS records. Deletion and inactivity alone prove no destination.
+
 ## Filling the equity bands (the measurement feed)
 
 1. Ask the analyst to build the CSV (`postcode,quintile`, 1 = most deprived) from the postcode file and the deprivation index the board is licensed to use. See `governance/deprivation-data-route.md`.
 2. `PUT /api/analytics/deprivation-lookup?dataset=<name and year>&loaded_by=<name>` with the CSV as the body.
-3. Run `POST /api/analytics/demographics/refresh?limit=500` daily (a cron job with the service credential). It fills age band and quintile for patients who have none.
+3. Run `POST /api/analytics/demographics/refresh?limit=500` daily (a cron job with the service credential). Check both `updated` and `failed`. Successful lookups, including unknowns, wait 90 days. Failures retain existing bands and retry after 48 hours. Investigate sustained failures at person-service. Apply migration 107 before deploying the new API.
 4. A fairness audit or equity split with mostly `unknown` cells is not evidence of fairness.
 
 ## Moving the no-show score from shadow to live (one clinic at a time)

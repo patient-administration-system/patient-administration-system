@@ -243,7 +243,7 @@ export const portalMessages = (f: FetchFn, personId: string, cursor?: string | n
 
 // ---- No-show probability (CAP-12): support only, and off until people approve it --------------
 
-export type NoShowFactor = Schemas["Factor"];
+export type NoShowFactor = Schemas["StaffFactor"];
 
 export type NoShowItem = Schemas["Shown"];
 

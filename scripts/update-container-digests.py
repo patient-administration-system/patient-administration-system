@@ -67,6 +67,9 @@ def resolve_digest(registry: str, repo: str, tag: str) -> str:
 def self_test() -> None:
     reg, repo, tag, dig = split_ref("quay.io/keycloak/keycloak:26.8.3@sha256:abc123")
     assert (reg, repo, tag, dig) == ("quay.io", "keycloak/keycloak", "26.8.3", "sha256:abc123")
+    from unittest.mock import patch
+    with patch.object(sys, "argv", ["check", "--check"]), patch.object(sys.modules[__name__], "resolve_digest", side_effect=OSError("offline")):
+        assert main() == 2
     print("update-container-digests self-test passed")
 
 
@@ -79,19 +82,23 @@ def main() -> int:
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
     data = json.loads(DEPS.read_text(encoding="utf-8"))
+    failures = 0
     updates = []
     for img in data.get("images", []):
         reg, repo, tag, current = split_ref(img["reference"])
         try:
             latest = resolve_digest(reg, repo, tag)
         except Exception as exc:
-            print(f"WARN: could not query {reg}/{repo}:{tag}: {exc}", file=sys.stderr)
+            failures += 1
+            print(f"ERROR: could not query {reg}/{repo}:{tag}: {exc}", file=sys.stderr)
             continue
         if latest != current:
             print(f"UPDATE: {img['id']} ({reg}/{repo}:{tag}): {current} -> {latest}")
             updates.append((img, f"{reg}/{repo}:{tag}@{latest}", latest))
         else:
             print(f"OK: {img['id']} ({reg}/{repo}:{tag}) is current")
+    if failures:
+        return 2
     if args.apply and updates:
         for img, new_ref, new_dig in updates:
             old_ref = img["reference"]

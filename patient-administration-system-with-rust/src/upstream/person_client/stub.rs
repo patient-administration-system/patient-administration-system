@@ -9,6 +9,7 @@ use super::*;
 /// Not suitable for production. Production runs use [`HttpPersonClient`].
 pub struct StubPersonClient {
     rows: Mutex<HashMap<Uuid, Person>>,
+    keep_replacements: bool,
 }
 
 impl Default for StubPersonClient {
@@ -21,7 +22,14 @@ impl StubPersonClient {
     pub fn new() -> Self {
         Self {
             rows: Mutex::new(HashMap::new()),
+            keep_replacements: false,
         }
+    }
+
+    /// Simulate a service that retains an explicit replacement when a merge succeeds.
+    pub fn with_replacements(mut self) -> Self {
+        self.keep_replacements = true;
+        self
     }
 
     /// Pre-seed a person row. Useful for tests that want a known id to
@@ -151,6 +159,18 @@ impl PersonClient for StubPersonClient {
             return Err(Error::validation("self-merge"));
         }
         rows.remove(&source);
+        if self.keep_replacements {
+            rows.insert(
+                source,
+                Person {
+                    id: source,
+                    data: serde_json::Map::from_iter([(
+                        "replaced_by".into(),
+                        serde_json::json!(target),
+                    )]),
+                },
+            );
+        }
         Ok(MergeOutcome {
             source_id: source,
             target_id: target,

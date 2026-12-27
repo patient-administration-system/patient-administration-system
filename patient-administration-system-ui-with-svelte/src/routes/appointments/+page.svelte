@@ -29,6 +29,9 @@
 
 <svelte:head><title>{t("appointments.title")} – {t("app.name")}</title></svelte:head>
 <h1>{t("appointments.title")}</h1>
+{#if data.incompleteSupport}
+  <p role="alert">{t("adjustments.col")} / {t("noshow.col")} — {t("error.502")}</p>
+{/if}
 <!-- The calendar draws nothing but the date in its grids unless the page draws the day. -->
 {#snippet dayCell({ date, events: onDay, fieldText }: DayArgs)}
   <span class="day-number">{Number(date.slice(8))}</span>

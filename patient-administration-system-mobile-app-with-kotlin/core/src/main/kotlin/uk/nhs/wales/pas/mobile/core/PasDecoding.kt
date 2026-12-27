@@ -8,7 +8,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
-private data class Envelope<T>(val data: T)
+private data class Envelope<T>(val data: T, val meta: PageMeta? = null)
+
+@Serializable
+private data class PageMeta(val truncated: Boolean, val next: String? = null)
 
 @Serializable
 private data class AppointmentJson(
@@ -33,7 +36,12 @@ public object PasDecoding {
 
     /** The appointments inside an envelope; throws [IllegalArgumentException] on a body it cannot read. */
     public fun appointments(body: String): List<Appointment> =
-        json.decodeFromString<Envelope<List<AppointmentJson>>>(body).data.map {
+        page(body).first
+
+    internal fun page(body: String): Pair<List<Appointment>, String?> {
+        val envelope = json.decodeFromString<Envelope<List<AppointmentJson>>>(body)
+        val next = envelope.meta?.takeIf { it.truncated }?.let { requireNotNull(it.next) }
+        return envelope.data.map {
             Appointment(
                 id = UUID.fromString(it.id),
                 personId = UUID.fromString(it.personId),
@@ -42,5 +50,6 @@ public object PasDecoding {
                 status = AppointmentStatus.of(it.status),
                 modality = Modality.of(it.modality),
             )
-        }
+        } to next
+    }
 }

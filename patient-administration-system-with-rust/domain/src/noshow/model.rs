@@ -35,8 +35,8 @@ pub fn medium_threshold() -> Result<f64, crate::error::Error> {
     env::float("PAS_NOSHOW_MEDIUM")
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Weights {
     /// The no-show rate assumed with no information.
     pub base: f64,
@@ -70,6 +70,21 @@ impl Default for Weights {
 }
 
 impl Weights {
+    /// Hash the resolved defaults and sorted age bands, independent of JSON field order.
+    pub fn version(&self) -> Result<String, crate::error::Error> {
+        use sha2::{Digest, Sha256};
+        self.validate()?;
+        let bytes = serde_json::to_vec(self)
+            .map_err(|_| crate::error::Error::config("cannot encode no-show weights"))?;
+        use std::fmt::Write;
+        let mut version = format!("{MODEL_VERSION}-");
+        for byte in Sha256::digest(bytes) {
+            write!(&mut version, "{byte:02x}")
+                .map_err(|_| crate::error::Error::config("cannot encode model version"))?;
+        }
+        Ok(version)
+    }
+
     /// Validate that every configured weight is finite and within safe numeric bounds (RCA-FLT-2, RCA-IN-4).
     pub fn validate(&self) -> Result<(), crate::error::Error> {
         if !self.base.is_finite() || !(0.0_f64..=1.0_f64).contains(&self.base) {
@@ -90,6 +105,15 @@ impl Weights {
         if !self.lead.is_finite() || self.lead < 0.0_f64 {
             return Err(crate::error::Error::config(
                 "PAS_NOSHOW_WEIGHTS: lead must be finite and >= 0",
+            ));
+        }
+        if self
+            .age
+            .keys()
+            .any(|band| !crate::analytics::AGE_BANDS.contains(&band.as_str()))
+        {
+            return Err(crate::error::Error::config(
+                "PAS_NOSHOW_WEIGHTS: unknown age band",
             ));
         }
         if self.age.values().any(|v| !v.is_finite() || *v < 0.0_f64) {
@@ -320,6 +344,14 @@ mod env_tests {
 
     #[test]
     fn weights_come_from_json_or_fall_back_to_the_defaults() {
+        for bad in [r#"{"lead_time":0.3}"#, r#"{"age":{"16-25":0.2}}"#] {
+            assert!(with_var("PAS_NOSHOW_WEIGHTS", Some(bad), Weights::from_env).is_err());
+        }
+        let explicit: Weights = serde_json::from_str(r#"{"lead":0.06,"base":0.1}"#).unwrap();
+        assert_eq!(
+            explicit.version().unwrap(),
+            Weights::default().version().unwrap()
+        );
         let w = with_var(
             "PAS_NOSHOW_WEIGHTS",
             Some(r#"{"base":0.2,"weekday":[0.1,0,0,0,0,0,0]}"#),
@@ -360,7 +392,7 @@ mod env_tests {
         assert!(
             with_var(
                 "PAS_NOSHOW_WEIGHTS",
-                Some(r#"{"age":{"18-24":-0.1}}"#),
+                Some(r#"{"age":{"16-24":-0.1}}"#),
                 Weights::from_env
             )
             .is_err(),
@@ -393,7 +425,7 @@ mod env_tests {
     #[test]
     fn the_score_is_the_sum_of_its_parts() {
         let mut w = Weights::default();
-        w.age.insert("18-24".into(), 0.25);
+        w.age.insert("16-24".into(), 0.25);
         w.weekday[2] = 0.05;
         w.period = [0.01, 0.02, 0.03];
         let score = |hour: u32| {
@@ -402,7 +434,7 @@ mod env_tests {
                     past_missed: 3,
                     past_attended: 7,
                     lead_days: 45.0,
-                    age_band: Some("18-24".into()),
+                    age_band: Some("16-24".into()),
                     weekday: 2,
                     hour,
                 },
@@ -434,7 +466,7 @@ mod env_tests {
             lead: 0.0,
             ..Weights::default()
         };
-        w.age.insert("18-24".into(), 0.0);
+        w.age.insert("16-24".into(), 0.0);
         w.age.insert("25-34".into(), 0.1);
         w.validate().unwrap();
     }
@@ -474,7 +506,7 @@ mod env_tests {
     #[test]
     fn compute_covers_lead_bounds_periods_age_and_probability_bounds() {
         let mut w = Weights::default();
-        w.age.insert("18-24".into(), 0.25);
+        w.age.insert("16-24".into(), 0.25);
         w.weekday[2] = 0.05;
         w.period = [0.01, 0.02, 0.03];
 
@@ -484,7 +516,7 @@ mod env_tests {
                 past_missed: 3,
                 past_attended: 7,
                 lead_days: 45.0,
-                age_band: Some("18-24".into()),
+                age_band: Some("16-24".into()),
                 weekday: 2,
                 hour: 14,
             },
@@ -492,7 +524,7 @@ mod env_tests {
         );
         assert_eq!(mid.sample_size, 10);
         assert!(mid.factors.iter().any(|f| f.detail.contains("3 of 10")));
-        assert!(mid.factors.iter().any(|f| f.detail == "18-24"));
+        assert!(mid.factors.iter().any(|f| f.detail == "16-24"));
 
         // Lead capped at 90, evening period, probability capped at 0.95.
         let mut high_w = w.clone();
@@ -503,7 +535,7 @@ mod env_tests {
                 past_missed: 20,
                 past_attended: 0,
                 lead_days: 150.0,
-                age_band: Some("18-24".into()),
+                age_band: Some("16-24".into()),
                 weekday: 9,
                 hour: 20,
             },

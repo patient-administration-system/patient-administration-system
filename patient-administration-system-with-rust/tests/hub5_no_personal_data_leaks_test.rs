@@ -503,3 +503,71 @@ async fn the_log_only_senders_log_no_recipient_subject_or_text() {
     assert!(text.contains("SMS dispatched (LogSmsProvider)"), "{text}");
     assert!(!text.contains(NEEDLE), "personal data in the log: {text}");
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn carrier_diagnostics_stay_out_of_failure_logs_and_audit() {
+    use patient_administration_system::communication::{MessageSender, reminders::ReminderService};
+    use patient_administration_system::db::repositories::audit::UserContext;
+    use patient_administration_system::db::sql::{Conn, Stmt};
+    use patient_administration_system::models::communication::{DeliveryChannel, LetterStatus};
+    use patient_administration_system::upstream::Person;
+    struct Refuse;
+    #[async_trait::async_trait]
+    impl MessageSender for Refuse {
+        async fn send(
+            &self,
+            _: &str,
+            _: &str,
+            _: &str,
+        ) -> patient_administration_system::Result<()> {
+            Err(patient_administration_system::Error::Streaming(
+                NEEDLE.into(),
+            ))
+        }
+    }
+    let _ = logs();
+    let id = uuid::Uuid::new_v4();
+    let stub = Arc::new(StubPersonClient::new());
+    let contact = serde_json::json!({
+        "name": {"given": "Ada"},
+        "telecom": [{"system": "email", "value": format!("{id}@example.test")}]
+    });
+    stub.insert(Person {
+        id,
+        data: contact.as_object().unwrap().clone(),
+    });
+    let state = common::build_state(&common::database_url().unwrap())
+        .await
+        .with_person_client(stub)
+        .with_sender(DeliveryChannel::Email, Arc::new(Refuse));
+    let tpl = ReminderService::new(state.db.clone(), state.communication.clone())
+        .ensure_default_template()
+        .await
+        .unwrap();
+    let letter = state
+        .communication
+        .generate_letter(
+            tpl.id,
+            id,
+            None,
+            DeliveryChannel::Email,
+            serde_json::json!({"appointment":{"when":"Tuesday","start":"2026-11-03T09:30:00Z"}}),
+            &UserContext::system(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(letter.status, LetterStatus::Failed);
+    assert!(logged().contains("sender_error"));
+    assert!(marked_lines().is_empty());
+    let row = state
+        .db
+        .one(Stmt::new(
+            "SELECT 1 FROM audit_log a WHERE entity_id = $1 AND action = 'send_email_failed' \
+             AND row_to_json(a)::text NOT LIKE $2",
+            [letter.id.into(), format!("%{NEEDLE}%").into()],
+        ))
+        .await
+        .unwrap();
+    assert!(row.is_some());
+}

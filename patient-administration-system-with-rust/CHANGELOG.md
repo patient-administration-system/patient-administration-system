@@ -5,6 +5,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Apply migration 107 before upgrade. Demographic refresh reports deferred failures separately. No-show scoring needs fresh approvals bound to the effective weights. Uncalibrated reasons contain names only. Completed visits retain their forecasts.
+- Recheck delivery consent, omit sender diagnostics, preserve retired contacts, require positive A40 recovery evidence and reject upstream HTTP failures.
+- Release signing now requires independent trust. Load and job failures propagate to their callers.
+
 ## [0.58.0] - 2026-12-26
 
 ### Upgrade notes

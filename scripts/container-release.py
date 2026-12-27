@@ -4,6 +4,8 @@ verify offline against a separately trusted allowed_signers file, and publish/re
 portable OCI archives to any replaceable OCI registry.
 
 Subcommands:
+  stage   --image REF --out-dir DIR --name NAME --version VER (unsigned drill only)
+  prepare --event EVENT --key PRIVKEY --allowed-signers FILE --principal EMAIL
   package --image REF --out-dir DIR --name NAME --version VER --key PRIVKEY --principal EMAIL [--revision SHA] [--source URL]
   verify  --bundle-dir DIR --allowed-signers FILE --principal EMAIL
   publish --bundle-dir DIR --allowed-signers FILE --principal EMAIL --target REGISTRY/REPO:TAG
@@ -108,6 +110,29 @@ def verify_file(path: Path, allowed_signers: Path, principal: str) -> None:
         raise ValueError(f"signature verification failed for {path.name}: {res.stderr.decode(errors='replace').strip()}")
 
 
+def prepare_signer(event: str, key: Path, allowed: Path, principal: str, secret: str, trusted: str) -> None:
+    """Check the publication identity before logging in to any registry."""
+    if event == "workflow_dispatch":
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+        trusted = f"{principal} {Path(str(key) + '.pub').read_text()}"
+    elif event == "push":
+        if not secret.strip() or not trusted.strip():
+            raise ValueError("publication requires PAS_RELEASE_SIGNING_KEY and PAS_RELEASE_ALLOWED_SIGNERS")
+        with key.open("x", encoding="utf-8") as f:
+            os.fchmod(f.fileno(), 0o600)
+            f.write(secret.rstrip() + "\n")
+        public = subprocess.check_output(["ssh-keygen", "-y", "-P", "", "-f", str(key)], text=True)
+        if not public.startswith("ssh-ed25519 "):
+            raise ValueError("publication requires an Ed25519 key")
+    else:
+        raise ValueError("unexpected release event")
+    allowed.write_text(trusted.rstrip() + "\n", encoding="utf-8")
+    probe = key.parent / "signing-check"
+    probe.write_bytes(os.urandom(32))
+    sign_file(probe, key, principal)
+    verify_file(probe, allowed, principal)
+
+
 def build_provenance(name: str, version: str, manifest_digest: str, archive_sha256: str, revision: str, source: str, deps_sha256: str) -> dict:
     hex_digest = manifest_digest.split(":", 1)[1]
     return {
@@ -168,6 +193,9 @@ def cmd_package(args: argparse.Namespace) -> None:
     prov = build_provenance(args.name, args.version, manifest_digest, archive_sha256, args.revision, args.source, deps_sha)
     prov_file.write_text(json.dumps(prov, indent=2) + "\n", encoding="utf-8")
 
+    if args.cmd == "stage":
+        print(f"staged unsigned drill bundle {args.name} in {out_dir}")
+        return
     key_path = Path(args.key)
     for f in (digest_file, sbom_file, prov_file):
         sign_file(f, key_path, args.principal)
@@ -246,6 +274,19 @@ def self_test() -> None:
         principal = "release@pas.example"
         allowed.write_text(f"{principal} {pub}\n", encoding="utf-8")
 
+        pinned = allowed.read_text()
+        secret = key.read_text()
+        rehearsal = d / "rehearsal"
+        prepare_signer("workflow_dispatch", rehearsal, allowed, principal, "", "")
+        for i, (candidate, trust) in enumerate([("", pinned), (secret, ""), (rehearsal.read_text(), pinned)]):
+            try:
+                prepare_signer("push", d / f"bad-{i}", allowed, principal, candidate, trust)
+            except ValueError:
+                continue
+            raise AssertionError("publication accepted missing or mismatched credentials")
+        prepare_signer("push", d / "matched", allowed, principal, secret, pinned)
+        assert allowed.read_text() == pinned
+
         oci_tar = bundle / "demo-1.0.0.oci.tar"
         manifest_digest = "sha256:" + "a" * 64
         with tarfile.open(oci_tar, "w") as tf:
@@ -284,13 +325,19 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("package")
+    prepare = sub.add_parser("prepare")
+    prepare.add_argument("--event", required=True)
+    prepare.add_argument("--key", required=True)
+    prepare.add_argument("--principal", required=True)
+    prepare.add_argument("--allowed-signers", required=True)
+
+    p = sub.add_parser("package", aliases=["stage"])
     p.add_argument("--image", required=True)
     p.add_argument("--out-dir", required=True)
     p.add_argument("--name", required=True)
     p.add_argument("--version", required=True)
-    p.add_argument("--key", required=True)
-    p.add_argument("--principal", required=True)
+    p.add_argument("--key")
+    p.add_argument("--principal")
     p.add_argument("--revision", default="unknown")
     p.add_argument("--source", default="unknown")
     p.add_argument("--deps-file", default="podman/dependencies.json")
@@ -308,7 +355,12 @@ def main() -> int:
     pub.add_argument("--tls-verify", default="true", choices=("true", "false"))
 
     args = parser.parse_args()
-    if args.cmd == "package":
+    if args.cmd == "prepare":
+        prepare_signer(args.event, Path(args.key), Path(args.allowed_signers), args.principal,
+                       os.environ.pop("SIGNING_KEY", ""), os.environ.get("ALLOWED_SIGNERS", ""))
+    elif args.cmd in ("package", "stage"):
+        if args.cmd == "package" and not (args.key and args.principal):
+            parser.error("package requires --key and --principal")
         cmd_package(args)
     elif args.cmd == "verify":
         cmd_verify(args)

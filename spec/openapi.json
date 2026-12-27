@@ -5566,6 +5566,11 @@
           "data": {
             "description": "How many people had their bands filled.",
             "properties": {
+              "failed": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
               "updated": {
                 "format": "int64",
                 "minimum": 0,
@@ -5573,7 +5578,8 @@
               }
             },
             "required": [
-              "updated"
+              "updated",
+              "failed"
             ],
             "type": "object"
           },
@@ -6178,7 +6184,7 @@
               },
               "factors": {
                 "items": {
-                  "$ref": "#/components/schemas/Factor"
+                  "$ref": "#/components/schemas/StaffFactor"
                 },
                 "type": "array"
               },
@@ -8295,17 +8301,14 @@
                 },
                 "factors": {
                   "items": {
-                    "$ref": "#/components/schemas/Factor"
+                    "$ref": "#/components/schemas/StaffFactor"
                   },
                   "type": "array"
                 },
                 "probability_percent": {
                   "description": "Present (not null) only once the weights are calibrated and the percentage is switched on.",
                   "format": "double",
-                  "type": [
-                    "number",
-                    "null"
-                  ]
+                  "type": "number"
                 },
                 "sample_size": {
                   "format": "int32",
@@ -8323,7 +8326,6 @@
               "required": [
                 "appointment_id",
                 "task_id",
-                "probability_percent",
                 "starts_at",
                 "sample_size",
                 "factors"
@@ -14150,17 +14152,14 @@
           },
           "factors": {
             "items": {
-              "$ref": "#/components/schemas/Factor"
+              "$ref": "#/components/schemas/StaffFactor"
             },
             "type": "array"
           },
           "probability_percent": {
             "description": "Present (not null) only once the weights are calibrated and the percentage is switched on.",
             "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": "number"
           },
           "sample_size": {
             "format": "int32",
@@ -14178,7 +14177,6 @@
         "required": [
           "appointment_id",
           "task_id",
-          "probability_percent",
           "starts_at",
           "sample_size",
           "factors"
@@ -15998,28 +15996,6 @@
           "active",
           "created_at",
           "updated_at"
-        ],
-        "type": "object"
-      },
-      "Factor": {
-        "properties": {
-          "detail": {
-            "description": "What was measured, in words a front-desk member can read.",
-            "type": "string"
-          },
-          "effect_points": {
-            "description": "How far it moved the probability, in percentage points (can be zero).",
-            "format": "double",
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "detail",
-          "effect_points"
         ],
         "type": "object"
       },
@@ -19985,6 +19961,11 @@
       "Refreshed": {
         "description": "How many people had their bands filled.",
         "properties": {
+          "failed": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "updated": {
             "format": "int64",
             "minimum": 0,
@@ -19992,7 +19973,8 @@
           }
         },
         "required": [
-          "updated"
+          "updated",
+          "failed"
         ],
         "type": "object"
       },
@@ -20889,7 +20871,7 @@
           },
           "factors": {
             "items": {
-              "$ref": "#/components/schemas/Factor"
+              "$ref": "#/components/schemas/StaffFactor"
             },
             "type": "array"
           },
@@ -21150,6 +21132,25 @@
           "units",
           "segments",
           "forced_by"
+        ],
+        "type": "object"
+      },
+      "StaffFactor": {
+        "description": "Staff see contributing reason labels alone until calibration.",
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "effect_points": {
+            "format": "double",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },

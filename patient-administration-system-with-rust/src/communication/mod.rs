@@ -344,7 +344,8 @@ impl CommunicationService {
 
         // 1a to 1c. May this message be sent to this person on this channel at all? Every send passes here.
         let person_json = patient_administration_system_domain::jsonx::snapshot(&person);
-        self.check_may_send(channel, person_id, template_id, &person_json)
+        let checked = self
+            .check_may_send(channel, person_id, template_id, &person_json)
             .await?;
 
         // 2. Load template.
@@ -376,9 +377,7 @@ impl CommunicationService {
             .await?;
 
         // 7. Deliver: the portal at once, a text-style channel through its carrier when one is switched on.
-        let letter = self
-            .deliver(channel, persisted, person_id, &person_value, ctx)
-            .await?;
+        let letter = self.deliver(persisted, checked, &person_value, ctx).await?;
 
         let _ = LetterStatus::Pending;
         Ok(letter)
@@ -395,7 +394,7 @@ impl CommunicationService {
         person_id: Uuid,
         template_id: Uuid,
         person_json: &serde_json::Value,
-    ) -> Result<()> {
+    ) -> Result<Option<String>> {
         // 1. While messages are paused for an incident nothing is sent but a printed letter, which a person
         //    posts by hand (FR-248).
         if channel != DeliveryChannel::Print && pause::is_paused(&self.db).await? {
@@ -442,7 +441,7 @@ impl CommunicationService {
             whatsapp::check(&self.db, person_id, template_id).await?;
         }
 
-        Ok(())
+        Ok(address)
     }
 
     /// Persist the rendered letter, its audit row and its outbox event in one transaction, then tell
@@ -500,12 +499,13 @@ impl CommunicationService {
     /// letter, never lost.
     async fn deliver(
         &self,
-        channel: DeliveryChannel,
         persisted: GeneratedLetter,
-        person_id: Uuid,
+        checked: Option<String>,
         person_value: &serde_json::Value,
         ctx: &UserContext,
     ) -> Result<GeneratedLetter> {
+        let channel = persisted.channel;
+        let person_id = persisted.person_id;
         // The portal needs no carrier: storing the message is delivering it.
         if channel == DeliveryChannel::Portal {
             // Marking it sent and the audit row commit together, or neither is kept (NFR-25).
@@ -530,10 +530,37 @@ impl CommunicationService {
             None => persisted,
             Some(sender) => {
                 let label = channel_label(channel);
-                match self
-                    .resolve_recipient(channel, person_id, person_value)
-                    .await?
-                {
+                // The profile and consent may have changed while rendering and committing.
+                // Never substitute a new destination into an already generated letter.
+                let decision = self
+                    .check_may_send(channel, person_id, persisted.template_id, person_value)
+                    .await
+                    .and_then(|current| {
+                        if current == checked {
+                            Ok(())
+                        } else {
+                            Err(Error::conflict("the recipient changed before dispatch"))
+                        }
+                    });
+                if let Err(error) = decision {
+                    let txn = self.db.begin_txn().await?;
+                    LetterRepository::mark_failed(&txn, persisted.id).await?;
+                    AuditLogRepository::log_with(
+                        &txn,
+                        "generated_letter",
+                        persisted.id,
+                        &format!("send_{label}_blocked"),
+                        None,
+                        None,
+                        None,
+                        None,
+                        ctx,
+                    )
+                    .await?;
+                    txn.commit().await.map_err(Error::Database)?;
+                    return Err(error);
+                }
+                match checked {
                     None => {
                         tracing::warn!(
                             target: "pas::message",
@@ -600,11 +627,11 @@ impl CommunicationService {
                                     }
                                 }
                             }
-                            Err(send_err) => {
+                            Err(_) => {
                                 tracing::warn!(
                                     letter_id = %persisted.id,
                                     channel = label,
-                                    error = %send_err,
+                                    failure_class = "sender_error",
                                     "message send failed"
                                 );
                                 AuditLogRepository::log(

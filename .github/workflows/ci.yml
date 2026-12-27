@@ -308,8 +308,8 @@ jobs:
       - if: matrix.image == 'server'
         run: du -sh /var/tmp/buildah-cache-* || echo "no buildah cache directory under /var/tmp"
 
-  container-independence:
-    name: Container independence (blocked Docker/Google, offline rebuild, signed restore)
+  container-build-drill:
+    name: Build offline transfer archives
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -320,6 +320,55 @@ jobs:
         with:
           tool: just
       - run: just container-independence
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drill-archives
+          path: target/independence/
+          if-no-files-found: error
+          retention-days: 1
+
+  container-sign-drill:
+    needs: container-build-drill
+    outputs:
+      signer: ${{ steps.sign.outputs.signer }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+        with:
+          tool: just
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: drill-archives, path: target/independence }
+      - id: sign
+        run: just container-drill-sign
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drill-signatures
+          path: target/independence/**/*.sig
+          if-no-files-found: error
+          retention-days: 1
+
+  container-independence:
+    needs: container-sign-drill
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+        with:
+          tool: just
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: drill-archives, path: target/independence }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: drill-signatures, path: target/independence }
+      - run: just container-drill-restore
+        env:
+          DRILL_SIGNER: ${{ needs.container-sign-drill.outputs.signer }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

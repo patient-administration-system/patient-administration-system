@@ -283,6 +283,9 @@ script-tests:
     python3 scripts/container-release.py --self-test
     python3 scripts/update-container-digests.py --self-test
     scripts/scan-container.sh --self-test
+    scripts/container-test.sh --self-test
+    python3 scripts/container-drill-test.py
+    python3 scripts/check-mutation-run.py --self-test
     python3 scripts/criterion-summary.py --self-test
     python3 scripts/coverage-summary.py --self-test
     python3 scripts/archive-tasks.py --self-test
@@ -380,11 +383,16 @@ container image:
 container-independence:
     scripts/test-container-independence.sh
 
-# Regularly rescan released/local container images and report digest update proposals.
+container-drill-sign:
+    scripts/test-container-independence.sh sign
+
+container-drill-restore:
+    scripts/test-container-independence.sh restore
+
+# Verify and rescan the signed archives of the latest release.
 container-rescan:
-    python3 scripts/update-container-digests.py --check || true
-    scripts/scan-container.sh pas-server --min-os-pkgs 1 --min-app-pkgs 400
-    scripts/scan-container.sh pas-ui --min-os-pkgs 1 --min-app-pkgs 5
+    scripts/rescan-release.sh
+    python3 scripts/update-container-digests.py --check || test "$?" -eq 1
 
 # The `fresh-clone` job's checks and builds, from the tree as it stands.
 fresh-clone: lockfile-checks

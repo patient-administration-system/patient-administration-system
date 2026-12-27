@@ -10,13 +10,37 @@
 #   scripts/container-test.sh [IMAGE] [--no-pull]
 set -euo pipefail
 
+check_migrations() {
+  local rows
+  rows="$(migrate status)" || return 1
+  [[ -n "$rows" ]] && ! grep -Eqv '^applied [0-9]+ ' <<< "$rows"
+}
+
+if [ "${1:-}" = --self-test ]; then
+  migrate() { printf '%s\n' "$result"; return "$rc"; }
+  result="applied 1 example"
+  rc=2
+  if check_migrations; then exit 1; fi
+  rc=0
+  check_migrations
+  for result in "" "pending 1 example"; do
+    if check_migrations; then exit 1; fi
+  done
+  echo "container-test self-test passed"
+  exit 0
+fi
+
 image="${1:-pas-server}"
 pull_flag=""
 if [ "${2:-}" = "--no-pull" ]; then
   pull_flag="--pull=never"
 fi
 cmd="${CONTAINER_CMD:-podman}"
+# Only these temporary 0400 fixtures need ownership mapped to the image UID.
+secret_mount=ro,Z
+if [[ "${cmd##*/}" == podman ]]; then secret_mount=ro,Z,U; fi
 pg_image="public.ecr.aws/docker/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8"
+pg_image="${PAS_TEST_PG_IMAGE:-$pg_image}"
 name="pas-container-test-$$"
 vol="${name}-pgdata"
 tmp="$(mktemp -d)"
@@ -40,7 +64,7 @@ test_ui() {
     --read-only --cap-drop ALL --security-opt no-new-privileges \
     --pids-limit 256 --memory 512m --cpus 1 \
     --tmpfs /tmp:rw,noexec,nosuid,size=64m \
-    -v "$tmp/secrets/api_token:/run/secrets/api_token:ro,Z" \
+    -v "$tmp/secrets/api_token:/run/secrets/api_token:$secret_mount" \
     -e PAS_API_URL=http://127.0.0.1:8080 \
     -e PAS_API_TOKEN_FILE=/run/secrets/api_token \
     -e PAS_TIMEZONE=Europe/London \
@@ -65,7 +89,7 @@ test_ui() {
   echo "ok: UI image passed read-only/non-root/secret-mount/healthcheck/SIGTERM checks"
 }
 
-if [[ "$image" == *ui* ]]; then
+if [[ "${3:-$image}" == *ui* ]]; then
   test_ui
   exit 0
 fi
@@ -99,7 +123,8 @@ mkdir -p "$tmp/secrets"
 # Prepare secret files mounted read-only into the API and migrator (never passed as env secrets).
 printf 'postgres://pas:test_only@%s-db:5432/pas?sslmode=require\n' "$name" > "$tmp/secrets/database_url"
 printf 'container-test-token-1234567890\n' > "$tmp/secrets/api_token"
-chmod 0400 "$tmp/secrets/database_url" "$tmp/secrets/api_token"
+printf 'invalid-token\n' > "$tmp/secrets/invalid_token"
+chmod 0400 "$tmp/secrets/invalid_token" "$tmp/secrets/database_url" "$tmp/secrets/api_token"
 
 ready=0
 for _ in $(seq 1 60); do
@@ -114,12 +139,12 @@ migrate() {
     --read-only --cap-drop ALL --security-opt no-new-privileges \
     --pids-limit 64 --memory 256m --cpus 1 \
     --tmpfs /tmp:rw,noexec,nosuid,size=32m \
-    -v "$tmp/secrets/database_url:/run/secrets/database_url:ro,Z" \
+    -v "$tmp/secrets/database_url:/run/secrets/database_url:$secret_mount" \
     -e DATABASE_URL_FILE=/run/secrets/database_url \
     --entrypoint /usr/local/bin/pas-migrate "$image" "$@"
 }
 migrate up
-if migrate status | grep pending; then echo "migrations are still pending after up" >&2; exit 1; fi
+if ! check_migrations; then echo "migrations are still pending after up" >&2; exit 1; fi
 # The image is a release build with no APP_ENV, so this is production: neither command may lose data (NFR-48).
 for command in down fresh; do
   if migrate "$command"; then echo "pas-migrate $command ran in production without --database" >&2; exit 1; fi
@@ -133,16 +158,17 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 [ "$ready" = 1 ] || { echo "PostgreSQL did not return after restart" >&2; exit 1; }
-if migrate status | grep pending; then echo "migrations lost across DB restart (volume failed)" >&2; exit 1; fi
+if ! check_migrations; then echo "migrations lost across DB restart (volume failed)" >&2; exit 1; fi
 
 "$cmd" run -d ${pull_flag} --name "$name-api" --network "$name" \
   --user 10001:10001 \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   --pids-limit 256 --memory 512m --cpus 1 \
   --tmpfs /tmp:rw,noexec,nosuid,size=64m \
-  -v "$tmp/secrets/database_url:/run/secrets/database_url:ro,Z" \
-  -v "$tmp/secrets/api_token:/run/secrets/api_token:ro,Z" \
+  -v "$tmp/secrets/database_url:/run/secrets/database_url:$secret_mount" \
+  -v "$tmp/secrets/api_token:/run/secrets/api_token:$secret_mount" \
   -e DATABASE_URL_FILE=/run/secrets/database_url \
+  -v "$tmp/secrets/invalid_token:/run/secrets/invalid_token:$secret_mount" \
   -e API_TOKEN_FILE=/run/secrets/api_token \
   -e PAS_TIMEZONE=Europe/London \
   "$image" >/dev/null
@@ -161,8 +187,12 @@ if [ "$ready" != 1 ]; then
   exit 1
 fi
 
-# Exercise normal operation (authenticated route over the migrated, TLS-connected persistent DB) via built-in probe.
-"$cmd" exec "$name-api" /usr/local/bin/pas --healthcheck /api/health
+# Verify the mounted credential is actually required and can read the database.
+if "$cmd" exec -e API_TOKEN_FILE=/run/secrets/invalid_token "$name-api" /usr/local/bin/pas --healthcheck authenticated-read; then
+  echo "invalid bearer was accepted" >&2
+  exit 1
+fi
+"$cmd" exec "$name-api" /usr/local/bin/pas --healthcheck authenticated-read
 # Confirm graceful SIGTERM shutdown exits 0 (NFR-51).
 "$cmd" stop -t 15 "$name-api" >/dev/null
 rc="$("$cmd" inspect --format '{{.State.ExitCode}}' "$name-api")"

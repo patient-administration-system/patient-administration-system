@@ -4,6 +4,8 @@ The live work queue for the monorepo: open work only. Finished tasks are in [`ta
 
 The [patient, carer and staff FAQ](docs/faq/index.md) answers questions drawn from the project and international appointment services, with links to the relevant requirements and source guides.
 
+The [26 December audit](docs/audits/2026-12-26.md) and the two-week review of Claude changes are complete. See [FND-193 through FND-216 and their verification results](tasks-done.md#findings-of-the-audit-of-2026-12-26-and-follow-up-review-fnd).
+
 ## Conventions
 
 - **IDs.** One series per area, numbered in order of creation, never reused:

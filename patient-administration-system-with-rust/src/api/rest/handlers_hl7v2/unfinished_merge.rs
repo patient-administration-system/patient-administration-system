@@ -55,11 +55,11 @@ pub(super) async fn find(
     let Some(row) = row else { return Ok(None) };
     let source: Uuid = row.col("source_id")?;
     let merged = match client.get(source, ctx).await {
-        Err(Error::NotFound(_)) => true,
+        Err(Error::NotFound(_)) => false,
         Err(e) => return Err(e),
         Ok(person) => match person.data.get("replaced_by").and_then(|v| v.as_str()) {
             Some(by) => by.parse() == Ok(target),
-            None => person.data.get("active") == Some(&false.into()),
+            None => false,
         },
     };
     Ok(merged.then_some(source))
@@ -70,8 +70,7 @@ mod tests {
     use super::*;
     use crate::upstream::{Person, StubPersonClient};
 
-    /// Person-service may keep the retired record: it says who replaced it, or only that it is not in use. Neither a
-    /// record still in use nor one that went to somebody else is this merge.
+    /// Only a replacement naming this target proves the intended merge.
     #[tokio::test]
     #[ignore = "needs PostgreSQL"]
     async fn a_merge_person_service_made_is_found_by_what_it_says_of_the_retired_record() {
@@ -82,7 +81,7 @@ mod tests {
         for (says, made) in [
             (serde_json::json!({ "replaced_by": target }), true),
             (serde_json::json!({ "replaced_by": Uuid::new_v4() }), false),
-            (serde_json::json!({ "active": false }), true),
+            (serde_json::json!({ "active": false }), false),
             (serde_json::json!({ "active": true }), false),
         ] {
             let source = Uuid::new_v4();
@@ -97,7 +96,7 @@ mod tests {
             begin(&db, &retired, source, target).await.unwrap();
             assert_eq!(look().await, made.then_some(source), "{says}");
             client.delete(source, &ctx).await.unwrap();
-            assert_eq!(look().await, Some(source), "found nowhere: merged");
+            assert_eq!(look().await, None, "deletion proves no target");
             db.run(Stmt::new(
                 "DELETE FROM person_merges_under_way WHERE source_id = $1",
                 [source.into()],

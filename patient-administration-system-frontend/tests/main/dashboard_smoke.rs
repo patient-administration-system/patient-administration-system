@@ -772,7 +772,7 @@ async fn every_read_returns_the_rows_seeded_for_it() {
         std::env::set_var("PERSON_SERVICE_URL", &url);
         std::env::set_var("PAS_API_URL", &url);
     };
-    request::<App, _, _>(|_request, ctx| async move {
+    request::<crate::IsolatedApp, _, _>(|_request, ctx| async move {
         let ids: Vec<uuid::Uuid> = (0..14).map(|_| uuid::Uuid::new_v4()).collect();
         let [
             facility,
@@ -791,26 +791,23 @@ async fn every_read_returns_the_rows_seeded_for_it() {
             audit_id,
         ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(|i| ids[i]);
         let tag = &facility.simple().to_string()[..8];
-        // The bed and pathway reads stop at 500 rows, and a used database holds more than that. So the bed codes
-        // sort first, and the pathway row starts before any other test's; the weeks waited come from the clock
-        // event, not from that column (TST-11).
         let seed = format!(
             "INSERT INTO facilities (id,name,code,address,created_at,updated_at) VALUES ('{facility}','F {tag}','F{tag}','{{}}',now(),now());
              INSERT INTO wards (id,facility_id,name,code,capacity,created_at,updated_at) VALUES ('{ward_id}','{facility}','W {tag}','W{tag}',2,now(),now());
              INSERT INTO rooms (id,ward_id,name,code,created_at,updated_at) VALUES ('{room}','{ward_id}','R {tag}','R{tag}',now(),now());
              INSERT INTO beds (id,room_id,name,code,status,created_at,updated_at) VALUES
-               ('{occupied}','{room}','B1 {tag}','0A{tag}','occupied',now(),now()),
-               ('{free}','{room}','B2 {tag}','0B{tag}','available',now(),now());
+               ('{occupied}','{room}','B1 {tag}','Bed-A-{tag}','occupied',now(),now()),
+               ('{free}','{room}','B2 {tag}','Bed-B-{tag}','available',now(),now());
              INSERT INTO encounters (id,person_id,class,status,period_start,created_at,updated_at) VALUES ('{encounter}','{person}','inpatient','in_progress',now(),now(),now());
              INSERT INTO admissions (id,encounter_id,bed_id,admitted_at,created_at,updated_at) VALUES ('{encounter}','{encounter}','{occupied}',now(),now(),now());
              INSERT INTO bed_assignments (id,admission_id,encounter_id,bed_id,assigned_at,created_at,updated_at) VALUES ('{assignment}','{encounter}','{encounter}','{occupied}',now(),now(),now());
-             INSERT INTO rtt_pathways (id,person_id,target_service,started_at,created_at,updated_at) VALUES ('{pathway}','{person}','Sqlx {tag}','1999-12-31',now(),now());
+             INSERT INTO rtt_pathways (id,person_id,target_service,started_at,created_at,updated_at) VALUES ('{pathway}','{person}','Sqlx {tag}',now() - interval '21 days 1 hour',now(),now());
              INSERT INTO rtt_clock_events (id,pathway_id,kind,event_at,created_at) VALUES ('{event}','{pathway}','started',now() - interval '21 days 1 hour',now());
              INSERT INTO schedules (id,owner_kind,owner_id,service_type,created_at,updated_at) VALUES ('{schedule_id}','practitioner','{person}','Sqlx {tag}',now(),now());
              INSERT INTO slots (id,schedule_id,start_datetime,end_datetime,created_at,updated_at) VALUES ('{slot}','{schedule_id}',now() + interval '1 day',now() + interval '1 day 30 minutes',now(),now());
              INSERT INTO letter_templates (id,name,subject,body_tera,channels,created_at,updated_at) VALUES ('{template}','Sqlx {tag}','Subject','Body','[\"print\",\"email\"]',now(),now());
              INSERT INTO outbox_events (id,event_type,payload) VALUES ('{audit_id}','sqlx.test','{{}}');
-             INSERT INTO audit_log (id,entity_type,entity_id,action,at) VALUES ('{audit_id}','sqlx-{tag}','{ward_id}','read',now() + interval '1 hour');"
+             INSERT INTO audit_log (id,entity_type,entity_id,action,at) VALUES ('{audit_id}','sqlx-{tag}','{ward_id}','read',now());"
         );
         sqlx::raw_sql(AssertSqlSafe(seed)).execute(&ctx.db).await.expect("seed");
 
@@ -835,24 +832,6 @@ async fn every_read_returns_the_rows_seeded_for_it() {
         let templates = letter_template::list_active_templates(db).await;
         let pathways = rtt::list_active_pathways(db).await;
 
-        let cleanup = format!(
-            // The audit row stays: the database refuses to delete one (NFR-46).
-            "DELETE FROM outbox_events WHERE id='{audit_id}';
-             DELETE FROM letter_templates WHERE id='{template}';
-             DELETE FROM slots WHERE id='{slot}';
-             DELETE FROM schedules WHERE id='{schedule_id}';
-             DELETE FROM rtt_clock_events WHERE pathway_id='{pathway}';
-             DELETE FROM rtt_pathways WHERE id='{pathway}';
-             DELETE FROM bed_assignments WHERE id='{assignment}';
-             DELETE FROM admissions WHERE id='{encounter}';
-             DELETE FROM encounters WHERE id='{encounter}';
-             DELETE FROM beds WHERE room_id='{room}';
-             DELETE FROM rooms WHERE id='{room}';
-             DELETE FROM wards WHERE id='{ward_id}';
-             DELETE FROM facilities WHERE id='{facility}';"
-        );
-        sqlx::raw_sql(AssertSqlSafe(cleanup)).execute(&ctx.db).await.expect("cleanup");
-
         assert!(unpublished.expect("outbox") >= 1);
         let recent = recent.expect("audit");
         assert_eq!(recent[0].entity_type, format!("sqlx-{tag}"));
@@ -873,7 +852,7 @@ async fn every_read_returns_the_rows_seeded_for_it() {
         assert!(!available.iter().any(|b| b.id == occupied));
         let detailed = detailed.expect("ward beds");
         assert_eq!(detailed.len(), 2);
-        assert_eq!(detailed[0].code, format!("0A{tag}"));
+        assert_eq!(detailed[0].code, format!("Bed-A-{tag}"));
 
         let occupants = occupants.expect("occupants");
         assert_eq!(occupants.len(), 1);
@@ -894,6 +873,7 @@ async fn every_read_returns_the_rows_seeded_for_it() {
         assert_eq!(row.weeks_waiting, 3);
         assert_eq!(row.breach_weeks, 18);
         assert!(!row.is_breaching);
+        crate::drop_fixture(&ctx.db).await;
     })
     .await;
 }

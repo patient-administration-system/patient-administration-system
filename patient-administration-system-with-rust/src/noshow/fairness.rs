@@ -50,8 +50,8 @@ impl NoShowService {
                       AND p.start_datetime < a.start_datetime AND p.status = 'no_show')::bigint AS missed, \
                    (SELECT count(*) FROM appointments p WHERE p.person_id = a.person_id AND p.id <> a.id AND p.deleted_at IS NULL \
                       AND p.start_datetime < a.start_datetime AND p.status IN ('fulfilled','arrived'))::bigint AS attended \
-                 FROM appointments a LEFT JOIN person_demographics d ON d.person_id = a.person_id \
-                 LEFT JOIN patient_communication_profiles cp ON cp.person_id = a.person_id \
+                 FROM appointments a LEFT JOIN person_demographics d ON d.person_id = a.person_id AND d.updated_at <= a.start_datetime \
+                 LEFT JOIN patient_communication_profiles cp ON cp.person_id = a.person_id AND cp.updated_at <= a.start_datetime \
                  WHERE a.deleted_at IS NULL AND a.status IN ('fulfilled','arrived','no_show') \
                    AND a.start_datetime > now() - make_interval(days => $1::int) AND a.start_datetime < now() \
                  ORDER BY a.start_datetime DESC LIMIT $2",
@@ -154,7 +154,7 @@ impl NoShowService {
             })
             .collect();
         Ok(FairnessAudit {
-            model_version: MODEL_VERSION.into(),
+            model_version: w.version()?,
             days,
             k,
             truncated: cut.truncated,
@@ -175,7 +175,7 @@ impl NoShowService {
         let medium = medium_threshold()?;
         let words = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         Ok(ModelCard {
-            model_version: MODEL_VERSION.into(),
+            model_version: Weights::from_env()?.version()?,
             kind: "transparent weighted sum (not trained, not a black box)".into(),
             purpose: "to tell staff which upcoming appointments may need a supportive phone call; it never changes a booking".into(),
             factors: words(&["past completed visits missed (shrunk towards the base rate)", "lead time", "age band (zero by default: not an input unless a fairness reviewer justifies it)", "day of week and part of day (zero by default)"]),

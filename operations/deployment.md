@@ -187,3 +187,9 @@ Point the API at `http://<issuer>:8195/keys.json` (`PAS_PASETO_KEYS_URL`), set `
 
 - Voice: the carrier calls `POST /api/write-back/ivr/menu` when a call connects and `/press` for each key, signed like the other carrier endpoints. The PAS does not place calls or speak.
 - WhatsApp: set `PAS_WHATSAPP_REQUIRE_OPTIN=true` **before** any WhatsApp carrier goes live. Record opt-ins (`PUT /api/patients/{id}/whatsapp-optin`) and provider approvals (`PUT /api/letter-templates/{id}/whatsapp-approval`) first.
+
+## Release trust and offline verification
+
+Provision `PAS_RELEASE_SIGNING_KEY` as an Ed25519 private key secret. A separate administrator supplies the trusted OpenSSH allowed-signers entries in `PAS_RELEASE_ALLOWED_SIGNERS` (a repository variable) for `PAS_RELEASE_SIGNER_PRINCIPAL`, default `release@patient-administration-system.invalid`. Maintain an independent copy for recipients. Keep prior trusted keys while their releases remain deployed. A push with either input missing or mismatched stops before login. Manual rehearsals use temporary keys. Weekly scans use the latest release's signed OCI archives and the independently maintained list.
+
+The CI independence drill builds on one runner, signs the verification files on another and sends its public key through a job output. A fresh runner verifies the archives, including PostgreSQL, and tests the loaded image IDs with pulls disabled. `just container-independence` runs the build stage locally. The cross-runner checks require the signing and restore jobs.

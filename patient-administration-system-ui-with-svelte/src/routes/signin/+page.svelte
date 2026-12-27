@@ -5,7 +5,7 @@
 </script>
 
 <svelte:head><title>{t("signin.title")} – {t("app.name")}</title></svelte:head>
-<h1>{t("signin.title")}</h1>
+<h1 data-pas-page="signin">{t("signin.title")}</h1>
 {#if data.errorKey}<p class="error" role="alert">{t(data.errorKey)}</p>{/if}
 {#if data.enabled}
   <p>{t("signin.intro")}</p>

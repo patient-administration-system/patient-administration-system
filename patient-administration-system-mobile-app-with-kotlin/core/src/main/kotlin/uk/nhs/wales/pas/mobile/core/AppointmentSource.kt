@@ -114,8 +114,26 @@ public class HttpAppointmentSource(
             throw LoadProblemException(LoadProblem.Unavailable)
         }
         val token = credential() ?: throw LoadProblemException(LoadProblem.SignedOut)
+        val items = mutableListOf<Appointment>()
+        val seen = mutableSetOf<String>()
+        var endpoint = url
+        while (true) {
+            val (page, next) = fetchPage(endpoint, token)
+            items.addAll(page)
+            if (next == null) return items
+            // Keep the origin and patient path fixed even if meta.next is an absolute URL.
+            val cursor = next.substringBefore('#').substringAfter('?', "").split('&')
+                .firstOrNull { it.startsWith("cursor=") }?.removePrefix("cursor=")
+            if (cursor == null || !cursor.matches(Regex("[A-Za-z0-9_-]{1,256}")) || !seen.add(cursor)) {
+                throw LoadProblemException(LoadProblem.Unavailable)
+            }
+            endpoint = "$url?cursor=$cursor"
+        }
+    }
+
+    private suspend fun fetchPage(endpoint: String, token: String): Pair<List<Appointment>, String?> {
         val (status, body) = try {
-            transport.get(url, mapOf("Accept" to "application/json", "Authorization" to "Bearer $token"))
+            transport.get(endpoint, mapOf("Accept" to "application/json", "Authorization" to "Bearer $token"))
         } catch (_: IOException) {
             throw LoadProblemException(LoadProblem.Unreachable)
         } catch (_: SecurityException) {
@@ -125,7 +143,7 @@ public class HttpAppointmentSource(
         }
         if (status !in 200..299) throw LoadProblemException(LoadProblem.forStatus(status))
         return try {
-            PasDecoding.appointments(body)
+            PasDecoding.page(body)
         } catch (_: IllegalArgumentException) {
             throw LoadProblemException(LoadProblem.Unavailable)
         } catch (_: java.time.format.DateTimeParseException) {

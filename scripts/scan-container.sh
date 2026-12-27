@@ -37,24 +37,26 @@ for item in exc_data.get("exceptions", []):
         sys.exit(1)
     active_exceptions[(item["id"], item["package"])] = item
 
-os_pkgs = 0
-app_pkgs = 0
+os_ids = set()
+app_ids = set()
 findings = []
 
 def collect(report, source_label):
-    global os_pkgs, app_pkgs
     for res in report.get("Results") or []:
         rtype = res.get("Class") or ""
         pkgs = res.get("Packages") or []
-        if rtype == "os-pkgs":
-            os_pkgs += len(pkgs)
-        elif pkgs:
-            app_pkgs += len(pkgs)
+        if rtype in ("os-pkgs", "lang-pkgs"):
+            ids = os_ids if rtype == "os-pkgs" else app_ids
+            for pkg in pkgs:
+                name = pkg.get("Name")
+                if name:
+                    ids.add((name, pkg.get("Version") or ""))
         for v in res.get("Vulnerabilities") or []:
             findings.append((source_label, v))
 
 collect(img_report, "image")
 collect(sbom_report, "sbom")
+os_pkgs, app_pkgs = len(os_ids), len(app_ids)
 
 print(f"coverage: os_pkgs={os_pkgs} (min {min_os}), app_pkgs={app_pkgs} (min {min_app})")
 if os_pkgs < min_os:
@@ -114,6 +116,14 @@ EOF
 {"Results": [{"Class": "os-pkgs", "Packages": [{"Name": "musl"}], "Vulnerabilities": [{"VulnerabilityID": "CVE-2099-0001", "PkgName": "demo", "Severity": "HIGH", "FixedVersion": ""}]}, {"Class": "lang-pkgs", "Packages": [{"Name": "axum"}]}]}
 EOF
   evaluate_report "$tmp/ok.json" "" "$tmp/exc.json" 1 1 >/dev/null
+  cat > "$tmp/three.json" <<'EOF'
+{"Results":[{"Class":"lang-pkgs","Packages":[{"Name":"a"},{"Name":"b"},{"Name":"c"}]}]}
+EOF
+  if evaluate_report "$tmp/three.json" "$tmp/three.json" "$tmp/exc.json" 0 5 >/dev/null 2>&1; then
+    echo "FAIL: duplicate packages counted twice" >&2; exit 1
+  fi
+  sed 's/"b"/"d"/;s/"c"/"e"/' "$tmp/three.json" > "$tmp/extra.json"
+  evaluate_report "$tmp/three.json" "$tmp/extra.json" "$tmp/exc.json" 0 5 >/dev/null
   echo "scan-container self-test passed"
   exit 0
 fi
@@ -153,8 +163,8 @@ tar -xf "$archive" -C "$tmp/oci"
 if [ -z "$sbom_path" ]; then
   for blob in "$tmp/oci/blobs/sha256/"*; do
     [ -f "$blob" ] || continue
-    if tar -tzf "$blob" 2>/dev/null | grep -q 'usr/share/sbom/.*\.cdx\.json$' || tar -tf "$blob" 2>/dev/null | grep -q 'usr/share/sbom/.*\.cdx\.json$'; then
-      found="$( (tar -tzf "$blob" 2>/dev/null || tar -tf "$blob" 2>/dev/null) | grep 'usr/share/sbom/.*\.cdx\.json$' | head -n1)"
+    if ! tar -tf "$blob" > "$tmp/entries" 2>/dev/null; then continue; fi
+    if found="$(grep -m 1 'usr/share/sbom/.*\.cdx\.json$' "$tmp/entries")"; then
       mkdir -p "$tmp/sbom"
       (tar -xzf "$blob" -C "$tmp/sbom" "$found" 2>/dev/null || tar -xf "$blob" -C "$tmp/sbom" "$found")
       sbom_path="$tmp/sbom/$found"

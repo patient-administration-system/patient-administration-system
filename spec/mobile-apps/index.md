@@ -17,6 +17,8 @@ One screen, **My appointments**, the same as the web UI's `/my/appointments`:
 - 21 language catalogues (`ar`, `bn`, `cy`, `da`, `de`, `en`, `es`, `fr`, `hi`, `id`, `it`, `ja`, `ko`, `nl`, `pt`, `ru`, `sv`, `sw`, `ur`, `vi`, `zh`, covering all 52 web locale files; `ar` and `ur` are right-to-left). Keys and wording are the web UI's where the meaning is the same (`status.*`, `error.*`, `myAppointments.*`); app-only keys start `mobile.`. The Welsh and other non-English catalogues are first drafts awaiting fluent review, like the web UI's.
 - Light and dark follow the device (`LilyTokens.light` and `.dark`).
 
+The dormant HTTP sources MUST follow `meta.next` while `meta.truncated` is true. Only the validated cursor travels to the original endpoint. A missing or repeated cursor fails the whole load. This leaves the demo-only rule unchanged.
+
 ## Planned features
 
 Only what the PAS holds. Appointments are built, on example data only (FR-227); the rest are requirements, not promises that they are built.

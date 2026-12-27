@@ -301,6 +301,12 @@ describe("the no-show support flag (CAP-12)", () => {
     expect(text, "the base rate is not a reason").not.toContain("Base rate");
   });
 
+  it("renders label-only reasons before calibration", () => {
+    const text = noshowText({ ...flag, factors: [{ name: "past_visits" }] }, tt);
+    expect(text).toContain("Past visits");
+    expect(text).not.toMatch(/%|points|undefined/);
+  });
+
   it("shows the percentage and the point sizes only once the server sends them (calibrated)", () => {
     const text = noshowText({ ...flag, probability_percent: 74 }, tt);
     expect(text).toContain("▲ High, 74%.");

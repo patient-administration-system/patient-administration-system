@@ -331,8 +331,9 @@ jobs:
           if [ -n "$TESTS" ]; then expr="$expr | (binary(main) & test(/^($(echo "$TESTS" | tr ' ' '|'))::/))"; fi
           args=(--test-tool nextest --cargo-test-arg=--profile=mutation --cargo-test-arg=--run-ignored=all --cargo-test-arg=-E "--cargo-test-arg=$expr")
           if [ -n "$SHARD" ]; then args+=(--shard "$SHARD"); fi
-          # cargo-mutants exits non-zero when a mutant survives; the next step decides what that means.
-          cargo mutants -p "$PACKAGE" --file "$FILE" --output . "${args[@]}" || true
+          rc=0
+          cargo mutants -p "$PACKAGE" --file "$FILE" --output . "${args[@]}" || rc=$?
+          python3 scripts/check-mutation-run.py mutants.out "$rc"
       - name: Report
         env:
           MODULE: ${{ matrix.module }}

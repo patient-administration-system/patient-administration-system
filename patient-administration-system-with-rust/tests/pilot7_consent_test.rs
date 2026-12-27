@@ -627,3 +627,74 @@ async fn every_change_to_an_opt_out_names_who_made_it_or_is_refused() {
         .await
         .unwrap();
 }
+
+/// The after-commit event is between initial consent and the actual carrier call.
+#[tokio::test]
+#[ignore = "requires PostgreSQL"]
+async fn dispatch_rechecks_the_verified_destination_and_its_consent() {
+    use patient_administration_system::communication::CommunicationService;
+    use patient_administration_system::db::sql::{Conn, Pool, Stmt};
+    use patient_administration_system::streaming::{DomainEvent, EventPublisher};
+    struct Change(Pool, Uuid, String, bool);
+    #[async_trait]
+    impl EventPublisher for Change {
+        async fn publish(&self, _: DomainEvent) -> patient_administration_system::Result<()> {
+            self.0.run(Stmt::new("UPDATE patient_communication_profiles SET mobile_e164 = $2 WHERE person_id = $1",
+                [self.1.into(), self.2.clone().into()])).await?;
+            if self.3 {
+                consent::record_optout(
+                    &self.0,
+                    &consent::address_subject(&self.2),
+                    OptOutChannel::Sms,
+                    OptOutSource::Staff,
+                    None,
+                )
+                .await?;
+            }
+            Ok(())
+        }
+    }
+    for (changed, stopped) in [(true, true), (true, false), (false, true)] {
+        let first = e164(&number());
+        let next = if changed {
+            e164(&number())
+        } else {
+            first.clone()
+        };
+        let (s, person, log) = world(&first, "sms@example.test").await;
+        let tpl = ReminderService::new(s.db.clone(), s.communication.clone())
+            .ensure_default_template()
+            .await
+            .unwrap();
+        s.db.run(Stmt::new("INSERT INTO patient_communication_profiles (person_id,mobile_e164,mobile_verified_at) VALUES ($1,$2,now())",
+            [person.into(), first.into()])).await.unwrap();
+        let service = CommunicationService::new(
+            s.db.clone(),
+            Arc::new(Change(s.db.clone(), person, next.clone(), stopped)),
+        )
+        .with_person_client(s.person_client.clone().unwrap())
+        .with_sender(DeliveryChannel::Sms, Arc::new(Capture("sms", log.clone())));
+        let result = service.generate_letter(tpl.id, person, None, DeliveryChannel::Sms,
+            serde_json::json!({"appointment":{"when":"Tuesday","start":"2026-11-03T09:30:00Z"}}), &ctx()).await;
+        assert!(
+            log.lock().unwrap().is_empty(),
+            "carrier called after consent or number changed"
+        );
+        assert!(matches!(
+            result,
+            Err(patient_administration_system::Error::Conflict(_))
+        ));
+        assert_eq!(
+            patient_administration_system::contact::trusted_mobile(&s.db, person)
+                .await
+                .unwrap(),
+            Some(next.clone())
+        );
+        assert_eq!(
+            consent::is_opted_out(&s.db, person, DeliveryChannel::Sms, Some(&next))
+                .await
+                .unwrap(),
+            stopped
+        );
+    }
+}

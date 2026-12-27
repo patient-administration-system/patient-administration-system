@@ -95,11 +95,25 @@ public struct HTTPAppointmentSource: AppointmentSource {
         guard let token = await credential() else { throw .signedOut }
         var request = self.request
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let status: Int
-        let body: Data
-        do { (status, body) = try await transport.send(request) } catch { throw .unreachable }
-        guard (200..<300).contains(status) else { throw LoadProblem.forStatus(status) }
-        do { return try PASDecoding.appointments(from: body) } catch { throw .unavailable }
+        var items: [Appointment] = []
+        var seen: Set<String> = []
+        while true {
+            let status: Int
+            let body: Data
+            do { (status, body) = try await transport.send(request) } catch { throw .unreachable }
+            guard (200..<300).contains(status) else { throw LoadProblem.forStatus(status) }
+            let page: Envelope<[Appointment]>
+            do { page = try PASDecoding.decoder().decode(Envelope<[Appointment]>.self, from: body) }
+            catch { throw .unavailable }
+            items.append(contentsOf: page.data)
+            guard let meta = page.meta, meta.truncated else { return items }
+            // Only the cursor is portable. Never forward the bearer to a supplied URL.
+            guard let next = meta.next,
+                  let cursor = URLComponents(string: next)?.queryItems?.first(where: { $0.name == "cursor" })?.value,
+                  cursor.wholeMatch(of: /[A-Za-z0-9_-]{1,256}/) != nil,
+                  seen.insert(cursor).inserted else { throw .unavailable }
+            request.url = self.request.url?.appending(queryItems: [URLQueryItem(name: "cursor", value: cursor)])
+        }
     }
 }
 

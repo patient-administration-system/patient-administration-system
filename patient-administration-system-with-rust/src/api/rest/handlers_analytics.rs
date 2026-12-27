@@ -216,6 +216,7 @@ pub struct DeprivationLoaded {
 #[derive(Debug, serde::Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Refreshed {
     pub updated: u64,
+    pub failed: u64,
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
@@ -301,7 +302,7 @@ pub async fn refresh_demographics(
         .refresh_demographics(people.as_ref(), q.limit.unwrap_or(500), &uc, &ctx)
         .await
     {
-        Ok(updated) => ok_json(Refreshed { updated }),
+        Ok((updated, failed)) => ok_json(Refreshed { updated, failed }),
         Err(e) => error_to_response(e),
     }
 }

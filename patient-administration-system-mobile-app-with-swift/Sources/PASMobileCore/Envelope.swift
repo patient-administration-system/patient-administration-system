@@ -4,6 +4,12 @@ import Foundation
 /// never decoded for display: its text is the server's, and the app shows only its own words (FR-228).
 struct Envelope<T: Decodable>: Decodable {
     let data: T
+    let meta: PageMeta?
+}
+
+struct PageMeta: Decodable {
+    let truncated: Bool
+    let next: String?
 }
 
 public enum PASDecoding {

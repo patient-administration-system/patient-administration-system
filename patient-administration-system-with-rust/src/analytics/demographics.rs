@@ -28,7 +28,7 @@ impl AnalyticsService {
         let txn = self.db.begin_txn().await?;
         txn
             .run(Stmt::new("INSERT INTO person_demographics (person_id, age_band, deprivation_quintile, source) VALUES ($1,$2,$3,$4) \
-                 ON CONFLICT (person_id) DO UPDATE SET age_band = $2, deprivation_quintile = $3, source = $4, updated_at = now()",
+                 ON CONFLICT (person_id) DO UPDATE SET age_band = $2, deprivation_quintile = $3, source = $4, updated_at = now(), retry_after = NULL",
                 [
                     person_id.into(),
                     age_band.map(String::from).into(),
@@ -149,7 +149,7 @@ impl AnalyticsService {
     /// band from the date of birth and the quintile from the postcode, looked up in the board's own table.
     /// Only the two coarse bands are kept; the date of birth and postcode are read, used and not stored.
     /// A person with no usable date or no matching postcode gets the part that is known. Returns how many
-    /// people were updated.
+    /// people were updated and how many upstream requests failed.
     #[expect(
         clippy::arithmetic_side_effects,
         reason = "RCA-EXC-2: each counter here rises by one per item of a collection already in memory, or per event handled, so it cannot reach the maximum of its type"
@@ -160,22 +160,31 @@ impl AnalyticsService {
         limit: i64,
         upstream_ctx: &crate::upstream::UserContext,
         ctx: &UserContext,
-    ) -> Result<u64> {
+    ) -> Result<(u64, u64)> {
         let limit = in_range("limit", limit, 1, 5000)?;
         let ids = self
             .db
-            .all(Stmt::new("SELECT a.person_id FROM appointments a \
+            .all(Stmt::new(
+                "SELECT a.person_id FROM appointments a \
                  LEFT JOIN person_demographics d ON d.person_id = a.person_id \
-                 WHERE a.deleted_at IS NULL AND (d.person_id IS NULL OR d.updated_at < now() - interval '90 days') \
-                 GROUP BY a.person_id ORDER BY max(a.updated_at) DESC LIMIT $1",
+                 WHERE a.deleted_at IS NULL AND (d.person_id IS NULL OR d.retry_after <= now() OR \
+                    (d.retry_after IS NULL AND d.updated_at < now() - interval '90 days')) \
+                 GROUP BY a.person_id ORDER BY max(a.updated_at) DESC, a.person_id LIMIT $1",
                 [limit.into()],
             ))
-.await?;
+            .await?;
         let mut n: u64 = 0;
+        let mut failed = 0;
         for r in ids {
             let id: uuid::Uuid = r.col("person_id")?;
-            // A person the upstream cannot return is skipped, not an error for the whole run.
+            // Preserve any previous observation and its time during an outage.
             let Ok(person) = people.get(id, upstream_ctx).await else {
+                self.db.run(Stmt::new("INSERT INTO person_demographics (person_id, source, retry_after) \
+                     VALUES ($1, 'refresh:unavailable', now() + interval '48 hours') \
+                     ON CONFLICT (person_id) DO UPDATE SET retry_after = EXCLUDED.retry_after \
+                     WHERE person_demographics.updated_at < now() - interval '90 days' OR person_demographics.retry_after IS NOT NULL",
+                     [id.into()])).await?;
+                failed += 1;
                 continue;
             };
             let band = person
@@ -216,15 +225,17 @@ impl AnalyticsService {
                     .unwrap_or((None, None)),
                 None => (None, None),
             };
-            if band.is_none() && quintile.is_none() {
-                continue;
-            }
-            let source = format!("refresh:{}", dataset.as_deref().unwrap_or("age-only"));
+            let fallback = if band.is_some() {
+                "age-only"
+            } else {
+                "unknown"
+            };
+            let source = format!("refresh:{}", dataset.as_deref().unwrap_or(fallback));
             self.set_demographics(id, band, quintile, &source, ctx)
                 .await?;
             n += 1;
         }
-        Ok(n)
+        Ok((n, failed))
     }
 }
 

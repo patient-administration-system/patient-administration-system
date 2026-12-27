@@ -158,3 +158,33 @@ private func source(status: Int = 200, body: Data = Data(), fail: Bool = false, 
     #expect(welsh != english)
     #expect(welsh.contains("Gorffennaf"))
 }
+
+@Test func continuationStaysOnThePatientEndpointAndRejectsLoops() async throws {
+    struct Pages: Transport {
+        let first: Data
+        let last: Data
+        func send(_ request: URLRequest) async throws -> (Int, Data) {
+            #expect(request.url?.host == "pas.example")
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer token")
+            return (200, request.url?.query == "cursor=abc_1" ? last : first)
+        }
+    }
+    let root = try #require(JSONSerialization.jsonObject(with: fixture()) as? [String: Any])
+    let rows = try #require(root["data"] as? [[String: Any]])
+    let past = (0..<100).map { _ in
+        var row = rows[1]
+        row["id"] = UUID().uuidString
+        return row
+    }
+    let first = try JSONSerialization.data(withJSONObject: [
+        "data": past, "meta": ["truncated": true, "next": "https://elsewhere.invalid/?cursor=abc_1"]
+    ])
+    func client(_ last: Data) -> HTTPAppointmentSource {
+        HTTPAppointmentSource(baseURL: URL(string: "https://pas.example")!, personId: DemoAppointmentSource.personId,
+                              transport: Pages(first: first, last: last), credential: { "token" })
+    }
+    let items = try await client(fixture()).appointments()
+    #expect(items.count == 103)
+    #expect(items[100].status == .booked)
+    await #expect(throws: LoadProblem.unavailable) { try await client(first).appointments() }
+}

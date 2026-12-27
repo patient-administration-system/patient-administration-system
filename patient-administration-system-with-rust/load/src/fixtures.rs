@@ -18,6 +18,14 @@ use patient_administration_system::streaming::InMemoryEventPublisher;
 use std::sync::Arc;
 use uuid::Uuid;
 
+#[cfg(test)]
+pub fn test_database_url() -> String {
+    std::env::var("DATABASE_URL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .expect("DATABASE_URL is required for explicitly selected database tests")
+}
+
 pub type Fail = Box<dyn std::error::Error + Send + Sync>;
 
 /// How many clinicians the cycle scenario's slots are spread over.
@@ -279,12 +287,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
     async fn fixture_rows_have_exact_sizes_and_booking_evidence() {
-        let Ok(url) = std::env::var("DATABASE_URL") else {
-            eprintln!(
-                "DATABASE_URL not set; skipping fixture_rows_have_exact_sizes_and_booking_evidence"
-            );
-            return;
-        };
+        let url = crate::fixtures::test_database_url();
         let db = Db::open(&url).await.expect("open fixture database");
         let run = Uuid::new_v4().simple().to_string();
         let fixtures = db

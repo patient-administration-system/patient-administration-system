@@ -18,7 +18,7 @@ on:
         description: "pas-load profile for the second run (load, stress, spike or soak)"
         default: "load"
       duration:
-        description: "Duration of the main phase (for soak, the whole run), like 60s or 20m; empty for the default"
+        description: "Measured duration per scenario (per stress step), such as 60s or 20m. Excludes warm-up. Spike uses fixed durations."
         default: ""
 
 permissions:

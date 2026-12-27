@@ -362,8 +362,8 @@ pub(crate) mod tests {
         assert!(problem(medium, "1.5").is_some());
         assert!(problem(medium, "high").is_some());
         let weights = var("PAS_NOSHOW_WEIGHTS").expect("registered");
-        assert!(problem(weights, "{\"lead_time\": 0.1}").is_none());
-        assert!(problem(weights, "{lead_time").is_some());
+        assert!(problem(weights, "{\"lead\": 0.1}").is_none());
+        assert!(problem(weights, "{lead").is_some());
         let zone = var("PAS_TIMEZONE").expect("registered");
         assert!(problem(zone, EXAMPLE_TIME_ZONE).is_none());
         assert!(problem(zone, "London").is_some());

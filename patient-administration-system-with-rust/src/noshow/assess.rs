@@ -10,6 +10,14 @@ use crate::db::sql::{Conn, Stmt};
 const DAILY_ASSESSMENTS: i64 = 20_000;
 
 impl NoShowService {
+    /// Only a closed approval gate is a successful no-op. Errors reach the lease runner.
+    pub async fn scheduled_pass(&self) -> Result<Option<usize>> {
+        if !self.status().await?.active {
+            return Ok(None);
+        }
+        self.recalculate_all(&UserContext::system()).await.map(Some)
+    }
+
     #[expect(
         clippy::as_conversions,
         clippy::cast_precision_loss,
@@ -32,7 +40,7 @@ impl NoShowService {
                    (SELECT count(*) FROM appointments p WHERE p.person_id = a.person_id AND p.id <> a.id \
                       AND p.deleted_at IS NULL AND p.start_datetime < now() AND p.status IN ('fulfilled','arrived'))::bigint AS attended \
                  FROM appointments a LEFT JOIN person_demographics d ON d.person_id = a.person_id \
-                 WHERE a.id = $1 AND a.deleted_at IS NULL",
+                 WHERE a.id = $1 AND a.deleted_at IS NULL AND a.status = 'booked' AND a.start_datetime > now()",
                 [appointment_id.into()],
             ))
 .await?
@@ -61,58 +69,63 @@ impl NoShowService {
     /// Score one booked appointment, once a day (a rerun the same day changes nothing unless the appointment
     /// changed), and put it on the staff priority list if it is above the high threshold.
     pub async fn assess(&self, appointment_id: Uuid) -> Result<Shown> {
-        self.require_active().await?;
-        let now = Timestamp::now();
-        if let Some(existing) = self.stored(appointment_id).await? {
-            let row = self
-                .db
-                .one(Stmt::new("SELECT (n.computed_on = $2 AND a.updated_at <= n.computed_at) AS current \
-                     FROM noshow_assessments n JOIN appointments a ON a.id = n.appointment_id WHERE n.appointment_id = $1",
-                    [appointment_id.into(), now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date().into()],
-                ))
-.await?;
-            let current = row
-                .map(|r| r.col::<Option<bool>>("current"))
-                .transpose()?
-                .flatten();
-            if current == Some(true) {
-                return Ok(existing);
-            }
+        let version = self.require_active().await?;
+        if let Some(existing) = self.stored(appointment_id, &version, true).await? {
+            return Ok(existing);
         }
-        let (person, inputs, _) = self
+        let (_, inputs, updated) = self
             .inputs_for(appointment_id)
             .await?
             .ok_or_else(|| Error::not_found(format!("appointment {appointment_id}")))?;
-        let a = compute(&inputs, &Weights::from_env()?);
-        self.db
+        let weights = Weights::from_env()?;
+        if weights.version()? != version {
+            return Err(Error::conflict("no-show configuration changed"));
+        }
+        let a = compute(&inputs, &weights);
+        // Recheck the booking under a row lock so completion or rescheduling cannot
+        // race the write. Use the database clock for both sides of the visit boundary.
+        let written = self.db
             .run(Stmt::new("INSERT INTO noshow_assessments (appointment_id, probability, factors, sample_size, model_version, computed_at, computed_on) \
-                 VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (appointment_id) DO UPDATE SET probability = $2, factors = $3, \
-                 sample_size = $4, model_version = $5, computed_at = $6, computed_on = $7",
+                 SELECT id,$2,$3,$4,$5,now(),(now() AT TIME ZONE 'UTC')::date FROM ( \
+                   SELECT id FROM appointments WHERE id = $1 AND updated_at = $6 AND deleted_at IS NULL \
+                     AND status = 'booked' AND start_datetime > now() FOR UPDATE) booked \
+                 ON CONFLICT (appointment_id) DO UPDATE SET probability = $2, factors = $3, \
+                 sample_size = $4, model_version = $5, computed_at = EXCLUDED.computed_at, computed_on = EXCLUDED.computed_on",
                 [
                     appointment_id.into(),
                     a.probability.into(),
                     patient_administration_system_domain::jsonx::snapshot(&a.factors).into(),
                     crate::arith::narrow::<i32, _>("sample size", a.sample_size)?.into(),
-                    MODEL_VERSION.into(),
-                    now.into(),
-                    now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date().into(),
+                    version.clone().into(),
+                    updated.into(),
                 ],
             ))
 .await?;
-        let _ = person;
-        self.stored(appointment_id)
+        if written.rows_affected() == 0 {
+            return Err(Error::conflict("appointment changed during assessment"));
+        }
+        self.stored(appointment_id, &version, false)
             .await?
             .ok_or_else(|| Error::internal("assessment vanished"))
     }
 
-    pub(super) async fn stored(&self, appointment_id: Uuid) -> Result<Option<Shown>> {
+    async fn stored(
+        &self,
+        appointment_id: Uuid,
+        version: &str,
+        current_only: bool,
+    ) -> Result<Option<Shown>> {
         let medium = medium_threshold()?;
         let show_percent = percent_shown()?;
         self.db
             .one(Stmt::new("SELECT probability, factors, sample_size, model_version, computed_at, \
                    EXISTS (SELECT 1 FROM staff_call_tasks t WHERE t.appointment_id = noshow_assessments.appointment_id AND t.reason = 'high_risk') AS listed \
-                 FROM noshow_assessments WHERE appointment_id = $1",
-                [appointment_id.into()],
+                 FROM noshow_assessments JOIN appointments a ON a.id = appointment_id \
+                 WHERE appointment_id = $1 AND model_version = $2 AND a.deleted_at IS NULL \
+                   AND computed_at < a.start_datetime \
+                   AND (NOT $3 OR a.status <> 'booked' OR a.start_datetime <= now() OR \
+                     (computed_on = (now() AT TIME ZONE 'UTC')::date AND a.updated_at <= computed_at))",
+                [appointment_id.into(), version.into(), current_only.into()],
             ))
 .await?
             .map(|r| {
@@ -128,8 +141,8 @@ impl NoShowService {
                         band(p, medium)
                     },
                     // A stored factor list that does not read back is corrupt data: an error, not an empty list (RCA-IN-6).
-                    factors: serde_json::from_value(factors)
-                        .map_err(|e| Error::internal(format!("stored no-show factors do not read back: {e}")))?,
+                    factors: staff_factors(serde_json::from_value(factors)
+                        .map_err(|e| Error::internal(format!("stored no-show factors do not read back: {e}")))?, show_percent),
                     sample_size: i64::from(r.col::<i32>("sample_size")?),
                     model_version: r.col("model_version")?,
                     computed_at: r.col("computed_at")?,
@@ -142,14 +155,15 @@ impl NoShowService {
     /// scores nothing, so a page load never does work); empty while the score is off or for appointments the
     /// daily pass has not reached.
     pub async fn for_appointments(&self, ids: &[Uuid]) -> Result<(bool, Vec<Shown>)> {
-        if !self.status().await?.active || ids.is_empty() {
+        let status = self.status().await?;
+        if !status.active || ids.is_empty() {
             return Ok((false, Vec::new()));
         }
         let ids: Vec<Uuid> = ids.iter().take(500).copied().collect();
         let visible = self.visible(&ids).await?;
         let mut out = Vec::new();
         for id in ids.iter().filter(|i| visible.contains(i)) {
-            if let Some(s) = self.stored(*id).await? {
+            if let Some(s) = self.stored(*id, &status.model_version, false).await? {
                 out.push(s);
             }
         }
@@ -188,7 +202,7 @@ impl NoShowService {
                 "SELECT a.id FROM appointments a JOIN slots sl ON sl.id = a.slot_id \
                  JOIN schedules sc ON sc.id = sl.schedule_id \
                  JOIN noshow_rollout r ON r.service_type = sc.service_type AND r.stage = 'live' \
-                 WHERE a.id = ANY($1)",
+                 WHERE a.id = ANY($1) AND a.deleted_at IS NULL",
                 [ids.to_vec().into()],
             ))
             .await?;

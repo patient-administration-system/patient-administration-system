@@ -6,12 +6,14 @@
 //! does not, and a request it could not start because the limit was reached is counted as *shed*, so a
 //! server that falls behind shows it.
 
+use crate::fixtures::Fail;
 use crate::scenarios::{Ctx, Rng, Scenario, once};
 use crate::stats::Recorder;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
+use tokio::time::Instant;
 
 /// What a phase's results are held to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,12 +56,31 @@ pub struct Overrides {
     pub rate: Option<f64>,
 }
 
+impl Overrides {
+    pub fn validate(self) -> Result<(), String> {
+        if self.workers.is_some_and(|n| n == 0 || n > 65536) {
+            return Err("--workers must be between 1 and 65536".into());
+        }
+        if self
+            .duration
+            .is_some_and(|d| d.is_zero() || d > Duration::from_secs(31 * 86400))
+        {
+            return Err("--duration must be positive and at most 31 days".into());
+        }
+        if self.rate.is_some_and(|r| period_for(r).is_none()) {
+            return Err("--rate must yield a finite positive timer period".into());
+        }
+        Ok(())
+    }
+}
+
+fn period_for(rate: f64) -> Option<Duration> {
+    let period = Duration::try_from_secs_f64(rate.recip()).ok()?;
+    (!period.is_zero() && Instant::now().checked_add(period).is_some()).then_some(period)
+}
+
 /// The phases of a profile. `workers`, `duration` and `rate` change the main phase (the steady one, or
 /// each soak window); they do not change a warm-up, a spike or the stress steps' sizes.
-#[expect(
-    clippy::integer_division,
-    reason = "RCA-DIV-3: whole minutes; a run shorter than one minute has one window"
-)]
 pub fn profile(name: &str, o: Overrides) -> Option<Vec<Phase>> {
     let main = |default_workers, default_secs: u64, name: &str| {
         let mut p = Phase::new(
@@ -99,11 +120,13 @@ pub fn profile(name: &str, o: Overrides) -> Option<Vec<Phase>> {
             // The soak is cut into one-minute windows so drift (a leak, a growing table, a slower query)
             // shows as a trend; the last window is compared with the first.
             let total = o.duration.unwrap_or(Duration::from_secs(30 * 60));
-            let windows = (total.as_secs() / 60).max(1);
+            let windows = total.as_secs().div_ceil(60);
+            let mut remaining = total;
             let mut phases = vec![Phase::new("warm-up", 8, 10, Check::None)];
             for i in 1..=windows {
                 let mut p = main(16, 60, &format!("minute-{i}"));
-                p.duration = Duration::from_secs(60);
+                p.duration = remaining.min(Duration::from_secs(60));
+                remaining = remaining.saturating_sub(p.duration);
                 phases.push(p);
             }
             phases
@@ -113,21 +136,24 @@ pub fn profile(name: &str, o: Overrides) -> Option<Vec<Phase>> {
 }
 
 /// Drive one phase and return what it recorded and how long it took.
-pub async fn run_phase(ctx: &Arc<Ctx>, scenario: Scenario, phase: &Phase) -> (Recorder, Duration) {
+pub async fn run_phase(
+    ctx: &Arc<Ctx>,
+    scenario: Scenario,
+    phase: &Phase,
+) -> Result<(Recorder, Duration), Fail> {
     let started = Instant::now();
     let rec = match phase.rate {
         None => closed(ctx, scenario, phase).await,
         Some(rate) => open(ctx, scenario, phase, rate).await,
     };
     // A worker that was mid-call at the deadline finishes it, so the wall time is measured at the end.
-    (rec, started.elapsed())
+    Ok((rec?, started.elapsed()))
 }
 
-async fn closed(ctx: &Arc<Ctx>, scenario: Scenario, phase: &Phase) -> Recorder {
-    // A duration past the end of the clock sends nothing: the empty recorder shows zero requests.
-    let Some(deadline) = Instant::now().checked_add(phase.duration) else {
-        return Recorder::default();
-    };
+async fn closed(ctx: &Arc<Ctx>, scenario: Scenario, phase: &Phase) -> Result<Recorder, Fail> {
+    let deadline = Instant::now()
+        .checked_add(phase.duration)
+        .ok_or("duration exceeds clock")?;
     let mut set = JoinSet::new();
     for w in 0..phase.workers {
         let ctx = Arc::clone(ctx);
@@ -147,18 +173,18 @@ async fn closed(ctx: &Arc<Ctx>, scenario: Scenario, phase: &Phase) -> Recorder {
     clippy::arithmetic_side_effects,
     reason = "RCA-EXC-2: `shed` and `n` each rise by one per tick of a run bounded by its duration, so they stay far below usize::MAX"
 )]
-async fn open(ctx: &Arc<Ctx>, scenario: Scenario, phase: &Phase, rate: f64) -> Recorder {
-    let Some(deadline) = Instant::now().checked_add(phase.duration) else {
-        return Recorder::default();
-    };
+async fn open(
+    ctx: &Arc<Ctx>,
+    scenario: Scenario,
+    phase: &Phase,
+    rate: f64,
+) -> Result<Recorder, Fail> {
+    let deadline = Instant::now()
+        .checked_add(phase.duration)
+        .ok_or("duration exceeds clock")?;
     let limit = Arc::new(Semaphore::new(phase.workers.max(1)));
-    // A rate that is not a positive finite number sends nothing: the empty recorder shows zero requests.
-    let Ok(period) = Duration::try_from_secs_f64(1.0 / rate) else {
-        return Recorder::default();
-    };
-    if period.is_zero() {
-        return Recorder::default();
-    }
+    let period = period_for(rate).ok_or("invalid rate")?;
+    let mut done = Recorder::default();
     let mut tick = tokio::time::interval(period);
     // A late tick is still a request a client would have sent: send the ones that are due.
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Burst);
@@ -166,7 +192,16 @@ async fn open(ctx: &Arc<Ctx>, scenario: Scenario, phase: &Phase, rate: f64) -> R
     let mut shed = 0;
     let mut n = 0usize;
     while Instant::now() < deadline {
-        tick.tick().await;
+        if tokio::time::timeout_at(deadline, tick.tick())
+            .await
+            .is_err()
+            || Instant::now() >= deadline
+        {
+            break;
+        }
+        while let Some(worker) = set.try_join_next() {
+            done.merge(worker?);
+        }
         let Ok(permit) = Arc::clone(&limit).try_acquire_owned() else {
             shed += 1;
             continue;
@@ -181,19 +216,17 @@ async fn open(ctx: &Arc<Ctx>, scenario: Scenario, phase: &Phase, rate: f64) -> R
             rec
         });
     }
-    let mut rec = collect(set).await;
-    rec.shed = shed;
-    rec
+    done.merge(collect(set).await?);
+    done.shed = shed;
+    Ok(done)
 }
 
-async fn collect(mut set: JoinSet<Recorder>) -> Recorder {
+async fn collect(mut set: JoinSet<Recorder>) -> Result<Recorder, Fail> {
     let mut all = Recorder::default();
     while let Some(r) = set.join_next().await {
-        if let Ok(r) = r {
-            all.merge(r);
-        }
+        all.merge(r?);
     }
-    all
+    Ok(all)
 }
 
 #[cfg(test)]
@@ -259,6 +292,26 @@ mod tests {
 
     #[test]
     fn overrides_change_the_main_phase_only() {
+        for seconds in [30, 90] {
+            let duration = Duration::from_secs(seconds);
+            let phases = profile(
+                "soak",
+                Overrides {
+                    duration: Some(duration),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                phases
+                    .iter()
+                    .skip(1)
+                    .try_fold(Duration::ZERO, |total, phase| total
+                        .checked_add(phase.duration)),
+                Some(duration)
+            );
+            assert_eq!(phases.last().unwrap().duration, Duration::from_secs(30));
+        }
         let o = Overrides {
             workers: Some(3),
             duration: Some(Duration::from_secs(5)),
@@ -308,7 +361,9 @@ mod tests {
             rate: None,
             check: Check::None,
         };
-        let (closed_recorder, closed_wall) = run_phase(&ctx, Scenario::Read, &closed_phase).await;
+        let (closed_recorder, closed_wall) = run_phase(&ctx, Scenario::Read, &closed_phase)
+            .await
+            .unwrap();
         let closed_count: u64 = closed_recorder
             .summarise(closed_wall)
             .values()
@@ -323,7 +378,8 @@ mod tests {
             rate: Some(1_000.0),
             check: Check::None,
         };
-        let (open_recorder, open_wall) = run_phase(&ctx, Scenario::Read, &open_phase).await;
+        let (open_recorder, open_wall) =
+            run_phase(&ctx, Scenario::Read, &open_phase).await.unwrap();
         let open_count: u64 = open_recorder
             .summarise(open_wall)
             .values()
@@ -346,16 +402,25 @@ mod tests {
             });
             recorder
         });
-        let collected = collect(workers).await;
-        assert_eq!(
-            collected
-                .summarise(Duration::from_secs(1))
-                .get("survivor")
-                .map(|summary| summary.count),
-            Some(1)
-        );
+        assert!(collect(workers).await.is_err());
 
         server.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn deadline_precedes_a_slow_second_tick() {
+        let _provider = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        let ctx = context("http://127.0.0.1:9".into());
+        let mut phase = Phase::new("short", 1, 1, Check::Budgets);
+        phase.rate = Some(0.01);
+        let (rec, wall) = run_phase(&ctx, Scenario::Read, &phase).await.unwrap();
+        assert!(wall < Duration::from_secs(2));
+        assert_eq!(
+            rec.summarise(wall)
+                .values()
+                .try_fold(0_u64, |total, op| total.checked_add(op.count)),
+            Some(1)
+        );
     }
 
     #[tokio::test]
@@ -371,8 +436,11 @@ mod tests {
             rate: None,
             check: Check::None,
         };
-        let (rec, _) = run_phase(&ctx, Scenario::Read, &closed_overflow).await;
-        assert!(rec.summarise(Duration::from_secs(1)).is_empty());
+        assert!(
+            run_phase(&ctx, Scenario::Read, &closed_overflow)
+                .await
+                .is_err()
+        );
 
         let open_overflow = Phase {
             name: "open-overflow".into(),
@@ -381,8 +449,11 @@ mod tests {
             rate: Some(10.0),
             check: Check::None,
         };
-        let (rec, _) = run_phase(&ctx, Scenario::Read, &open_overflow).await;
-        assert!(rec.summarise(Duration::from_secs(1)).is_empty());
+        assert!(
+            run_phase(&ctx, Scenario::Read, &open_overflow)
+                .await
+                .is_err()
+        );
 
         for bad_rate in [0.0, -5.0, f64::NAN, f64::INFINITY] {
             let phase = Phase {
@@ -392,11 +463,7 @@ mod tests {
                 rate: Some(bad_rate),
                 check: Check::None,
             };
-            let (rec, _) = run_phase(&ctx, Scenario::Read, &phase).await;
-            assert!(
-                rec.summarise(Duration::from_secs(1)).is_empty(),
-                "rate {bad_rate} must send nothing"
-            );
+            assert!(run_phase(&ctx, Scenario::Read, &phase).await.is_err());
         }
     }
 }

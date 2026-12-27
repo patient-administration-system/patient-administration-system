@@ -158,7 +158,7 @@ async fn the_job_fills_age_band_and_quintile_keeps_only_the_bands_and_does_it_on
         )
         .await
         .unwrap();
-    assert!(n >= 3, "{n}");
+    assert!(n.0 >= 4, "{n:?}");
 
     let get = |p: Uuid| {
         let db = s.db.clone();
@@ -191,11 +191,15 @@ async fn the_job_fills_age_band_and_quintile_keeps_only_the_bands_and_does_it_on
         None,
         "a postcode not in the lookup is unknown, not guessed"
     );
-    assert!(get(none).await.is_none(), "nothing known, nothing stored");
+    assert_eq!(
+        get(none).await,
+        Some((None, None, "refresh:unknown".into()))
+    );
 
     // Done once: a second run does not touch them again.
     let before = get(both).await;
-    s.analytics
+    let repeat = s
+        .analytics
         .refresh_demographics(
             s.person_client.as_ref().unwrap().as_ref(),
             5000,
@@ -205,6 +209,30 @@ async fn the_job_fills_age_band_and_quintile_keeps_only_the_bands_and_does_it_on
         .await
         .unwrap();
     assert_eq!(get(both).await, before);
+    assert_eq!(
+        repeat,
+        (0, 0),
+        "neither unknowns nor failures are retried immediately"
+    );
+    let known = Uuid::new_v4();
+    let unknown = Uuid::new_v4();
+    let missing = Uuid::new_v4();
+    stub.insert(person(known, Some("1990-01-01"), None));
+    stub.insert(person(unknown, None, None));
+    for id in [known, unknown, missing] {
+        with_appointment(&s, id).await;
+    }
+    for counts in [(0, 1), (1, 0), (1, 0), (0, 0)] {
+        assert_eq!(
+            s.analytics
+                .refresh_demographics(stub.as_ref(), 1, &upstream, &sys())
+                .await
+                .unwrap(),
+            counts
+        );
+    }
+    assert!(get(known).await.unwrap().0.is_some());
+    assert_eq!(get(missing).await.unwrap().2, "refresh:unavailable");
 }
 
 #[tokio::test]

@@ -132,6 +132,10 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             other => return Err(format!("unknown option {other}\n{USAGE}")),
         }
     }
+    a.overrides.validate()?;
+    if a.scenarios.is_empty() {
+        return Err("select at least one scenario".into());
+    }
     if a.database_url.is_empty() {
         return Err("DATABASE_URL (or --database-url) is required: the fixtures are made in the database the server uses".into());
     }
@@ -298,10 +302,10 @@ async fn run_scenario(
     phases: &[Phase],
     budgets: &Budgets,
     report: &mut Report,
-) -> Recorder {
+) -> Result<Recorder, Fail> {
     let mut seen = Recorder::default();
     for phase in phases {
-        let (rec, wall) = runner::run_phase(ctx, scenario, phase).await;
+        let (rec, wall) = runner::run_phase(ctx, scenario, phase).await?;
         let p = PhaseReport {
             scenario: scenario.name(),
             phase: phase.name.clone(),
@@ -313,6 +317,9 @@ async fn run_scenario(
         };
         print_phase(&p);
         if phase.check != Check::None {
+            if p.ops.is_empty() {
+                return Err(format!("{}/{} recorded no samples", scenario.name(), p.phase).into());
+            }
             let breaches = budgets::check(&p.phase, &p.ops, budgets, phase.check == Check::Budgets);
             if report.profile == "stress" && !breaches.is_empty() {
                 report
@@ -338,7 +345,7 @@ async fn run_scenario(
         let drift = soak_drift(&mine);
         report.breaches.extend(drift);
     }
-    seen
+    Ok(seen)
 }
 
 async fn run(args: Args) -> Result<bool, Fail> {
@@ -355,6 +362,7 @@ async fn run(args: Args) -> Result<bool, Fail> {
 }
 
 async fn run_with_sizes(args: Args, sizes: Sizes) -> Result<bool, Fail> {
+    args.overrides.validate()?;
     let budgets = Budgets::parse(&std::fs::read_to_string(&args.budgets)?)?;
     let phases = runner::profile(&args.profile, args.overrides)
         .ok_or_else(|| format!("unknown profile {:?}", args.profile))?;
@@ -392,7 +400,7 @@ async fn run_with_sizes(args: Args, sizes: Sizes) -> Result<bool, Fail> {
     };
     let mut seen = Recorder::default();
     for &s in &args.scenarios {
-        seen.merge(run_scenario(&ctx, s, &phases, &budgets, &mut report).await);
+        seen.merge(run_scenario(&ctx, s, &phases, &budgets, &mut report).await?);
     }
     report.correctness = correctness(&db, &ctx, seen.saw_status(429)).await?;
     report.passed = report.breaches.is_empty() && report.correctness.iter().all(|c| c.passed);
@@ -623,6 +631,11 @@ mod tests {
             vec!["--workers", "many"],
             vec!["--duration", "tomorrow"],
             vec!["--rate", "fast"],
+            vec!["--workers", "0"],
+            vec!["--duration", "0s"],
+            vec!["--rate", "NaN"],
+            vec!["--rate", "0"],
+            vec!["--rate", "inf"],
             vec!["--help"],
             vec!["-h"],
         ] {
@@ -637,12 +650,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
     async fn correctness_compares_http_wins_with_database_evidence() {
-        let Ok(url) = std::env::var("DATABASE_URL") else {
-            eprintln!(
-                "DATABASE_URL not set; skipping correctness_compares_http_wins_with_database_evidence"
-            );
-            return;
-        };
+        let url = crate::fixtures::test_database_url();
         let db = Db::open(&url).await.expect("open correctness database");
         let run = Uuid::new_v4().simple().to_string();
         let mut fx = db
@@ -689,12 +697,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
     async fn a_complete_small_run_writes_a_passing_report_and_startup_errors_are_clear() {
-        let Ok(database_url) = std::env::var("DATABASE_URL") else {
-            eprintln!(
-                "DATABASE_URL not set; skipping a_complete_small_run_writes_a_passing_report_and_startup_errors_are_clear"
-            );
-            return;
-        };
+        let database_url = crate::fixtures::test_database_url();
         let _provider = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let (base, server) = run_server("200 OK").await;
         let report_path = std::env::temp_dir().join(format!(
@@ -806,6 +809,23 @@ mod tests {
             check: Check::Budgets,
         };
 
+        let empty = Phase {
+            workers: 0,
+            ..checked.clone()
+        };
+        let Err(err) = run_scenario(
+            &ctx,
+            Scenario::Read,
+            &[empty],
+            &strict,
+            &mut report("smoke"),
+        )
+        .await
+        else {
+            panic!("a measured phase cannot pass with zero samples");
+        };
+        assert!(err.to_string().contains("no samples"));
+
         let mut stress = report("stress");
         run_scenario(
             &ctx,
@@ -814,7 +834,8 @@ mod tests {
             &strict,
             &mut stress,
         )
-        .await;
+        .await
+        .unwrap();
         assert_eq!(stress.knees.get("read").map(String::as_str), Some("step-1"));
         assert!(stress.breaches.is_empty(), "stress reports the knee once");
 
@@ -826,7 +847,8 @@ mod tests {
             &strict,
             &mut load,
         )
-        .await;
+        .await
+        .unwrap();
         assert!(!load.breaches.is_empty());
         assert!(
             load.breaches
@@ -849,7 +871,8 @@ mod tests {
             &strict,
             &mut soak,
         )
-        .await;
+        .await
+        .unwrap();
         assert_eq!(soak.phases.len(), 2);
         server.abort();
     }
