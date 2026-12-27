@@ -5,7 +5,7 @@ The patient's appointments on a phone: an iOS and iPadOS app in Swift and SwiftU
 | Subproject | Stack | Lily | Tests |
 |---|---|---|---|
 | [`patient-administration-system-mobile-app-with-swift/`](../../patient-administration-system-mobile-app-with-swift/README.md) | Swift 6, SwiftUI, iOS 18, a Swift package (`PASMobileCore`, `PASMobileUI`) and a thin Xcode app (`App/`) | `LilyUI`, `LilyThemes` (Lily Design System for Swift) | `swift test` (Swift Testing); `xcodebuild test` runs the accessibility audit on a simulator |
-| [`patient-administration-system-mobile-app-with-kotlin/`](../../patient-administration-system-mobile-app-with-kotlin/README.md) | Kotlin 2.4, Jetpack Compose (foundation, no Material), Android 8 (API 26) and later; a JVM `core` module and an Android `app` | `lily-compose`, `lily-compose-themes` (Lily Design System for Kotlin) | `./gradlew test` (JUnit on the JVM, Robolectric for the screen) |
+| [`patient-administration-system-mobile-app-with-kotlin/`](../../patient-administration-system-mobile-app-with-kotlin/README.md) | Kotlin 2.5, Jetpack Compose (foundation, no Material), Android 8 (API 26) and later; a JVM `core` module and an Android `app` | `lily-compose`, `lily-compose-themes` (Lily Design System for Kotlin) | `./gradlew test` (JUnit on the JVM, Robolectric for the screen) |
 
 ## What the apps do
 

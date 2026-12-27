@@ -1,15 +1,15 @@
-# The same plugin and Compose versions as Lily Design System for Kotlin, so the included build resolves one set.
 [versions]
-agp = "9.5.1"
-kotlin = "2.4.21"
-compose-bom = "2026.11.01"
+# The same plugin and Compose versions as Lily Design System for Kotlin, so the included build resolves one set.
+agp = "9.5.3"
+kotlin = "2.5.0"
+compose-bom = "2026.12.00"
 junit = "4.13.2"
 robolectric = "4.18.1"
 androidx-test-core = "1.7.0"
 kotlinx-serialization = "1.13.0"
-kotlinx-coroutines = "1.10.2"
-activity-compose = "1.13.0"
-lifecycle = "2.10.0"
+kotlinx-coroutines = "1.11.0"
+activity-compose = "1.13.1"
+lifecycle = "2.11.1"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
