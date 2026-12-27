@@ -61,6 +61,8 @@ Each number is the finding of the same number in [`docs/audits/2026-12-22.md`](d
 
 - [ ] **DEP-17 (S), remove the two temporary pnpm cooldown exceptions after 2026-12-28 01:05 UTC.** **Acceptance:** Delete the REL-13 entries for `minimatch@11.0.28` and `uri-js-replace@1.0.4` from `pnpm-workspace.yaml` and verify a clean frozen install. Keep the standing Lily exception.
 
+The REL-13 UI readiness probe now checks `/en-001/signin` directly. The bare path redirects. The regression test checks that the default works and that a redirect still fails.
+
 **Android dependencies (DEP-16, 27 December 2026).** Kotlin 2.5.0, Android Gradle plugin 9.5.3, Gradle 9.9.4, Compose, Activity, Lifecycle and coroutines are updated. `./gradlew test assembleDebug lintDebug` passed with the matching Lily checkout. The Android Gradle plugin versions must match across both builds.
 
 **Dependency review (DEP-14, 27 December 2026).** Updated Cargo and UI lockfiles with the requested cooldown exception. The server uses `fhir-r5` directly for its three typed fields. The umbrella crate now resolves an incompatible SQLite driver. GitHub listed no open Dependabot issues or pull requests and reported alerts disabled.

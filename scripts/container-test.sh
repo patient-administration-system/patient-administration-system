@@ -72,7 +72,7 @@ test_ui() {
 
   ready=0
   for _ in $(seq 1 40); do
-    if "$cmd" exec "$name-ui" /usr/local/bin/node /app/container-server.mjs --healthcheck /signin >/dev/null 2>&1; then
+    if "$cmd" exec "$name-ui" /usr/local/bin/node /app/container-server.mjs --healthcheck >/dev/null 2>&1; then
       ready=1
       break
     fi

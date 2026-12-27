@@ -33,11 +33,15 @@ test("asked to stop, the container's server finishes the request under way and e
   expect(await ended).toEqual([0, null]);
 }, 15_000);
 
-test("--healthcheck exits 0 for healthy, 1 for 500 or unreachable", async () => {
+test("--healthcheck requires the localized sign-in page and rejects redirects and errors", async () => {
   const { createServer } = await import("node:http");
   const server = createServer((req, res) => {
+    if (req.url === "/signin") {
+      res.writeHead(302, { location: "/en-001/signin" }).end();
+      return;
+    }
     res.statusCode = req.url === "/bad" ? 500 : req.url === "/missing" ? 404 : 200;
-    res.end(req.url === "/signin" ? '<h1 data-pas-page="signin">Sign in</h1>' : "other");
+    res.end(req.url === "/en-001/signin" ? '<h1 data-pas-page="signin">Sign in</h1>' : "other");
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -50,7 +54,9 @@ test("--healthcheck exits 0 for healthy, 1 for 500 or unreachable", async () => 
       const [code] = await once(proc, "exit");
       return code;
     };
-    expect(await runProbe(["/signin"], port)).toBe(0);
+    expect(await runProbe([], port)).toBe(0);
+    expect(await runProbe(["/en-001/signin"], port)).toBe(0);
+    expect(await runProbe(["/signin"], port)).toBe(1);
     for (const path of ["/bad", "/missing", "/other"]) {
       expect(await runProbe([path], port)).toBe(1);
     }

@@ -12,8 +12,9 @@ const port = Number(process.env.PORT ?? 3000);
 const fallback = (process.env.UI_PROTOCOL ?? "http").toLowerCase();
 
 if (process.argv.includes("--healthcheck")) {
-  const probePath = process.argv[process.argv.indexOf("--healthcheck") + 1] ?? "/signin";
-  const path = probePath.startsWith("/") ? probePath : "/signin";
+  // The bare /signin redirects to a localized URL. Probe a real page directly.
+  const probePath = process.argv[process.argv.indexOf("--healthcheck") + 1];
+  const path = probePath?.startsWith("/") ? probePath : "/en-001/signin";
   try {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, {
       signal: AbortSignal.timeout(3000),
