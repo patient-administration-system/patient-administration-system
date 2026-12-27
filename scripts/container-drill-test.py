@@ -69,8 +69,8 @@ esac""")
     stub("podman", """
 case "$1" in
 pull) echo "${BLOCK:-registry is blocked}" >&2; exit 1 ;;
-build|load) exit 0 ;;
-save) case "$6" in *pas-server*) cp server "$5";; *pas-ui*) cp ui "$5";; *) cp postgres "$5";; esac ;;
+build|load|tag) exit 0 ;;
+save) case "$6" in *pas-server*) cp server "$5";; *pas-ui*) cp ui "$5";; *pas-drill-postgres*) cp postgres "$5";; *) exit 1 ;; esac ;;
 images) echo "${EXISTING:-}" ;;
 image) test "$2" = exists ;;
 *) exit 1 ;;

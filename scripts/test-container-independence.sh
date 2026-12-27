@@ -123,7 +123,9 @@ for kind in server ui; do
 done
 printf '%s' "$step1_skipped" > "$transfer/skipped"
 pg="$(python3 -c 'import json; print(next(i["reference"] for i in json.load(open("podman/dependencies.json"))["images"] if "/postgres:19@" in i["reference"]))')"
-podman save --format oci-archive -o "$transfer/postgres.oci.tar" "$pg"
+# Save under a plain local name: `podman load` on the restore runner refuses an archive named by digest.
+podman tag "$pg" localhost/pas-drill-postgres:19
+podman save --format oci-archive -o "$transfer/postgres.oci.tar" localhost/pas-drill-postgres:19
 (cd "$transfer" && shasum -a 256 postgres.oci.tar revision source-status.txt skipped blocks.txt > evidence.sha256)
 echo "Build complete. Signing and restore require separate runners."
 exit 0
