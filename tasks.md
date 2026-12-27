@@ -57,6 +57,10 @@ Each number is the finding of the same number in [`docs/audits/2026-12-22.md`](d
 
 ### Handoff: start here
 
+**Dependency review (DEP-14, 27 December 2026).** Updated Cargo and UI lockfiles with the requested cooldown exception. The server uses `fhir-r5` directly for its three typed fields. The umbrella crate now resolves an incompatible SQLite driver. GitHub listed no open Dependabot issues or pull requests and reported alerts disabled.
+
+- [ ] **DEP-15 (S), retire the remaining dependency exceptions.** **Acceptance:** Move to TypeScript 7 once `typescript-eslint` supports it and the UI gates pass. Remove the existing GATE-1 exception once RustSec recognises the upstream 4.1.4 fix or the dependency tree no longer needs it. Verify with `cargo audit` and `cargo deny`.
+
 **State.** Orientation is in [`AGENTS.md`](AGENTS.md). Before saying a change is done, run `scripts/ci-local.sh` (it takes `PGPORT=` for a throwaway `postgres:19`), then check `gh run list` after pushing: this machine is not CI's. Finished tasks, and the session notes up to 11 December, are in [`tasks-done.md`](tasks-done.md); `python3 scripts/archive-tasks.py` moves what is ticked.
 
 **Waits for the owner:** the findings FND-22, 35 and 86 (and questions 27 to 30 in [`spec/16-open-questions.md`](spec/16-open-questions.md)), the open part of FND-71, EU-1 (which Member State and controller; a European Union deployer is expected), TZ-1 and TZ-4 (design), PQC-1, AXA-3, SEC-5, QUAL-31, QUAL-43, QUAL-44, and the items marked "a decision".

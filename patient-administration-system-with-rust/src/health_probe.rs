@@ -44,9 +44,10 @@ fn probe(addr: SocketAddr, path: &str, timeout: Duration, token: Option<&str>) -
         .map_err(|_| Error::internal("healthcheck connection failed"))?;
     let _ = stream.set_read_timeout(Some(timeout));
     let _ = stream.set_write_timeout(Some(timeout));
-    let auth = token
-        .map(|v| format!("Authorization: Bearer {v}\r\n"))
-        .unwrap_or_default();
+    let auth = match token {
+        Some(v) => format!("Authorization: Bearer {v}\r\n"),
+        None => String::new(),
+    };
     let request =
         format!("GET {path} HTTP/1.0\r\nHost: 127.0.0.1\r\n{auth}Connection: close\r\n\r\n");
     stream

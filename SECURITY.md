@@ -137,10 +137,11 @@ is named in `spec/07-non-functional-requirements.md` or in the workflow that run
 
 - **Memory safety.** Production code forbids `unsafe` (`#![forbid(unsafe_code)]`, NFR-8).
 - **Dependencies.** `cargo deny` refuses any known vulnerability advisory, any yanked crate, any licence not on the
-  allow-list, and any source other than crates.io ([`deny.toml`](deny.toml), NFR-9). One vulnerability advisory is
-  accepted, RUSTSEC-2026-0620 for `curve25519-dalek` 4.1.3, which affects only nightly builds on AVX-512 CPUs while
-  this project builds on stable (owner's decision, 2026-12-05). Separately, an unmaintained-crate advisory for `chrono`
-  pulled in transitively by `tera 1` is documented and temporarily ignored in `deny.toml`. `pnpm audit` fails the UI build on a high or critical advisory. Dependabot
+  allow-list, and any source other than crates.io ([`deny.toml`](deny.toml), NFR-9). The lockfile now uses
+  `curve25519-dalek` 4.1.4, whose release notes record the AVX-512 fix. RustSec still reports
+  RUSTSEC-2026-0620 for that version. The existing stable-build exception remains in `deny.toml`
+  (owner’s decision, 2026-12-05). The unmaintained `chrono` dependency comes through the dashboard
+  test harness. `pnpm audit` fails the UI build on a high or critical advisory. Dependabot
   proposes updates weekly for Cargo, npm, GitHub Actions and the development images. The UI's package
   manager takes no version less than a day old (`minimumReleaseAge`), except the project's own design system, `@lilydesignsystem/*` (owner's decision, 2026-12-18), and Rust updates wait the
   same by practice, unless the maintainer approves an exception.

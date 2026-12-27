@@ -20,7 +20,8 @@ patient-administration-system-domain = { path = "domain", version = "0.58.0" }
 # The HL7 v2 codec: messages, batches, acknowledgements, escaping and redaction.
 patient-administration-system-hl7v2 = { path = "hl7v2", version = "0.58.0" }
 er7 = "0.8.0"
-fhir = "4.2.11"
+# Only the R5 types are used. The umbrella crate also resolves database drivers.
+fhir-r5 = "4.4.0"
 # Async Runtime
 tokio = { version = "1.55", features = ["full"] }
 
@@ -74,7 +75,7 @@ aws-lc-rs = { version = "1.20", default-features = false, features = ["alloc", "
 # Utilities
 axa-problem = "0.2.2"
 # Json, Path and Query that refuse a bad request with a problem quoting nothing sent (`axa::extract`).
-axa = { version = "0.31.0", default-features = false }
+axa = { version = "0.31.1", default-features = false }
 # Requests per client, and the lockout after repeated 401s (`api::rest::rate_limit`).
 axa-request-rate-limit = "0.3.9"
 # Which environment this is, so that `pas-seed` refuses outside development and test.

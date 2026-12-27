@@ -148,9 +148,9 @@ dependencies = [
 
 [[package]]
 name = "async-trait"
-version = "0.1.94"
+version = "0.1.95"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "194a8d183835329f39147f88da0e3c5ef20ede9034be0354e340b6fdd8ec539a"
+checksum = "1e479a42d1e9018dfd6bc42c7c719078ec5a9f697a53520cbdf076569af6fcf9"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -217,9 +217,9 @@ dependencies = [
 
 [[package]]
 name = "axa"
-version = "0.31.0"
+version = "0.31.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7bd35a9ca4f1b9372595bfd532f210ef08750f16f183b388b26aa5ab86d3ecfa"
+checksum = "437784aa6ec4fc11de1fdc94431904f8f5401c21986cb1fdfff51a3dd777675d"
 dependencies = [
  "async-trait",
  "axa-environment",
@@ -300,9 +300,9 @@ dependencies = [
 
 [[package]]
 name = "axa-test"
-version = "0.22.0"
+version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e4dfcb3684715f67e6d65c84dd519917c5bc5f2643e11bdc0d8b7e858adf71e"
+checksum = "7f3b88defa2e57b0c64edf1db3811493d3ed103fe2cc13e7a08999e559c3546b"
 dependencies = [
  "axa",
  "axum-test",
@@ -987,9 +987,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "4.1.3"
+version = "4.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be"
+checksum = "00ec63202285a38b173f6a32e4d8accb41002d00329bffad4e59b9f2741dc8e2"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.2.17",
@@ -1163,7 +1163,7 @@ version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
 dependencies = [
- "curve25519-dalek 4.1.3",
+ "curve25519-dalek 4.1.4",
  "ed25519 2.2.3",
  "serde",
  "sha2 0.10.9",
@@ -1265,9 +1265,9 @@ dependencies = [
 
 [[package]]
 name = "er7-core"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b778b39ed0792e05f02789f53c7539368ba8007de4b3a998e8ec7c9431a76e59"
+checksum = "4431551b7a8fe7a587e503e53565e9ab17e3b0ca3ba78e4a2fcea7ed5975f4ab"
 
 [[package]]
 name = "erased-serde"
@@ -1346,27 +1346,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
-name = "fhir"
-version = "4.2.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ccdc25eb522343bb4ac0bd0f11f3749deaa4ea9b02b84d22fc3b8ef072ce08b3"
-dependencies = [
- "convert_case",
- "fhir-core",
- "fhir-derive-macros",
- "fhir-r5",
- "indoc",
- "serde",
- "serde_json",
- "serde_with",
- "vec1",
-]
-
-[[package]]
 name = "fhir-core"
-version = "3.4.0"
+version = "3.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d414773a14e0357c6ae5e2718ac3918cb9a70fb9d98e8641663ac8cb85b5a8d7"
+checksum = "83bb7ce1a805cee105409716de4070527dfb462565adb38c2ac3d84fb621dc3f"
 dependencies = [
  "convert_case",
  "num-bigint 0.5.1",
@@ -1377,9 +1360,9 @@ dependencies = [
 
 [[package]]
 name = "fhir-derive-macros"
-version = "1.6.6"
+version = "1.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b65f74ae1ba9dc5a559bb672294e8a208f46020987c46b7837ed77dd6b4c80f"
+checksum = "ff2a41fb5de3705f2e64a62b5eab42452d237a47bac02e412a0c439897bf7bdc"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1388,9 +1371,9 @@ dependencies = [
 
 [[package]]
 name = "fhir-r5"
-version = "4.3.0"
+version = "4.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "87416aa63b8251b7dc0489e4c5440570c45932e00994ab6a9f23f0e204f7e698"
+checksum = "2672e20fa1a8320a8a07418ae996219403f9af99d97481f09e88109aa9c95350"
 dependencies = [
  "convert_case",
  "fhir-core",
@@ -2114,15 +2097,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "indoc"
-version = "2.0.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "76e7217d10630ccd0e2f599fb4093264334839c620648a103ac60b863438b05d"
-dependencies = [
- "rustversion",
-]
-
-[[package]]
 name = "inventory"
 version = "0.3.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2794,7 +2768,7 @@ dependencies = [
  "ed25519-dalek 3.0.0",
  "encoding_rs",
  "er7",
- "fhir",
+ "fhir-r5",
  "hmac",
  "jiff 1.1.1",
  "jiff-sqlx",

@@ -22,7 +22,7 @@ pub(super) fn parse_schedule_owner(body: &Value) -> Result<ScheduleOwner, Error>
     //   { "actor": [{ "reference": "Practitioner/<uuid>" }] }
     //   { "owner": { "kind": "Practitioner", "id": "<uuid>" } }   (PAS native)
     if body.get("actor").is_some() {
-        let actor: fhir::r5::types::Reference = body
+        let actor: fhir_r5::types::Reference = body
             .get("actor")
             .and_then(|a| a.as_array())
             .and_then(|a| a.first())
@@ -82,7 +82,7 @@ pub(super) fn parse_service_type(body: &Value) -> String {
         .and_then(|v| v.as_array())
         .and_then(|a| a.first())
         && let Ok(service) =
-            fhir_element::<fhir::r5::types::CodeableReference>(first, "Schedule.serviceType[0]")
+            fhir_element::<fhir_r5::types::CodeableReference>(first, "Schedule.serviceType[0]")
         && let Some(code) = service
             .concept
             .as_ref()
@@ -526,7 +526,7 @@ pub(super) fn parse_schedule_ref(body: &Value) -> Result<Uuid, Error> {
         return Uuid::parse_str(s)
             .map_err(|e| Error::validation(format!("schedule_id {s:?}: {e}")));
     }
-    let schedule: fhir::r5::types::Reference = body
+    let schedule: fhir_r5::types::Reference = body
         .get("schedule")
         .ok_or_else(|| Error::validation("Slot.schedule.reference is required"))
         .and_then(|v| fhir_element(v, "Slot.schedule"))?;

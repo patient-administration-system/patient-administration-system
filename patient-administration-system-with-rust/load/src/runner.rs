@@ -126,7 +126,8 @@ pub fn profile(name: &str, o: Overrides) -> Option<Vec<Phase>> {
             for i in 1..=windows {
                 let mut p = main(16, 60, &format!("minute-{i}"));
                 p.duration = remaining.min(Duration::from_secs(60));
-                remaining = remaining.saturating_sub(p.duration);
+                // RCA-DECL-1: p.duration <= remaining, so Duration::ZERO is the lower bound.
+                remaining = remaining.checked_sub(p.duration).unwrap_or(Duration::ZERO);
                 phases.push(p);
             }
             phases
