@@ -59,6 +59,10 @@ Each number is the finding of the same number in [`docs/audits/2026-12-22.md`](d
 
 - [ ] **REL-13 (M), release 0.59.0 and migrations 0.8.0.** **Acceptance:** Check `ci-ok` on the release commit, publish and verify the four crates, provision independent image signing trust and verify the signed GitHub release. Confirm the deployment environment and verify migration 107 and readiness there.
 
+**REL-13 handoff, 27 December.** All four crates passed `cargo publish --locked --dry-run` at `50c01ef0`. [CI run 52107401280](https://github.com/patient-administration-system/patient-administration-system/actions/runs/52107401280) hit the public ECR data limit pulling pinned Debian for the offline transfer drill. Check the newest main run, rerun failed jobs once the quota clears and resolve any remaining failures. Verify `ci-ok` for the exact release commit before publishing and checking the crate checksums.
+
+Before pushing `v0.59.0`, provision the missing `PAS_RELEASE_SIGNING_KEY` secret and arrange independent administration of `PAS_RELEASE_ALLOWED_SIGNERS` per [deployment instructions](operations/deployment.md). No application deployment target was configured. Confirm the host and production approvals before rollout. The [public site](https://patient-administration-system.github.io/) was published and verified separately. GitHub Dependabot alerts were disabled, so the alert list still needs checking if enabled.
+
 - [ ] **DEP-17 (S), remove the two temporary pnpm cooldown exceptions after 2026-12-28 01:05 UTC.** **Acceptance:** Delete the REL-13 entries for `minimatch@11.0.28` and `uri-js-replace@1.0.4` from `pnpm-workspace.yaml` and verify a clean frozen install. Keep the standing Lily exception.
 
 The REL-13 server probe checks the complete `pas-migrate status` output, including the final `ok`. A pending migration, failed command or truncated listing still fails.
