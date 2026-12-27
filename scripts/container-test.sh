@@ -13,17 +13,21 @@ set -euo pipefail
 check_migrations() {
   local rows
   rows="$(migrate status)" || return 1
+  # pas-migrate status ends every successful listing with a single "ok".
+  [[ "$rows" == *$'\nok' ]] || return 1
+  rows="${rows%$'\nok'}"
   [[ -n "$rows" ]] && ! grep -Eqv '^applied [0-9]+ ' <<< "$rows"
 }
 
 if [ "${1:-}" = --self-test ]; then
   migrate() { printf '%s\n' "$result"; return "$rc"; }
-  result="applied 1 example"
+  result=$'applied 1 example\napplied 2 example\nok'
   rc=2
   if check_migrations; then exit 1; fi
   rc=0
   check_migrations
-  for result in "" "pending 1 example"; do
+  for result in "" "ok" "applied 1 example" $'pending 1 example\nok' \
+    $'applied 1 example\npending 2 example\nok' $'applied 1 example\nok\nok'; do
     if check_migrations; then exit 1; fi
   done
   echo "container-test self-test passed"

@@ -15,11 +15,11 @@ exclude_re = [
     # the name stays because ten call sites read better for it.
     # `recalculate_all` compares the number of appointments read with its limit only to decide whether to log a
     # warning; the work done and the count returned are the same either way.
-    "assess.rs:223:53: replace == with != in NoShowService::recalculate_all",
+    "assess.rs:237:53: replace == with != in NoShowService::recalculate_all",
     "ack.rs:86:9: replace Inbound::unknown -> Self with Default::default\\(\\)",
     # The score is kept between 0.01 and 0.95. A score that is exactly the limit is the limit either way.
-    "model.rs:212:74: replace < with <= in compute",
-    "model.rs:214:31: replace > with >= in compute",
+    "model.rs:236:74: replace < with <= in compute",
+    "model.rs:238:31: replace > with >= in compute",
     # The search for the words only saves reading most bodies as JSON; whom a body names is decided after it.
     "read_audit.rs:215:20: replace == with != in people_within",
     # A patient's own route and a search are recorded as such whether or not the body was looked into as well.
