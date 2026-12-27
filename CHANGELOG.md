@@ -7,6 +7,13 @@ the member crates at a point in time. For per-crate detail, see:
 - [`patient-administration-system-frontend/CHANGELOG.md`](patient-administration-system-frontend/CHANGELOG.md)
 - [`patient-administration-system-ui-with-svelte/CHANGELOG.md`](patient-administration-system-ui-with-svelte/CHANGELOG.md)
 
+## Unreleased - arm64 release images (REL-14)
+
+- The release workflow builds, starts, scans and publishes both images for `linux/arm64` as well as `linux/amd64`, each on a runner of its own architecture. One job signs both and publishes a tag that serves both.
+- The signed archives are now named per architecture (`pas-server-amd64-X.Y.Z.oci.tar`, `pas-server-arm64-X.Y.Z.oci.tar`, and the same for the UI). The weekly rescan reads those names, so it needs a release made by this workflow.
+- The offline transfer drill saves its test PostgreSQL image under a local name. `podman load` refused the archive saved by digest, which had left `main` red since 27 December.
+- **Not done / not verified:** no release has been tagged with this workflow. Publishing was tried only against a local registry with stand-in images.
+
 ## 2026-12-27 - Release 0.59.0 (REL-13)
 
 - The server, domain and HL7 v2 crates move to `0.59.0` and migrations to `0.8.0`. This includes the unpublished 0.58.0 work and dependency refresh DEP-14.

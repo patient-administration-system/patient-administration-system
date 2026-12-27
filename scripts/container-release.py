@@ -4,7 +4,9 @@ verify offline against a separately trusted allowed_signers file, and publish/re
 portable OCI archives to any replaceable OCI registry.
 
 Subcommands:
-  stage   --image REF --out-dir DIR --name NAME --version VER (unsigned drill only)
+  stage   --image REF --out-dir DIR --name NAME --version VER (unsigned; sign it later with `sign`)
+  sign    --bundle-dir DIR --arch ARCH --key PRIVKEY --principal EMAIL (checks the image's platform first)
+  join    --target REGISTRY/REPO:TAG --source REGISTRY/REPO:TAG-amd64 --source REGISTRY/REPO:TAG-arm64
   prepare --event EVENT --key PRIVKEY --allowed-signers FILE --principal EMAIL
   package --image REF --out-dir DIR --name NAME --version VER --key PRIVKEY --principal EMAIL [--revision SHA] [--source URL]
   verify  --bundle-dir DIR --allowed-signers FILE --principal EMAIL
@@ -13,6 +15,7 @@ Subcommands:
 """
 import argparse
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -47,6 +50,20 @@ def extract_manifest_digest(oci_tar: Path) -> str:
         if not digest.startswith("sha256:"):
             raise ValueError(f"unexpected manifest digest: {digest!r}")
         return digest
+
+
+def image_platform(oci_tar: Path) -> str:
+    """The os/architecture the image inside the archive was built for."""
+    digest = extract_manifest_digest(oci_tar)
+    with tarfile.open(oci_tar, "r") as tf:
+        def blob(name: str) -> dict:
+            member = tf.extractfile("blobs/" + name.replace(":", "/"))
+            if member is None:
+                raise ValueError(f"OCI archive is missing {name}")
+            return json.loads(member.read().decode("utf-8"))
+
+        config = blob(blob(digest)["config"]["digest"])
+    return f"{config.get('os')}/{config.get('architecture')}"
 
 
 def extract_embedded_sbom(oci_tar: Path, dest: Path) -> bool:
@@ -241,6 +258,45 @@ def cmd_verify(args: argparse.Namespace) -> dict:
     return {"oci_tar": str(oci_tar), "manifest_digest": actual_manifest_digest, "archive_sha256": actual_archive_sha}
 
 
+def cmd_sign(args: argparse.Namespace) -> None:
+    """Sign a staged bundle, after checking that it holds the platform it is named for."""
+    bundle = Path(args.bundle_dir)
+    digest_files = sorted(bundle.glob("*.digest.txt"))
+    if len(digest_files) != 1:
+        raise ValueError(f"expected exactly 1 *.digest.txt in {bundle}, found {len(digest_files)}")
+    prefix = digest_files[0].name.removesuffix(".digest.txt")
+    built = image_platform(bundle / f"{prefix}.oci.tar")
+    if built != f"linux/{args.arch}":
+        raise ValueError(f"{prefix} holds a {built} image, not linux/{args.arch}")
+    for name in (f"{prefix}.digest.txt", f"{prefix}.cdx.json", f"{prefix}.intoto.jsonl"):
+        sign_file(bundle / name, Path(args.key), args.principal)
+    print(f"ok: signed {prefix} ({built})")
+
+
+def joined_platforms(listing: dict) -> list[str]:
+    return sorted(f"{m.get('platform', {}).get('os')}/{m.get('platform', {}).get('architecture')}"
+                  for m in listing.get("manifests", []))
+
+
+def cmd_join(args: argparse.Namespace) -> None:
+    """Publish one tag that serves every released platform."""
+    tls = ["--tls-verify=false"] if args.tls_verify == "false" else []
+    name = "localhost/pas-release-list:" + args.target.rsplit(":", 1)[1]
+    subprocess.run(["podman", "manifest", "rm", name], check=False, capture_output=True)
+    subprocess.run(["podman", "manifest", "create", name], check=True, capture_output=True)
+    try:
+        for source in args.source:
+            subprocess.run(["podman", "manifest", "add", *tls, name, f"docker://{source}"], check=True)
+        listing = json.loads(subprocess.check_output(["podman", "manifest", "inspect", name], text=True))
+        found = joined_platforms(listing)
+        if found != ["linux/amd64", "linux/arm64"]:
+            raise ValueError(f"the joined image must hold linux/amd64 and linux/arm64, not {found}")
+        subprocess.run(["podman", "manifest", "push", "--all", *tls, name, f"docker://{args.target}"], check=True)
+    finally:
+        subprocess.run(["podman", "manifest", "rm", name], check=False, capture_output=True)
+    print(f"ok: published {args.target} for linux/amd64 and linux/arm64")
+
+
 def cmd_publish(args: argparse.Namespace) -> None:
     info = cmd_verify(args)
     loaded = subprocess.run(["podman", "load", "-i", info["oci_tar"]], check=True, capture_output=True, text=True)
@@ -291,7 +347,6 @@ def self_test() -> None:
         manifest_digest = "sha256:" + "a" * 64
         with tarfile.open(oci_tar, "w") as tf:
             idx = json.dumps({"schemaVersion": 2, "manifests": [{"digest": manifest_digest}]}).encode("utf-8")
-            import io
             ti = tarfile.TarInfo("index.json")
             ti.size = len(idx)
             tf.addfile(ti, io.BytesIO(idx))
@@ -307,6 +362,35 @@ def self_test() -> None:
 
         ns = argparse.Namespace(bundle_dir=str(bundle), allowed_signers=str(allowed), principal=principal)
         cmd_verify(ns)
+
+        # A staged bundle is signed only when its image is the platform it is named for.
+        staged = d / "staged"
+        staged.mkdir()
+        config = json.dumps({"os": "linux", "architecture": "arm64"}).encode()
+        manifest = json.dumps({"config": {"digest": "sha256:" + hashlib.sha256(config).hexdigest()}}).encode()
+        index = json.dumps({"manifests": [{"digest": "sha256:" + hashlib.sha256(manifest).hexdigest()}]}).encode()
+        with tarfile.open(staged / "demo-arm64-1.0.0.oci.tar", "w") as tf:
+            for member, data in [("index.json", index),
+                                 ("blobs/sha256/" + hashlib.sha256(manifest).hexdigest(), manifest),
+                                 ("blobs/sha256/" + hashlib.sha256(config).hexdigest(), config)]:
+                info = tarfile.TarInfo(member)
+                info.size = len(data)
+                tf.addfile(info, io.BytesIO(data))
+        for suffix in ("digest.txt", "cdx.json", "intoto.jsonl"):
+            (staged / f"demo-arm64-1.0.0.{suffix}").write_text("x", encoding="utf-8")
+        signing = argparse.Namespace(bundle_dir=str(staged), arch="amd64", key=str(key), principal=principal)
+        try:
+            cmd_sign(signing)
+        except ValueError:
+            assert not list(staged.glob("*.sig"))
+        else:
+            raise AssertionError("an arm64 image was signed as amd64")
+        signing.arch = "arm64"
+        cmd_sign(signing)
+        for suffix in ("digest.txt", "cdx.json", "intoto.jsonl"):
+            verify_file(staged / f"demo-arm64-1.0.0.{suffix}", allowed, principal)
+        both = {"manifests": [{"platform": {"os": "linux", "architecture": a}} for a in ("arm64", "amd64")]}
+        assert joined_platforms(both) == ["linux/amd64", "linux/arm64"]
 
         # Tamper must fail verification.
         prov_file.write_text(prov_file.read_text(encoding="utf-8") + " ", encoding="utf-8")
@@ -342,6 +426,17 @@ def main() -> int:
     p.add_argument("--source", default="unknown")
     p.add_argument("--deps-file", default="podman/dependencies.json")
 
+    s = sub.add_parser("sign")
+    s.add_argument("--bundle-dir", required=True)
+    s.add_argument("--arch", required=True, choices=("amd64", "arm64"))
+    s.add_argument("--key", required=True)
+    s.add_argument("--principal", required=True)
+
+    j = sub.add_parser("join")
+    j.add_argument("--target", required=True)
+    j.add_argument("--source", required=True, action="append")
+    j.add_argument("--tls-verify", default="true", choices=("true", "false"))
+
     v = sub.add_parser("verify")
     v.add_argument("--bundle-dir", required=True)
     v.add_argument("--allowed-signers", required=True)
@@ -362,6 +457,10 @@ def main() -> int:
         if args.cmd == "package" and not (args.key and args.principal):
             parser.error("package requires --key and --principal")
         cmd_package(args)
+    elif args.cmd == "sign":
+        cmd_sign(args)
+    elif args.cmd == "join":
+        cmd_join(args)
     elif args.cmd == "verify":
         cmd_verify(args)
     elif args.cmd == "publish":

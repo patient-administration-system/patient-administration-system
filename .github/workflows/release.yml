@@ -1,8 +1,9 @@
 # Pushing a tag vX.Y.Z builds and publishes a release. Nothing is published by a pull request.
 #
 # A dry run builds everything and publishes nothing: run it by hand (Actions -> Release -> Run workflow) with
-# the version to try. It checks the tag, crate and changelog agree, builds both images with their labels,
-# makes the SBOMs, and stops: no image is pushed, nothing is attested, no release is created.
+# the version to try. It checks the tag, crate and changelog agree; builds, starts and scans both images for
+# amd64 and arm64, each on a machine of its own; signs them with a throwaway key; and stops: no image is
+# pushed, nothing is attested, no release is created.
 #
 # Both a tag and a dry run first require the ci-ok check of ci.yml to have passed for the same commit
 # (scripts/release-gate.py, audit PA-08); push the commit to main and let CI finish before tagging.
@@ -119,43 +120,33 @@ jobs:
         run: python3 scripts/release-gate.py --sha "$SHA" --repo "$REPO" --wait 3600
 
   # The images wait for the gate and for the SBOMs, so a failure in either leaves the registry untouched.
-  # Builds pure OCI archives with rootless Podman, scans OS + static app packages (Trivy via ghcr.io),
-  # generates SLSA v1.0 provenance, signs with independent Ed25519 keys, verifies signatures before push,
-  # and publishes portable .oci.tar archives + verification material to the release.
-  images:
-    name: Container images (Podman OCI)
+  # Each platform is built, started and scanned on a machine of its own: nothing is emulated. These jobs
+  # hold no signing key and cannot write to the registry; they pass unsigned bundles to `images`.
+  build:
+    name: "Build, start and scan the images (${{ matrix.arch }})"
     needs: [verify, deny, sbom, gate]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     permissions:
       contents: read
-      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build, scan, sign, verify, and optionally publish OCI images
+      - name: Build, start, scan and stage the OCI images
         env:
+          ARCH: ${{ matrix.arch }}
           VERSION: ${{ needs.verify.outputs.version }}
           REVISION: ${{ github.sha }}
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          REGISTRY: ${{ vars.PAS_OCI_REGISTRY || format('ghcr.io/{0}', github.repository) }}
-          ACTOR: ${{ github.actor }}
-          REG_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SIGNING_KEY: ${{ github.event_name == 'push' && secrets.PAS_RELEASE_SIGNING_KEY || '' }}
-          ALLOWED_SIGNERS: ${{ vars.PAS_RELEASE_ALLOWED_SIGNERS }}
-          SIGNER_PRINCIPAL: ${{ vars.PAS_RELEASE_SIGNER_PRINCIPAL || 'release@patient-administration-system.invalid' }}
         run: |
           set -euo pipefail
-          out_dir="release-oci"
-          mkdir -p "$out_dir"
-          key_dir="$(mktemp -d)"
-          trap 'rm -rf "$key_dir"' EXIT
-          python3 scripts/container-release.py prepare --event "$EVENT" \
-            --key "$key_dir/release_key" --principal "$SIGNER_PRINCIPAL" \
-            --allowed-signers "$out_dir/allowed_signers"
-          unset SIGNING_KEY
           podman build --format oci \
             -f patient-administration-system-with-rust/Containerfile \
             --build-arg "VERSION=$VERSION" \
@@ -169,37 +160,95 @@ jobs:
             --build-arg "SOURCE=$SOURCE" \
             -t "localhost/pas-ui:v$VERSION" patient-administration-system-ui-with-svelte
 
+          CONTAINER_CMD=podman scripts/container-test.sh "localhost/pas-server:v$VERSION"
+          CONTAINER_CMD=podman scripts/container-test.sh "localhost/pas-ui:v$VERSION"
+
           scripts/scan-container.sh "localhost/pas-server:v$VERSION" --min-os-pkgs 1 --min-app-pkgs 400
           scripts/scan-container.sh "localhost/pas-ui:v$VERSION" --min-os-pkgs 1 --min-app-pkgs 5
 
-          for pair in "pas-server:server" "pas-ui:ui"; do
-            name="${pair%%:*}"
-            repo="${pair##*:}"
-            bundle="$out_dir/$name"
-            python3 scripts/container-release.py package \
+          for name in pas-server pas-ui; do
+            python3 scripts/container-release.py stage \
               --image "localhost/$name:v$VERSION" \
-              --out-dir "$bundle" \
-              --name "$name" \
+              --out-dir "release-oci/$name-$ARCH" \
+              --name "$name-$ARCH" \
               --version "$VERSION" \
-              --key "$key_dir/release_key" \
-              --principal "$SIGNER_PRINCIPAL" \
               --revision "$REVISION" \
               --source "$SOURCE"
-            python3 scripts/container-release.py verify \
-              --bundle-dir "$bundle" \
-              --allowed-signers "$out_dir/allowed_signers" \
-              --principal "$SIGNER_PRINCIPAL"
             got="$(podman inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "localhost/$name:v$VERSION")"
             [ "$got" = "$VERSION" ] || { echo "image label $got != $VERSION" >&2; exit 1; }
-            if [ "$EVENT" = "push" ]; then
-              reg_host="${REGISTRY%%/*}"
-              printf '%s' "$REG_TOKEN" | podman login "$reg_host" -u "$ACTOR" --password-stdin
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oci-staged-${{ matrix.arch }}
+          path: release-oci
+          if-no-files-found: error
+          retention-days: 1
+
+  # Signs both platforms' bundles with the independent Ed25519 key, verifies them before any push, publishes
+  # each platform's image and then one tag that serves both.
+  images:
+    name: Sign and publish the container images
+    needs: [verify, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: oci-staged-amd64, path: release-oci }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: oci-staged-arm64, path: release-oci }
+      - name: Sign, verify, and optionally publish
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          EVENT: ${{ github.event_name }}
+          REGISTRY: ${{ vars.PAS_OCI_REGISTRY || format('ghcr.io/{0}', github.repository) }}
+          ACTOR: ${{ github.actor }}
+          REG_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNING_KEY: ${{ github.event_name == 'push' && secrets.PAS_RELEASE_SIGNING_KEY || '' }}
+          ALLOWED_SIGNERS: ${{ vars.PAS_RELEASE_ALLOWED_SIGNERS }}
+          SIGNER_PRINCIPAL: ${{ vars.PAS_RELEASE_SIGNER_PRINCIPAL || 'release@patient-administration-system.invalid' }}
+        run: |
+          set -euo pipefail
+          out_dir="release-oci"
+          key_dir="$(mktemp -d)"
+          trap 'rm -rf "$key_dir"' EXIT
+          python3 scripts/container-release.py prepare --event "$EVENT" \
+            --key "$key_dir/release_key" --principal "$SIGNER_PRINCIPAL" \
+            --allowed-signers "$out_dir/allowed_signers"
+          unset SIGNING_KEY
+
+          # Every bundle is signed and verified before the first push.
+          for name in pas-server pas-ui; do
+            for arch in amd64 arm64; do
+              python3 scripts/container-release.py sign \
+                --bundle-dir "$out_dir/$name-$arch" --arch "$arch" \
+                --key "$key_dir/release_key" --principal "$SIGNER_PRINCIPAL"
+              python3 scripts/container-release.py verify \
+                --bundle-dir "$out_dir/$name-$arch" \
+                --allowed-signers "$out_dir/allowed_signers" \
+                --principal "$SIGNER_PRINCIPAL"
+            done
+          done
+          [ "$EVENT" = "push" ] || exit 0
+
+          printf '%s' "$REG_TOKEN" | podman login "${REGISTRY%%/*}" -u "$ACTOR" --password-stdin
+          for pair in "pas-server:server" "pas-ui:ui"; do
+            name="${pair%%:*}"
+            image="$REGISTRY/${pair##*:}:v$VERSION"
+            for arch in amd64 arm64; do
               python3 scripts/container-release.py publish \
-                --bundle-dir "$bundle" \
+                --bundle-dir "$out_dir/$name-$arch" \
                 --allowed-signers "$out_dir/allowed_signers" \
                 --principal "$SIGNER_PRINCIPAL" \
-                --target "$REGISTRY/$repo:v$VERSION"
-            fi
+                --target "$image-$arch"
+            done
+            python3 scripts/container-release.py join \
+              --target "$image" --source "$image-amd64" --source "$image-arm64"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

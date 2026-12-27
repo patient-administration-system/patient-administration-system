@@ -60,9 +60,13 @@ def run(root):
 case "$2" in
 view) echo v1.2.3 ;;
 download)
+  # The release's assets are named per platform; the drill's bundles are not.
+  wanted="${5%.\*}"
   kind="${5#pas-}"; kind="${kind%%-*}"
   mkdir -p "$7"
-  cp target/independence/"$kind"/* "$7"
+  for f in target/independence/"$kind"/pas-"$kind"-1.2.3.*; do
+    cp "$f" "$7/$wanted.${f#*1.2.3.}"
+  done
   ;;
 *) exit 1 ;;
 esac""")
@@ -98,7 +102,7 @@ esac""")
         assert f"{ids[kind]} --no-pull {kind}" in tests
     check("scan", ALLOWED_SIGNERS="pas-release-independence@example.invalid " + env["DRILL_SIGNER"],
           SIGNER_PRINCIPAL="pas-release-independence@example.invalid")
-    assert len((root / "scans").read_text().splitlines()) == 2
+    assert len((root / "scans").read_text().splitlines()) == 4
     print("container transfer and rescan checks passed")
 
 

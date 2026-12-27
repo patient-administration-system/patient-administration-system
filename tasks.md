@@ -63,6 +63,8 @@ Each number is the finding of the same number in [`docs/audits/2026-12-22.md`](d
 
 Before pushing `v0.59.0`, provision the missing `PAS_RELEASE_SIGNING_KEY` secret and arrange independent administration of `PAS_RELEASE_ALLOWED_SIGNERS` per [deployment instructions](operations/deployment.md). No application deployment target was configured. Confirm the host and production approvals before rollout. The [public site](https://patient-administration-system.github.io/) was published and verified separately. GitHub Dependabot alerts were disabled, so the alert list still needs checking if enabled.
 
+- [ ] **REL-14 (S), release arm64 images.** The release workflow builds them on native ARM runners (27 December). **Acceptance:** a tagged release's `server` and `ui` tags each serve `linux/amd64` and `linux/arm64`, and its signed archives for both verify offline. **Needs first:** the signing key and trust list of REL-13.
+
 - [ ] **DEP-17 (S), remove the two temporary pnpm cooldown exceptions after 2026-12-28 01:05 UTC.** **Acceptance:** Delete the REL-13 entries for `minimatch@11.0.28` and `uri-js-replace@1.0.4` from `pnpm-workspace.yaml` and verify a clean frozen install. Keep the standing Lily exception.
 
 The REL-13 server probe checks the complete `pas-migrate status` output, including the final `ok`. A pending migration, failed command or truncated listing still fails.

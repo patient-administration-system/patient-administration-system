@@ -139,6 +139,8 @@ openssl s_client -connect host.example:443 -tls1_3 -groups X25519MLKEM768 </dev/
 
 ## Image provenance
 
+Each release is for `linux/amd64` and `linux/arm64`. The tag `vX.Y.Z` of each image serves both, so `podman pull` picks the one for the machine; `vX.Y.Z-amd64` and `vX.Y.Z-arm64` name one each. The release page carries a signed archive, SBOM and provenance per image and architecture, named `pas-server-<arch>-X.Y.Z.*` and `pas-ui-<arch>-X.Y.Z.*`.
+
 Both images carry the standard OCI labels `org.opencontainers.image.version`, `.revision`, `.source`, `.licenses` and `.title`. The release workflow (`.github/workflows/release.yml`) fills them from build arguments: `VERSION` is the tag without its `v`, which `scripts/release-notes.sh` has already checked against the server crate's version and the changelog; `REVISION` is the commit; `SOURCE` is the repository. After pushing, the workflow pulls each image and fails the release if its `version` label is not that version. A local build without the arguments is labelled `unknown`, never a guess:
 
 Before anything is built for publication, the release workflow's `gate` job requires the `ci-ok` check of `.github/workflows/ci.yml` to have passed for the tagged commit itself (`scripts/release-gate.py`; it waits up to an hour while CI is still running). Push the commit to `main`, let CI finish green, then tag it. A refused gate names the reason (`no ci-ok check run`, `concluded failure`, still `queued` at the deadline) and nothing reaches the registry.

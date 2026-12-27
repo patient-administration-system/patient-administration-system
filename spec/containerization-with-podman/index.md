@@ -74,6 +74,8 @@ available locally and in continuous integration (CI).
 - Automate digest update proposals, rebuilds, and tests. Rescan released
   images regularly, even when application code has not changed.
 
+Releases MUST serve `linux/amd64` and `linux/arm64`. Each MUST be built, started and scanned on a machine of its own architecture, not under emulation. The jobs that build MUST NOT hold the signing key or be able to write to the registry. Every bundle of both architectures MUST be signed and verified, and checked to hold the platform it is named for, before the first push. The version tag MUST serve both; a list that lacks either MUST NOT be published.
+
 A publishing run MUST verify its Ed25519 key against separately provisioned `PAS_RELEASE_ALLOWED_SIGNERS` before registry login. A missing or mismatched signer blocks publication. Temporary keys are for rehearsals only. Weekly scans MUST verify the released archive and its signed digest using that independent list. Unavailable registry data MUST fail a digest check. Package coverage counts distinct names and versions separately for OS and language packages.
 
 Smoke tests MUST check the health body, sign-in page, migration status and an authenticated database read, including refusal with an invalid token. The migration probe MUST require a successful status command, at least one applied migration, no pending or unexpected rows and a final `ok`. The UI probe MUST require the sign-in marker on a direct 200 response from `/en-001/signin` and reject redirects. The independence drill MUST record the source revision and changes, check the registry block reason, transfer archives between runners, obtain trust separately, and run the loaded image IDs in an initially empty store.

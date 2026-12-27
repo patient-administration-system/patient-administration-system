@@ -8,9 +8,10 @@ trap 'rm -rf "$tmp"' EXIT
 printf '%s\n' "$ALLOWED_SIGNERS" > "$tmp/trust"
 tag="$(gh release view --json tagName --jq .tagName)"
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-for kind in server ui; do
-  dir="$tmp/$kind"
-  prefix="pas-$kind-${tag#v}"
+for image in server-amd64 server-arm64 ui-amd64 ui-arm64; do
+  kind="${image%-*}"
+  dir="$tmp/$image"
+  prefix="pas-$image-${tag#v}"
   gh release download "$tag" --pattern "$prefix.*" --dir "$dir"
   python3 scripts/container-release.py verify --bundle-dir "$dir" \
     --allowed-signers "$tmp/trust" --principal "$principal"
