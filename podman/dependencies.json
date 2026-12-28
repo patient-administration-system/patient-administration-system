@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-26",
+  "updated_at": "2026-12-28",
   "owner": "maintainer (MAINTAINERS.md)",
   "images": [
     {
@@ -31,11 +31,11 @@
     },
     {
       "id": "keycloak",
-      "reference": "quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222",
+      "reference": "quay.io/keycloak/keycloak:26.8.4-2@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165",
       "registry": "quay.io",
       "repository": "keycloak/keycloak",
-      "version": "26.8.3",
-      "digest": "sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222",
+      "version": "26.8.4-2",
+      "digest": "sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165",
       "architectures": ["linux/amd64", "linux/arm64"],
       "uses": ["development and E2E OIDC identity provider", "Keycloak restore drill"],
       "replacement": "Any OpenID Connect 1.0 provider supporting Authorization Code + PKCE (e.g. Authentik, Dex, Zitadel, national eID broker) configured via OIDC_ISSUER, OIDC_CLIENT_ID, and OIDC_CLIENT_SECRET_FILE.",
@@ -43,11 +43,11 @@
     },
     {
       "id": "valkey",
-      "reference": "ghcr.io/valkey-io/valkey:8-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1",
+      "reference": "ghcr.io/valkey-io/valkey:9-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c",
       "registry": "ghcr.io",
       "repository": "valkey-io/valkey",
-      "version": "8-alpine",
-      "digest": "sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1",
+      "version": "9-alpine",
+      "digest": "sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c",
       "architectures": ["linux/amd64", "linux/arm64"],
       "uses": ["UI shared session store in local compose"],
       "replacement": "Any RESP2-compatible key-value server (Valkey built from source, KeyDB, or single-replica memory session store via OIDC_SESSION_STORE=memory).",

@@ -5,8 +5,8 @@
 | Piece | Image / command | Port | Needs |
 |---|---|---|---|
 | PostgreSQL 19 | `public.ecr.aws/docker/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8` (alternative: `podman/postgres/Containerfile`) | 5432 | Persistent volume at `/var/lib/postgresql` |
-| Keycloak (or any OIDC provider) | `quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222` | 8080 | Its own database |
-| Valkey 8 (RESP2 session store) | `ghcr.io/valkey-io/valkey:8-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1` | 6379 | Optional; only for multi-replica UI sessions |
+| Keycloak (or any OIDC provider) | `quay.io/keycloak/keycloak:26.8.4-2@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165` | 8080 | Its own database |
+| Valkey 9 (RESP2 session store) | `ghcr.io/valkey-io/valkey:9-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c` | 6379 | Optional; only for multi-replica UI sessions |
 | PAS API | `patient-administration-system-with-rust/Containerfile` (`FROM scratch`, UID `10001:10001`) | 8080 | `DATABASE_URL_FILE` (or `DATABASE_URL`), migrations applied |
 | UI | `patient-administration-system-ui-with-svelte/Containerfile` (`FROM scratch`, UID `10001:10001`) | 3000 | `PAS_API_URL`, `PAS_API_TOKEN_FILE`, `OIDC_*` |
 | Operator pages (optional) | `cargo run -p patient-administration-system-frontend` | 1241 | `DB_URL` (or `DB_URL_FILE`) |

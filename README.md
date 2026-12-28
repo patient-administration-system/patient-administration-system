@@ -35,7 +35,7 @@ Identity (`Patient`) and workforce (`Practitioner`) are **delegated over HTTP** 
 ├── tasks.md, plan.md   the work queue and the research behind it; tasks-done.md is what is finished
 ├── governance/      clinical safety, DPIA, data inventory, model cards, evaluation design, data routes
 ├── operations/      deployment, runbook (every switch), backup and restore
-├── podman/          PostgreSQL 19, Keycloak 26.8 and Valkey 8 for development
+├── podman/          PostgreSQL 19, Keycloak 26.8 and Valkey 9 for development
 ├── scripts/         generators and checks used by CI
 ├── skills/          agent skills (user and maintainer)
 ├── AGENTS.md, CLAUDE.md   orientation for AI agents and contributors

@@ -46,8 +46,8 @@ services:
       retries: 10
 
   keycloak:
-    # keycloak 26.8.3
-    image: quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+    # keycloak 26.8.4-2
+    image: quay.io/keycloak/keycloak:26.8.4-2@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
     user: "1000:0"
     security_opt:
       - "no-new-privileges:true"
@@ -73,8 +73,8 @@ services:
         condition: service_healthy
 
   redis:
-    # valkey 8-alpine (RESP2/3 drop-in for Redis)
-    image: ghcr.io/valkey-io/valkey:8-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
+    # valkey 9-alpine (RESP2/3 drop-in for Redis)
+    image: ghcr.io/valkey-io/valkey:9-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
     user: "999:1000"
     read_only: true
     security_opt:
