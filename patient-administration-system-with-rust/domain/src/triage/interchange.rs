@@ -10,7 +10,7 @@
 
 use serde_json::{Value, json};
 
-use super::{CATEGORIES, TriageAssessment};
+use super::{CATEGORIES, SCHEMES, TriageAssessment, scheme_by_id};
 
 /// The SNOMED CT system URI.
 pub const SNOMED: &str = "http://snomed.info/sct";
@@ -51,13 +51,26 @@ pub fn wales_triage_category(category: &str) -> Option<&'static str> {
     index(category).and_then(|i| ["01", "02", "03", "04", "05"].get(i).copied())
 }
 
+/// The scheme-specific level code for a registered triage system and internal category.
+pub fn level_code(triage_system: &str, category: &str) -> Option<&'static str> {
+    let scheme = scheme_by_id(triage_system)?;
+    index(category).and_then(|i| scheme.level_codes.get(i).copied())
+}
+
 /// An assessment as a FHIR R5 `Observation` for the patient `person_id`.
 pub fn to_observation(a: &TriageAssessment, person_id: uuid::Uuid) -> Value {
     let mut codings = Vec::new();
     let mut text = a.category.clone();
-    if let Some(&(code, display)) = index(&a.category).and_then(|i| ACUITY.get(i)) {
-        codings.push(json!({ "system": SNOMED, "code": code, "display": display }));
-        text = display.to_string();
+    let scheme = scheme_by_id(&a.triage_system);
+    if a.triage_system == "mts" {
+        if let Some(&(code, display)) = index(&a.category).and_then(|i| ACUITY.get(i)) {
+            codings.push(json!({ "system": SNOMED, "code": code, "display": display }));
+            text = display.to_string();
+        }
+    } else if let Some(s) = scheme
+        && let Some(code) = index(&a.category).and_then(|i| s.level_codes.get(i).copied())
+    {
+        codings.push(json!({ "system": s.code_system, "code": code }));
     }
     codings.push(json!({ "system": CATEGORY_SYSTEM, "code": a.category }));
     let mut o = json!({
@@ -75,9 +88,10 @@ pub fn to_observation(a: &TriageAssessment, person_id: uuid::Uuid) -> Value {
         "performer": [{ "display": a.assessed_by }],
         "valueCodeableConcept": { "coding": codings, "text": text },
     });
+    let scheme_name = scheme.map_or(a.triage_system.as_str(), |s| s.name);
     let method = match &a.system_version {
-        Some(v) => format!("Manchester Triage System {v}"),
-        None => "Manchester Triage System".to_string(),
+        Some(v) => format!("{scheme_name} {v}"),
+        None => scheme_name.to_string(),
     };
     if let Value::Object(map) = &mut o {
         map.insert("method".into(), json!({ "text": method }));
@@ -92,7 +106,7 @@ pub fn to_observation(a: &TriageAssessment, person_id: uuid::Uuid) -> Value {
 }
 
 /// The category carried by an `Observation` made by [`to_observation`] (or by anyone using the SNOMED acuity
-/// concepts or the PAS code system).
+/// concepts, a registered triage scheme code system, or the PAS code system).
 pub fn category_of_observation(o: &Value) -> Option<&'static str> {
     o.get("valueCodeableConcept")?
         .get("coding")?
@@ -100,10 +114,15 @@ pub fn category_of_observation(o: &Value) -> Option<&'static str> {
         .iter()
         .find_map(|c| {
             let code = c["code"].as_str()?;
-            match c["system"].as_str()? {
+            let system = c["system"].as_str()?;
+            match system {
                 SNOMED => category_of_snomed(code),
                 CATEGORY_SYSTEM => CATEGORIES.iter().find(|k| **k == code).copied(),
-                _ => None,
+                other => SCHEMES
+                    .iter()
+                    .find(|s| s.code_system == other)
+                    .and_then(|s| s.level_codes.iter().position(|lc| *lc == code))
+                    .and_then(|i| CATEGORIES.get(i).copied()),
             }
         })
 }
@@ -209,5 +228,39 @@ mod tests {
         );
         assert!(obs.get("note").is_none());
         assert_eq!(obs["valueCodeableConcept"]["text"], "custom_unknown");
+    }
+
+    #[test]
+    fn registered_non_mts_schemes_emit_their_own_method_and_round_trip() {
+        for (scheme_id, expected_name, expected_level) in [
+            ("ctas", "Canadian Triage and Acuity Scale", "2"),
+            ("esi", "Emergency Severity Index", "2"),
+            ("ats", "Australasian Triage Scale", "2"),
+            ("sats", "South African Triage Scale", "orange"),
+        ] {
+            let mut a = assessment("very_urgent");
+            a.triage_system = scheme_id.into();
+            a.system_version = Some("2025".into());
+            let obs = to_observation(&a, Uuid::new_v4());
+            assert_eq!(obs["method"]["text"], format!("{expected_name} 2025"));
+            let codings = obs["valueCodeableConcept"]["coding"].as_array().unwrap();
+            assert_eq!(codings.len(), 2);
+            assert_eq!(
+                codings[0]["system"],
+                format!("urn:patient-administration-system:triage-system:{scheme_id}")
+            );
+            assert_eq!(codings[0]["code"], expected_level);
+            assert_eq!(codings[1]["system"], CATEGORY_SYSTEM);
+            assert_eq!(codings[1]["code"], "very_urgent");
+            assert_eq!(level_code(scheme_id, "very_urgent"), Some(expected_level));
+            // Round-trip via the scheme coding alone (without CATEGORY_SYSTEM).
+            let scheme_only = json!({
+                "valueCodeableConcept": {
+                    "coding": [codings[0].clone()]
+                }
+            });
+            assert_eq!(category_of_observation(&scheme_only), Some("very_urgent"));
+            assert_eq!(category_of_observation(&obs), Some("very_urgent"));
+        }
     }
 }

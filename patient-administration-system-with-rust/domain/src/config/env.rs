@@ -136,6 +136,8 @@ pub const VARS: &[Var] = &[
     // Analytics: the floor for k is 5 by design (see `governance/analytics-differencing.md`).
     int_var("PAS_ANALYTICS_QUERY_BUDGET", 100, 1, 10_000),
     int_var("PAS_ANALYTICS_K", 10, 5, 1_000_000),
+    // Number of deprivation bands in the local index (default 5 for quintiles; 10 for deciles; QUAL-40 finding 9).
+    int_var("PAS_DEPRIVATION_BANDS", 5, 2, 20),
     Var {
         name: "PAS_TIMEZONE",
         kind: Kind::TimeZone,
@@ -143,6 +145,17 @@ pub const VARS: &[Var] = &[
     // A built-in profile name or a path; checked by loading it (WPAS-8).
     Var {
         name: "PAS_SUSPICION_PROFILE",
+        kind: Kind::Text,
+    },
+    // Registered FHIR R4 profile id (`base`, `wales`, `uk-core`, `us-core`; QUAL-40 finding 8).
+    Var {
+        name: "PAS_FHIR_R4_PROFILE",
+        kind: Kind::Text,
+    },
+    // Marketing-consent rule set (`explicit_opt_in`, `prohibited`, `electronic_opt_in_postal_allowed`,
+    // `documented_time_bounded_opt_in`; QUAL-40 finding 11).
+    Var {
+        name: "PAS_MARKETING_POLICY",
         kind: Kind::Text,
     },
 ];

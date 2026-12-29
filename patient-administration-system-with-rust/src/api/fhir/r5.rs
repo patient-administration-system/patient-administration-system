@@ -581,13 +581,9 @@ pub fn person(resource_type: &str, id: uuid::Uuid, data: &Map<String, Value>) ->
                     o.insert(dst.into(), json!(t));
                 }
             }
-            if let Some(u) = coded(
-                a,
-                "use_type",
-                &["home", "work", "temp", "old", "billing"],
-                "",
-            )
-            .filter(|u| u != "")
+            let key = text(a, "use").map_or("use_type", |_| "use");
+            if let Some(u) =
+                coded(a, key, &["home", "work", "temp", "old", "billing"], "").filter(|u| u != "")
             {
                 o.insert("use".into(), u);
             }
@@ -973,6 +969,7 @@ mod tests {
             ],
             "addresses": [
                 { "line1": "1 High St", "line2": "Flat 2", "city": "Leeds", "state": "WY", "postal_code": "LS1", "country": "GB", "use_type": "home" },
+                { "line1": "9 Old Rd", "use": "old" },
                 { "use_type": "mystery" },
                 {}
             ],
@@ -996,10 +993,11 @@ mod tests {
             v["telecom"][2]["use"], "mobile",
             "person-service says use_type"
         );
-        assert_eq!(v["address"].as_array().unwrap().len(), 1);
+        assert_eq!(v["address"].as_array().unwrap().len(), 2);
         assert_eq!(v["address"][0]["line"], json!(["1 High St", "Flat 2"]));
         assert_eq!(v["address"][0]["postalCode"], "LS1");
         assert_eq!(v["address"][0]["use"], "home");
+        assert_eq!(v["address"][1]["use"], "old");
         // Nothing in: nothing out but the type and id.
         let empty = person("Patient", Uuid::new_v4(), &Map::new());
         assert_eq!(empty.as_object().unwrap().len(), 2);

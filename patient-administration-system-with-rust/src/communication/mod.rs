@@ -280,15 +280,12 @@ impl CommunicationService {
         extra_context: serde_json::Value,
         ctx: &UserContext,
     ) -> Result<GeneratedLetter> {
-        // Everything the PAS sends is a service message. One that says it is marketing needs the patient's
-        // active marketing consent first (DTAC-7, `governance/messaging-rules.md`).
+        // Everything the PAS sends is a service message. One that says it is marketing is checked against
+        // the configured marketing-consent policy (`PAS_MARKETING_POLICY`, default `explicit_opt_in`;
+        // DTAC-7, FR-121, QUAL-40 finding 11, `governance/messaging-rules.md`).
         if extra_context.get("purpose").and_then(|p| p.as_str()) == Some("marketing") {
-            crate::privacy::consent::require_consent(
-                &self.db,
-                person_id,
-                crate::models::consent::ConsentType::Marketing,
-            )
-            .await?;
+            crate::privacy::consent::require_marketing_allowed(&self.db, person_id, channel)
+                .await?;
         }
         self.generate_letter_for(
             template_id,

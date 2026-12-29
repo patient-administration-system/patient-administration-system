@@ -14,10 +14,11 @@ use uuid::Uuid;
 /// deploying organisation sets its own with `?older_than_days=`.
 pub const DEFAULT_STALE_DAYS: i64 = 365;
 
-pub const ACCESSIBILITY_NEEDS: [&str; 5] = [
+pub const ACCESSIBILITY_NEEDS: [&str; 6] = [
     "easy_read",
     "large_print",
     "audio",
+    "sign_language",
     "british_sign_language",
     // No digital message of any kind: letters only (CAS-10). Enforced where every message is generated.
     "letter_only",
@@ -462,13 +463,24 @@ mod tests {
     fn test_validate_refuses_unknown_channels_needs_and_bad_email() {
         let ok = ProfileInput {
             mobile: Some("+447700900123".into()),
-            accessibility_needs: vec!["audio".into(), "audio".into(), "easy_read".into()],
+            accessibility_needs: vec![
+                "audio".into(),
+                "audio".into(),
+                "easy_read".into(),
+                "sign_language".into(),
+                "british_sign_language".into(),
+            ],
             ..Default::default()
         };
         let v = validate(&ok, None).unwrap();
         assert_eq!(
             v.needs,
-            vec!["audio", "easy_read"],
+            vec![
+                "audio",
+                "british_sign_language",
+                "easy_read",
+                "sign_language"
+            ],
             "sorted and de-duplicated"
         );
         assert!(

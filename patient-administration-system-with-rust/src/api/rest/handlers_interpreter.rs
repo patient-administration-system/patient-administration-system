@@ -28,10 +28,10 @@ pub struct Confirmed {
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct NeedBody {
-    /// `spoken`, `bsl`, `deafblind`, or null to clear.
+    /// `spoken`, `sign`, `bsl` (legacy), `deafblind`, or null to clear.
     #[schema(value_type = Option<crate::interpreter::InterpreterKind>)]
     pub kind: Option<String>,
-    /// For a spoken-language interpreter: the language (a BCP 47 tag such as `pl` or `ar`).
+    /// For a spoken or sign-language interpreter: the language code (e.g. a BCP 47 / ISO 639-3 subtag such as `pl`, `ar`, `isg`, `ase` or `bfi`).
     pub language: Option<String>,
     pub recorded_by: String,
 }
@@ -66,10 +66,10 @@ pub async fn set_need(
         )
         .await
     {
-        Ok(()) => ok_json(NeedRecorded {
+        Ok((kind, language)) => ok_json(NeedRecorded {
             person_id: id,
-            kind: b.kind,
-            language: b.language,
+            kind: kind.map(|k| k.as_str().to_string()),
+            language,
         }),
         Err(e) => error_to_response(e),
     }

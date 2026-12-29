@@ -1,13 +1,13 @@
 //! Interpreting needs and interpreter requests (NEW-5).
 //!
-//! A patient's communication profile can say what interpreting they need: a spoken language, British Sign
-//! Language, or deafblind interpreting. Booking that patient raises one interpreter request for the
-//! appointment, in the same transaction as the booking, wherever the booking comes from (staff, a reply
-//! link, standby, an offer, a rebook); cancelling the appointment cancels the request. A need recorded or
-//! changed later makes, changes or cancels the requests for the appointments still to come. A person books the
-//! interpreter (the Wales Interpretation and Translation Service takes bookings by portal, phone or email,
-//! and no API was found) and confirms the request here. Staff work from the list of appointments starting
-//! soon whose interpreter is not yet confirmed.
+//! A patient's communication profile can say what interpreting they need: a spoken language, a named sign
+//! language (`sign` with a language code, or `bsl` for existing British Sign Language records), or deafblind
+//! interpreting. Booking that patient raises one interpreter request for the appointment, in the same
+//! transaction as the booking, wherever the booking comes from (staff, a reply link, standby, an offer, a
+//! rebook); cancelling the appointment cancels the request. A need recorded or changed later makes, changes
+//! or cancels the requests for the appointments still to come. A person books the interpreter with the
+//! interpreting service and confirms the request here. Staff work from the list of appointments starting soon
+//! whose interpreter is not yet confirmed.
 
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Pool, Stmt, Transact, Txn};
@@ -25,6 +25,7 @@ crate::string_enum! {
     /// The kinds of interpreting a profile can record.
     pub enum InterpreterKind {
         Spoken = "spoken",
+        Sign = "sign",
         Bsl = "bsl",
         Deafblind = "deafblind",
     }
@@ -223,6 +224,7 @@ impl InterpreterService {
     }
 
     /// Record (or clear, with `kind` `None`) what interpreting a patient needs. A named person; audited.
+    /// Returns the stored `(kind, language)` after trimming.
     pub async fn set_need(
         &self,
         person_id: Uuid,
@@ -230,12 +232,19 @@ impl InterpreterService {
         language: Option<&str>,
         recorded_by: &str,
         ctx: &UserContext,
-    ) -> Result<()> {
+    ) -> Result<(Option<InterpreterKind>, Option<String>)> {
         let by = named_person(
             recorded_by,
             "recorded_by: the person recording the need is required",
         )?;
         let language = language.map(str::trim).filter(|l| !l.is_empty());
+        if let Some(l) = language
+            && (!(2..=35).contains(&l.chars().count()) || l.chars().any(char::is_control))
+        {
+            return Err(Error::validation(
+                "language must be 2 to 35 characters with no control characters",
+            ));
+        }
         let kind: Option<InterpreterKind> = kind
             .map(|k| {
                 k.parse().map_err(|_| {
@@ -247,23 +256,28 @@ impl InterpreterService {
             })
             .transpose()?;
         match (kind, language) {
-            (None, None) | (Some(InterpreterKind::Spoken), Some(_)) => {}
+            (None, None) | (Some(InterpreterKind::Spoken | InterpreterKind::Sign), Some(_)) => {}
             (Some(InterpreterKind::Spoken), None) => {
                 return Err(Error::validation(
                     "a spoken-language interpreter needs a language",
                 ));
             }
+            (Some(InterpreterKind::Sign), None) => {
+                return Err(Error::validation(
+                    "a sign-language interpreter needs a language",
+                ));
+            }
             (Some(InterpreterKind::Bsl | InterpreterKind::Deafblind), None) => {}
             (Some(InterpreterKind::Bsl | InterpreterKind::Deafblind), Some(_)) => {
                 return Err(Error::validation(
-                    "BSL and deafblind interpreting take no language",
+                    "that interpreter kind takes no separate language; use sign with a language code for a named sign language",
                 ));
             }
             (None, Some(_)) => {
                 return Err(Error::validation("a language needs an interpreter kind"));
             }
         }
-        let kind = kind.map(InterpreterKind::as_str);
+        let kind_str = kind.map(InterpreterKind::as_str);
         let txn = self.db.begin_txn().await?;
         // As a booking does, so that one made at this moment sees the need, or is seen here.
         AppointmentRepository::lock_patient(&txn, person_id).await?;
@@ -271,10 +285,10 @@ impl InterpreterService {
              VALUES ($1, $2, $3, $4) \
              ON CONFLICT (person_id) DO UPDATE SET interpreter_kind = $2, interpreter_language = $3, \
                updated_by = $4, updated_at = now()",
-            [person_id.into(), kind.into(), language.into(), by.into()],
+            [person_id.into(), kind_str.into(), language.into(), by.into()],
         ))
 .await?;
-        let changed = match kind {
+        let changed = match kind_str {
             Some(kind) => ask_for_booked(&txn, person_id, kind, language).await?,
             None => cancel_booked(&txn, person_id).await?,
         };
@@ -285,14 +299,15 @@ impl InterpreterService {
             "set_interpreter_need",
             None,
             Some(serde_json::json!({
-                "interpreter_kind": kind,
+                "interpreter_kind": kind_str,
                 "interpreter_language": language,
                 "requests_changed": changed,
             })),
             ctx,
         )
         .await?;
-        txn.commit().await.map_err(Error::Database)
+        txn.commit().await.map_err(Error::Database)?;
+        Ok((kind, language.map(str::to_string)))
     }
 
     /// A named person confirms that the interpreter is booked, with the interpreting service's reference.

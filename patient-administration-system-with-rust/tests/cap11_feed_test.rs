@@ -521,3 +521,141 @@ async fn the_equity_feed_uses_one_current_home_area_or_leaves_it_unknown() {
         );
     }
 }
+
+/// QUAL-40 finding 9 (FR-145, FR-146): overlapping postal codes from different countries stay separate.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL)"]
+async fn country_scoped_lookup_separates_overlapping_postal_systems() {
+    use serde_json::json;
+    let stub = Arc::new(StubPersonClient::new());
+    let s = common::build_state(&common::database_url().unwrap())
+        .await
+        .with_person_client(stub.clone());
+    let code = format!("{}", 1000 + (Uuid::new_v4().as_u128() % 8000));
+    let csv = format!("country,postcode,quintile\nBE,{code},2\nCH,{code},5\n");
+    let loaded = s
+        .analytics
+        .load_deprivation_lookup(&csv, "cross-border", "Analyst", &sys())
+        .await
+        .unwrap();
+    assert_eq!(loaded, (2, 0));
+
+    let mut cases = Vec::new();
+    for (addresses, expected) in [
+        (
+            json!([{"use":"home","postal_code":code,"country":"be"}]),
+            Some(2),
+        ),
+        (
+            json!([{"use":"home","postal_code":code,"country":"CH"}]),
+            Some(5),
+        ),
+        (json!([{"use":"home","postal_code":code}]), None),
+        (
+            json!([
+                {"use":"home","postal_code":code,"country":"BE"},
+                {"use":"home","postal_code":code,"country":"CH"}
+            ]),
+            None,
+        ),
+    ] {
+        let id = Uuid::new_v4();
+        let mut record = person(id, Some("1985-05-05"), None);
+        record.data.insert("addresses".into(), addresses);
+        stub.insert(record);
+        with_appointment(&s, id).await;
+        cases.push((id, expected));
+    }
+    let upstream = patient_administration_system::upstream::UserContext::default();
+    s.analytics
+        .refresh_demographics(stub.as_ref(), 5000, &upstream, &sys())
+        .await
+        .unwrap();
+    for (id, expected) in cases {
+        let r =
+            s.db.one(Stmt::new(
+                "SELECT deprivation_quintile FROM person_demographics WHERE person_id = $1",
+                [id.into()],
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            r.col::<Option<i16>>("deprivation_quintile").unwrap(),
+            expected
+        );
+    }
+}
+
+/// QUAL-40 finding 9 (FR-145, FR-146): `PAS_DEPRIVATION_BANDS` supports deciles (1 to 10) and `band` headers.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored --test-threads=1`"]
+async fn configurable_deprivation_band_count_supports_deciles_end_to_end() {
+    use serde_json::json;
+    let prev = std::env::var("PAS_DEPRIVATION_BANDS").ok();
+    // SAFETY: DB tests run with `--test-threads=1`, and the variable is restored before returning.
+    unsafe { std::env::set_var("PAS_DEPRIVATION_BANDS", "10") };
+    struct Restore(Option<String>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            // SAFETY: single-threaded DB test cleanup.
+            unsafe {
+                match &self.0 {
+                    Some(v) => std::env::set_var("PAS_DEPRIVATION_BANDS", v),
+                    None => std::env::remove_var("PAS_DEPRIVATION_BANDS"),
+                }
+            }
+        }
+    }
+    let _restore = Restore(prev);
+
+    let stub = Arc::new(StubPersonClient::new());
+    let s = common::build_state(&common::database_url().unwrap())
+        .await
+        .with_person_client(stub.clone());
+    let code_ok = format!("{}", 6000 + (Uuid::new_v4().as_u128() % 3000));
+    let code_oob = format!("{}", 9000 + (Uuid::new_v4().as_u128() % 900));
+    let csv = format!("country,postcode,band\nNZ,{code_ok},10\nNZ,{code_oob},11\n");
+    let loaded = s
+        .analytics
+        .load_deprivation_lookup(&csv, "NZDep deciles", "Analyst", &sys())
+        .await
+        .unwrap();
+    assert_eq!(loaded, (1, 1));
+
+    let id = Uuid::new_v4();
+    let mut record = person(id, Some("1985-05-05"), None);
+    record.data.insert(
+        "addresses".into(),
+        json!([{"use":"home","postal_code":code_ok,"country":"NZ"}]),
+    );
+    stub.insert(record);
+    with_appointment(&s, id).await;
+
+    let upstream = patient_administration_system::upstream::UserContext::default();
+    s.analytics
+        .refresh_demographics(stub.as_ref(), 5000, &upstream, &sys())
+        .await
+        .unwrap();
+    let r =
+        s.db.one(Stmt::new(
+            "SELECT deprivation_quintile FROM person_demographics WHERE person_id = $1",
+            [id.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        r.col::<Option<i16>>("deprivation_quintile").unwrap(),
+        Some(10)
+    );
+
+    // Direct set_demographics also respects PAS_DEPRIVATION_BANDS=10.
+    let err = s
+        .analytics
+        .set_demographics(id, Some("35-44"), Some(11), "manual", &sys())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("1 to 10"), "{err}");
+}

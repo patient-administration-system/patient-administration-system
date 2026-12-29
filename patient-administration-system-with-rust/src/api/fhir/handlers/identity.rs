@@ -203,13 +203,33 @@ pub(super) fn decode(kind: &str, body: Value) -> Result<Fields> {
 
 /// Upstream PUT replaces the whole record. Retain what the FHIR view omits.
 pub(super) fn update(mut current: Fields, mut changes: Fields) -> Fields {
-    if let Some(Value::Array(names)) = changes.get_mut("additional_names") {
+    let replaces_usual = changes.contains_key("additional_names")
+        || changes
+            .get("name")
+            .and_then(|n| n.get("use_type"))
+            .is_some_and(|u| u == "usual");
+    if replaces_usual {
         let usual = crate::communication::names::usual(
             &current,
             crate::communication::contact_points::today(),
         );
-        if let Some(Value::Array(old)) = current.get("additional_names") {
-            names.extend(old.iter().filter(|n| Some(*n) != usual).cloned());
+        let mut kept: Vec<Value> = current
+            .get("additional_names")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|n| Some(*n) != usual)
+            .cloned()
+            .collect();
+        if let Some(Value::Array(names)) = changes.get_mut("additional_names") {
+            names.extend(kept);
+        } else if current.contains_key("additional_names") {
+            if kept.is_empty() {
+                current.remove("additional_names");
+            } else {
+                kept.shrink_to_fit();
+                changes.insert("additional_names".into(), Value::Array(kept));
+            }
         }
     }
     if let (Some(Value::Array(ids)), Some(Value::Array(old))) =
@@ -319,6 +339,33 @@ mod tests {
         assert_eq!(resource["identifier"], body["identifier"]);
         assert_eq!(resource["telecom"][0]["use"], "old");
         assert!(!resource.to_string().contains("private"));
+        assert!(!resource.to_string().contains("Smith"));
+    }
+
+    #[test]
+    fn update_with_single_usual_name_replaces_existing_usual_and_keeps_former_names() {
+        let old = json!({
+            "name":{"family":"Jones","given":["Robert"],"use_type":"official"},
+            "additional_names":[
+                {"family":"Jones","given":["Rob"],"use_type":"usual"},
+                {"family":"Smith","given":["Robert"],"use_type":"old"}
+            ]
+        });
+        let body = json!({
+            "resourceType":"Patient",
+            "name":[{"family":"Jones","given":["Bobby"],"use":"usual"}]
+        });
+        let fields = update(
+            old.as_object().unwrap().clone(),
+            decode("Patient", body.clone()).unwrap(),
+        );
+        assert_eq!(
+            fields["additional_names"],
+            json!([old["additional_names"][1]])
+        );
+        let resource = r5::person("Patient", Uuid::new_v4(), &fields);
+        assert_eq!(resource["name"], body["name"]);
+        assert!(!resource.to_string().contains("Rob"));
         assert!(!resource.to_string().contains("Smith"));
     }
 }

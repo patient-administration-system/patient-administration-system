@@ -2304,7 +2304,7 @@
                 ]
               },
               "payor_name": {
-                "description": "Human-readable payer / insurer name (e.g. `\"Aetna\"`,\n`\"NHS England\"`, `\"Self-pay\"`).",
+                "description": "Human-readable payer / insurer name (e.g. `\"Public health fund\"`,\n`\"Mutual insurer\"`, `\"Self-pay\"`).",
                 "type": "string"
               },
               "person_id": {
@@ -8569,7 +8569,7 @@
                   ]
                 },
                 "payor_name": {
-                  "description": "Human-readable payer / insurer name (e.g. `\"Aetna\"`,\n`\"NHS England\"`, `\"Self-pay\"`).",
+                  "description": "Human-readable payer / insurer name (e.g. `\"Public health fund\"`,\n`\"Mutual insurer\"`, `\"Self-pay\"`).",
                   "type": "string"
                 },
                 "person_id": {
@@ -15120,7 +15120,7 @@
             ]
           },
           "payor_name": {
-            "description": "Human-readable payer / insurer name (e.g. `\"Aetna\"`,\n`\"NHS England\"`, `\"Self-pay\"`).",
+            "description": "Human-readable payer / insurer name (e.g. `\"Public health fund\"`,\n`\"Mutual insurer\"`, `\"Self-pay\"`).",
             "type": "string"
           },
           "person_id": {
@@ -16862,6 +16862,7 @@
         "description": "The kinds of interpreting a profile can record.",
         "enum": [
           "spoken",
+          "sign",
           "bsl",
           "deafblind"
         ],
@@ -17680,7 +17681,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/InterpreterKind",
-                "description": "`spoken`, `bsl`, `deafblind`, or null to clear."
+                "description": "`spoken`, `sign`, `bsl` (legacy), `deafblind`, or null to clear."
               },
               {
                 "type": "null"
@@ -17688,7 +17689,7 @@
             ]
           },
           "language": {
-            "description": "For a spoken-language interpreter: the language (a BCP 47 tag such as `pl` or `ar`).",
+            "description": "For a spoken or sign-language interpreter: the language code (e.g. a BCP 47 / ISO 639-3 subtag such as `pl`, `ar`, `isg`, `ase` or `bfi`).",
             "type": [
               "string",
               "null"
@@ -23486,7 +23487,7 @@
             ]
           },
           "triage_system": {
-            "description": "The triage system; `mts` (Manchester Triage System).",
+            "description": "The triage system: `mts`, `ctas`, `esi`, `ats` or `sats`.",
             "type": "string"
           }
         },
@@ -25730,7 +25731,7 @@
     },
     "/api/analytics/deprivation-lookup": {
       "put": {
-        "description": "Send `postcode,quintile` lines with an optional header. Use 2 to 16 alphanumeric characters\nincluding a number, with optional internal hyphens counted in the limit. Whitespace and case\nare ignored. Leading zeros and hyphens matter. A conflicting code keeps its previous mapping.",
+        "description": "Send `postcode,quintile` or `postcode,band` lines (with an optional leading `country` column)\nand an optional header. Bands run from 1 (most deprived) to `PAS_DEPRIVATION_BANDS` (default 5,\nup to 20). Use 2 to 16 alphanumeric characters including a number, with optional internal\nhyphens counted in the limit. Whitespace and case are ignored. Leading zeros and hyphens matter.\nA conflicting code keeps its previous mapping.",
         "operationId": "put_api_analytics_deprivation_lookup",
         "parameters": [
           {
@@ -25759,7 +25760,7 @@
               }
             }
           },
-          "description": "One postcode and quintile (1 to 5) per line",
+          "description": "One postcode and deprivation band (1 to PAS_DEPRIVATION_BANDS, default 5) per line; optional country column and header",
           "required": true
         },
         "responses": {
@@ -25785,7 +25786,7 @@
             "bearer": []
           }
         ],
-        "summary": "Load the local postcode to quintile lookup.",
+        "summary": "Load the local postcode to deprivation-band lookup.",
         "tags": [
           "Analytics"
         ]
@@ -42512,7 +42513,7 @@
             "bearer": []
           }
         ],
-        "summary": "Get an appointment (FHIR R4, DataStandardsWales-Appointment)",
+        "summary": "Get an appointment (FHIR R4, configured via PAS_FHIR_R4_PROFILE)",
         "tags": [
           "FHIR"
         ]
@@ -42548,7 +42549,7 @@
             "bearer": []
           }
         ],
-        "summary": "Get an encounter (FHIR R4, DataStandardsWales-Encounter)",
+        "summary": "Get an encounter (FHIR R4, configured via PAS_FHIR_R4_PROFILE)",
         "tags": [
           "FHIR"
         ]
@@ -42584,7 +42585,7 @@
             "bearer": []
           }
         ],
-        "summary": "Get a referral as a ServiceRequest (FHIR R4, DataStandardsWales-ServiceRequest)",
+        "summary": "Get a referral as a ServiceRequest (FHIR R4, configured via PAS_FHIR_R4_PROFILE)",
         "tags": [
           "FHIR"
         ]

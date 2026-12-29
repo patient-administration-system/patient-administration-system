@@ -3,13 +3,12 @@ domain/src/communication/reminders.rs,1
 domain/src/communication/reminders/wording.rs,1
 domain/src/communication/sms_length.rs,2
 domain/src/config/env.rs,2
-domain/src/contact.rs,1
+domain/src/contact.rs,3
 domain/src/contact/merging.rs,2
 domain/src/identifiers/gb_nhs_number.rs,11
 domain/src/inbound/messages.rs,4
 domain/src/inbound/parser.rs,1
 domain/src/models/consent.rs,1
-domain/src/models/coverage.rs,3
 domain/src/triage/interchange.rs,16
 migrations/sql/20260606000011_communication_profiles.up.sql,1
 migrations/sql/20260624000029_letter_only.down.sql,1
@@ -25,6 +24,8 @@ migrations/sql/20261114000063_identity_proofing_provider.up.sql,5
 migrations/sql/20261223000099_interpreters_to_cancel.up.sql,1
 migrations/sql/20261223000102_database_rules.down.sql,1
 migrations/sql/20261223000102_database_rules.up.sql,1
+migrations/sql/20261229000108_named_sign_languages.down.sql,4
+migrations/sql/20261229000108_named_sign_languages.up.sql,8
 src/adjustments/mod.rs,2
 src/api/fhir/handlers/mod.rs,1
 src/api/fhir/ihe_scheduling.rs,3

@@ -32,6 +32,14 @@ use crate::api::rest::AppState;
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Pool, Stmt};
 
+crate::string_enum! {
+    /// Processing state of an `Idempotency-Key` row (`idempotency_keys.state`, QUAL-28).
+    pub enum IdempotencyState {
+        Processing = "processing",
+        Done = "done",
+    }
+}
+
 pub const HEADER: &str = "idempotency-key";
 pub const REPLAYED: &str = "idempotent-replayed";
 const MAX_BODY: usize = 4 * 1024 * 1024;
@@ -236,9 +244,14 @@ async fn claim(db: &Pool, caller: &str, key: &str, request: &str) -> crate::Resu
     .await?;
     let new = db
         .one(Stmt::new(
-            "INSERT INTO idempotency_keys (caller, key_sha256, request_sha256, state) VALUES ($1, $2, $3, 'processing') \
+            "INSERT INTO idempotency_keys (caller, key_sha256, request_sha256, state) VALUES ($1, $2, $3, $4) \
              ON CONFLICT DO NOTHING RETURNING state",
-            [caller.into(), key.into(), request.into()],
+            [
+                caller.into(),
+                key.into(),
+                request.into(),
+                IdempotencyState::Processing.as_str().into(),
+            ],
         ))
         .await?;
     if new.is_some() {
@@ -258,8 +271,8 @@ async fn claim(db: &Pool, caller: &str, key: &str, request: &str) -> crate::Resu
     if stored != request {
         return Ok(Claimed::OtherRequest);
     }
-    let state: String = row.col("state")?;
-    if state != "done" {
+    let state: IdempotencyState = row.col::<String>("state")?.parse()?;
+    if state != IdempotencyState::Done {
         return Ok(Claimed::Running);
     }
     // A finished key always has the status it was answered with; anything else is a corrupt record, which is
@@ -285,7 +298,7 @@ async fn finish(
     body: String,
 ) -> crate::Result<()> {
     db.run(Stmt::new(
-        "UPDATE idempotency_keys SET state = 'done', status = $3, content_type = $4, body = $5 \
+        "UPDATE idempotency_keys SET state = $6, status = $3, content_type = $4, body = $5 \
          WHERE caller = $1 AND key_sha256 = $2",
         [
             caller.into(),
@@ -293,6 +306,7 @@ async fn finish(
             i32::from(status).into(),
             content_type.into(),
             body.into(),
+            IdempotencyState::Done.as_str().into(),
         ],
     ))
     .await?;

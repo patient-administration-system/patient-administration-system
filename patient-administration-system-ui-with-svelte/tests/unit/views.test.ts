@@ -352,3 +352,24 @@ describe("actorShown (FR-248)", () => {
     expect(actorShown(undefined)).toBe("");
   });
 });
+
+describe("patientRows (QUAL-40 finding 10)", () => {
+  it("keeps mononyms, text-only names and usual names without assuming a family part", () => {
+    const rows = patientRows([
+      { id: "p-1", name: { text: "Suharto" } },
+      { id: "p-2", name: { family: "Zhou" } },
+      {
+        id: "p-3",
+        name: { family: "Doe", given: ["Jane", "Marie"] },
+        additional_names: [{ use_type: "usual", given: ["Marie"] }],
+      },
+      { id: "p-4" },
+    ]);
+    expect(rows.map((r) => [r.name, r.goesBy])).toEqual([
+      ["Suharto", ""],
+      ["Zhou", ""],
+      ["Jane Marie Doe", "Marie"],
+      ["", ""],
+    ]);
+  });
+});

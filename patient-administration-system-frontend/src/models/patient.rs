@@ -24,6 +24,8 @@ pub struct PatientCard {
     pub id: Uuid,
     pub family: String,
     pub given: String,
+    /// Display label for `<option>` pickers without stray commas for mononyms or unsplit names (QUAL-40).
+    pub picker_name: String,
     pub gender: String,
     pub birth_date: Option<String>,
     pub active: bool,
@@ -36,6 +38,8 @@ pub struct PatientDetail {
     pub given: String,
     /// The given names after the first.
     pub middle: String,
+    /// Full display name for headings and page titles, including mononyms (QUAL-40).
+    pub display_name: String,
     /// What to call them, when it is not their first given name (FR-283).
     pub goes_by: Option<String>,
     pub gender: String,
@@ -76,7 +80,11 @@ pub async fn list_active_patients(limit: u32, page: &str) -> Option<Vec<PatientC
         Ok::<_, PersonApiError>(persons)
     };
     match read.await {
-        Ok(persons) => Some(persons.into_iter().map(person_to_card).collect()),
+        Ok(persons) => {
+            let mut cards: Vec<PatientCard> = persons.into_iter().map(person_to_card).collect();
+            sort_cards(&mut cards);
+            Some(cards)
+        }
         Err(e) => {
             tracing::warn!(error = %e, "the patient list could not be read, or the read not recorded");
             None
@@ -156,12 +164,45 @@ pub async fn find_patient_by_id(id: Uuid) -> Result<Option<PatientDetail>, Perso
     Ok(Some(person_to_detail(person, contact_points::today())))
 }
 
+/// Sort patient cards by family name when present, or by the single/given name for mononyms and unsplit names
+/// so they do not cluster together at the top under an empty key (QUAL-40 finding 10).
+pub fn sort_cards(cards: &mut [PatientCard]) {
+    cards.sort_by(|a, b| {
+        let key = |c: &PatientCard| {
+            let primary = if c.family.is_empty() {
+                c.given.as_str()
+            } else {
+                c.family.as_str()
+            };
+            let secondary = if c.family.is_empty() {
+                ""
+            } else {
+                c.given.as_str()
+            };
+            (primary.to_lowercase(), secondary.to_lowercase(), c.id)
+        };
+        key(a).cmp(&key(b))
+    });
+}
+
+fn picker_label(family: &str, given: &str, id: Uuid) -> String {
+    match (family.is_empty(), given.is_empty()) {
+        (false, false) => format!("{family}, {given}"),
+        (false, true) => family.to_string(),
+        (true, false) => given.to_string(),
+        (true, true) => id.to_string(),
+    }
+}
+
 fn person_to_card(p: UpstreamPerson) -> PatientCard {
     let name = name_of(&p);
+    let given = given_shown(&name);
+    let picker_name = picker_label(&name.family, &given, p.id);
     PatientCard {
         id: p.id,
-        given: given_shown(&name),
+        given,
         family: name.family,
+        picker_name,
         gender: p.gender.unwrap_or(String::new()), // RCA-DECL-1: an absent gender shows blank
         birth_date: p.birth_date,
         active: p.active.unwrap_or(true),
@@ -182,10 +223,23 @@ fn person_to_detail(p: UpstreamPerson, today: jiff::civil::Date) -> PatientDetai
         .and_then(|a| postal::choose(a, today))
         .map(|a| a.one_line())
         .filter(|a| !a.is_empty());
+    let given = first_shown(&name);
+    let display_name = {
+        let parts: Vec<&str> = [given.as_str(), name.middle.as_str(), name.family.as_str()]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect();
+        if parts.is_empty() {
+            p.id.to_string()
+        } else {
+            parts.join(" ")
+        }
+    };
     PatientDetail {
         id: p.id,
-        given: first_shown(&name),
+        given,
         middle: name.middle,
+        display_name,
         goes_by: name.goes_by.map(|n| n.given),
         family: name.family,
         gender: p.gender.unwrap_or(String::new()), // RCA-DECL-1: an absent gender shows blank
@@ -433,5 +487,30 @@ mod tests {
             ("Jane", "Marie Anne")
         );
         assert_eq!(d.goes_by.as_deref(), Some("Marie"));
+    }
+
+    #[test]
+    fn mononyms_and_unsplit_names_format_and_sort_without_assuming_a_family_name() {
+        let suharto = person_to_card(make_person(json!({ "name": { "text": "Suharto" } })));
+        let ada = person_to_card(make_person(
+            json!({ "name": { "family": "Lovelace", "given": ["Ada"] } }),
+        ));
+        let zoe = person_to_card(make_person(json!({ "name": { "family": "Zhou" } })));
+        let blank = person_to_card(make_person(json!({})));
+        assert_eq!(suharto.picker_name, "Suharto");
+        assert_eq!(ada.picker_name, "Lovelace, Ada");
+        assert_eq!(zoe.picker_name, "Zhou");
+        assert_eq!(blank.picker_name, blank.id.to_string());
+
+        let mut cards = vec![zoe, suharto, ada];
+        sort_cards(&mut cards);
+        let order: Vec<&str> = cards.iter().map(|c| c.picker_name.as_str()).collect();
+        assert_eq!(order, ["Lovelace, Ada", "Suharto", "Zhou"]);
+
+        let detail = person_to_detail(
+            make_person(json!({ "name": { "text": "Suharto" } })),
+            jiff::civil::date(2026, 12, 29),
+        );
+        assert_eq!(detail.display_name, "Suharto");
     }
 }

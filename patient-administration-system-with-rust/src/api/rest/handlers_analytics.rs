@@ -228,17 +228,19 @@ pub struct LookupQuery {
     pub loaded_by: String,
 }
 
-/// Load the local postcode to quintile lookup.
+/// Load the local postcode to deprivation-band lookup.
 ///
-/// Send `postcode,quintile` lines with an optional header. Use 2 to 16 alphanumeric characters
-/// including a number, with optional internal hyphens counted in the limit. Whitespace and case
-/// are ignored. Leading zeros and hyphens matter. A conflicting code keeps its previous mapping.
+/// Send `postcode,quintile` or `postcode,band` lines (with an optional leading `country` column)
+/// and an optional header. Bands run from 1 (most deprived) to `PAS_DEPRIVATION_BANDS` (default 5,
+/// up to 20). Use 2 to 16 alphanumeric characters including a number, with optional internal
+/// hyphens counted in the limit. Whitespace and case are ignored. Leading zeros and hyphens matter.
+/// A conflicting code keeps its previous mapping.
 #[utoipa::path(
     put,
     path = "/api/analytics/deprivation-lookup",
     tag = "Analytics",
     params(LookupQuery),
-    request_body(content = String, content_type = "text/csv", description = "One postcode and quintile (1 to 5) per line"),
+    request_body(content = String, content_type = "text/csv", description = "One postcode and deprivation band (1 to PAS_DEPRIVATION_BANDS, default 5) per line; optional country column and header"),
     responses(
         (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<DeprivationLoaded>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),

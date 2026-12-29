@@ -12,8 +12,60 @@ use uuid::Uuid;
 
 use crate::{Error, Result};
 
-/// The triage systems whose result can be recorded.
-pub const SYSTEMS: [&str; 1] = ["mts"];
+/// The triage systems whose result can be recorded (QUAL-40 finding 7; recording only, NEW-25).
+pub const SYSTEMS: [&str; 5] = ["mts", "ctas", "esi", "ats", "sats"];
+
+/// Metadata for a registered five-level triage acuity scheme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TriageScheme {
+    /// Short identifier stored in `triage_assessments.triage_system`.
+    pub id: &'static str,
+    /// Human-readable scheme name used in FHIR `Observation.method.text`.
+    pub name: &'static str,
+    /// Code system URI for the scheme's own level codes in FHIR `Observation.valueCodeableConcept`.
+    pub code_system: &'static str,
+    /// Scheme level codes in the order of [`CATEGORIES`] (most urgent first).
+    pub level_codes: [&'static str; 5],
+}
+
+/// Registered five-level triage acuity schemes (QUAL-40 finding 7).
+pub const SCHEMES: &[TriageScheme] = &[
+    TriageScheme {
+        id: "mts",
+        name: "Manchester Triage System",
+        code_system: "urn:patient-administration-system:triage-system:mts",
+        level_codes: ["1", "2", "3", "4", "5"],
+    },
+    TriageScheme {
+        id: "ctas",
+        name: "Canadian Triage and Acuity Scale",
+        code_system: "urn:patient-administration-system:triage-system:ctas",
+        level_codes: ["1", "2", "3", "4", "5"],
+    },
+    TriageScheme {
+        id: "esi",
+        name: "Emergency Severity Index",
+        code_system: "urn:patient-administration-system:triage-system:esi",
+        level_codes: ["1", "2", "3", "4", "5"],
+    },
+    TriageScheme {
+        id: "ats",
+        name: "Australasian Triage Scale",
+        code_system: "urn:patient-administration-system:triage-system:ats",
+        level_codes: ["1", "2", "3", "4", "5"],
+    },
+    TriageScheme {
+        id: "sats",
+        name: "South African Triage Scale",
+        code_system: "urn:patient-administration-system:triage-system:sats",
+        level_codes: ["red", "orange", "yellow", "green", "blue"],
+    },
+];
+
+/// Look up a registered triage scheme by its `triage_system` identifier.
+pub fn scheme_by_id(id: &str) -> Option<&'static TriageScheme> {
+    SCHEMES.iter().find(|s| s.id == id)
+}
 
 /// The five categories, most urgent first. The colour is a display label only.
 pub const CATEGORIES: [&str; 5] = [

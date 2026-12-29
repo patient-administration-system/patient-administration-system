@@ -4,30 +4,76 @@ use super::*;
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Param, Stmt, Transact};
 use patient_administration_system_domain::arith::in_range;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A parsed `(country, postcode, band)` row from a deprivation lookup CSV.
+type LookupRow = (String, String, i16);
+
+/// Configured number of deprivation bands (`PAS_DEPRIVATION_BANDS`, 2 to 20, default 5).
+pub fn deprivation_bands() -> Result<i16> {
+    let raw = crate::config::env::int("PAS_DEPRIVATION_BANDS")?;
+    Ok(crate::arith::narrow("PAS_DEPRIVATION_BANDS", raw)?)
+}
+
+fn is_band_header(col: &str) -> bool {
+    col.eq_ignore_ascii_case("quintile") || col.eq_ignore_ascii_case("band")
+}
 
 /// Read the whole file before batching inserts. Two spellings of one
-/// postcode must have the same outcome even across a batch boundary.
-fn lookup_rows(csv: &str) -> Result<(Vec<(String, i16)>, u64)> {
-    let mut codes = BTreeMap::<String, Option<i16>>::new();
+/// postcode (with optional country) must have the same outcome even across a batch boundary.
+/// Accepts `postcode,quintile`, `postcode,band`, `country,postcode,quintile`, or
+/// `country,postcode,band` (header line optional).
+fn lookup_rows(csv: &str, max_band: i16) -> Result<(Vec<LookupRow>, u64)> {
+    let mut codes = BTreeMap::<(String, String), Option<i16>>::new();
+    let mut scoped_postcodes = BTreeSet::<String>::new();
+    let mut unscoped_postcodes = BTreeSet::<String>::new();
     let mut total = 0u64;
     for (i, line) in csv.lines().filter(|l| !l.trim().is_empty()).enumerate() {
-        let pair = line.split_once(',').map(|(p, q)| (p.trim(), q.trim()));
-        if i == 0
-            && pair.is_some_and(|(p, q)| {
-                p.eq_ignore_ascii_case("postcode") && q.eq_ignore_ascii_case("quintile")
-            })
-        {
-            continue;
+        let parts: Vec<&str> = line.split(',').map(str::trim).collect();
+        if i == 0 {
+            match parts.as_slice() {
+                [p, q] if p.eq_ignore_ascii_case("postcode") && is_band_header(q) => {
+                    continue;
+                }
+                [c, p, q]
+                    if c.eq_ignore_ascii_case("country")
+                        && p.eq_ignore_ascii_case("postcode")
+                        && is_band_header(q) =>
+                {
+                    continue;
+                }
+                _ => {}
+            }
         }
         total = crate::arith::add("lookup lines", total, 1)?;
-        let Some((pc, q)) = pair else { continue };
-        let Ok(q @ 1..=5) = q.parse::<i16>() else {
+        let (country, pc, q) = match parts.as_slice() {
+            [pc, q] => (String::new(), *pc, *q),
+            [c, pc, q] => {
+                if c.is_empty() {
+                    (String::new(), *pc, *q)
+                } else {
+                    let Some(c) = country_key(c) else {
+                        continue;
+                    };
+                    (c, *pc, *q)
+                }
+            }
+            _ => continue,
+        };
+        let Ok(q) = q.parse::<i16>() else {
             continue;
         };
+        if !(1..=max_band).contains(&q) {
+            continue;
+        }
         if let Some(pc) = postcode_key(pc) {
+            if country.is_empty() {
+                unscoped_postcodes.insert(pc.clone());
+            } else {
+                scoped_postcodes.insert(pc.clone());
+            }
             // Once two valid rows disagree, no later repeat resolves them.
-            let held = codes.entry(pc).or_insert(Some(q));
+            let held = codes.entry((country, pc)).or_insert(Some(q));
             if *held != Some(q) {
                 *held = None;
             }
@@ -35,7 +81,13 @@ fn lookup_rows(csv: &str) -> Result<(Vec<(String, i16)>, u64)> {
     }
     let rows = codes
         .into_iter()
-        .filter_map(|(pc, q)| q.map(|q| (pc, q)))
+        .filter_map(|((country, pc), q)| {
+            // Never mix scoped and unscoped rows for the same postcode within one file.
+            if scoped_postcodes.contains(&pc) && unscoped_postcodes.contains(&pc) {
+                return None;
+            }
+            q.map(|q| (country, pc, q))
+        })
         .collect();
     Ok((rows, total))
 }
@@ -55,10 +107,13 @@ impl AnalyticsService {
                 "source must say where the bands come from",
             ));
         }
+        let max_band = deprivation_bands()?;
         if let Some(q) = quintile
-            && !(1..=5).contains(&q)
+            && !(1..=max_band).contains(&q)
         {
-            return Err(Error::validation("deprivation_quintile is 1 to 5"));
+            return Err(Error::validation(format!(
+                "deprivation_quintile is 1 to {max_band}"
+            )));
         }
         let txn = self.db.begin_txn().await?;
         txn
@@ -107,7 +162,8 @@ impl AnalyticsService {
         if dataset.is_empty() || by.is_empty() {
             return Err(Error::validation("name the dataset and who loaded it"));
         }
-        let (rows, total) = lookup_rows(csv)?;
+        let max_band = deprivation_bands()?;
+        let (rows, total) = lookup_rows(csv, max_band)?;
         let loaded = crate::arith::narrow::<u64, _>("rows loaded", rows.len())?;
         let rejected = total
             .checked_sub(loaded)
@@ -115,22 +171,35 @@ impl AnalyticsService {
         let txn = self.db.begin_txn().await?;
         for chunk in rows.chunks(1000) {
             let mut sql = String::from(
-                "INSERT INTO deprivation_lookup (postcode, quintile, dataset, loaded_by) VALUES ",
+                "INSERT INTO deprivation_lookup (country, postcode, quintile, dataset, loaded_by) VALUES ",
             );
             let mut values: Vec<Param> = Vec::new();
-            for (i, (pc, q)) in chunk.iter().enumerate() {
+            for (i, (country, pc, q)) in chunk.iter().enumerate() {
                 if i > 0 {
                     sql.push(',');
                 }
                 let b = values.len();
                 #[expect(
                     clippy::arithmetic_side_effects,
-                    reason = "RCA-EXC-2: `b` is the length of a parameter list built from one chunk of rows, four per row, far below usize::MAX"
+                    reason = "RCA-EXC-2: `b` is the length of a parameter list built from one chunk of rows, five per row, far below usize::MAX"
                 )]
-                sql.push_str(&format!("(${},${},${},${})", b + 1, b + 2, b + 3, b + 4));
-                values.extend([pc.clone().into(), (*q).into(), dataset.into(), by.into()]);
+                sql.push_str(&format!(
+                    "(${},${},${},${},${})",
+                    b + 1,
+                    b + 2,
+                    b + 3,
+                    b + 4,
+                    b + 5
+                ));
+                values.extend([
+                    country.clone().into(),
+                    pc.clone().into(),
+                    (*q).into(),
+                    dataset.into(),
+                    by.into(),
+                ]);
             }
-            sql.push_str(" ON CONFLICT (postcode) DO UPDATE SET quintile = EXCLUDED.quintile, dataset = EXCLUDED.dataset, loaded_by = EXCLUDED.loaded_by, loaded_at = now()");
+            sql.push_str(" ON CONFLICT (country, postcode) DO UPDATE SET quintile = EXCLUDED.quintile, dataset = EXCLUDED.dataset, loaded_by = EXCLUDED.loaded_by, loaded_at = now()");
             txn.run(Stmt::new(sql, values)).await?;
         }
         AuditLogRepository::log(
@@ -203,21 +272,38 @@ impl AnalyticsService {
                             .date(),
                     )
                 });
-            let postcode = person.data.get("addresses").and_then(|a| {
-                residential_postcode(a, crate::communication::contact_points::today())
-            });
-            let (quintile, dataset): (Option<i16>, Option<String>) = match postcode {
-                Some(pc) => self
-                    .db
-                    .one(Stmt::new(
-                        "SELECT quintile, dataset FROM deprivation_lookup WHERE postcode = $1",
-                        [pc.into()],
-                    ))
-                    .await?
-                    // Both columns are nullable: NULL is `None`; an unreadable column is an error.
-                    .map(|r| Ok::<_, Error>((r.col("quintile")?, r.col("dataset")?)))
-                    .transpose()?
-                    .unwrap_or((None, None)),
+            let area = person
+                .data
+                .get("addresses")
+                .and_then(|a| residential_area(a, crate::communication::contact_points::today()));
+            let (quintile, dataset): (Option<i16>, Option<String>) = match area {
+                Some(area) => {
+                    let matches = self
+                        .db
+                        .all(Stmt::new(
+                            "SELECT country, quintile, dataset FROM deprivation_lookup WHERE postcode = $1",
+                            [area.postcode.into()],
+                        ))
+                        .await?;
+                    let mut rows: Vec<(String, Option<i16>, Option<String>)> = Vec::new();
+                    for r in matches {
+                        rows.push((r.col("country")?, r.col("quintile")?, r.col("dataset")?));
+                    }
+                    let exact = area.country.as_deref().and_then(|c| {
+                        rows.iter()
+                            .find(|(rc, _, _)| rc == c)
+                            .map(|(_, q, d)| (*q, d.clone()))
+                    });
+                    if let Some(found) = exact {
+                        found
+                    } else if let [(rc, q, d)] = rows.as_slice()
+                        && rc.is_empty()
+                    {
+                        (*q, d.clone())
+                    } else {
+                        (None, None)
+                    }
+                }
                 None => (None, None),
             };
             let fallback = if band.is_some() {
@@ -246,10 +332,44 @@ mod tests {
             writeln!(csv, "AB{i:03}CD,2").unwrap();
         }
         csv.push_str("XY11AA,5\n");
-        let (rows, total) = lookup_rows(&csv).unwrap();
+        let (rows, total) = lookup_rows(&csv, 5).unwrap();
         assert_eq!(total, 1002);
         assert_eq!(rows.len(), 1000);
-        assert!(rows.iter().all(|(pc, q)| pc != "XY11AA" && *q == 2));
+        assert!(
+            rows.iter()
+                .all(|(c, pc, q)| c.is_empty() && pc != "XY11AA" && *q == 2)
+        );
+    }
+
+    #[test]
+    fn country_scoped_postcodes_keep_overlapping_codes_separate_and_reject_mixed_scope() {
+        let csv = "country,postcode,quintile\nbe,1000,2\nCH,1000,5\nBE,2000,1\n,2000,1\n";
+        let (rows, total) = lookup_rows(csv, 5).unwrap();
+        assert_eq!(total, 4);
+        assert_eq!(
+            rows,
+            vec![
+                ("BE".into(), "1000".into(), 2),
+                ("CH".into(), "1000".into(), 5),
+            ]
+        );
+    }
+
+    #[test]
+    fn configurable_band_count_accepts_deciles_and_band_header() {
+        let csv = "country,postcode,band\nNZ,6011,10\nNZ,6012,1\nNZ,6013,11\nNZ,6014,0\n";
+        let (rows, total) = lookup_rows(csv, 10).unwrap();
+        assert_eq!(total, 4);
+        assert_eq!(
+            rows,
+            vec![
+                ("NZ".into(), "6011".into(), 10),
+                ("NZ".into(), "6012".into(), 1),
+            ]
+        );
+        // Same CSV under default quintiles (5) rejects band 10.
+        let (quintile_rows, _) = lookup_rows(csv, 5).unwrap();
+        assert_eq!(quintile_rows, vec![("NZ".into(), "6012".into(), 1)]);
     }
 
     #[tokio::test]

@@ -115,7 +115,7 @@ async fn bad_input_and_the_wrong_encounter_are_refused() {
     let bad_system = svc
         .record(
             enc,
-            "ats",
+            "unknown_scheme",
             None,
             "urgent",
             None,
@@ -163,4 +163,35 @@ async fn the_database_refuses_an_unknown_category() {
         ))
         .await;
     assert!(bad.is_err());
+}
+
+/// QUAL-40 finding 7 (FR-185, migration 111): recording-only support for CTAS, ESI, ATS and SATS.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn registered_international_triage_schemes_can_be_recorded_and_recalled() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let svc = TriageService::new(state.db.clone());
+    let now = Timestamp::now();
+    for (i, scheme) in ["ctas", "esi", "ats", "sats"].iter().enumerate() {
+        let enc = encounter(&state.db, "emergency", "arrived").await;
+        let recorded = svc
+            .record(
+                enc,
+                scheme,
+                Some("2025"),
+                "very_urgent",
+                None,
+                "Nurse Patel",
+                now - SignedDuration::from_mins(i64::try_from(i).unwrap() + 1),
+                now,
+                &UserContext::system(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(recorded.triage_system, *scheme);
+        let history = svc.history(enc).await.unwrap();
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].triage_system, *scheme);
+        assert_eq!(history[0].category, "very_urgent");
+    }
 }

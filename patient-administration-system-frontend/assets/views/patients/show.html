@@ -1,10 +1,10 @@
 {% extends "layouts/main.html" %}
-{% block title %}PAS — Patient {{ patient.family }}{% endblock %}
+{% block title %}PAS — Patient {{ patient.display_name }}{% endblock %}
 
 {% block content %}
 
 <div class="panel" role="region" aria-label="Patient detail">
-  <h2>{{ patient.given }}{% if patient.middle %} {{ patient.middle }}{% endif %} {{ patient.family }}
+  <h2>{{ patient.display_name }}
     {% if patient.deceased %}<span class="badge" data-status="error" aria-label="Deceased">deceased</span>
     {% elif patient.active %}<span class="badge" data-status="ok" aria-label="Active">active</span>
     {% else %}<span class="badge" aria-label="Inactive">inactive</span>{% endif %}

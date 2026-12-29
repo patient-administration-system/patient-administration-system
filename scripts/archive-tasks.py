@@ -57,14 +57,26 @@ def sections(text: str) -> Sections:
 def entries(lines: list[str]) -> list[tuple[str, list[str]]]:
     """The lines as blocks: ("x", ...) a finished entry, (" ", ...) an open one, ("", [line]) anything else."""
     out: list[tuple[str, list[str]]] = []
-    for line in lines:
+    i = 0
+    while i < len(lines):
+        line = lines[i]
         m = ENTRY.match(line)
         if m:
             out.append((m.group(1), [line]))
         elif line.startswith("  ") and out and out[-1][0]:
             out[-1][1].append(line)
+        elif not line and out and out[-1][0]:
+            j = i
+            while j < len(lines) and not lines[j]:
+                j += 1
+            if j < len(lines) and lines[j].startswith("  "):
+                out[-1][1].extend(lines[i:j])
+                i = j
+                continue
+            out.append(("", [line]))
         else:
             out.append(("", [line]))
+        i += 1
     return out
 
 
@@ -156,6 +168,8 @@ About A.
 
 - [x] **A-1 (S), done.** Text
   more of it
+
+  and a paragraph after a blank line
 - [ ] **A-2 (S), open.**
 - [x] **A-3 (S), done.**
 
@@ -181,7 +195,11 @@ About C.
     todo, done = move(before, "")
     assert "A-1" not in todo and "A-2" in todo and "About A." in todo and "Intro." in todo and "Sizes" in todo, todo
     assert "### B" not in todo and "About B." not in todo, todo
-    assert "- [x] **A-1 (S), done.** Text\n  more of it\n- [x] **A-3 (S), done.**" in done, done
+    assert (
+        "- [x] **A-1 (S), done.** Text\n  more of it\n\n  and a paragraph after a blank line\n- [x] **A-3 (S), done.**"
+        in done
+    ), done
+    assert "and a paragraph after a blank line" not in todo, todo
     assert "### B\n\nAbout B.\n\n- [x] **B-1" in done and done.count("## Open") == 1, done
     assert "About C." in todo and "#### One" not in todo and "#### Two\n\n- [ ] **C-3" in todo, todo
     assert "### C\n\n#### One\n\n- [x] **C-1 (S), done.**\n\n#### Two\n\n- [x] **C-2" in done, done

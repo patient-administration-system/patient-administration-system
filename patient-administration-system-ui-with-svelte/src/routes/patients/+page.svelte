@@ -20,7 +20,7 @@
       ...r,
       name: {
         href: localizePath(`/enquiry?patient=${encodeURIComponent(String(r.id))}`, i18n.locale),
-        label: String(r.name ?? ""),
+        label: String(r.name ?? "").trim() || String(r.id),
       },
     })),
   );

@@ -25,6 +25,14 @@ use crate::Result;
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Param, Pool, Stmt};
 
+crate::string_enum! {
+    /// Processing state of an inbound HL7 v2 deduplication row (`hl7_inbound_messages.state`, QUAL-28).
+    pub enum DedupeState {
+        Processing = "processing",
+        Done = "done",
+    }
+}
+
 /// What identifies one message from one sender.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Key {
@@ -94,8 +102,13 @@ pub async fn claim(db: &Pool, key: &Key) -> Result<Claim> {
     let claimed = db
         .one(Stmt::new(
             "INSERT INTO hl7_inbound_messages (sending_app, sending_facility, control_id_sha256, state) \
-             VALUES ($1, $2, $3, 'processing') ON CONFLICT DO NOTHING RETURNING state",
-            binds(),
+             VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING state",
+            [
+                key.sending_app.clone().into(),
+                key.sending_facility.clone().into(),
+                key.control_id_sha256.clone().into(),
+                DedupeState::Processing.as_str().into(),
+            ],
         ))
         .await?;
     if claimed.is_some() {
@@ -112,8 +125,8 @@ pub async fn claim(db: &Pool, key: &Key) -> Result<Claim> {
         // Removed between the two statements (a finish after an AE): the caller may simply send again.
         return Ok(Claim::Unfinished);
     };
-    let state: String = row.col("state")?;
-    if state != "done" {
+    let state: DedupeState = row.col::<String>("state")?.parse()?;
+    if state != DedupeState::Done {
         return Ok(Claim::Unfinished);
     }
     let code: Option<String> = row.col("ack_code")?;
@@ -133,7 +146,7 @@ pub async fn finish(db: &Pool, key: &Key, code: AckCode, text: Option<&str>) -> 
     ];
     let stmt = if code == AckCode::Accept {
         Stmt::new(
-            "UPDATE hl7_inbound_messages SET state = 'done', ack_code = $4, ack_text = $5, finished_at = now() \
+            "UPDATE hl7_inbound_messages SET state = $6, ack_code = $4, ack_text = $5, finished_at = now() \
              WHERE sending_app = $1 AND sending_facility = $2 AND control_id_sha256 = $3",
             [
                 binds[0].clone(),
@@ -141,6 +154,7 @@ pub async fn finish(db: &Pool, key: &Key, code: AckCode, text: Option<&str>) -> 
                 binds[2].clone(),
                 code.as_str().into(),
                 text.map(str::to_string).into(),
+                DedupeState::Done.as_str().into(),
             ],
         )
     } else {

@@ -104,7 +104,15 @@ const STATE_CONSTRAINTS: &[(&str, &[&str])] = &[
         interpreter::InterpreterKind::NAMES,
     ),
     (
+        "interpreter_requests_language_chk",
+        interpreter::InterpreterKind::NAMES,
+    ),
+    (
         "interpreter_cancellations_kind_check",
+        interpreter::InterpreterKind::NAMES,
+    ),
+    (
+        "interpreter_cancellations_language_chk",
         interpreter::InterpreterKind::NAMES,
     ),
     (
@@ -257,6 +265,14 @@ const STATE_CONSTRAINTS: &[(&str, &[&str])] = &[
         "hl7_inbound_messages_ack_code_check",
         patient_administration_system::hl7v2::ack::AckCode::NAMES,
     ),
+    (
+        "hl7_inbound_messages_state_check",
+        patient_administration_system::hl7v2::dedupe::DedupeState::NAMES,
+    ),
+    (
+        "idempotency_keys_state_check",
+        patient_administration_system::api::rest::idempotency::IdempotencyState::NAMES,
+    ),
     // Added 2026-12-23: the columns that had no rule at all (FND-105).
     ("inbound_replies_modality_chk", Modality::NAMES),
     (
@@ -388,12 +404,8 @@ async fn every_computed_state_list_matches_its_check_constraint() {
     }
 }
 
-/// List constraints with no code-side list yet (QUAL-28, `tasks.md`). Each is a state the code writes as a literal
-/// word. Give it a `string_enum!` and move it to `STATE_CONSTRAINTS`.
-const NOT_YET_CHECKED: &[&str] = &[
-    "hl7_inbound_messages_state_check",
-    "idempotency_keys_state_check",
-];
+/// List constraints with no code-side list yet (QUAL-28, `tasks.md`). All list constraints are now checked.
+const NOT_YET_CHECKED: &[&str] = &[];
 
 /// Every CHECK constraint that is a list of words is either compared with its code-side list above or named in
 /// `NOT_YET_CHECKED`, so a new one cannot go unchecked by accident, and a checked one is not also listed.

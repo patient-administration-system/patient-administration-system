@@ -24,8 +24,8 @@ use crate::models::communication::{
     DeliveryChannel, OptOutChannel, OptOutSource, OptionalKind, TemplateKind,
 };
 pub use patient_administration_system_domain::communication::consent::{
-    DEFAULT_QUIET_HOURS, QuietHours, TEXT_CHANNELS, address_subject, is_intrusive, optout_channel,
-    person_subject,
+    DEFAULT_QUIET_HOURS, MARKETING_POLICY_ENV, MarketingConsentPolicy, QuietHours, TEXT_CHANNELS,
+    address_subject, is_intrusive, optout_channel, person_subject,
 };
 
 /// The subjects an opt-out for this person at this address may be held against, and a pattern for the rest. A STOP is

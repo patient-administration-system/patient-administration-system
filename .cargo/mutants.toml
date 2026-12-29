@@ -10,7 +10,7 @@ exclude_re = [
     # The key ends in the position in the list, so two keys are never equal and `<` and `<=` always agree.
     "contact_points.rs:117:41: replace < with <= in choose",
     # `QuietHours::parse` refuses a window whose ends are equal, so `start < end` and `start <= end` always agree.
-    "consent.rs:50:23: replace < with <= in QuietHours::contains",
+    "consent.rs:143:23: replace < with <= in QuietHours::contains",
     # `Inbound::unknown` is `Self::default()`, so the mutant that returns `Default::default()` is the same code;
     # the name stays because ten call sites read better for it.
     # `recalculate_all` compares the number of appointments read with its limit only to decide whether to log a

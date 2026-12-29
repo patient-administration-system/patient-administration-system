@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- FHIR R4 reads (`/fhir/r4/{Appointment,Encounter,ServiceRequest}/{id}`) now use a registered profile selected by `PAS_FHIR_R4_PROFILE` (`base`, `wales`, `uk-core`, `us-core`; default `wales`), validated at startup (FR-194, QUAL-40).
+- Named sign languages (`InterpreterKind::Sign` with a 2–35 character language code) and the `sign_language` accessibility need are supported across booking, rescheduling, need changes and cancellations, while keeping legacy `bsl` and `british_sign_language` records valid (migration 108, FR-182, QUAL-40).
+- Deprivation lookup CSVs accept optional country scoping (`country,postcode,quintile`) so overlapping national postal systems do not collide, and conflicting countries across current home addresses leave the quintile unknown (migration 109, FR-145, FR-146, QUAL-40).
+- Direct FHIR `PUT /fhir/Patient/{id}` and `PUT /fhir/Practitioner/{id}` with a single `usual` name replace any prior active `usual` name in `additional_names`, and R5 address mapping reads both `use` and `use_type` (FR-285).
+- Operator front-end patient lists, pickers and detail pages sort and link mononyms and unsplit names without assuming a family name (QUAL-40).
+- All workspace crates now declare Rust MSRV `1.99` (`n-2` against Rust `1.101`).
+
 - Incoming HL7 appointments honour family-first clinician names, retain further given names and suffixes, and use the sender's identifier when there is only a title or suffix (FR-279, QUAL-40).
 
 - Equity imports accept local postal formats and document the CSV body in OpenAPI. The refresh uses a current home area even without a street and leaves conflicting home areas unknown (FR-145, FR-146).

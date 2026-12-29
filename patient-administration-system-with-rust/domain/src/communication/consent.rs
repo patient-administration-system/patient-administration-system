@@ -6,7 +6,100 @@ use uuid::Uuid;
 
 use crate::config::env;
 use crate::models::communication::{DeliveryChannel, OptOutChannel};
+use crate::models::consent::Consent;
 use crate::{Error, Result};
+
+/// Environment variable selecting the marketing-consent rule set (QUAL-40 finding 11, NFR-26).
+pub const MARKETING_POLICY_ENV: &str = "PAS_MARKETING_POLICY";
+
+/// Jurisdiction-configurable rule for outbound messages declared as marketing (`purpose = "marketing"`).
+///
+/// Service messages (appointment reminders, changes, replies) are never subject to this policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MarketingConsentPolicy {
+    /// Every marketing message on every channel requires an active `Marketing` consent (default; FR-121).
+    #[default]
+    ExplicitOptIn,
+    /// All marketing messages are refused on every channel, even if a `Marketing` consent exists.
+    Prohibited,
+    /// Electronic channels require an active `Marketing` consent; addressed postal `Print` does not.
+    ElectronicOptInPostalAllowed,
+    /// Every marketing message requires an active `Marketing` consent with a non-empty `method`
+    /// and a finite `expiry_date`.
+    DocumentedTimeBoundedOptIn,
+}
+
+impl MarketingConsentPolicy {
+    /// Stable configuration identifier for this policy.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ExplicitOptIn => "explicit_opt_in",
+            Self::Prohibited => "prohibited",
+            Self::ElectronicOptInPostalAllowed => "electronic_opt_in_postal_allowed",
+            Self::DocumentedTimeBoundedOptIn => "documented_time_bounded_opt_in",
+        }
+    }
+
+    /// Parse a policy name (case-insensitive, trimmed).
+    pub fn parse(raw: &str) -> Result<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "explicit_opt_in" => Ok(Self::ExplicitOptIn),
+            "prohibited" => Ok(Self::Prohibited),
+            "electronic_opt_in_postal_allowed" => Ok(Self::ElectronicOptInPostalAllowed),
+            "documented_time_bounded_opt_in" => Ok(Self::DocumentedTimeBoundedOptIn),
+            other => Err(Error::validation(format!(
+                "{MARKETING_POLICY_ENV} must be one of explicit_opt_in, prohibited, electronic_opt_in_postal_allowed, documented_time_bounded_opt_in; got {other:?}"
+            ))),
+        }
+    }
+
+    /// Read from `PAS_MARKETING_POLICY`; unset or blank defaults to [`Self::ExplicitOptIn`].
+    pub fn from_env() -> Result<Self> {
+        match env::text(MARKETING_POLICY_ENV) {
+            Some(v) => Self::parse(&v),
+            None => Ok(Self::ExplicitOptIn),
+        }
+    }
+
+    /// Check whether a marketing message on `channel` is permitted given the patient's active
+    /// `Marketing` consents (already filtered to active, unexpired, unrevoked rows).
+    pub fn allows_marketing(
+        self,
+        channel: DeliveryChannel,
+        active_marketing_consents: &[&Consent],
+    ) -> std::result::Result<(), &'static str> {
+        match self {
+            Self::Prohibited => Err("marketing messages are prohibited by policy"),
+            Self::ExplicitOptIn => {
+                if active_marketing_consents.is_empty() {
+                    Err("the patient has not given an active Marketing consent")
+                } else {
+                    Ok(())
+                }
+            }
+            Self::ElectronicOptInPostalAllowed => {
+                if channel == DeliveryChannel::Print || !active_marketing_consents.is_empty() {
+                    Ok(())
+                } else {
+                    Err("the patient has not given an active Marketing consent")
+                }
+            }
+            Self::DocumentedTimeBoundedOptIn => {
+                let valid = active_marketing_consents.iter().any(|c| {
+                    c.expiry_date.is_some()
+                        && c.method.as_deref().is_some_and(|m| !m.trim().is_empty())
+                });
+                if valid {
+                    Ok(())
+                } else {
+                    Err(
+                        "marketing requires an active Marketing consent with a recorded method and expiry date",
+                    )
+                }
+            }
+        }
+    }
+}
 
 /// The default window: nothing intrusive between 9pm and 8am.
 pub const DEFAULT_QUIET_HOURS: &str = "21:00-08:00";
@@ -239,5 +332,68 @@ mod tests {
             "a set but unreadable value is refused"
         );
         let _ = read(None);
+    }
+
+    #[test]
+    fn marketing_consent_policies_enforce_each_regime_rule() {
+        use crate::models::consent::ConsentType;
+
+        for p in [
+            MarketingConsentPolicy::ExplicitOptIn,
+            MarketingConsentPolicy::Prohibited,
+            MarketingConsentPolicy::ElectronicOptInPostalAllowed,
+            MarketingConsentPolicy::DocumentedTimeBoundedOptIn,
+        ] {
+            assert_eq!(MarketingConsentPolicy::parse(p.as_str()).unwrap(), p);
+        }
+        assert!(MarketingConsentPolicy::parse("unknown").is_err());
+
+        let today = jiff::civil::date(2026, 12, 29);
+        let pid = Uuid::new_v4();
+        let bare = Consent::new(pid, ConsentType::Marketing, today);
+        let mut method_only = bare.clone();
+        method_only.method = Some("written".into());
+        let mut documented = method_only.clone();
+        documented.expiry_date = Some(jiff::civil::date(2027, 12, 29));
+
+        // ExplicitOptIn (default): needs any active marketing consent on every channel.
+        let p = MarketingConsentPolicy::ExplicitOptIn;
+        assert!(p.allows_marketing(DeliveryChannel::Print, &[]).is_err());
+        assert!(p.allows_marketing(DeliveryChannel::Sms, &[]).is_err());
+        assert!(p.allows_marketing(DeliveryChannel::Print, &[&bare]).is_ok());
+        assert!(p.allows_marketing(DeliveryChannel::Sms, &[&bare]).is_ok());
+
+        // Prohibited: refuses marketing even with documented consent.
+        let p = MarketingConsentPolicy::Prohibited;
+        assert!(
+            p.allows_marketing(DeliveryChannel::Print, &[&documented])
+                .is_err()
+        );
+        assert!(
+            p.allows_marketing(DeliveryChannel::Sms, &[&documented])
+                .is_err()
+        );
+
+        // ElectronicOptInPostalAllowed: allows Print without consent, requires consent on electronic channels.
+        let p = MarketingConsentPolicy::ElectronicOptInPostalAllowed;
+        assert!(p.allows_marketing(DeliveryChannel::Print, &[]).is_ok());
+        assert!(p.allows_marketing(DeliveryChannel::Sms, &[]).is_err());
+        assert!(p.allows_marketing(DeliveryChannel::Email, &[]).is_err());
+        assert!(p.allows_marketing(DeliveryChannel::Sms, &[&bare]).is_ok());
+
+        // DocumentedTimeBoundedOptIn: requires both non-empty method and finite expiry_date.
+        let p = MarketingConsentPolicy::DocumentedTimeBoundedOptIn;
+        assert!(
+            p.allows_marketing(DeliveryChannel::Print, &[&bare])
+                .is_err()
+        );
+        assert!(
+            p.allows_marketing(DeliveryChannel::Print, &[&method_only])
+                .is_err()
+        );
+        assert!(
+            p.allows_marketing(DeliveryChannel::Print, &[&documented])
+                .is_ok()
+        );
     }
 }

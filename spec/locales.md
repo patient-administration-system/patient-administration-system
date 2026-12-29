@@ -59,6 +59,18 @@ Every page lives under its locale: `/cy-001/my/appointments`. The routes are not
 
 One flat JSON file per locale in `src/lib/messages/`: dotted keys, `{name}` placeholders, formatted with Unicode MessageFormat 2 (`@sveltia/i18n`). Inserted values are wrapped in bidi isolates, so a Latin service name cannot scramble an Arabic sentence. Fallback is the locale, then English, then the key.
 
+## Adding a locale and equitable treatment (NFR-26, QUAL-40)
+
+No region's language is second to a UK or US one. `en-001` is the machine-checked key source for the catalogue tests, not a privileged regional target: every shipped locale receives the same URL prefix routing, server-rendered `lang` and `dir` attributes, bidi isolation of interpolated values, code-label coverage, and automated WCAG 2.2 AA checks. `en-gb` and `en-us` follow the same rules as every other regional variant.
+
+To add a locale `<language>-<region>` (lowercase, hyphenated, `-001` for a language-wide default):
+
+1. Add `patient-administration-system-ui-with-svelte/src/lib/messages/<language>-<region>.json` containing every key and placeholder from `en-001.json`, translated without mixing forms of address.
+2. Register the locale, its display name (in its own language), and text direction (`ltr` or `rtl`) in `src/lib/locales.ts`, and list it in the table above.
+3. If introducing a new base language, add its default reminder wording to `patient-administration-system-with-rust/domain/src/communication/reminders/wording.rs` so the server's default messages match `spec/locales.md`.
+4. Record the locale's form of address and review status in [`../governance/translation-review.md`](../governance/translation-review.md); mark it unreviewed until a fluent speaker signs it off.
+5. Verify with `tests/unit/locale-names.test.ts`, `tests/unit/i18n.test.ts`, `tests/unit/code-labels.test.ts`, `tests/unit/catalogue-coverage.test.ts`, `tests/unit/translation-register.test.ts`, `tests/unit/locales.test.ts`, and `cargo test -p patient-administration-system-domain reminders`.
+
 ## Rules that are tests
 
 | Rule | Test |

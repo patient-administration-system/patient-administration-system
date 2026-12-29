@@ -27,7 +27,7 @@ fn json<T: Serialize>(value: Result<T>) -> HandlerResult {
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[schema(as = handlers_triage::TriageBody)]
 pub struct TriageBody {
-    /// The triage system; `mts` (Manchester Triage System).
+    /// The triage system: `mts`, `ctas`, `esi`, `ats` or `sats`.
     pub triage_system: String,
     /// The edition or version of the system, for example "3.8".
     pub system_version: Option<String>,

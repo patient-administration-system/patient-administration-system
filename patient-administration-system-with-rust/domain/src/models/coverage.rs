@@ -42,7 +42,7 @@ crate::string_enum! {
     /// finer-grained product type (medical / dental / vision / …) is left
     /// to the payer-supplied `payor_name` + `policy_number` strings.
     pub enum CoverageKind {
-        /// Third-party payer (commercial insurance, Medicare/Medicaid, …).
+        /// Third-party payer (statutory health fund, public health system, or commercial insurer).
         Insurance = "insurance",
         /// Patient pays directly — no third party.
         SelfPay = "self_pay",
@@ -74,8 +74,8 @@ pub struct Coverage {
     #[serde(default)]
     #[schema(required = true)]
     pub subscriber_id: Option<Uuid>,
-    /// Human-readable payer / insurer name (e.g. `"Aetna"`,
-    /// `"NHS England"`, `"Self-pay"`).
+    /// Human-readable payer / insurer name (e.g. `"Public health fund"`,
+    /// `"Mutual insurer"`, `"Self-pay"`).
     pub payor_name: String,
     /// Payer-supplied opaque identifier — payer EIN, plan code, etc.
     /// Free-form string; never parsed by the PAS.

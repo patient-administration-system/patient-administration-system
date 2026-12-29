@@ -1,15 +1,10 @@
-//! FHIR R4 reads for the Wales exchange (NEW-1): `Appointment`, `Encounter` and `ServiceRequest` (a referral).
+//! FHIR R4 reads (`Appointment`, `Encounter` and `ServiceRequest`) backed by a named profile registry (NEW-1, QUAL-40
+//! finding 8, NFR-26).
 //!
-//! Wales exchanges R4 (FHIR Standards Wales, `fhir.r4.wales`, built on UK Core STU2) and the PAS FHIR endpoint
-//! speaks R5, so these live under `/fhir/r4/` as the IHE Scheduling operations do (NEW-10), answer with
-//! `application/fhir+json; fhirVersion=4.0`, and are mapped here from the same stored rows. R5 stays inside.
-//! Each resource names its Wales profile in `meta.profile`; `scripts/validate-fhir.sh` checks them with the
-//! HL7 validator against that profile and CI runs it.
-//!
-//! **Not built:** the waiting-list entry (the Wales IG has no profile for one, and R4 has no resource for it);
-//! the clinic-code extension (`Extension-DataStandardsWales-ClinicCode`; the PAS holds no clinic code, only
-//! a schedule's service type); searches and writes; `Appointment.basedOn` (the appointment model does not
-//! carry its referral).
+//! The PAS FHIR endpoint speaks R5; these live under `/fhir/r4/` alongside IHE Scheduling (NEW-10), answer with
+//! `application/fhir+json; fhirVersion=4.0`, and are mapped here from the same stored rows. `PAS_FHIR_R4_PROFILE`
+//! selects the profile (`base`, `wales`, `uk-core`, `us-core`; default `wales` for FR-194). Adding a national or
+//! regional profile adds one entry in [`PROFILES`] without touching the core mapper or router.
 
 use axum::{
     extract::{Path, State},
@@ -28,10 +23,93 @@ use crate::models::encounter::{Encounter, EncounterClass, EncounterStatus};
 use crate::referrals::{Referral, ReferralStatus};
 
 const CONTENT_TYPE: &str = "application/fhir+json; fhirVersion=4.0";
-const WALES: &str = "https://fhir.nhs.wales/StructureDefinition/DataStandardsWales-";
 const ACT_CODE: &str = "http://terminology.hl7.org/CodeSystem/v3-ActCode";
 /// Where a referral's own reference number is namespaced. It is the PAS's, not a national system.
 pub const REFERENCE_SYSTEM: &str = "urn:patient-administration-system:referral-reference";
+/// Environment variable selecting the active FHIR R4 profile (`base`, `wales`, `uk-core`, `us-core`).
+pub const PROFILE_ENV: &str = "PAS_FHIR_R4_PROFILE";
+
+/// A named FHIR R4 profile mapping for `Appointment`, `Encounter` and `ServiceRequest`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct R4Profile {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub appointment: Option<&'static str>,
+    pub encounter: Option<&'static str>,
+    pub service_request: Option<&'static str>,
+}
+
+/// Base FHIR R4 with no national `meta.profile`.
+pub const BASE_PROFILE: R4Profile = R4Profile {
+    id: "base",
+    label: "FHIR R4 base",
+    appointment: None,
+    encounter: None,
+    service_request: None,
+};
+
+/// Wales R4 (`fhir.r4.wales`, FR-194).
+pub const WALES_PROFILE: R4Profile = R4Profile {
+    id: "wales",
+    label: "Wales R4",
+    appointment: Some("https://fhir.nhs.wales/StructureDefinition/DataStandardsWales-Appointment"),
+    encounter: Some("https://fhir.nhs.wales/StructureDefinition/DataStandardsWales-Encounter"),
+    service_request: Some(
+        "https://fhir.nhs.wales/StructureDefinition/DataStandardsWales-ServiceRequest",
+    ),
+};
+
+/// UK Core R4.
+pub const UK_CORE_PROFILE: R4Profile = R4Profile {
+    id: "uk-core",
+    label: "UK Core R4",
+    appointment: Some("https://fhir.hl7.org.uk/StructureDefinition/UKCore-Appointment"),
+    encounter: Some("https://fhir.hl7.org.uk/StructureDefinition/UKCore-Encounter"),
+    service_request: Some("https://fhir.hl7.org.uk/StructureDefinition/UKCore-ServiceRequest"),
+};
+
+/// US Core R4 (US Core defines no Appointment profile).
+pub const US_CORE_PROFILE: R4Profile = R4Profile {
+    id: "us-core",
+    label: "US Core R4",
+    appointment: None,
+    encounter: Some("http://hl7.org/fhir/us/core/StructureDefinition/us-core-encounter"),
+    service_request: Some("http://hl7.org/fhir/us/core/StructureDefinition/us-core-servicerequest"),
+};
+
+/// Registered FHIR R4 profiles. Add a regional profile here without changing the core mapper.
+pub const PROFILES: &[R4Profile] = &[
+    BASE_PROFILE,
+    WALES_PROFILE,
+    UK_CORE_PROFILE,
+    US_CORE_PROFILE,
+];
+
+/// Look up a registered R4 profile by id (case-insensitive, trimmed).
+pub fn profile_by_id(id: &str) -> Option<&'static R4Profile> {
+    let key = id.trim();
+    PROFILES.iter().find(|p| p.id.eq_ignore_ascii_case(key))
+}
+
+/// The active R4 profile from `PAS_FHIR_R4_PROFILE` (default: `wales` per FR-194).
+pub fn active_profile() -> crate::Result<&'static R4Profile> {
+    match crate::config::env::text(PROFILE_ENV) {
+        None => Ok(&WALES_PROFILE),
+        Some(raw) => profile_by_id(&raw).ok_or_else(|| {
+            let names: Vec<&str> = PROFILES.iter().map(|p| p.id).collect();
+            crate::Error::config(format!(
+                "{PROFILE_ENV}={raw:?} must be one of {}",
+                names.join(", ")
+            ))
+        }),
+    }
+}
+
+fn attach_profile(resource: &mut Value, profile_url: Option<&str>) {
+    if let Some(url) = profile_url {
+        json_set(resource, "meta", json!({ "profile": [url] }));
+    }
+}
 
 fn respond(status: StatusCode, body: &Value) -> Response {
     (
@@ -74,8 +152,8 @@ fn appointment_status(s: AppointmentStatus) -> &'static str {
     }
 }
 
-/// An appointment as a Wales R4 `Appointment`.
-pub fn appointment(a: &Appointment) -> Value {
+/// An appointment as an R4 `Appointment` under the given profile.
+pub fn appointment_for(a: &Appointment, profile: &R4Profile) -> Value {
     let mut participants = vec![json!({
         "actor": { "reference": format!("Patient/{}", a.person_id) },
         "status": "accepted",
@@ -89,13 +167,13 @@ pub fn appointment(a: &Appointment) -> Value {
     let mut r = json!({
         "resourceType": "Appointment",
         "id": a.id,
-        "meta": { "profile": [format!("{WALES}Appointment")] },
         "status": appointment_status(a.status),
         "start": a.start_datetime,
         "end": a.end_datetime,
         "created": a.created_at,
         "participant": participants,
     });
+    attach_profile(&mut r, profile.appointment);
     if let Some(slot) = a.slot_id {
         json_set(
             &mut r,
@@ -116,6 +194,11 @@ pub fn appointment(a: &Appointment) -> Value {
         json_set(&mut r, "cancelationReason", json!({ "text": why }));
     }
     r
+}
+
+/// An appointment as a Wales R4 `Appointment`.
+pub fn appointment(a: &Appointment) -> Value {
+    appointment_for(a, &WALES_PROFILE)
 }
 
 fn encounter_status(s: EncounterStatus) -> &'static str {
@@ -141,8 +224,8 @@ fn encounter_class(c: EncounterClass) -> (&'static str, &'static str) {
     }
 }
 
-/// An encounter as a Wales R4 `Encounter`.
-pub fn encounter(e: &Encounter) -> Value {
+/// An encounter as an R4 `Encounter` under the given profile.
+pub fn encounter_for(e: &Encounter, profile: &R4Profile) -> Value {
     let (code, display) = encounter_class(e.class);
     let mut period = json!({ "start": e.period_start });
     if let Some(end) = e.period_end {
@@ -151,12 +234,12 @@ pub fn encounter(e: &Encounter) -> Value {
     let mut r = json!({
         "resourceType": "Encounter",
         "id": e.id,
-        "meta": { "profile": [format!("{WALES}Encounter")] },
         "status": encounter_status(e.status),
         "class": { "system": ACT_CODE, "code": code, "display": display },
         "subject": { "reference": format!("Patient/{}", e.person_id) },
         "period": period,
     });
+    attach_profile(&mut r, profile.encounter);
     if let Some(w) = e.worker_id {
         json_set(
             &mut r,
@@ -170,6 +253,11 @@ pub fn encounter(e: &Encounter) -> Value {
     r
 }
 
+/// An encounter as a Wales R4 `Encounter`.
+pub fn encounter(e: &Encounter) -> Value {
+    encounter_for(e, &WALES_PROFILE)
+}
+
 fn request_status(referral_status: ReferralStatus) -> &'static str {
     match referral_status {
         ReferralStatus::Closed | ReferralStatus::ReturnedWithAdvice => "completed",
@@ -178,18 +266,18 @@ fn request_status(referral_status: ReferralStatus) -> &'static str {
     }
 }
 
-/// A referral as a Wales R4 `ServiceRequest`.
-pub fn service_request(r: &Referral) -> Value {
+/// A referral as an R4 `ServiceRequest` under the given profile.
+pub fn service_request_for(r: &Referral, profile: &R4Profile) -> Value {
     let mut out = json!({
         "resourceType": "ServiceRequest",
         "id": r.id,
-        "meta": { "profile": [format!("{WALES}ServiceRequest")] },
         "status": request_status(r.status),
         "intent": "order",
         "subject": { "reference": format!("Patient/{}", r.person_id) },
         "authoredOn": r.received_at,
         "code": { "text": r.target_service },
     });
+    attach_profile(&mut out, profile.service_request);
     if let Some(reference) = r.external_ref.as_deref().filter(|t| !t.trim().is_empty()) {
         json_set(
             &mut out,
@@ -208,6 +296,11 @@ pub fn service_request(r: &Referral) -> Value {
         json_set(&mut out, "reasonCode", json!([{ "text": reason }]));
     }
     out
+}
+
+/// A referral as a Wales R4 `ServiceRequest`.
+pub fn service_request(r: &Referral) -> Value {
+    service_request_for(r, &WALES_PROFILE)
 }
 
 macro_rules! read_handler {
@@ -229,8 +322,12 @@ macro_rules! read_handler {
             Path($id): Path<Uuid>,
             _headers: HeaderMap,
         ) -> Response {
+            let profile = match active_profile() {
+                Ok(p) => p,
+                Err(e) => return failed(&e),
+            };
             match $load.await {
-                Ok(Some(found)) => respond(StatusCode::OK, &$map(&found)),
+                Ok(Some(found)) => respond(StatusCode::OK, &$map(&found, profile)),
                 Ok(None) => not_found($kind, $id),
                 Err(e) => failed(&e),
             }
@@ -241,26 +338,26 @@ macro_rules! read_handler {
 read_handler!(
     get_appointment,
     "/fhir/r4/Appointment/{id}",
-    "Get an appointment (FHIR R4, DataStandardsWales-Appointment)",
+    "Get an appointment (FHIR R4, configured via PAS_FHIR_R4_PROFILE)",
     "Appointment",
     |state, id| AppointmentRepository::find_by_id(&state.db, id),
-    appointment
+    appointment_for
 );
 read_handler!(
     get_encounter,
     "/fhir/r4/Encounter/{id}",
-    "Get an encounter (FHIR R4, DataStandardsWales-Encounter)",
+    "Get an encounter (FHIR R4, configured via PAS_FHIR_R4_PROFILE)",
     "Encounter",
     |state, id| EncounterRepository::find_by_id(&state.db, id),
-    encounter
+    encounter_for
 );
 read_handler!(
     get_service_request,
     "/fhir/r4/ServiceRequest/{id}",
-    "Get a referral as a ServiceRequest (FHIR R4, DataStandardsWales-ServiceRequest)",
+    "Get a referral as a ServiceRequest (FHIR R4, configured via PAS_FHIR_R4_PROFILE)",
     "ServiceRequest",
     |state, id| referral(&state, id),
-    service_request
+    service_request_for
 );
 
 async fn referral(state: &AppState, id: Uuid) -> crate::Result<Option<Referral>> {
@@ -439,5 +536,65 @@ mod tests {
         assert_eq!(r.headers()[header::CONTENT_TYPE], CONTENT_TYPE);
         let r = failed(&crate::Error::internal("boom"));
         assert_eq!(r.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[test]
+    fn r4_profile_registry_supports_base_and_regional_profiles_and_refuses_unknown() {
+        let a = Appointment::new(Uuid::new_v4(), Timestamp::now(), Timestamp::now());
+        let e = Encounter::new(Uuid::new_v4(), EncounterClass::Outpatient);
+
+        let base_a = appointment_for(&a, &BASE_PROFILE);
+        assert!(
+            base_a.get("meta").is_none(),
+            "base R4 has no national meta.profile"
+        );
+
+        let uk_e = encounter_for(&e, &UK_CORE_PROFILE);
+        assert_eq!(
+            uk_e["meta"]["profile"][0],
+            "https://fhir.hl7.org.uk/StructureDefinition/UKCore-Encounter"
+        );
+
+        let us_a = appointment_for(&a, &US_CORE_PROFILE);
+        assert!(
+            us_a.get("meta").is_none(),
+            "US Core has no Appointment profile"
+        );
+        let us_e = encounter_for(&e, &US_CORE_PROFILE);
+        assert_eq!(
+            us_e["meta"]["profile"][0],
+            "http://hl7.org/fhir/us/core/StructureDefinition/us-core-encounter"
+        );
+
+        assert_eq!(profile_by_id(" BASE "), Some(&BASE_PROFILE));
+        assert_eq!(profile_by_id("wales"), Some(&WALES_PROFILE));
+        assert_eq!(profile_by_id("uk-core"), Some(&UK_CORE_PROFILE));
+        assert_eq!(profile_by_id("us-core"), Some(&US_CORE_PROFILE));
+        assert_eq!(profile_by_id("atlantis"), None);
+
+        let _lock = crate::config::TEST_ENV_LOCK.blocking_lock();
+        let saved = std::env::var(PROFILE_ENV).ok();
+        // SAFETY: test holds TEST_ENV_LOCK and restores PROFILE_ENV before returning.
+        unsafe {
+            std::env::remove_var(PROFILE_ENV);
+        }
+        assert_eq!(active_profile().unwrap(), &WALES_PROFILE);
+        // SAFETY: test holds TEST_ENV_LOCK and restores PROFILE_ENV before returning.
+        unsafe {
+            std::env::set_var(PROFILE_ENV, "base");
+        }
+        assert_eq!(active_profile().unwrap(), &BASE_PROFILE);
+        // SAFETY: test holds TEST_ENV_LOCK and restores PROFILE_ENV before returning.
+        unsafe {
+            std::env::set_var(PROFILE_ENV, "unknown-region");
+        }
+        assert!(active_profile().is_err());
+        // SAFETY: restore original value.
+        unsafe {
+            match saved {
+                Some(v) => std::env::set_var(PROFILE_ENV, v),
+                None => std::env::remove_var(PROFILE_ENV),
+            }
+        }
     }
 }

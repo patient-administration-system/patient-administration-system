@@ -28,6 +28,12 @@ pub fn validate() -> Result<()> {
     {
         problems.push(e.to_string());
     }
+    if let Err(e) = crate::api::fhir::r4::active_profile() {
+        problems.push(e.to_string());
+    }
+    if let Err(e) = crate::communication::consent::MarketingConsentPolicy::from_env() {
+        problems.push(e.to_string());
+    }
     if let Some(raw) = text("PAS_TRIAGE_TARGETS")
         && let Err(e) = crate::triage::targets::Targets::from_json(&raw)
     {
@@ -69,6 +75,11 @@ mod tests {
                 crate::suspicions::profile::SETTING,
                 "nonexistent-profile-xyz",
             ),
+            (crate::api::fhir::r4::PROFILE_ENV, "nonexistent-r4-profile"),
+            (
+                crate::communication::consent::MARKETING_POLICY_ENV,
+                "nonexistent-marketing-policy",
+            ),
             ("PAS_TRIAGE_TARGETS", "{not-json"),
             ("PAS_WORKING_DAYS", "not-a-day"),
             ("PAS_REMINDER_STEPS", "broken-step-format"),
@@ -94,6 +105,8 @@ mod tests {
             }
         }
         assert!(err.contains("PAS_QUIET_HOURS"), "{err}");
+        assert!(err.contains("PAS_FHIR_R4_PROFILE"), "{err}");
+        assert!(err.contains("PAS_MARKETING_POLICY"), "{err}");
         assert!(err.contains("PAS_REMINDER_STEPS"), "{err}");
     }
 

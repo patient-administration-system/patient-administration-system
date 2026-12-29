@@ -580,6 +580,7 @@ whatsapp_template_approvals,provider_template_id,none,"Not personal data (struct
 whatsapp_template_approvals,approved_by,staff-identifier,Attribute work to a staff member held by worker-service,record
 whatsapp_template_approvals,approved_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 whatsapp_template_approvals,revoked_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+deprivation_lookup,country,none,"Not personal data (structure, status, timestamps, places, templates)",record
 deprivation_lookup,postcode,none,"Not personal data (structure, status, timestamps, places, templates)",record
 deprivation_lookup,quintile,none,"Not personal data (structure, status, timestamps, places, templates)",record
 deprivation_lookup,dataset,none,"Not personal data (structure, status, timestamps, places, templates)",record

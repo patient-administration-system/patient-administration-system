@@ -166,6 +166,8 @@ async fn the_need_says_a_language_only_for_a_spoken_interpreter() {
     let p = Uuid::new_v4();
     for (kind, language, by) in [
         (Some("spoken"), None, "Receptionist"),
+        (Some("spoken"), Some("x"), "Receptionist"),
+        (Some("sign"), Some("a\nb"), "Receptionist"),
         (Some("bsl"), Some("en"), "Receptionist"),
         (Some("sign"), None, "Receptionist"),
         (None, Some("pl"), "Receptionist"),
@@ -425,4 +427,121 @@ async fn series_and_hl7_s12_bookings_raise_and_cancel_interpreter_requests() {
         requests(&state.db, second_appt).await,
         vec![("deafblind".to_string(), "requested".to_string())]
     );
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn named_sign_languages_follow_booking_rescheduling_need_changes_and_cancellation() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let svc = InterpreterService::new(state.db.clone());
+    let schedule = common::new_schedule(&state.db).await.id;
+    let person = Uuid::new_v4();
+
+    // Record a named sign language (Irish Sign Language, ISO 639-3 `isg`), trimming whitespace.
+    let stored = svc
+        .set_need(person, Some("sign"), Some(" isg "), "Receptionist", &sys())
+        .await
+        .unwrap();
+    assert_eq!(
+        stored,
+        (
+            Some(patient_administration_system::interpreter::InterpreterKind::Sign),
+            Some("isg".to_string())
+        )
+    );
+
+    let s1 = common::free_slot(&state.db, schedule, 1).await;
+    let s2 = common::free_slot(&state.db, schedule, 2).await;
+    let a1 = state
+        .scheduling
+        .book_slot(s1.id, person, &sys())
+        .await
+        .unwrap();
+
+    // Unconfirmed list carries kind = sign and language = isg.
+    let soon = svc
+        .unconfirmed(Timestamp::now(), SignedDuration::from_hours(48), 501)
+        .await
+        .unwrap();
+    let req = soon
+        .iter()
+        .find(|r| r.appointment_id == a1.id)
+        .expect("sign-language request on unconfirmed list");
+    assert_eq!(req.kind.as_str(), "sign");
+    assert_eq!(req.language.as_deref(), Some("isg"));
+
+    // Confirm, then rebook (reschedule): old isg booking is cancelled and queued in to_cancel; new visit asks for isg.
+    svc.confirm(
+        req.request_id,
+        "Coordinator",
+        Some("SIGN-ISG-1"),
+        Timestamp::now(),
+        &sys(),
+    )
+    .await
+    .unwrap();
+    let (_cancelled, moved) = state.scheduling.rebook(a1.id, s2.id, &sys()).await.unwrap();
+    let to_cancel: Vec<_> = common::every_page(|r| svc.to_cancel(Timestamp::now(), r))
+        .await
+        .into_iter()
+        .filter(|c| c.person_id == person)
+        .collect();
+    assert_eq!(to_cancel.len(), 1);
+    assert_eq!(to_cancel[0].kind.as_str(), "sign");
+    assert_eq!(to_cancel[0].language.as_deref(), Some("isg"));
+    assert_eq!(to_cancel[0].booking_ref.as_deref(), Some("SIGN-ISG-1"));
+
+    // Confirm the moved visit, then switch to another named sign language (`ase`): reopens request and queues isg to cancel.
+    let moved_req_id: Uuid = state
+        .db
+        .one(Stmt::new(
+            "SELECT id FROM interpreter_requests WHERE appointment_id = $1",
+            [moved.id.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .col("id")
+        .unwrap();
+    svc.confirm(
+        moved_req_id,
+        "Coordinator",
+        Some("SIGN-ISG-2"),
+        Timestamp::now(),
+        &sys(),
+    )
+    .await
+    .unwrap();
+    svc.set_need(person, Some("sign"), Some("ase"), "Receptionist", &sys())
+        .await
+        .unwrap();
+    let row = state
+        .db
+        .one(Stmt::new(
+            "SELECT kind, language, status FROM interpreter_requests WHERE appointment_id = $1",
+            [moved.id.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.col::<String>("kind").unwrap(), "sign");
+    assert_eq!(
+        row.col::<Option<String>>("language").unwrap().as_deref(),
+        Some("ase")
+    );
+    assert_eq!(row.col::<String>("status").unwrap(), "requested");
+
+    // Cancelling the appointment cancels the `ase` request; legacy `bsl` still works unchanged.
+    state
+        .scheduling
+        .cancel(moved.id, CancellationReason::PatientRequest, &sys())
+        .await
+        .unwrap();
+    assert_eq!(
+        requests(&state.db, moved.id).await,
+        vec![("sign".to_string(), "cancelled".to_string())]
+    );
+    svc.set_need(person, Some("bsl"), None, "Receptionist", &sys())
+        .await
+        .unwrap();
 }

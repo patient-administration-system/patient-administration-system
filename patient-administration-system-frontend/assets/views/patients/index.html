@@ -27,8 +27,16 @@
       <tbody class="data-table-body">
         {% for p in patients %}
         <tr class="data-table-row">
+          {% if p.family %}
           <td class="data-table-td"><a href="/patients/{{ p.id }}"><strong>{{ p.family }}</strong></a></td>
           <td class="data-table-td">{{ p.given }}</td>
+          {% elif p.given %}
+          <td class="data-table-td">—</td>
+          <td class="data-table-td"><a href="/patients/{{ p.id }}"><strong>{{ p.given }}</strong></a></td>
+          {% else %}
+          <td class="data-table-td"><a href="/patients/{{ p.id }}"><code class="code">{{ p.id }}</code></a></td>
+          <td class="data-table-td">—</td>
+          {% endif %}
           <td class="data-table-td">{{ p.gender }}</td>
           <td class="data-table-td">{{ p.birth_date | default(value="—") }}</td>
           <td class="data-table-td">

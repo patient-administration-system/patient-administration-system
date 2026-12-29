@@ -56,11 +56,17 @@ fn named_people() -> Vec<(&'static str, &'static str, Value, &'static str)> {
             json!({"needs_reviewed_at": at}),
             "needs_reviewed_by",
         ),
-        // Not a person, but the same mistake: a spoken-language interpreter with no language.
+        // Not a person, but the same mistake: a spoken or sign-language interpreter with no language.
         (
             "patient_communication_profiles",
             "patient_communication_profiles_interpreter_chk",
             json!({"interpreter_kind": "spoken"}),
+            "interpreter_language",
+        ),
+        (
+            "patient_communication_profiles",
+            "patient_communication_profiles_interpreter_chk",
+            json!({"interpreter_kind": "sign"}),
             "interpreter_language",
         ),
         (

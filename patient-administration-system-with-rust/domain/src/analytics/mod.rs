@@ -205,13 +205,30 @@ pub fn postcode_key(raw: &str) -> Option<String> {
     is_postcode(&key).then_some(key)
 }
 
+/// A bounded country/jurisdiction key after normalisation, for scoping overlapping postal code systems (FR-145).
+pub fn country_key(raw: &str) -> Option<String> {
+    let key = normalise_postcode(raw);
+    ((2..=32).contains(&key.chars().count())
+        && key
+            .split('-')
+            .all(|part| !part.is_empty() && part.chars().all(char::is_alphanumeric)))
+    .then_some(key)
+}
+
+/// The residential area extracted from a person's current addresses (FR-146).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResidentialArea {
+    pub country: Option<String>,
+    pub postcode: String,
+}
+
 /// A patient's area is independent of where a letter can be delivered. Prefer
 /// current home addresses, otherwise consider only addresses with no stated use.
-/// Never choose between conflicting areas by list order or by street completeness.
-pub fn residential_postcode(
+/// Never choose between conflicting areas or countries by list order or by street completeness.
+pub fn residential_area(
     addresses: &serde_json::Value,
     today: jiff::civil::Date,
-) -> Option<String> {
+) -> Option<ResidentialArea> {
     use crate::communication::{contact_points::usable, postal::Postal};
 
     let list = match addresses {
@@ -222,7 +239,7 @@ pub fn residential_postcode(
     let has_home = current
         .clone()
         .any(|a| crate::communication::contact_points::marked(a, "home"));
-    let mut codes = current.filter_map(|a| {
+    let mut areas = current.filter_map(|a| {
         let mut home = false;
         for field in ["use", "use_type"] {
             if let Some(value) = a.get(field).filter(|v| !v.is_null()) {
@@ -238,10 +255,31 @@ pub fn residential_postcode(
         if home != has_home {
             return None;
         }
-        postcode_key(&Postal::read(a).postal_code)
+        let postal = Postal::read(a);
+        let postcode = postcode_key(&postal.postal_code)?;
+        let country = country_key(&postal.country);
+        Some((country, postcode))
     });
-    let first = codes.next()?;
-    codes.all(|code| code == first).then_some(first)
+    let (mut country, postcode) = areas.next()?;
+    for (other_country, other_postcode) in areas {
+        if other_postcode != postcode {
+            return None;
+        }
+        match (&country, other_country) {
+            (Some(a), Some(b)) if *a != b => return None,
+            (None, Some(b)) => country = Some(b),
+            _ => {}
+        }
+    }
+    Some(ResidentialArea { country, postcode })
+}
+
+/// The postcode of [`residential_area`].
+pub fn residential_postcode(
+    addresses: &serde_json::Value,
+    today: jiff::civil::Date,
+) -> Option<String> {
+    residential_area(addresses, today).map(|a| a.postcode)
 }
 
 /// The age bands, youngest first, as `person_demographics.age_band` stores them (QUAL-28).
@@ -479,6 +517,31 @@ mod tests {
         assert_eq!(code(json!({"zip":"1234", "period":{"start":"2027"}})), None);
         assert_eq!(code(json!({"zip":"1234", "period":"invalid"})), None);
         assert_eq!(code(json!({"zip":"a\0b1"})), None);
+        // Overlapping postal codes across different countries conflict and yield None.
+        assert_eq!(
+            code(json!([
+                {"use":"home","postal_code":"1000","country":"BE"},
+                {"use":"home","postal_code":"1000","country":"CH"}
+            ])),
+            None
+        );
+        assert_eq!(
+            residential_area(
+                &json!([
+                    {"use":"home","postal_code":"1000"},
+                    {"use":"home","postal_code":"1000","country":"be"}
+                ]),
+                jiff::civil::date(2026, 12, 29),
+            ),
+            Some(ResidentialArea {
+                country: Some("BE".into()),
+                postcode: "1000".into(),
+            })
+        );
+        assert_eq!(country_key(" be ").as_deref(), Some("BE"));
+        assert_eq!(country_key(""), None);
+        assert_eq!(country_key("A"), None);
+        assert_eq!(country_key("BE,CH"), None);
     }
 
     /// The rates are shares to three places, and a withheld cell says so in each of its columns.

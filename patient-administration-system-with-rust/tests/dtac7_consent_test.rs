@@ -199,3 +199,125 @@ async fn the_http_endpoint_answers_403_for_marketing_without_consent() {
     let (st, _) = post(serde_json::json!({ "purpose": "marketing" })).await;
     assert_eq!(st, StatusCode::OK);
 }
+
+/// QUAL-40 finding 11 (FR-121): `PAS_MARKETING_POLICY` switches marketing enforcement between regimes.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored --test-threads=1`"]
+async fn marketing_policy_variants_are_enforced_per_configuration() {
+    use patient_administration_system::communication::consent::MARKETING_POLICY_ENV;
+    let prev = std::env::var(MARKETING_POLICY_ENV).ok();
+    struct Restore(Option<String>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            // SAFETY: DB tests run with `--test-threads=1`.
+            unsafe {
+                match &self.0 {
+                    Some(v) => std::env::set_var(MARKETING_POLICY_ENV, v),
+                    None => std::env::remove_var(MARKETING_POLICY_ENV),
+                }
+            }
+        }
+    }
+    let _restore = Restore(prev);
+
+    let (s, p, template) = world().await;
+    let marketing = serde_json::json!({ "purpose": "marketing" });
+
+    // 1. electronic_opt_in_postal_allowed: Print succeeds without consent, Email fails.
+    // SAFETY: single-threaded DB test.
+    unsafe { std::env::set_var(MARKETING_POLICY_ENV, "electronic_opt_in_postal_allowed") };
+    s.communication
+        .generate_letter(
+            template,
+            p,
+            None,
+            DeliveryChannel::Print,
+            marketing.clone(),
+            &sys(),
+        )
+        .await
+        .unwrap();
+    let err = s
+        .communication
+        .generate_letter(
+            template,
+            p,
+            None,
+            DeliveryChannel::Email,
+            marketing.clone(),
+            &sys(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, patient_administration_system::Error::Forbidden(_)),
+        "{err}"
+    );
+
+    // 2. documented_time_bounded_opt_in: bare consent is refused; method + expiry_date succeeds.
+    // SAFETY: single-threaded DB test.
+    unsafe { std::env::set_var(MARKETING_POLICY_ENV, "documented_time_bounded_opt_in") };
+    grant(&s, p, ConsentType::Marketing).await;
+    let err = s
+        .communication
+        .generate_letter(
+            template,
+            p,
+            None,
+            DeliveryChannel::Print,
+            marketing.clone(),
+            &sys(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, patient_administration_system::Error::Forbidden(_)),
+        "{err}"
+    );
+    let today = Timestamp::now()
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .date();
+    let mut documented = Consent::new(
+        p,
+        ConsentType::Marketing,
+        today - patient_administration_system::time::days(1),
+    );
+    documented.method = Some("written".into());
+    documented.expiry_date = Some(today + patient_administration_system::time::days(30));
+    ConsentRepository::create(&s.db, &documented).await.unwrap();
+    s.communication
+        .generate_letter(
+            template,
+            p,
+            None,
+            DeliveryChannel::Print,
+            marketing.clone(),
+            &sys(),
+        )
+        .await
+        .unwrap();
+
+    // 3. prohibited: refused even with documented consent, while service messages still go through.
+    // SAFETY: single-threaded DB test.
+    unsafe { std::env::set_var(MARKETING_POLICY_ENV, "prohibited") };
+    let err = s
+        .communication
+        .generate_letter(template, p, None, DeliveryChannel::Print, marketing, &sys())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, patient_administration_system::Error::Forbidden(_)),
+        "{err}"
+    );
+    s.communication
+        .generate_letter(
+            template,
+            p,
+            None,
+            DeliveryChannel::Print,
+            serde_json::json!({}),
+            &sys(),
+        )
+        .await
+        .unwrap();
+}

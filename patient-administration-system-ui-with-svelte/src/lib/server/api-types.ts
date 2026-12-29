@@ -623,10 +623,12 @@ export interface paths {
     };
     get?: never;
     /**
-     * Load the local postcode to quintile lookup.
-     * @description Send `postcode,quintile` lines with an optional header. Use 2 to 16 alphanumeric characters
-     *     including a number, with optional internal hyphens counted in the limit. Whitespace and case
-     *     are ignored. Leading zeros and hyphens matter. A conflicting code keeps its previous mapping.
+     * Load the local postcode to deprivation-band lookup.
+     * @description Send `postcode,quintile` or `postcode,band` lines (with an optional leading `country` column)
+     *     and an optional header. Bands run from 1 (most deprived) to `PAS_DEPRIVATION_BANDS` (default 5,
+     *     up to 20). Use 2 to 16 alphanumeric characters including a number, with optional internal
+     *     hyphens counted in the limit. Whitespace and case are ignored. Leading zeros and hyphens matter.
+     *     A conflicting code keeps its previous mapping.
      */
     put: operations["put_api_analytics_deprivation_lookup"];
     post?: never;
@@ -6585,7 +6587,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get an appointment (FHIR R4, DataStandardsWales-Appointment) */
+    /** Get an appointment (FHIR R4, configured via PAS_FHIR_R4_PROFILE) */
     get: operations["get_fhir_r4_Appointment__id"];
     put?: never;
     post?: never;
@@ -6602,7 +6604,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get an encounter (FHIR R4, DataStandardsWales-Encounter) */
+    /** Get an encounter (FHIR R4, configured via PAS_FHIR_R4_PROFILE) */
     get: operations["get_fhir_r4_Encounter__id"];
     put?: never;
     post?: never;
@@ -6619,7 +6621,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get a referral as a ServiceRequest (FHIR R4, DataStandardsWales-ServiceRequest) */
+    /** Get a referral as a ServiceRequest (FHIR R4, configured via PAS_FHIR_R4_PROFILE) */
     get: operations["get_fhir_r4_ServiceRequest__id"];
     put?: never;
     post?: never;
@@ -7531,8 +7533,8 @@ export interface components {
          */
         payor_identifier: string | null;
         /**
-         * @description Human-readable payer / insurer name (e.g. `"Aetna"`,
-         *     `"NHS England"`, `"Self-pay"`).
+         * @description Human-readable payer / insurer name (e.g. `"Public health fund"`,
+         *     `"Mutual insurer"`, `"Self-pay"`).
          */
         payor_name: string;
         /**
@@ -9692,8 +9694,8 @@ export interface components {
          */
         payor_identifier: string | null;
         /**
-         * @description Human-readable payer / insurer name (e.g. `"Aetna"`,
-         *     `"NHS England"`, `"Self-pay"`).
+         * @description Human-readable payer / insurer name (e.g. `"Public health fund"`,
+         *     `"Mutual insurer"`, `"Self-pay"`).
          */
         payor_name: string;
         /**
@@ -11934,8 +11936,8 @@ export interface components {
        */
       payor_identifier: string | null;
       /**
-       * @description Human-readable payer / insurer name (e.g. `"Aetna"`,
-       *     `"NHS England"`, `"Self-pay"`).
+       * @description Human-readable payer / insurer name (e.g. `"Public health fund"`,
+       *     `"Mutual insurer"`, `"Self-pay"`).
        */
       payor_name: string;
       /**
@@ -12584,7 +12586,7 @@ export interface components {
      * @description The kinds of interpreting a profile can record.
      * @enum {string}
      */
-    InterpreterKind: "spoken" | "bsl" | "deafblind";
+    InterpreterKind: "spoken" | "sign" | "bsl" | "deafblind";
     /**
      * @description Where an interpreter request is, as `interpreter_requests.status` stores it (QUAL-28). A booking
      *     raises it `requested`; a named person confirms it; cancelling the appointment cancels it.
@@ -12904,7 +12906,7 @@ export interface components {
     };
     NeedBody: {
       kind?: components["schemas"]["InterpreterKind"] | null;
-      /** @description For a spoken-language interpreter: the language (a BCP 47 tag such as `pl` or `ar`). */
+      /** @description For a spoken or sign-language interpreter: the language code (e.g. a BCP 47 / ISO 639-3 subtag such as `pl`, `ar`, `isg`, `ase` or `bfi`). */
       language?: string | null;
       recorded_by: string;
     };
@@ -14912,7 +14914,7 @@ export interface components {
       flowchart?: string | null;
       /** @description The edition or version of the system, for example "3.8". */
       system_version?: string | null;
-      /** @description The triage system; `mts` (Manchester Triage System). */
+      /** @description The triage system: `mts`, `ctas`, `esi`, `ats` or `sats`. */
       triage_system: string;
     };
     "handlers_validation.AnswerBody": {
@@ -16489,7 +16491,7 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    /** @description One postcode and quintile (1 to 5) per line */
+    /** @description One postcode and deprivation band (1 to PAS_DEPRIVATION_BANDS, default 5) per line; optional country column and header */
     requestBody: {
       content: {
         "text/csv": string;

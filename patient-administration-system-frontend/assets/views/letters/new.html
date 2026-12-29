@@ -53,7 +53,7 @@
         <label class="label s-field-label" for="person_id">Patient</label>
         <select class="select s-field" id="person_id" name="person_id" required>
           {% for p in patients %}
-            <option value="{{ p.id }}">{{ p.family }}, {{ p.given }}{% if p.birth_date %} · {{ p.birth_date }}{% endif %}</option>
+            <option value="{{ p.id }}">{{ p.picker_name }}{% if p.birth_date %} · {{ p.birth_date }}{% endif %}</option>
           {% endfor %}
         </select>
         {% if patients | length >= patients_limit %}
