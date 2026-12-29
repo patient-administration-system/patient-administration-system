@@ -228,13 +228,17 @@ pub struct LookupQuery {
     pub loaded_by: String,
 }
 
-/// `PUT /api/analytics/deprivation-lookup?dataset=...&loaded_by=...`: the health board's postcode to quintile
-/// file as CSV (`postcode,quintile`). The PAS ships no data.
+/// Load the local postcode to quintile lookup.
+///
+/// Send `postcode,quintile` lines with an optional header. Use 2 to 16 alphanumeric characters
+/// including a number, with optional internal hyphens counted in the limit. Whitespace and case
+/// are ignored. Leading zeros and hyphens matter. A conflicting code keeps its previous mapping.
 #[utoipa::path(
     put,
     path = "/api/analytics/deprivation-lookup",
     tag = "Analytics",
     params(LookupQuery),
+    request_body(content = String, content_type = "text/csv", description = "One postcode and quintile (1 to 5) per line"),
     responses(
         (status = 200, description = "Success; the `ApiResponse` envelope", body = crate::api::ApiResponse<DeprivationLoaded>),
         (status = "4XX", description = "Client error; an RFC 9457 problem (`application/problem+json`) with a machine-readable `code`"),
@@ -266,11 +270,15 @@ pub async fn load_deprivation_lookup(
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct RefreshQuery {
+    /// People to refresh in this run (1 to 5000, default 500).
     pub limit: Option<i64>,
 }
 
-/// `POST /api/analytics/demographics/refresh?limit=`: fill the bands for people who have none, from the
-/// person record and the lookup. Idempotent; run it daily.
+/// Refresh missing, stale or deferred equity bands from person-service.
+///
+/// Use a current home postcode, or an address with no stated use if there is no current home.
+/// Conflicting or unmatched codes leave the quintile unknown. Only the bands and their source
+/// are recorded. Successful lookups wait 90 days and failed requests retry after 48 hours.
 #[utoipa::path(
     post,
     path = "/api/analytics/demographics/refresh",

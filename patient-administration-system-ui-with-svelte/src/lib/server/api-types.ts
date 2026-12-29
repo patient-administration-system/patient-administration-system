@@ -585,8 +585,10 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * `POST /api/analytics/demographics/refresh?limit=`: fill the bands for people who have none, from the
-     *     person record and the lookup. Idempotent; run it daily.
+     * Refresh missing, stale or deferred equity bands from person-service.
+     * @description Use a current home postcode, or an address with no stated use if there is no current home.
+     *     Conflicting or unmatched codes leave the quintile unknown. Only the bands and their source
+     *     are recorded. Successful lookups wait 90 days and failed requests retry after 48 hours.
      */
     post: operations["post_api_analytics_demographics_refresh"];
     delete?: never;
@@ -621,8 +623,10 @@ export interface paths {
     };
     get?: never;
     /**
-     * `PUT /api/analytics/deprivation-lookup?dataset=...&loaded_by=...`: the health board's postcode to quintile
-     *     file as CSV (`postcode,quintile`). The PAS ships no data.
+     * Load the local postcode to quintile lookup.
+     * @description Send `postcode,quintile` lines with an optional header. Use 2 to 16 alphanumeric characters
+     *     including a number, with optional internal hyphens counted in the limit. Whitespace and case
+     *     are ignored. Leading zeros and hyphens matter. A conflicting code keeps its previous mapping.
      */
     put: operations["put_api_analytics_deprivation_lookup"];
     post?: never;
@@ -16399,6 +16403,7 @@ export interface operations {
   post_api_analytics_demographics_refresh: {
     parameters: {
       query?: {
+        /** @description People to refresh in this run (1 to 5000, default 500). */
         limit?: number;
       };
       header?: never;
@@ -16484,7 +16489,12 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    /** @description One postcode and quintile (1 to 5) per line */
+    requestBody: {
+      content: {
+        "text/csv": string;
+      };
+    };
     responses: {
       /** @description Success; the `ApiResponse` envelope */
       200: {

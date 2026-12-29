@@ -25632,9 +25632,11 @@
     },
     "/api/analytics/demographics/refresh": {
       "post": {
+        "description": "Use a current home postcode, or an address with no stated use if there is no current home.\nConflicting or unmatched codes leave the quintile unknown. Only the bands and their source\nare recorded. Successful lookups wait 90 days and failed requests retry after 48 hours.",
         "operationId": "post_api_analytics_demographics_refresh",
         "parameters": [
           {
+            "description": "People to refresh in this run (1 to 5000, default 500).",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -25667,7 +25669,7 @@
             "bearer": []
           }
         ],
-        "summary": "`POST /api/analytics/demographics/refresh?limit=`: fill the bands for people who have none, from the\nperson record and the lookup. Idempotent; run it daily.",
+        "summary": "Refresh missing, stale or deferred equity bands from person-service.",
         "tags": [
           "Analytics"
         ]
@@ -25728,6 +25730,7 @@
     },
     "/api/analytics/deprivation-lookup": {
       "put": {
+        "description": "Send `postcode,quintile` lines with an optional header. Use 2 to 16 alphanumeric characters\nincluding a number, with optional internal hyphens counted in the limit. Whitespace and case\nare ignored. Leading zeros and hyphens matter. A conflicting code keeps its previous mapping.",
         "operationId": "put_api_analytics_deprivation_lookup",
         "parameters": [
           {
@@ -25748,6 +25751,17 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "One postcode and quintile (1 to 5) per line",
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -25771,7 +25785,7 @@
             "bearer": []
           }
         ],
-        "summary": "`PUT /api/analytics/deprivation-lookup?dataset=...&loaded_by=...`: the health board's postcode to quintile\nfile as CSV (`postcode,quintile`). The PAS ships no data.",
+        "summary": "Load the local postcode to quintile lookup.",
         "tags": [
           "Analytics"
         ]

@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Equity imports accept local postal formats and document the CSV body in OpenAPI. The refresh uses a current home area even without a street and leaves conflicting home areas unknown (FR-145, FR-146).
+
 - A missed appointment follow-up closed as `no_answer` or `wrong_number` now leaves a phone attempt in the booking queue (FND-84).
 
 - Clinic template documentation and OpenAPI now identify `PAS_TIMEZONE` as the zone for local start times (FR-193). Slot generation is unchanged.

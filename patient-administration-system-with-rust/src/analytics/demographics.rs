@@ -25,8 +25,7 @@ fn lookup_rows(csv: &str) -> Result<(Vec<(String, i16)>, u64)> {
         let Ok(q @ 1..=5) = q.parse::<i16>() else {
             continue;
         };
-        let pc = normalise_postcode(pc);
-        if is_postcode(&pc) {
+        if let Some(pc) = postcode_key(pc) {
             // Once two valid rows disagree, no later repeat resolves them.
             let held = codes.entry(pc).or_insert(Some(q));
             if *held != Some(q) {
@@ -204,16 +203,9 @@ impl AnalyticsService {
                             .date(),
                     )
                 });
-            let postcode = person
-                .data
-                .get("addresses")
-                .and_then(|a| {
-                    let today = crate::communication::contact_points::today();
-                    crate::communication::postal::choose(a, today)
-                })
-                .map(|a| a.postal_code)
-                .filter(|p| !p.is_empty())
-                .map(|p| normalise_postcode(&p));
+            let postcode = person.data.get("addresses").and_then(|a| {
+                residential_postcode(a, crate::communication::contact_points::today())
+            });
             let (quintile, dataset): (Option<i16>, Option<String>) = match postcode {
                 Some(pc) => self
                     .db

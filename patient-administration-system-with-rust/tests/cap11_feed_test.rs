@@ -246,8 +246,11 @@ async fn the_http_endpoints_load_and_refresh() {
         .oneshot(
             Request::builder()
                 .method("PUT")
-                .uri("/api/analytics/deprivation-lookup?dataset=WIMD%20test&loaded_by=Analyst%20A")
-                .body(Body::from(format!("ZZ{tag}1AB,3\nnonsense\n")))
+                .uri("/api/analytics/deprivation-lookup?dataset=Local%20test&loaded_by=Analyst%20A")
+                .header("content-type", "text/csv")
+                .body(Body::from(format!(
+                    "postcode,quintile\n0{tag}-١,3\nnonsense\n"
+                )))
                 .unwrap(),
         )
         .await
@@ -410,4 +413,111 @@ async fn the_lookup_counts_duplicate_and_conflicting_postcodes_without_guessing(
         load("not a postcode,3\npostcode,quintile\n", "invalid").await,
         (0, 2)
     );
+}
+
+/// QUAL-40: leading zeros and hyphens are part of the board's exact lookup key.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL)"]
+async fn local_postal_codes_keep_significant_characters_and_reject_conflicts() {
+    let s = common::build_state(&common::database_url().unwrap()).await;
+    let records = "postcode,quintile\n0123,1\n123,2\n123-4567,3\n1234567,4\n\
+                   ١٢٣٤,5\nk1a 0b1,2\nK1A0B1,2\n001-33,1\n001-33,4\n\
+                   1--23,3\n123-,5\n123.4,1\nbad,1\n";
+    let loaded = s
+        .analytics
+        .load_deprivation_lookup(records, "local index", "Analyst", &sys())
+        .await
+        .unwrap();
+    assert_eq!(loaded, (6, 7));
+    for (key, expected) in [
+        ("0123", 1),
+        ("123", 2),
+        ("123-4567", 3),
+        ("1234567", 4),
+        ("١٢٣٤", 5),
+        ("K1A0B1", 2),
+    ] {
+        let row =
+            s.db.one(Stmt::new(
+                "SELECT quintile FROM deprivation_lookup WHERE postcode = $1",
+                [key.to_owned().into()],
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.col::<i16>("quintile").unwrap(), expected, "{key}");
+    }
+}
+
+/// FR-146: a street helps deliver a letter, but must not select a workplace for a patient's area.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL)"]
+async fn the_equity_feed_uses_one_current_home_area_or_leaves_it_unknown() {
+    use serde_json::json;
+    let stub = Arc::new(StubPersonClient::new());
+    let s = common::build_state(&common::database_url().unwrap())
+        .await
+        .with_person_client(stub.clone());
+    let tag = Uuid::new_v4().as_u128() % 90 + 10;
+    let other = format!("XZ{tag}2CD");
+    let home = format!("XZ{tag}1AB");
+    s.analytics
+        .load_deprivation_lookup(
+            &format!("{other},5\n{home},1\n012-3456,3\n"),
+            "local index",
+            "Analyst",
+            &sys(),
+        )
+        .await
+        .unwrap();
+    let work = json!({"use":"work","line":["Main Street"],"postalCode":other});
+    let residence = json!({"use_type":"HOME","postal_code":home});
+    let mut cases = Vec::new();
+    for (addresses, expected) in [
+        (json!([work, residence]), Some(1)),
+        (json!([{"postalCode":other}, residence]), Some(1)),
+        (json!([work, {"use_type":"billing","zip":home}]), None),
+        (json!([residence, {"use":"home","zip":other}]), None),
+        (json!([{"use":"home","zip":"ZZ-00"}, residence]), None),
+        (
+            json!([{"use":"home","period":{"end":"2000"},"zip":other}, {"zip":"012-3456"}]),
+            Some(3),
+        ),
+        (json!({"postalCode":"012-3456"}), Some(3)),
+    ] {
+        let id = Uuid::new_v4();
+        let mut record = person(id, Some("1980-01-01"), None);
+        record.data.insert("addresses".into(), addresses);
+        stub.insert(record);
+        with_appointment(&s, id).await;
+        cases.push((id, expected));
+    }
+    let upstream = patient_administration_system::upstream::UserContext::default();
+    s.analytics
+        .refresh_demographics(stub.as_ref(), 5000, &upstream, &sys())
+        .await
+        .unwrap();
+    for (id, expected) in cases {
+        let r =
+            s.db.one(Stmt::new(
+                "SELECT age_band, deprivation_quintile, source FROM person_demographics WHERE person_id = $1",
+                [id.into()],
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(r.col::<Option<String>>("age_band").unwrap().is_some());
+        assert_eq!(
+            r.col::<Option<i16>>("deprivation_quintile").unwrap(),
+            expected
+        );
+        assert_eq!(
+            r.col::<String>("source").unwrap(),
+            if expected.is_some() {
+                "refresh:local index"
+            } else {
+                "refresh:age-only"
+            }
+        );
+    }
 }

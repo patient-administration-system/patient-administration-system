@@ -1,11 +1,7 @@
-//! OpenAPI document: every route in `api/rest/routes.rs` and `api/fhir/routes.rs`, by path and method.
-//!
-//! Each routed handler carries a `#[utoipa::path]` (path, method, tag, path parameters and the three response
-//! classes); this file lists them. **What it does not describe yet:** request bodies, query parameters and the
-//! typed `data` of each response (handlers return `ApiResponse<serde_json::Value>`), and which routes are
-//! public or need a token. `tests` below fail when a route is added without being documented, and when
-//! `spec/openapi.json` is stale (regenerate with `UPDATE_OPENAPI=1 cargo test -p patient-administration-system
-//! openapi`).
+//! OpenAPI for the REST and FHIR routes. Handlers declare their parameters, bodies and responses
+//! with `#[utoipa::path]`. This module registers them and sets the credentials for each operation.
+//! Tests check route coverage, typed REST inputs and the committed `spec/openapi.json`.
+//! Regenerate with `UPDATE_OPENAPI=1 cargo test -p patient-administration-system openapi`.
 
 use utoipa::OpenApi;
 
@@ -761,6 +757,14 @@ mod tests {
             }
         }
         assert!(doc["components"]["securitySchemes"]["bearer"].is_object());
+    }
+
+    #[test]
+    fn the_deprivation_lookup_takes_a_csv_body() {
+        let doc = serde_json::to_value(ApiDoc::openapi()).expect("serialize");
+        let body = &doc["paths"]["/api/analytics/deprivation-lookup"]["put"]["requestBody"];
+        assert_eq!(body["content"]["text/csv"]["schema"]["type"], "string");
+        assert_eq!(body["required"], true);
     }
 
     #[test]

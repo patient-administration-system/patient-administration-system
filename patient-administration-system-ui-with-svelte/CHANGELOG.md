@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The generated API types include the CSV request body for the equity lookup (FR-145).
+
 - Refresh the generated FHIR types for the Patient list limit and Patient and Practitioner responses (FR-285). The UI continues to use the REST routes.
 
 - Render uncalibrated reason labels, retain partial calendar support results and warn when data is incomplete. The container probe requires the sign-in page.

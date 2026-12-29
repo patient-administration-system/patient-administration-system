@@ -190,12 +190,58 @@ pub fn normalise_postcode(p: &str) -> String {
         .to_uppercase()
 }
 
-/// A plausible UK postcode shape (5 to 7 letters and digits, a digit before the last three characters); the
-/// lookup is the authority on whether it exists.
+/// A bounded lookup key after normalisation, without prescribing a national format.
+/// The supplied dataset determines which codes exist. Hyphens and leading zeros count.
 pub fn is_postcode(p: &str) -> bool {
-    (5..=7).contains(&p.len())
-        && p.chars().all(|c| c.is_ascii_alphanumeric())
-        && p.chars().rev().nth(2).is_some_and(|c| c.is_ascii_digit())
+    (2..=16).contains(&p.chars().count())
+        && p.chars().any(char::is_numeric)
+        && p.split('-')
+            .all(|part| !part.is_empty() && part.chars().all(char::is_alphanumeric))
+}
+
+/// The same key for a lookup row and an address in person-service (FR-145, FR-146).
+pub fn postcode_key(raw: &str) -> Option<String> {
+    let key = normalise_postcode(raw);
+    is_postcode(&key).then_some(key)
+}
+
+/// A patient's area is independent of where a letter can be delivered. Prefer
+/// current home addresses, otherwise consider only addresses with no stated use.
+/// Never choose between conflicting areas by list order or by street completeness.
+pub fn residential_postcode(
+    addresses: &serde_json::Value,
+    today: jiff::civil::Date,
+) -> Option<String> {
+    use crate::communication::{contact_points::usable, postal::Postal};
+
+    let list = match addresses {
+        serde_json::Value::Array(list) => list.as_slice(),
+        one => std::slice::from_ref(one),
+    };
+    let current = list.iter().filter(|a| usable(a, today));
+    let has_home = current
+        .clone()
+        .any(|a| crate::communication::contact_points::marked(a, "home"));
+    let mut codes = current.filter_map(|a| {
+        let mut home = false;
+        for field in ["use", "use_type"] {
+            if let Some(value) = a.get(field).filter(|v| !v.is_null()) {
+                let label = value.as_str()?.trim();
+                if !label.is_empty() {
+                    if !label.eq_ignore_ascii_case("home") {
+                        return None;
+                    }
+                    home = true;
+                }
+            }
+        }
+        if home != has_home {
+            return None;
+        }
+        postcode_key(&Postal::read(a).postal_code)
+    });
+    let first = codes.next()?;
+    codes.all(|code| code == first).then_some(first)
 }
 
 /// The age bands, youngest first, as `person_demographics.age_band` stores them (QUAL-28).
@@ -391,8 +437,48 @@ mod tests {
     #[test]
     fn test_postcodes_are_normalised_and_checked_for_shape() {
         assert_eq!(normalise_postcode(" cf10 1ab "), "CF101AB");
-        assert!(is_postcode("CF101AB") && is_postcode("M11AE") && is_postcode("SA612AB"));
-        assert!(!is_postcode("") && !is_postcode("HELLO") && !is_postcode("CF10-1AB"));
+        for code in [
+            "CF101AB", "M11AE", "SA612AB", "0123", "١٢٣٤", "K1A0B1", "123-4567", "東12",
+        ] {
+            assert!(is_postcode(code), "{code}");
+        }
+        for bad in [
+            "", "1", "HELLO", "123-", "-123", "1--2", "1/2", "A\0B1", "12,3",
+        ] {
+            assert!(!is_postcode(bad), "{bad:?}");
+        }
+        assert_eq!(postcode_key(" k1a\u{a0}0b1 ").as_deref(), Some("K1A0B1"));
+        assert!(is_postcode(&"١".repeat(16)));
+        assert!(!is_postcode(&"١".repeat(17)));
+    }
+
+    #[test]
+    fn only_one_current_residential_postcode_can_supply_the_band() {
+        use serde_json::json;
+        let code = |addresses| residential_postcode(&addresses, jiff::civil::date(2026, 12, 29));
+        let home = json!({"use":"home", "postal_code":"ab 123"});
+        let plain = json!({"postalCode":"1234"});
+        assert_eq!(
+            code(json!([home, {"use_type":"HOME", "zip":"AB123"}])).as_deref(),
+            Some("AB123")
+        );
+        assert_eq!(code(json!([plain, home])).as_deref(), Some("AB123"));
+        assert_eq!(code(json!([plain, {"zip":"0123"}])), None);
+        assert_eq!(
+            code(json!([plain, {"use":"home","line":["No code"]}])),
+            None
+        );
+        for label in ["work", "billing", "old", "temp", "unknown"] {
+            assert_eq!(code(json!({"use_type":label, "zip":"1234"})), None);
+        }
+        assert_eq!(
+            code(json!({"use":"home","use_type":"work","zip":"1234"})),
+            None
+        );
+        assert_eq!(code(json!({"use":true,"zip":"1234"})), None);
+        assert_eq!(code(json!({"zip":"1234", "period":{"start":"2027"}})), None);
+        assert_eq!(code(json!({"zip":"1234", "period":"invalid"})), None);
+        assert_eq!(code(json!({"zip":"a\0b1"})), None);
     }
 
     /// The rates are shares to three places, and a withheld cell says so in each of its columns.
