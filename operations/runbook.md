@@ -77,6 +77,12 @@ The medium line (`PAS_NOSHOW_MEDIUM`), the call list size (`PAS_NOSHOW_CALL_CAPA
 
 On upgrade, keep percentage display off, inspect `model_version` on the status endpoint and obtain both reviews again. Old approvals lack the weight digest. Unknown keys or age bands stop startup. Repeat calibration after a weight change. A missing approval skips the scheduled pass. Investigate any failed pass in the job status report.
 
+## Unanswered follow-up calls
+
+After upgrading, check the booking queue for `unreached` items. The next sync includes missed appointment follow-ups closed as `no_answer` or `wrong_number` within the past 90 days. Each has the appointment as its subject and is due two working days after the unsuccessful call was recorded. Older entries can already be overdue.
+
+A later inbound text, reply receipt or successful staff call for that patient clears the item on sync. Record the next phone attempt through `POST /api/work-items/{id}/phone-outcome`. Any recorded outcome closes this item. Follow the service's escalation policy if contact is still unsuccessful. The queue does not set a clinical limit on attempts (FR-72, open question 31).
+
 ## HL7 v2 posting and delivery
 
 For `DFT^P03`, read MSA-1 even on HTTP 200. On a validation AE, use the FT1 position in MSA-3 to correct the charge before resending. For example, `FT1[2]-11.1` refers to the second amount. Use one currency throughout. A missing or null FT1-4 uses the posting time. A supplied date must be valid. The PAS checks all lines first and commits the account and charges together. If posting fails after a new person was created, check `person-service` before retrying. Its writes are independent.

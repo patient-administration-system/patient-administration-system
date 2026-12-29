@@ -110,6 +110,74 @@ async fn a_no_show_on_a_listed_service_creates_one_urgent_task() {
     );
 }
 
+/// FND-84: closing an unsuccessful follow-up must leave a phone attempt to make.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_follow_up_that_did_not_reach_the_patient_leaves_one_item_to_try_again() {
+    use patient_administration_system::work_queue::{PhoneOutcome, WorkQueueService};
+    let w = world().await;
+    w.list().await;
+    let queue = WorkQueueService::new(w.s.db.clone());
+    let sync = async || queue.sync(jiff::Timestamp::now()).await.unwrap();
+    for outcome in [
+        "no_answer",
+        "wrong_number",
+        "reached_rebooked",
+        "clinical_escalation",
+        "declined_help",
+    ] {
+        let a = w.book(Uuid::new_v4()).await;
+        w.s.scheduling.mark_no_show(a.id, &sys()).await.unwrap();
+        let task = common::every_page(|r| w.s.follow_up.open_tasks(r))
+            .await
+            .into_iter()
+            .find(|t| t.appointment_id == a.id)
+            .unwrap();
+        sync().await;
+        let outstanding =
+            async || {
+                w.s.db.all(Stmt::new(
+                "SELECT id, kind, queue, source_id, subject_kind, subject_id FROM work_items \
+                 WHERE person_id = $1 AND status <> 'closed'",
+                [a.person_id.into()],
+            )).await.unwrap()
+            };
+        let first = outstanding().await;
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].col::<String>("kind").unwrap(), "follow_up");
+        w.s.follow_up
+            .close_task(task.id, outcome, "Sam", &sys())
+            .await
+            .unwrap();
+        sync().await;
+        sync().await;
+        let open = outstanding().await;
+        if !matches!(outcome, "no_answer" | "wrong_number") {
+            assert!(open.is_empty(), "{outcome}");
+            continue;
+        }
+        assert_eq!(open.len(), 1, "{outcome}");
+        let row = &open[0];
+        assert_eq!(row.col::<String>("kind").unwrap(), "unreached");
+        assert_eq!(row.col::<String>("queue").unwrap(), "booking");
+        assert_eq!(row.col::<Uuid>("source_id").unwrap(), task.id);
+        assert_eq!(row.col::<String>("subject_kind").unwrap(), "appointment");
+        assert_eq!(row.col::<Uuid>("subject_id").unwrap(), a.id);
+        let id = row.col::<Uuid>("id").unwrap();
+        queue
+            .record_phone_outcome(id, PhoneOutcome::Reached, "Sam", &sys())
+            .await
+            .unwrap();
+        sync().await;
+        assert!(outstanding().await.is_empty());
+        assert_eq!(
+            common::audit_count(&w.s.db, a.id, "follow_up_task_closed").await,
+            1
+        );
+        assert_eq!(common::audit_count(&w.s.db, id, "phone_outcome").await, 1);
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn a_no_show_on_an_unlisted_service_creates_no_task() {

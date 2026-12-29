@@ -29,9 +29,8 @@ crate::string_enum! {
         NeedsReview = "needs_review",
         /// A service measure outside its tolerance (`tolerance_alerts`).
         ToleranceAlert = "tolerance_alert",
-        /// A patient we tried every way and heard nothing back from (TSC-8): the reminder ladder's call went
-        /// unanswered, a message to them bounced, or a list-validation letter passed its reply-by date. A fact,
-        /// not a prediction: nothing here guesses who will stop answering (NFR-11).
+        /// A reminder or follow-up call did not reach the patient, a message bounced,
+        /// or a list-validation letter passed its reply-by date (TSC-8, FND-84).
         Unreached = "unreached",
         /// A booked appointment a clinician's or room's absence touches (TSC-10): rebook it with the patient.
         /// Nothing was cancelled; the patient hears nothing until a person acts.

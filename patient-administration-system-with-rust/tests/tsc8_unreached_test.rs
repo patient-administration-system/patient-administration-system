@@ -1,6 +1,6 @@
-//! TSC-8: a patient we tried every way and heard nothing back from becomes work for a person to try by phone.
-//! Each of the three facts (the ladder's call unanswered, a message bounced, a validation letter past its
-//! reply-by date) makes one item, and a later answer closes it. Needs PostgreSQL:
+//! TSC-8: each unanswered call, bounced message or overdue validation letter
+//! makes one item, and a later answer closes it. Missed appointment follow-ups
+//! are covered by `cap7_follow_up_test.rs` (FND-84). Needs PostgreSQL:
 //! `cargo test -- --ignored --test-threads=1`.
 
 use crate::common;

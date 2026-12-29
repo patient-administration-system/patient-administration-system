@@ -42,7 +42,6 @@ Each number is the finding of the same number in [`docs/audits/2026-12-22.md`](d
 
 #### Appointments and waiting lists
 
-- [ ] **FND-84 (S), one unanswered call ends the follow-up of a missed urgent appointment.** Medium. FR-72 and hazard H-05 in intent. Add these tasks to the unreached list, or keep the task open and record each try. How many tries is a clinical decision. **Acceptance:** close a follow-up as `no_answer`: one work item is open for that patient.
 - [ ] **FND-22 (S), a cancel by a proxy skips the hold on urgent appointments.** Medium. FR-58, FR-214. Apply the same hold to a proxy, unless the owner decides otherwise. **Acceptance:** a proxy's cancel on a listed pathway keeps the slot and creates the call task.
 - [ ] **FND-86 (S), transport eligibility recorded after the patient confirms gives no ride.** Medium. FR-42, FR-235. When either is recorded, check the patient's future confirmed appointments. **Acceptance:** confirm, then record both: one ride is requested, or listed as having no provider.
 

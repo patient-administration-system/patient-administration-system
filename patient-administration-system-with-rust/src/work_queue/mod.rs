@@ -82,8 +82,8 @@ const UNREACHED_DAYS: i64 = 90;
 /// check existed; a person can still find them in the clinic reports. An item already open stays open.
 const NO_OUTCOME_DAYS: i64 = 14;
 
-/// TSC-8: each time every route to a patient was tried and nothing came back, since `$1`: the ladder's call
-/// that went unanswered (or found a wrong number), a message that bounced, a validation letter past its
+/// Unanswered contact since `$1` (TSC-8, FND-84). A reminder or follow-up call went
+/// unanswered or found a wrong number, a message bounced, or a validation letter passed its
 /// reply-by date. Each is open until the patient answers after it (a text, a reply receipt, a call that
 /// reached them, or the validation answered) or a phone outcome is recorded on its item. Facts only; nothing
 /// is scored or ranked (NFR-11).
@@ -92,6 +92,10 @@ const UNREACHED: &str = "WITH facts AS ( \
               t.handled_at AS since \
          FROM staff_call_tasks t \
         WHERE t.call_outcome IN ('no_answer','wrong_number') AND t.handled_at >= $1 \
+       UNION ALL \
+       SELECT u.id, u.person_id, 'appointment'::text, u.appointment_id, u.closed_at \
+         FROM follow_up_tasks u \
+        WHERE u.outcome IN ('no_answer','wrong_number') AND u.closed_at >= $1 \
        UNION ALL \
        SELECT r.id, l.person_id, 'profile'::text, l.person_id, r.occurred_at \
          FROM message_receipts r JOIN generated_letters l ON l.id = r.letter_id \

@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- A missed appointment follow-up closed as `no_answer` or `wrong_number` now leaves a phone attempt in the booking queue (FND-84).
+
 - Clinic template documentation and OpenAPI now identify `PAS_TIMEZONE` as the zone for local start times (FR-193). Slot generation is unchanged.
 
 - HL7 v2 bed additions, changes and retirements check the supplied facility. Staff and location files reject unpaired entries. Staff imports check birth dates and identifier systems, refuse ambiguous results and track replacements within a file (FR-263, FR-272).
