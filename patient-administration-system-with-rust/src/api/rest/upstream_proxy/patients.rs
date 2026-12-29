@@ -26,15 +26,15 @@ pub async fn create_patient(
     let create = PersonCreate {
         fields: match body {
             Value::Object(m) => m,
-            other => {
-                return error_to_response(Error::validation(format!(
-                    "POST /api/patients body must be a JSON object, got {other:?}"
-                )));
+            _ => {
+                return error_to_response(Error::validation(
+                    "POST /api/patients body must be a JSON object",
+                ));
             }
         },
     };
     // An identifier that fails its scheme's check never reaches person-service (DTAC-8, QUAL-40).
-    if let Err(e) = crate::identifiers::check_person_identifiers(&create.fields) {
+    if let Err(e) = crate::upstream::check_patient_identifiers(&create.fields) {
         return error_to_response(e);
     }
     match client.create(create, &ctx).await {
@@ -97,14 +97,14 @@ pub async fn update_patient(
     let update = PersonCreate {
         fields: match body {
             Value::Object(m) => m,
-            other => {
-                return error_to_response(Error::validation(format!(
-                    "PUT /api/patients/{{id}} body must be a JSON object, got {other:?}"
-                )));
+            _ => {
+                return error_to_response(Error::validation(
+                    "PUT /api/patients/{id} body must be a JSON object",
+                ));
             }
         },
     };
-    if let Err(e) = crate::identifiers::check_person_identifiers(&update.fields) {
+    if let Err(e) = crate::upstream::check_patient_identifiers(&update.fields) {
         return error_to_response(e);
     }
     match client.update(id, update, &ctx).await {

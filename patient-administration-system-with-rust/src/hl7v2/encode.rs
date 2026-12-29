@@ -648,6 +648,30 @@ mod tests {
     }
 
     #[test]
+    fn pid3_type_codes_have_two_to_five_ascii_capitals_or_digits() {
+        for (candidate, want) in [
+            ("A", ""),
+            ("MR", "MR"),
+            ("09", "09"),
+            ("AB12C", "AB12C"),
+            ("AB12CD", ""),
+            ("Mr", ""),
+            ("ÉA", ""),
+            ("A-B", ""),
+            ("A^B", ""),
+        ] {
+            for key in ["type", "system"] {
+                let ids = json!([{"value": "X", (key): candidate}]);
+                assert_eq!(
+                    pid3_identifiers(Some(&ids)),
+                    format!("X^^^^{want}"),
+                    "{key} {candidate}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn test_build_evn_shape() {
         let s = build_evn("A01", at(2026, 5, 31, 12, 0, 0));
         let wire = encode_message(&message(vec![s]));
@@ -1022,6 +1046,8 @@ mod tests {
             pick(json!([
                 { "system": "phone", "value": "111", "period": { "end": "2026-12-10" } },
                 { "system": "phone", "value": "333", "period": { "start": "2026-12-12" } },
+                { "system": "phone", "value": "444", "period": { "end": "2026-12-11T00:15:00+09:00" } },
+                { "system": "phone", "value": "555", "period": { "end": "2026-12-11Tbad" } },
                 { "system": "phone", "value": "222", "period": { "start": "2026-01-01", "end": "2026-12-11" } }
             ])),
             "222"

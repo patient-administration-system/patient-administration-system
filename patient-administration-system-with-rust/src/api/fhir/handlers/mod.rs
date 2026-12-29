@@ -1,16 +1,10 @@
 //! FHIR R5 HTTP handlers.
 //!
-//! `/fhir/Patient/*` and `/fhir/Practitioner/*` proxy `person-service` / `worker-service` and forward their
-//! shape verbatim. Encounter, Appointment, Coverage, Schedule, Slot and Location are read from the PAS-owned
+//! `/fhir/Patient/*` and `/fhir/Practitioner/*` translate between R5 and
+//! `person-service` / `worker-service` (FR-285). Encounter, Appointment, Coverage, Schedule, Slot and Location are read from the PAS-owned
 //! tables and wrapped as FHIR; Schedule and Slot can also be written. `POST /fhir/Encounter` and
 //! `POST /fhir/Appointment` are intentionally not exposed (`503` with a `not-supported` OperationOutcome that
 //! names the REST endpoint to use). `POST /fhir` writes a `transaction` or `batch` Bundle, and that is how FHIR books an Appointment or admits an Encounter.
-//!
-//! ## Wire shape
-//!
-//! Patient and Practitioner forward the upstream's Person / Worker shape unchanged; the PAS does not
-//! re-translate it. Callers that need FHIR R5 Person semantics should use `person-service` directly; this
-//! surface is a compatibility shim.
 
 use axum::{
     Json,
@@ -28,15 +22,6 @@ use crate::upstream::{PersonClient, PersonCreate, WorkerClient, WorkerCreate};
 use super::operation_outcome::{self, OperationOutcome};
 
 type FhirResult = Result<Json<Value>, (StatusCode, Json<OperationOutcome>)>;
-
-/// A resource as JSON. One that cannot be serialized is a logged `500`, never a silent `null`.
-fn json_of<T: serde::Serialize>(value: T) -> FhirResult {
-    serde_json::to_value(value).map(Json).map_err(|e| {
-        error_to_response(Error::internal(format!(
-            "response could not be serialized: {e}"
-        )))
-    })
-}
 
 /// A resource wrapped as FHIR (`wrap_fhir`); one that cannot be serialized is a logged `500`.
 fn fhir_of<T: serde::Serialize>(kind: &str, value: T) -> FhirResult {
@@ -78,19 +63,6 @@ fn need_worker_client(state: &AppState) -> Result<&dyn WorkerClient, Error> {
     })
 }
 
-fn body_to_fields(body: Value) -> Result<serde_json::Map<String, Value>, Error> {
-    match body {
-        Value::Object(m) => Ok(m),
-        other => Err(Error::validation(format!(
-            "FHIR body must be a JSON object, got {other:?}"
-        ))),
-    }
-}
-
-// ─── /fhir/Patient/* (proxy person-service) ────────────────────────
-
-// ─── /fhir/Practitioner/* (proxy worker-service) ───────────────────
-
 // ─── PAS-owned FHIR reads ───────────────────────────────────────────────
 //
 // Appointment, Encounter, Slot and Schedule are mapped to R5 in `api/fhir/r5.rs` (QUAL-39). Coverage and
@@ -118,6 +90,7 @@ use crate::models::coverage::{Coverage, CoverageKind, CoverageStatus};
 use crate::models::schedule::{Schedule, ScheduleOwner, Slot, SlotStatus};
 
 mod bundle;
+mod identity;
 mod people;
 mod reads;
 mod schedules;
@@ -278,10 +251,6 @@ mod tests {
 
         // Helper error branches in mod.rs and reads.rs.
         assert_eq!(
-            json_of(BadSerialize).unwrap_err().0,
-            StatusCode::INTERNAL_SERVER_ERROR
-        );
-        assert_eq!(
             fhir_of("Schedule", BadSerialize).unwrap_err().0,
             StatusCode::INTERNAL_SERVER_ERROR
         );
@@ -289,7 +258,6 @@ mod tests {
             error_to_response(Error::conflict("dup")).0,
             StatusCode::CONFLICT
         );
-        assert!(body_to_fields(json!(42)).is_err());
         assert_eq!(reads::wrap_fhir("Patient", Value::Null), Value::Null);
 
         let pool = sqlx::postgres::PgPoolOptions::new()
@@ -308,7 +276,7 @@ mod tests {
         let created_p = create_patient(
             State(state.clone()),
             headers.clone(),
-            Json(json!({"name": {"family": "Davies"}})),
+            Json(json!({"resourceType": "Patient", "name": [{"family": "Davies", "given": ["Morgan"]}]})),
         )
         .await
         .expect("create patient");
@@ -317,11 +285,35 @@ mod tests {
             .await
             .expect("get patient");
         assert_eq!(got_p.0["resourceType"], "Patient");
+        for query in [
+            vec![("_count", "0")],
+            vec![("_count", "501")],
+            vec![("_count", "1"), ("_count", "2")],
+            vec![("name", "private")],
+        ] {
+            let pairs = query
+                .into_iter()
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .collect();
+            let (status, outcome) = list_patients(
+                State(state.clone()),
+                headers.clone(),
+                axum::extract::Query(pairs),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert!(
+                !serde_json::to_string(&outcome.0)
+                    .unwrap()
+                    .contains("private")
+            );
+        }
         let upd_p = update_patient(
             State(state.clone()),
             Path(pid),
             headers.clone(),
-            Json(json!({"name": {"family": "Evans"}})),
+            Json(json!({"resourceType": "Patient", "name": [{"family": "Evans", "given": ["Morgan"]}]})),
         )
         .await
         .expect("update patient");
@@ -336,7 +328,7 @@ mod tests {
         let created_w = create_practitioner(
             State(state.clone()),
             headers.clone(),
-            Json(json!({"name": {"family": "Jones"}})),
+            Json(json!({"resourceType": "Practitioner", "name": [{"family": "Jones", "given": ["Morgan"]}]})),
         )
         .await
         .expect("create practitioner");
@@ -349,7 +341,7 @@ mod tests {
             State(state.clone()),
             Path(wid),
             headers.clone(),
-            Json(json!({"name": {"family": "Price"}})),
+            Json(json!({"resourceType": "Practitioner", "name": [{"family": "Price", "given": ["Morgan"]}]})),
         )
         .await
         .expect("update practitioner");

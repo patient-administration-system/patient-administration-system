@@ -275,7 +275,9 @@ script-tests:
     scripts/check-scheduled-runs-test.sh
     scripts/backup-test.sh
     scripts/restore-drill-test.sh
+    scripts/podman-stack-test.sh
     python3 scripts/check-hazard-log.py --self-test
+    scripts/check-hazard-log-test.sh
     python3 scripts/check-nfr-tests.py --self-test
     python3 scripts/check-ci-entry-points.py --self-test
     python3 scripts/check-containers.py --self-test
@@ -285,6 +287,7 @@ script-tests:
     scripts/scan-container.sh --self-test
     scripts/container-test.sh --self-test
     python3 scripts/container-drill-test.py
+    python3 scripts/cache-images-test.py
     python3 scripts/check-mutation-run.py --self-test
     python3 scripts/criterion-summary.py --self-test
     python3 scripts/coverage-summary.py --self-test
@@ -298,10 +301,8 @@ script-tests:
 
 # The hazard log against a base commit: no hazard row deleted, closures only appended (SAFE-2);
 # then the hazards whose code or tests the change since the base touches, for the CSO (SAFE-6).
-hazards base="HEAD^1":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    git diff --name-only "{{ base }}" HEAD | xargs python3 scripts/check-hazard-log.py --base "{{ base }}" --changed
+hazards $base="HEAD^1":
+    python3 scripts/check-hazard-log.py --base "$base"
 
 # The last scheduled run of each workflow (fuzz, mutation, load, CodeQL): exit 1 if one failed. Asks GitHub.
 scheduled:
@@ -343,13 +344,17 @@ need-pg-container:
 restore-up name="pg" port="5432":
     #!/usr/bin/env bash
     set -euo pipefail
-    podman run -d --name "{{ name }}" \
+    pg_image="public.ecr.aws/docker/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8"
+    if [[ -n "${PAS_OCI_CACHE:-}" ]]; then
+      pg_image="$(python3 scripts/cache-images.py "$PAS_OCI_CACHE" postgres-19)"
+    fi
+    podman run -d ${PAS_OCI_CACHE:+--pull=never} --tmpfs /var/lib/postgresql --name "{{ name }}" \
       --security-opt no-new-privileges \
       --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID \
       --pids-limit 256 --memory 1g --cpus 2 \
       -e POSTGRES_USER=pas -e POSTGRES_PASSWORD=pas_dev_password \
       -e POSTGRES_DB=pas -p "127.0.0.1:{{ port }}:5432" \
-      public.ecr.aws/docker/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+      "$pg_image"
     for _ in $(seq 1 60); do
       if podman exec "{{ name }}" pg_isready -q -h 127.0.0.1 -U pas; then exit 0; fi
       sleep 1
@@ -375,7 +380,12 @@ container image:
         ;;
       *) echo "unknown image: {{ image }} (server or ui)" >&2; exit 1 ;;
     esac
-    podman build --format oci -f "$file" -t "pas-{{ image }}" "$context"
+    base_args=(--format oci)
+    if [[ -n "${PAS_OCI_CACHE:-}" ]]; then
+      base="$(python3 scripts/cache-images.py "$PAS_OCI_CACHE" debian-trixie-slim)"
+      base_args+=(--pull=never --build-arg "BASE_IMAGE=$base")
+    fi
+    podman build "${base_args[@]}" -f "$file" -t "pas-{{ image }}" "$context"
     scripts/scan-container.sh "pas-{{ image }}" --min-os-pkgs 1 --min-app-pkgs "$min_app"
     CONTAINER_CMD=podman scripts/container-test.sh "pas-{{ image }}"
 

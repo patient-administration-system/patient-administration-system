@@ -98,6 +98,10 @@ if [[ "${3:-$image}" == *ui* ]]; then
   exit 0
 fi
 
+if [[ -n "${PAS_OCI_CACHE:-}" && -z "${PAS_TEST_PG_IMAGE:-}" && -z "$pull_flag" ]]; then
+  pg_image="$(python3 "$(dirname "$0")/cache-images.py" "$PAS_OCI_CACHE" postgres-19)"
+fi
+if [[ -n "${PAS_OCI_CACHE:-}" ]]; then pull_flag=--pull=never; fi
 mkdir -p "$tmp/secrets"
 
 "$cmd" network create "$name" >/dev/null

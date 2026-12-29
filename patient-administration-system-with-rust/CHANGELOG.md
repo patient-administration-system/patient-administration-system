@@ -5,6 +5,23 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Clinic template documentation and OpenAPI now identify `PAS_TIMEZONE` as the zone for local start times (FR-193). Slot generation is unchanged.
+
+- HL7 v2 bed additions, changes and retirements check the supplied facility. Staff and location files reject unpaired entries. Staff imports check birth dates and identifier systems, refuse ambiguous results and track replacements within a file (FR-263, FR-272).
+
+- HL7 v2 billing checks all FT1 rows before creating a patient, rejects unreadable posting times and reports errors by segment position. Refusals omit submitted currencies, delimiters and unknown peer acknowledgement codes (FR-272, NFR-33).
+
+- The deprivation lookup loads a repeated mapping once and rejects conflicting quintiles for the same postcode, including across database batches (FR-145).
+
+- REST and FHIR Patient writes check the identifier system sent to person-service. HL7 v2 requires a matching date of birth for a bare number against a stored system URI. A40 checks the source before creating a survivor (WPAS-11).
+- REST patient and practitioner errors no longer repeat a malformed request body (FR-206).
+
+- Printed letters and ride requests retain the country on preformatted addresses. Messaging, printing, transport and HL7 contact selection skip malformed periods and compare timestamps by UTC day (FR-111, FR-250).
+- With per-user authentication the API dashboard limits recent audit entries and their refresh to callers with audit access (FR-286).
+- HL7 v2 admission, scheduling and master-file refusals omit patient and appointment IDs, visit times and submitted field values (NFR-31, NFR-33).
+- HL7 v2 rejects extra signs inside time offsets and treats a null staff sex field as omitted (FR-264, FR-280).
+- Direct FHIR Patient and Practitioner writes translate R5 demographics and return the same view as reads. Patient search returns a searchset and rejects unsupported filters (FR-285). Address use requires the [upstream storage fix](../operations/runbook.md#address-use-in-the-identity-services) in both services.
+
 ## [0.59.0] - 2026-12-27
 
 - This release includes the container and secret-file support prepared for the unpublished 0.58.0 candidate. Rust 1.99 is required for the server. Use migrations 0.8.0 and regenerate API clients for optional score details.

@@ -2,10 +2,13 @@
 
 | Symptom | Likely cause | Check / action |
 |---|---|---|
+| `just e2e-wait` reports that Valkey did not answer PING | The browser stack’s Valkey process stopped or is still loading its log | Check `podman logs pas-stack-redis` and its writable volume at `/data`. For a disposable test stack only, `just e2e-down` removes its data and `just e2e-up` recreates it. |
+| CI fails to fetch a pinned PostgreSQL or Debian image (OPS-11) | Public ECR throttled a cold cache, or a cache entry failed verification | Check the [cache key and inventory](../governance/container-dependencies.md#reusing-pinned-inputs-ops-11). Retry after the quota clears. On a digest mismatch, investigate the entry and replace the affected cache from the pinned source. Never change a pin to match cached data. |
 | Sign-in redirects to "not available" | Keycloak down, or `OIDC_ISSUER` wrong | `curl $OIDC_ISSUER/.well-known/openid-configuration` |
 | Sign-in loops or fails with "did not complete" | Redirect URI not registered; clock skew; wrong client secret | Match `OIDC_REDIRECT_URI` (default `<origin>/signin/oidc/callback`) to the client; check the UI log for `oidc sign-in refused: <reason>` |
 | Redirect URI shows `http://` behind an HTTPS reverse proxy | Missing `PROTOCOL_HEADER` | Set `PROTOCOL_HEADER=x-forwarded-proto` (the container does) and configure the proxy to overwrite `X-Forwarded-Proto` |
 | Signed-in people see "a service is not available" (502), and the UI log says `oidc refresh failed: token_endpoint` | The identity provider does not answer, and their access tokens have run out. Their sessions are kept | Bring the provider back. They go on where they were, with no new sign-in |
+| An address loses its use after a write (FND-145) | The original person-service and worker-service 0.6.0 write a null use even for an old address | See [address use](#address-use-in-the-identity-services) before enabling writes. |
 | Operator pages say "The patient list cannot be read" | person-service does not answer, or `PERSON_SERVICE_URL` of the operator pages is wrong | Check the service. Do not register patients again |
 | Everyone signed out after a UI restart | In-memory sessions | Use Redis for sessions, or accept it |
 | Patient sees "not linked to a patient record" (403) | Account has no valid `person_id` | An administrator sets the `person_id` attribute on the Keycloak account |
@@ -28,6 +31,14 @@
 | Rotating the issuer key | Planned | See "Issuing API tokens" in deployment.md: new `kid`, publish both keys, switch, drop the old |
 | Every request is 401 after enabling per-user auth | Keys not fetched (log: "could not fetch PASETO keys"), wrong issuer/audience, or an expired token | Check the keys URL is reachable; keys refresh on a timer |
 | `cargo test` shows tests "ignored" | DB tests need PostgreSQL | `DATABASE_URL=… cargo test -- --ignored` |
+
+## Address use in the identity services
+
+Before enabling address writes, verify that both identity services keep `addresses[].use_type`. The 24 December 2026 builds of person-service and worker-service 0.6.0 discard it on insert and omit it when reading. A retired address can then appear current. This affects every route that writes these records.
+
+The [address use patch](fnd-145-address-use.patch) targets the root of the separate `main-x-service` repository (checked at `72c58f139`). It includes the two service changes, their SQLx query metadata and regression tests. The existing columns already allow the five address uses. No schema change is needed. Review and deploy the fixes in both services or use releases containing equivalent changes. A missing use on an earlier record cannot be recovered from that record. Confirm the correct address with the person before relying on it.
+
+Run [the identity tests](../spec/11-testing-strategy.md) with **both** live URLs pointing to disposable test instances. They write synthetic data and delete it. The Patient and Practitioner tests must read back a home address, then the same address marked old after an update. The default in-memory clients cannot detect a service that drops the column.
 
 ## Referrals lost by an earlier move (once, after upgrading to migration 76)
 
@@ -66,6 +77,16 @@ The medium line (`PAS_NOSHOW_MEDIUM`), the call list size (`PAS_NOSHOW_CALL_CAPA
 
 On upgrade, keep percentage display off, inspect `model_version` on the status endpoint and obtain both reviews again. Old approvals lack the weight digest. Unknown keys or age bands stop startup. Repeat calibration after a weight change. A missing approval skips the scheduled pass. Investigate any failed pass in the job status report.
 
+## HL7 v2 posting and delivery
+
+For `DFT^P03`, read MSA-1 even on HTTP 200. On a validation AE, use the FT1 position in MSA-3 to correct the charge before resending. For example, `FT1[2]-11.1` refers to the second amount. Use one currency throughout. A missing or null FT1-4 uses the posting time. A supplied date must be valid. The PAS checks all lines first and commits the account and charges together. If posting fails after a new person was created, check `person-service` before retrying. Its writes are independent.
+
+For `MFN^M02`, check that the staff number is in `urn:hl7v2:staff:id`. Resolve duplicate results or a search that returns the full 20 rows before retrying. If worker-service failed part way through a file, check the count in MSA-3 against the staff records and resend only unapplied entries. In a bed file (`MFN^M05`), LOC-1.4 must include a facility code when supplied. A refusal rolls back the location file.
+
+`HL7V2_OUTBOUND_PEER` takes a `host:port` for [encounter ADT and appointment SIU messages](../patient-administration-system-with-rust/AGENTS/interchange.md#outbound-mapping). The outbound connection uses plain TCP. The [listener TLS settings](deployment.md) apply only to inbound traffic. Route over a protected network and prevent the receiver from returning events to this PAS. The publisher selects by event type regardless of origin. Charges, merges and master-file changes have no outbound MLLP message.
+
+An AA from the receiver completes delivery. AR puts the event in the dead-letter queue immediately. AE or an unreadable acknowledgement allows retry within the configured budget.
+
 ## Recovering interrupted A40 merges
 
 If a retry cannot verify the intended survivor in the source's `replaced_by`, leave the pending row in place. Reconcile both identities with person-service and request a confirmed replacement or its authenticated merge event before moving PAS records. Deletion and inactivity alone prove no destination.
@@ -73,7 +94,7 @@ If a retry cannot verify the intended survivor in the source's `replaced_by`, le
 ## Filling the equity bands (the measurement feed)
 
 1. Ask the analyst to build the CSV (`postcode,quintile`, 1 = most deprived) from the postcode file and the deprivation index the board is licensed to use. See `governance/deprivation-data-route.md`.
-2. `PUT /api/analytics/deprivation-lookup?dataset=<name and year>&loaded_by=<name>` with the CSV as the body.
+2. `PUT /api/analytics/deprivation-lookup?dataset=<name and year>&loaded_by=<name>` with the CSV as the body. Check `loaded` and `rejected`. Repeated copies of a mapping load once. If two valid quintiles disagree for one postcode, all its rows are rejected and any earlier mapping remains. Resolve conflicts in the source file and reload.
 3. Run `POST /api/analytics/demographics/refresh?limit=500` daily (a cron job with the service credential). Check both `updated` and `failed`. Successful lookups, including unknowns, wait 90 days. Failures retain existing bands and retry after 48 hours. Investigate sustained failures at person-service. Apply migration 107 before deploying the new API.
 4. A fairness audit or equity split with mostly `unknown` cells is not evidence of fairness.
 
@@ -112,6 +133,7 @@ Read [`governance/waiting-list-validation.md`](../governance/waiting-list-valida
 ## Watching the server: request ids and metrics (QUAL-16)
 
 - **Request id.** Every response has an `X-Request-Id` header: the one the caller sent (a proxy usually sets it) or one the server made. It is on every log line the request produces (the `http` span), so one failed request can be followed through the logs. Quote it when reporting a problem. Paths in the logs have reply-link tokens and ids replaced by `{id}`. The operator front-end sends the same id on its calls to the PAS API and `person-service`, so its log lines and the API's match. The SvelteKit UI does the same (`src/lib/server/request-id.ts`): the id of the page request is on the response to the browser and on every call that page makes to the API.
+- **API dashboard.** With per-user authentication, staff see three panels at `/dashboard`. The recent audit panel and `/dashboard/audit` require administrator access or an authorised trusted service. A 403 on this fragment is expected for a staff account (FR-286).
 - **Metrics.** `GET /api/admin/metrics` (administrators only) returns Prometheus text. [`alerts/pas.rules.yml`](alerts/pas.rules.yml) is an example set of Prometheus alerting rules for what follows: a starting point whose thresholds are guesses for you to set, never run against a live service; a test keeps it to metrics the server really emits. Alert on: `pas_outbox_oldest_pending_seconds` (events not being published: the outbox job is not running or the publisher is failing), `pas_outbox_dead_letters` above 0 (a person must look: `GET /api/admin/outbox/dead-letters`), `time() - pas_job_last_success_timestamp_seconds{task="ladder"}` much longer than the job's interval (the reminder ladder has stopped), `pas_job_runs_total{outcome="panicked"}` or `{outcome="failed"}` rising, `pas_job_failures_in_a_row` at 3 or more (the job runs but its work does not succeed; `outcome="unavailable"` rising as well means it cannot reach the database), `pas_staff_call_tasks_open` growing without bound (nobody is phoning), `pas_messaging_paused_seconds` longer than an incident should last (someone paused every message to patients and nobody resumed them; `GET /api/admin/messaging/pause` says who and why), `pas_http_requests_total{class="5xx"}` rising, and silence: `time() - pas_hl7_last_received_timestamp_seconds` past what is normal for the hour (no HL7 v2 feed arriving; set a threshold per time band, as a quiet night is normal and a quiet morning is not) and `time() - pas_outbox_last_delivered_timestamp_seconds` past it while events wait. Both are absent until the first message or delivery since the start. `GET /api/health` reports the same as seconds ago, for information only (NFR-34). Counters are since the server started and reset on a restart; with several replicas each reports its own, and `outcome="skipped"` is normal on the ones that did not get the job's lock.
 
 ## Rows that do not keep a rule (FND-106)
@@ -125,3 +147,7 @@ An upgrade can add a rule to a table: the words a state may take, a named person
 ## A database from before sqlx (SQLX-1, SEAORM-1)
 
 Migrations are SQL files under sqlx, recorded in `_sqlx_migrations`. A database migrated by SeaORM, before 2026-11-06, kept its record in `seaql_migrations`, and `pas-migrate` up to AXA-8 carried that record over on first run. That carrying over is gone, and migration 61 drops `seaql_migrations`. No database outside development was migrated by SeaORM (`plan.md` §17). A development database still on SeaORM's record, with no rows in `_sqlx_migrations`, cannot be migrated by this binary: recreate it (`pas-migrate fresh`, which empties it), or first run `pas-migrate up` from a build before SEAORM-1.
+
+## Reusing CI images locally (OPS-11)
+
+Set `PAS_OCI_CACHE` to an absolute directory outside the build context to reuse the same verified inputs with `just restore-up`, `just e2e-up`, `just container` or `just container-independence`. With the variable unset these commands use their usual pinned registry references. Run `python3 scripts/cache-images.py "$PAS_OCI_CACHE" postgres-19 --offline` or substitute `debian-trixie-slim` to verify and load a populated cache without registry access. A missing blob fails this check.

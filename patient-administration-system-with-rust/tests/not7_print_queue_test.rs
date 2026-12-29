@@ -328,10 +328,16 @@ async fn a_letter_has_the_street_and_an_old_or_streetless_address_is_skipped_and
         .unwrap();
         pid_to_person_create(m.segment("PID").unwrap()).fields
     };
+    let mut abroad = from_message("12 rue Haute^^Lyon^^69001^FR");
+    abroad["addresses"] = serde_json::json!([
+        {"text":"Old address", "period":{"end":"2099-12-31Tbad"}},
+        {"text":"12 rue Haute, Lyon", "country":"FR"}
+    ]);
     let mut moved = from_message("1 Old Road^^Cardiff^^CF10 1AA");
     moved["addresses"][0]["use_type"] = "old".into();
     let w = world_of(vec![
         (from_message("9 New Street^Flat 2^Cardiff^^CF10 1AA"), true),
+        (abroad, true),
         (moved, false),
         (from_message("^^Cardiff^^CF10 1AA"), false),
     ])
@@ -345,8 +351,15 @@ async fn a_letter_has_the_street_and_an_old_or_streetless_address_is_skipped_and
             .await
             .unwrap();
     assert_eq!(batch.skipped_no_address, 2);
-    let printed: Vec<&str> = batch.rows.iter().map(|r| r.address.as_str()).collect();
-    assert_eq!(printed, ["9 New Street, Flat 2, Cardiff, CF10 1AA"]);
+    let mut printed: Vec<&str> = batch.rows.iter().map(|r| r.address.as_str()).collect();
+    printed.sort_unstable();
+    assert_eq!(
+        printed,
+        [
+            "12 rue Haute, Lyon, FR",
+            "9 New Street, Flat 2, Cardiff, CF10 1AA"
+        ]
+    );
 }
 
 #[tokio::test]

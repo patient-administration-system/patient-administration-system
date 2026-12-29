@@ -13,7 +13,7 @@ for image in server-amd64 server-arm64 ui-amd64 ui-arm64; do
   dir="$tmp/$image"
   prefix="pas-$image-${tag#v}"
   gh release download "$tag" --pattern "$prefix.*" --dir "$dir"
-  python3 scripts/container-release.py verify --bundle-dir "$dir" \
+  python3 scripts/container-release.py verify --bundle-dir "$dir" --expected-prefix "$prefix" \
     --allowed-signers "$tmp/trust" --principal "$principal"
   min=400
   if [[ "$kind" == ui ]]; then min=5; fi

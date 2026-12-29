@@ -324,6 +324,19 @@ fn say_use(item: &mut Map<String, Value>, known: &[&str]) {
     }
 }
 
+/// Check the systems that person-service will receive, including one supplied
+/// by a type or assigner. Leave the caller's record and spelling untouched.
+pub(crate) fn check_patient_identifiers(fields: &Map<String, Value>) -> Result<()> {
+    let Some(Value::Array(ids)) = fields.get("identifiers") else {
+        return Ok(());
+    };
+    let mut identifiers = Value::Array(ids.clone());
+    each(Some(&mut identifiers)).for_each(say_type);
+    let projected = Map::from_iter([("identifiers".into(), identifiers)]);
+    crate::identifiers::check_person_identifiers(&projected)?;
+    Ok(())
+}
+
 /// `type` as `identifier_type`, with a system, which has to be there. A type the services do not know is kept as the
 /// system when there is no other, which is where the PAS looks for it next; or else the issuer is the system.
 fn say_type(id: &mut Map<String, Value>) {

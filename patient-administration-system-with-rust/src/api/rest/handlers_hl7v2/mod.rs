@@ -48,8 +48,8 @@ use crate::hl7v2::parser::parse_message;
 use crate::hl7v2::person_match::{self, MessageId};
 use crate::hl7v2::person_update;
 use crate::hl7v2::pid_translation::{
-    birth_date_of, event_time, extract_bed_location_from_pv1, parse_ft1, parse_mfe_loc,
-    parse_mfe_stf, parse_sch, pid_to_person_create, pv1_class_or_outpatient,
+    birth_date_of, event_time, extract_bed_location_from_pv1, parse_mfe_loc, parse_mfe_stf,
+    parse_sch, pid_to_person_create, pv1_class_or_outpatient,
 };
 use crate::models::appointment::{Appointment, AppointmentStatus, CancellationReason};
 use crate::models::billing::{Account, Charge};
@@ -158,8 +158,26 @@ async fn find_person(
     birth_date: Option<&str>,
     upstream_ctx: &UpstreamUserContext,
 ) -> Result<Option<uuid::Uuid>, crate::Error> {
+    // With no OID the assigning authority becomes the system on a new record.
+    if id.issuer_oid.is_none()
+        && let Some(scheme) = id.issuer.as_deref().and_then(crate::identifiers::by_system)
+    {
+        (scheme.check)(&id.value)?;
+    }
     let candidates = client.search(&id.value, 20, upstream_ctx).await?;
     person_match::find(id, birth_date, &candidates)
+}
+
+/// Resolve a PID without creating a record. A merge replay may only use
+/// a survivor that already exists.
+async fn existing_person(
+    client: &dyn PersonClient,
+    pid: &crate::hl7v2::Segment,
+    upstream_ctx: &UpstreamUserContext,
+) -> Result<Option<uuid::Uuid>, crate::Error> {
+    let id = MessageId::read(&pid.raw(3))
+        .ok_or_else(|| crate::Error::validation("PID-3.1 (MRN) is required"))?;
+    find_person(client, &id, birth_date_of(pid).as_deref(), upstream_ctx).await
 }
 
 /// The existing upstream person the PID means, or one created from it.
@@ -168,10 +186,7 @@ async fn dedup_or_create_person(
     pid: &crate::hl7v2::Segment,
     upstream_ctx: &UpstreamUserContext,
 ) -> Result<(uuid::Uuid, bool), crate::Error> {
-    let id = MessageId::read(&pid.raw(3))
-        .ok_or_else(|| crate::Error::validation("PID-3.1 (MRN) is required"))?;
-    let born = birth_date_of(pid);
-    if let Some(found) = find_person(client, &id, born.as_deref(), upstream_ctx).await? {
+    if let Some(found) = existing_person(client, pid, upstream_ctx).await? {
         return Ok((found, false));
     }
     let person = client
@@ -214,14 +229,12 @@ pub async fn parse(body: String) -> impl IntoResponse {
 
 // ─── Helpers shared across the ADT handlers ─────────────────────────────
 
-/// Walk the parse → header → PID → person_id pipeline used by every
-/// PID-driven handler. Returns either a populated context or a fully
-/// built ACK ready to ship back.
-async fn resolve_person_or_ack(
+/// Parse without side effects. A40 must resolve MRG-1 before creating a survivor.
+fn person_request(
     state: &AppState,
     headers: &HeaderMap,
     body: &str,
-) -> Result<ResolvedHeader, Hl7Response> {
+) -> Result<PersonRequest, Hl7Response> {
     let msg = parse_message(body).map_err(|e| ar(&Inbound::unknown(), &e.to_string()))?;
     let h = msh_header(&msg);
     let pid = msg
@@ -236,30 +249,49 @@ async fn resolve_person_or_ack(
     })?;
     let audit = request_audit_ctx(headers);
     let up = upstream_ctx(&audit);
-    let (person_id, _created) = dedup_or_create_person(client.as_ref(), &pid, &up)
-        .await
-        .map_err(|e| ae(&h.inbound, &client_text(&e)))?;
-    Ok(ResolvedHeader {
+    Ok(PersonRequest {
+        person_id: (),
         message: msg,
         inbound: h.inbound,
         pid,
-        person_id,
         audit,
         upstream: up,
         client,
     })
 }
 
-/// A message whose PID has been resolved to a person, with the client that resolved it: a handler that needs
-/// person-service again uses this one, so it cannot find the service missing after it was used.
-struct ResolvedHeader {
+/// Only a resolved request can supply a UUID to an appointment or admission.
+type PersonRequest = PersonHeader<()>;
+type ResolvedHeader = PersonHeader<uuid::Uuid>;
+
+struct PersonHeader<T> {
+    person_id: T,
     message: crate::hl7v2::Message,
     inbound: Inbound,
     pid: crate::hl7v2::Segment,
-    person_id: uuid::Uuid,
     audit: RepoUserContext,
     upstream: UpstreamUserContext,
     client: std::sync::Arc<dyn PersonClient>,
+}
+
+async fn resolve_person_or_ack(
+    state: &AppState,
+    headers: &HeaderMap,
+    body: &str,
+) -> Result<ResolvedHeader, Hl7Response> {
+    let r = person_request(state, headers, body)?;
+    let (person_id, _) = dedup_or_create_person(r.client.as_ref(), &r.pid, &r.upstream)
+        .await
+        .map_err(|e| ae(&r.inbound, &client_text(&e)))?;
+    Ok(ResolvedHeader {
+        message: r.message,
+        inbound: r.inbound,
+        pid: r.pid,
+        person_id,
+        audit: r.audit,
+        upstream: r.upstream,
+        client: r.client,
+    })
 }
 
 // ─── /api/hl7/v2/register (ADT^A04 register outpatient) ────────────────
@@ -702,7 +734,7 @@ mod tests {
         // mfn_staff with failing search, failing create, failing update, failing delete.
         let existing_worker = Worker {
             id: Uuid::new_v4(),
-            data: serde_json::json!({"identifiers": [{"value": "STF1"}]})
+            data: serde_json::json!({"identifiers": [{"system": "urn:hl7v2:staff:id", "value": "STF1"}]})
                 .as_object()
                 .cloned()
                 .unwrap(),

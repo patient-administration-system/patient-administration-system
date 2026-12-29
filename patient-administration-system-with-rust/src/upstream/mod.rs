@@ -31,6 +31,7 @@ pub use person_client::{
     HttpPersonClient, Person, PersonClient, PersonCreate, PersonMatch, StubPersonClient,
 };
 pub use probe::{UpstreamProbe, UpstreamState, UpstreamStatus, missing_upstream_urls};
+pub(crate) use wire::check_patient_identifiers;
 pub use worker_client::{
     HttpWorkerClient, StubWorkerClient, Worker, WorkerClient, WorkerCreate, WorkerMatch,
 };

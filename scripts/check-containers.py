@@ -101,6 +101,14 @@ def check_repo(root: Path) -> list[str]:
     known_refs = {img["reference"] for img in deps.get("images", [])}
     issues = []
 
+    for image in deps["images"]:
+        if not image["reference"].endswith("@" + image["digest"]) or not DIGEST_RE.fullmatch("@" + image["digest"]):
+            issues.append(f"{image['id']}: digest and image reference must match")
+    keycloak = next(img for img in deps["images"] if img["id"] == "keycloak")
+    provider = f"Keycloak {keycloak['version']} ({keycloak['registry']}/{keycloak['repository']})"
+    if deps["services"]["identity_provider"]["default_dev"] != provider:
+        issues.append("development identity provider differs from the Keycloak image")
+
     containerfiles = [
         (root / "patient-administration-system-with-rust" / "Containerfile", True),
         (root / "patient-administration-system-ui-with-svelte" / "Containerfile", True),
@@ -121,6 +129,7 @@ def check_repo(root: Path) -> list[str]:
 
     others = list((root / ".github" / "workflows").glob("*.yml")) + [
         root / "justfile",
+        root / "scripts" / "cache-images.py",
         root / "trivy.yaml",
         root / "scripts" / "podman-stack.sh",
         root / "scripts" / "container-test.sh",

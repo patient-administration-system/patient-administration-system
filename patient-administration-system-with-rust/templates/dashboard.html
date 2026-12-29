@@ -95,10 +95,12 @@
     <div class="panel-body">{{ outbox_html | safe }}</div>
   </div>
 
+  {% if audit_html %}
   <div class="panel" role="region" aria-label="Recent audit" hx-get="/dashboard/audit" hx-trigger="load, every {{ refresh_seconds }}s" hx-swap="innerHTML show:no-scroll" hx-target="find .panel-body">
     <h2>Recent audit <span class="dot"></span></h2>
     <div class="panel-body">{{ audit_html | safe }}</div>
   </div>
+  {% endif %}
 
 </div>
 

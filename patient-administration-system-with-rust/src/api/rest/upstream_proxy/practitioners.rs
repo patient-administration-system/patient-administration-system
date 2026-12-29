@@ -26,10 +26,10 @@ pub async fn create_practitioner(
     let create = WorkerCreate {
         fields: match body {
             Value::Object(m) => m,
-            other => {
-                return error_to_response(Error::validation(format!(
-                    "POST /api/practitioners body must be a JSON object, got {other:?}"
-                )));
+            _ => {
+                return error_to_response(Error::validation(
+                    "POST /api/practitioners body must be a JSON object",
+                ));
             }
         },
     };
@@ -93,10 +93,10 @@ pub async fn update_practitioner(
     let update = WorkerCreate {
         fields: match body {
             Value::Object(m) => m,
-            other => {
-                return error_to_response(Error::validation(format!(
-                    "PUT /api/practitioners/{{id}} body must be a JSON object, got {other:?}"
-                )));
+            _ => {
+                return error_to_response(Error::validation(
+                    "PUT /api/practitioners/{id} body must be a JSON object",
+                ));
             }
         },
     };

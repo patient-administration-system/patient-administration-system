@@ -2521,7 +2521,7 @@
         "description": "Envelope for every successful JSON response from the PAS REST API. A refusal or failure is not an envelope but\nan RFC 9457 problem: see [`problem`].",
         "properties": {
           "data": {
-            "description": "How many lookup lines were loaded and how many were skipped as bad.",
+            "description": "Distinct postcodes loaded and data lines rejected. Identical repeats count once as loaded.\nConflicting quintiles reject every line for that postcode.",
             "properties": {
               "loaded": {
                 "format": "int64",
@@ -15386,7 +15386,7 @@
         "type": "object"
       },
       "DeprivationLoaded": {
-        "description": "How many lookup lines were loaded and how many were skipped as bad.",
+        "description": "Distinct postcodes loaded and data lines rejected. Identical repeats count once as loaded.\nConflicting quintiles reject every line for that postcode.",
         "properties": {
           "loaded": {
             "format": "int64",
@@ -19107,7 +19107,7 @@
             "type": "integer"
           },
           "start_time": {
-            "description": "`HH:MM` or `HH:MM:SS`, London local time.",
+            "description": "`HH:MM` or `HH:MM:SS`, local time in `PAS_TIMEZONE`.",
             "type": "string"
           },
           "weekday": {
@@ -25731,7 +25731,7 @@
         "operationId": "put_api_analytics_deprivation_lookup",
         "parameters": [
           {
-            "description": "Which dataset the file was built from, for example `WIMD 2019 + ONSPD Aug 2026`.",
+            "description": "Name and edition of the deprivation index and postcode data used to build the file.",
             "in": "query",
             "name": "dataset",
             "required": true,
@@ -41774,9 +41774,23 @@
     "/fhir/Patient": {
       "get": {
         "operationId": "get_fhir_Patient",
+        "parameters": [
+          {
+            "description": "Maximum patients, 1 to 500 (default 20)",
+            "in": "query",
+            "name": "_count",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "FHIR resource, Bundle or OperationOutcome"
+            "description": "FHIR R5 searchset Bundle of Patient resources"
           },
           "4XX": {
             "description": "Error; an OperationOutcome"
@@ -41790,7 +41804,7 @@
             "bearer": []
           }
         ],
-        "summary": "List patients",
+        "summary": "List patients as a FHIR R5 searchset",
         "tags": [
           "FHIR"
         ]
@@ -41799,7 +41813,7 @@
         "operationId": "post_fhir_Patient",
         "responses": {
           "200": {
-            "description": "FHIR resource, Bundle or OperationOutcome"
+            "description": "FHIR R5 Patient"
           },
           "4XX": {
             "description": "Error; an OperationOutcome"
@@ -41834,8 +41848,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "FHIR resource, Bundle or OperationOutcome"
+          "204": {
+            "description": "Deleted"
           },
           "4XX": {
             "description": "Error; an OperationOutcome"
@@ -41869,7 +41883,7 @@
         ],
         "responses": {
           "200": {
-            "description": "FHIR resource, Bundle or OperationOutcome"
+            "description": "FHIR R5 Patient"
           },
           "4XX": {
             "description": "Error; an OperationOutcome"
@@ -41903,7 +41917,7 @@
         ],
         "responses": {
           "200": {
-            "description": "FHIR resource, Bundle or OperationOutcome"
+            "description": "FHIR R5 Patient"
           },
           "4XX": {
             "description": "Error; an OperationOutcome"
@@ -41928,7 +41942,7 @@
         "operationId": "post_fhir_Practitioner",
         "responses": {
           "200": {
-            "description": "FHIR resource, Bundle or OperationOutcome"
+            "description": "FHIR R5 Practitioner"
           },
           "4XX": {
             "description": "Error; an OperationOutcome"
@@ -41963,8 +41977,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "FHIR resource, Bundle or OperationOutcome"
+          "204": {
+            "description": "Deleted"
           },
           "4XX": {
             "description": "Error; an OperationOutcome"
@@ -41998,7 +42012,7 @@
         ],
         "responses": {
           "200": {
-            "description": "FHIR resource, Bundle or OperationOutcome"
+            "description": "FHIR R5 Practitioner"
           },
           "4XX": {
             "description": "Error; an OperationOutcome"
@@ -42032,7 +42046,7 @@
         ],
         "responses": {
           "200": {
-            "description": "FHIR resource, Bundle or OperationOutcome"
+            "description": "FHIR R5 Practitioner"
           },
           "4XX": {
             "description": "Error; an OperationOutcome"

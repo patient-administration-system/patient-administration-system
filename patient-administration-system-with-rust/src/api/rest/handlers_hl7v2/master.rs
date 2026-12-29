@@ -41,7 +41,7 @@ pub async fn mfn_staff(
             "WORKER_SERVICE_URL unset; cannot apply staff master file",
         );
     };
-    let items = match parse_staff_items(&msg, &h) {
+    let items = match master_items(&msg, &h, "STF", parse_mfe_stf) {
         Ok(items) => items,
         Err(ack) => return ack,
     };
@@ -88,36 +88,41 @@ fn check_master_file(
     if file_id != expected {
         return Err(ae(
             &h.inbound,
-            &format!("MFI-1 file id {file_id:?} not supported ({expected} only)"),
+            &format!("MFI-1 must identify the {expected} master file"),
         ));
     }
     Ok(())
 }
 
-/// The `MFE`+`STF` pairs of an MFN^M02 message, or the ACK to send back when the message is not one.
-fn parse_staff_items(
+/// Every MFE must have its own detail row. Losing a pending MFE here would
+/// acknowledge a file after silently skipping an entry (FR-272).
+fn master_items<T>(
     msg: &crate::hl7v2::Message,
     h: &MshHeader,
-) -> std::result::Result<Vec<crate::hl7v2::pid_translation::StaffItem>, Hl7Response> {
-    let mut items: Vec<crate::hl7v2::pid_translation::StaffItem> = Vec::new();
-    let mut current_mfe: Option<&crate::hl7v2::Segment> = None;
+    detail: &str,
+    parse: fn(&crate::hl7v2::Segment, &crate::hl7v2::Segment) -> crate::Result<T>,
+) -> Result<Vec<T>, Hl7Response> {
+    let incomplete = || ae(&h.inbound, &format!("MFE without following {detail}"));
+    let mut items = Vec::new();
+    let mut pending = None;
     for seg in &msg.segments {
         match seg.name.as_str() {
-            "MFE" => current_mfe = Some(seg),
-            "STF" => {
-                let Some(mfe) = current_mfe.take() else {
-                    return Err(ae(&h.inbound, "STF without preceding MFE"));
-                };
-                match parse_mfe_stf(mfe, seg) {
-                    Ok(it) => items.push(it),
-                    Err(e) => return Err(ae(&h.inbound, &client_text(&e))),
-                }
+            "MFE" if pending.is_some() => return Err(incomplete()),
+            "MFE" => pending = Some(seg),
+            name if name == detail => {
+                let mfe = pending
+                    .take()
+                    .ok_or_else(|| ae(&h.inbound, &format!("{detail} without preceding MFE")))?;
+                items.push(parse(mfe, seg).map_err(|e| ae(&h.inbound, &client_text(&e)))?);
             }
             _ => {}
         }
     }
+    if pending.is_some() {
+        return Err(incomplete());
+    }
     if items.is_empty() {
-        return Err(ae(&h.inbound, "no MFE+STF pairs in message"));
+        return Err(ae(&h.inbound, &format!("no MFE+{detail} pairs in message")));
     }
     Ok(items)
 }
@@ -129,43 +134,69 @@ pub(super) async fn check_staff_items(
     items: &[crate::hl7v2::pid_translation::StaffItem],
     up: &UpstreamUserContext,
 ) -> std::result::Result<Vec<Option<uuid::Uuid>>, String> {
-    // Who is there once the entries so far are applied.
-    let mut there: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
+    // A replacement added after a removal has a new upstream UUID. Never
+    // carry the old one into a later update or deletion in the same file.
+    #[derive(Clone, Copy)]
+    enum Staff {
+        Absent,
+        Existing(uuid::Uuid),
+        Added,
+    }
+    let mut there = std::collections::HashMap::new();
     let mut found = Vec::with_capacity(items.len());
     for (item, n) in items.iter().zip(1u32..) {
-        let id = find_staff(client, &item.staff_id, up).await?;
-        let is_there = there
-            .get(item.staff_id.as_str())
-            .copied()
-            .unwrap_or(id.is_some());
+        let current = match there.get(item.staff_id.as_str()) {
+            Some(previous) => *previous,
+            None => find_staff(client, &item.staff_id, up)
+                .await?
+                .map_or(Staff::Absent, Staff::Existing),
+        };
+        let is_there = !matches!(current, Staff::Absent);
         let (needs, why) = match item.event_code.as_str() {
             "MAD" => (false, "MAD: the staff member in STF-1 already exists"),
             "MUP" => (true, "MUP: the staff member in STF-1 not found"),
             "MDL" => (true, "MDL: the staff member in STF-1 not found"),
-            other => return Err(format!("unsupported MFN event code {other:?}")),
+            _ => return Err("unsupported MFN event code in MFE-1".to_owned()),
         };
         if is_there != needs {
             return Err(format!("entry {n}: {why}"));
         }
-        there.insert(&item.staff_id, item.event_code != "MDL");
-        found.push(id);
+        let next = match item.event_code.as_str() {
+            "MAD" => Staff::Added,
+            "MDL" => Staff::Absent,
+            _ => current,
+        };
+        there.insert(item.staff_id.as_str(), next);
+        found.push(match current {
+            Staff::Existing(id) => Some(id),
+            _ => None,
+        });
     }
     Ok(found)
 }
+
+const STAFF_SYSTEM: &str = "urn:hl7v2:staff:id";
 
 async fn find_staff(
     client: &dyn WorkerClient,
     staff_id: &str,
     up: &UpstreamUserContext,
 ) -> std::result::Result<Option<uuid::Uuid>, String> {
+    const LIMIT: u32 = 20;
     let hits = client
-        .search(staff_id, 20, up)
+        .search(staff_id, LIMIT, up)
         .await
         .map_err(|e| format!("upstream search: {}", client_text(&e)))?;
-    Ok(hits
-        .into_iter()
-        .find(|w| worker_has_identifier(w, staff_id))
-        .map(|w| w.id))
+    // A full page cannot establish that this id is unique or absent.
+    if hits.len() >= usize::try_from(LIMIT).unwrap_or(usize::MAX) {
+        return Err("staff search may be incomplete".to_owned());
+    }
+    let mut matching = hits.iter().filter(|w| worker_has_identifier(w, staff_id));
+    let first = matching.next().map(|w| w.id);
+    if matching.next().is_some() {
+        return Err("more than one worker has the staff identifier".to_owned());
+    }
+    Ok(first)
 }
 
 /// Apply one checked staff record (`MAD` add, `MUP` update, `MDL` delete) through the worker service. The error is
@@ -211,10 +242,8 @@ pub(super) fn worker_has_identifier(w: &crate::upstream::Worker, target: &str) -
         return false;
     };
     arr.iter().any(|id| {
-        id.get("value")
-            .and_then(|v| v.as_str())
-            .map(|s| s == target)
-            .unwrap_or(false)
+        id.get("system").and_then(|v| v.as_str()) == Some(STAFF_SYSTEM)
+            && id.get("value").and_then(|v| v.as_str()) == Some(target)
     })
 }
 
@@ -225,7 +254,7 @@ pub(super) fn staff_item_to_worker_create(
     let id_obj = serde_json::json!({
         "use": "official",
         "type": "Other",
-        "system": "urn:hl7v2:staff:id",
+        "system": STAFF_SYSTEM,
         "value": item.staff_id,
     });
     fields.insert("identifiers".into(), serde_json::Value::Array(vec![id_obj]));
@@ -283,7 +312,7 @@ pub async fn mfn_location(
     if let Err(ack) = check_master_file(&msg, &h, "LOC") {
         return ack;
     }
-    let items = match parse_location_items(&msg, &h) {
+    let items = match master_items(&msg, &h, "LOC", parse_mfe_loc) {
         Ok(items) => items,
         Err(ack) => return ack,
     };
@@ -305,34 +334,6 @@ pub async fn mfn_location(
     }
 }
 
-/// The `MFE`+`LOC` pairs of an MFN^M05 message, or the ACK to send back when the message is not one.
-fn parse_location_items(
-    msg: &crate::hl7v2::Message,
-    h: &MshHeader,
-) -> std::result::Result<Vec<crate::hl7v2::pid_translation::LocationItem>, Hl7Response> {
-    let mut items: Vec<crate::hl7v2::pid_translation::LocationItem> = Vec::new();
-    let mut current_mfe: Option<&crate::hl7v2::Segment> = None;
-    for seg in &msg.segments {
-        match seg.name.as_str() {
-            "MFE" => current_mfe = Some(seg),
-            "LOC" => {
-                let Some(mfe) = current_mfe.take() else {
-                    return Err(ae(&h.inbound, "LOC without preceding MFE"));
-                };
-                match parse_mfe_loc(mfe, seg) {
-                    Ok(it) => items.push(it),
-                    Err(e) => return Err(ae(&h.inbound, &client_text(&e))),
-                }
-            }
-            _ => {}
-        }
-    }
-    if items.is_empty() {
-        return Err(ae(&h.inbound, "no MFE+LOC pairs in message"));
-    }
-    Ok(items)
-}
-
 /// Apply one bed record (`MAD` add, `MUP` update, `MDL` take out of service) in the caller's transaction.
 async fn apply_location_item(
     txn: &crate::db::sql::Txn,
@@ -349,13 +350,14 @@ async fn apply_location_item(
                     "MFN^M05 MAD: LOC-1.2 (room code) is required to attach a new bed",
                 )
             })?;
-            let room = RoomRepository::find_by_location(txn, item.ward_code.as_deref(), room_code)
-                .await?
-                .ok_or_else(|| {
-                    crate::Error::not_found(format!(
-                        "MFN^M05 MAD: room code {room_code:?} not found"
-                    ))
-                })?;
+            let room = RoomRepository::find_in_facility(
+                txn,
+                item.ward_code.as_deref(),
+                room_code,
+                item.facility_code.as_deref(),
+            )
+            .await?
+            .ok_or_else(|| crate::Error::not_found("MFN^M05 MAD: room in LOC-1.2 not found"))?;
             if BedRepository::find_by_location(txn, &item.location())
                 .await?
                 .is_some()
@@ -428,10 +430,10 @@ async fn apply_location_item(
             )
             .await?;
         }
-        other => {
-            return Err(crate::Error::validation(format!(
-                "unsupported MFN event code {other:?}"
-            )));
+        _ => {
+            return Err(crate::Error::validation(
+                "unsupported MFN event code in MFE-1",
+            ));
         }
     }
     Ok(())

@@ -1,13 +1,13 @@
 //! Operational dashboard.
 //!
 //! `GET /dashboard` renders the full page server-side via Tera; HTMX in the
-//! page then polls four fragment endpoints every few seconds to keep each
+//! page then polls the permitted fragment endpoints every few seconds to keep each
 //! panel live:
 //!
 //! - `GET /dashboard/wards`    → ward occupancy table
 //! - `GET /dashboard/breaches` → RTT breach table (the longest, and how many there are)
 //! - `GET /dashboard/outbox`   → unpublished-event count
-//! - `GET /dashboard/audit`    → last 10 audit rows
+//! - `GET /dashboard/audit`    → last 10 audit rows (administrators)
 //!
 //! The initial page render embeds each fragment inline (so the dashboard
 //! works without JavaScript on first load); HTMX swaps the `.panel-body`
@@ -17,11 +17,11 @@
 //! runs Tera's `one_off` renderer — no template engine in `AppState`.
 
 use crate::db::sql::{Conn, Stmt};
-use axum::{extract::State, response::Html};
+use axum::{Extension, extract::State, http::Method, response::Html};
 use tera::{Context, Tera};
 use uuid::Uuid;
 
-use crate::api::rest::AppState;
+use crate::api::rest::{AppState, user_auth::RequestAuth};
 use crate::db::entities::ward;
 use crate::db::repositories::audit::AuditLogRepository;
 use crate::db::repositories::outbox::OutboxRepository;
@@ -71,16 +71,24 @@ struct AuditRow {
 /// `GET /dashboard` — render the full dashboard page (no-JS-friendly: each
 /// panel ships with its current snapshot baked in, then HTMX live-refreshes
 /// on a poll).
-pub async fn dashboard_page(State(state): State<AppState>) -> Html<String> {
+pub async fn dashboard_page(
+    State(state): State<AppState>,
+    auth: Option<Extension<RequestAuth>>,
+) -> Html<String> {
     let wards = collect_wards(&state).await;
     let breaches = current_breaches(&state).await;
     let unpublished = collect_unpublished(&state).await;
-    let audit = collect_audit(&state).await;
+    // Apply the refresh route's policy before reading any audit rows for the initial page.
+    // With authentication disabled in development there is no RequestAuth extension.
+    let audit_html = if auth.is_none_or(|caller| caller.allows(&Method::GET, "/dashboard/audit")) {
+        Some(dashboard_audit(State(state)).await.0)
+    } else {
+        None
+    };
 
     let wards_html = render_or_error(TEMPLATE_WARDS, &wards_ctx(&wards));
     let breaches_html = render_or_error(TEMPLATE_BREACHES, &breaches_ctx(&breaches));
     let outbox_html = render_or_error(TEMPLATE_OUTBOX, &outbox_ctx(unpublished));
-    let audit_html = render_or_error(TEMPLATE_AUDIT, &audit_ctx(&audit));
 
     let mut ctx = Context::new();
     ctx.insert("version", env!("CARGO_PKG_VERSION"));
@@ -438,7 +446,7 @@ mod tests {
         ctx.insert("wards_html", "");
         ctx.insert("breaches_html", "");
         ctx.insert("outbox_html", "");
-        ctx.insert("audit_html", "");
+        ctx.insert("audit_html", "<div>Recent entries</div>");
         let html = render_or_error(TEMPLATE_PAGE, &ctx);
         assert!(html.contains("class=\"header\""));
         assert!(html.contains("class=\"footer\""));
@@ -508,7 +516,7 @@ mod tests {
             std::sync::Arc::new(crate::streaming::InMemoryEventPublisher::new()),
         );
 
-        let page = dashboard_page(State(state.clone())).await;
+        let page = dashboard_page(State(state.clone()), None).await;
         assert!(page.0.contains("Lily Design System"));
         let wards = dashboard_wards(State(state.clone())).await;
         assert!(wards.0.contains("No wards"));

@@ -16,17 +16,20 @@ use uuid::Uuid;
 
 struct World {
     s: AppState,
+    people: Arc<StubPersonClient>,
     sender: String,
     mrn: String,
 }
 
 async fn world() -> World {
+    let people = Arc::new(StubPersonClient::new());
     let s = common::build_state(&common::database_url().unwrap())
         .await
-        .with_person_client(Arc::new(StubPersonClient::new()));
+        .with_person_client(people.clone());
     let tag = Uuid::new_v4().simple().to_string()[..10].to_string();
     World {
         s,
+        people,
         sender: format!("BILL-{tag}"),
         mrn: format!("MRN-{tag}"),
     }
@@ -166,6 +169,7 @@ async fn a_message_that_cannot_be_posted_is_refused_and_posts_nothing() {
         let refs: Vec<&str> = ft1.iter().map(String::as_str).collect();
         let ack = post(&w, &dft(&w, &refs)).await;
         assert_eq!(code(&ack), "AE", "{what}: {ack:?}");
+        assert!(w.people.is_empty(), "{what} created a person");
     }
     assert_eq!(charges_for(&w, "OK1").await, 0);
     // A message with no PID is answered too.
@@ -188,6 +192,7 @@ async fn a_charge_the_account_cannot_take_is_refused_and_two_invoices_do_not_sha
     // Negative on a patient with no account yet: the account is not opened either.
     let no = post(&w, &dft(&w, &[&charge("-5.00^GBP")])).await;
     assert_eq!(code(&no), "AE", "{no:?}");
+    assert!(w.people.is_empty(), "a negative charge created a person");
     let ok = post(&w, &dft(&w, &[&charge("5.00^GBP")])).await;
     assert_eq!(code(&ok), "AA", "{ok:?}");
     for amount in ["5.00^EUR", "-5.00^GBP"] {
@@ -217,4 +222,88 @@ async fn a_charge_the_account_cannot_take_is_refused_and_two_invoices_do_not_sha
         w.s.billing.finalize_invoice(account, vec![id], &ctx),
     );
     assert!(a.is_ok() != b.is_ok(), "one invoice: {a:?} {b:?}");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn every_amount_is_checked_before_creating_a_person_and_keeps_its_currency_precision() {
+    use patient_administration_system::db::row::RowExt;
+    for (currency, exact, excess) in [
+        ("JPY", "12", "12.1"),
+        ("KWD", "1.234", "1.2345"),
+        ("CLF", "1.2345", "1.23456"),
+    ] {
+        let w = world().await;
+        let item = format!("Q-{}", w.mrn);
+        let first = format!(
+            "FT1|1|||20270102123000.1234-0330||CG|{item}|Consultation|||{exact}&{currency}^UP"
+        );
+        let second = format!("FT1|2|||||CG|SECOND|Follow-up|||{excess}^{currency}");
+        let refused = post(&w, &dft(&w, &[&first, &second])).await;
+        assert_eq!(code(&refused), "AE", "{refused}");
+        assert!(
+            refused.contains("FT1[2]-11.1") && !refused.contains(excess),
+            "{refused}"
+        );
+        assert_eq!(charges_for(&w, &item).await, 0);
+        assert!(
+            w.people.is_empty(),
+            "invalid second charge created a person"
+        );
+        let accepted = post(&w, &dft(&w, &[&first])).await;
+        assert_eq!(code(&accepted), "AA", "{accepted}");
+        assert_eq!(w.people.len(), 1);
+        let row =
+            w.s.db
+                .one(Stmt::new(
+                    "SELECT amount_value, amount_currency, posted_at FROM charges WHERE code = $1",
+                    [item.into()],
+                ))
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(row.col::<String>("amount_value").unwrap(), exact);
+        assert_eq!(row.col::<String>("amount_currency").unwrap(), currency);
+        assert_eq!(
+            row.col::<jiff::Timestamp>("posted_at").unwrap(),
+            "2027-01-02T16:00:00.1234Z"
+                .parse::<jiff::Timestamp>()
+                .unwrap()
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_bad_posting_time_is_refused_instead_of_becoming_the_current_time() {
+    let w = world().await;
+    for date in ["202702301200", "202701021230++330", "202703280130"] {
+        // The last local time falls in the missing hour in the test zone (Europe/London).
+        let ft1 = format!("FT1|1|||{date}||CG|BADTIME|Consultation|||1^JPY");
+        let ack = post(&w, &dft(&w, &[&ft1])).await;
+        assert_eq!(code(&ack), "AE", "{ack}");
+        assert!(ack.contains("FT1[1]-4") && !ack.contains(date), "{ack}");
+        assert!(w.people.is_empty());
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_currency_refusal_names_the_field_without_repeating_the_value() {
+    let w = world().await;
+    let charge = |currency: &str| format!("FT1|1|||||CG|X1|Consultation|||10^{currency}");
+    let invalid = post(&w, &dft(&w, &[&charge("x9y")])).await;
+    assert_eq!(code(&invalid), "AE");
+    assert!(
+        invalid.contains("FT1[1]-11.2") && !invalid.contains("x9y"),
+        "{invalid}"
+    );
+    let accepted = post(&w, &dft(&w, &[&charge("JPY")])).await;
+    assert_eq!(code(&accepted), "AA", "{accepted}");
+    let mismatch = post(&w, &dft(&w, &[&charge("KWD")])).await;
+    assert_eq!(code(&mismatch), "AE");
+    assert!(
+        mismatch.contains("FT1[1]-11.2") && !mismatch.contains("JPY") && !mismatch.contains("KWD"),
+        "{mismatch}"
+    );
 }

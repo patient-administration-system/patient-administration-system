@@ -1,5 +1,5 @@
-//! The PAS against a running person-service (WPAS-26, NAME-2, FND-144). Every other test uses a stand-in, which said
-//! nothing when the real service's answers changed.
+//! The PAS against a running person-service (WPAS-26, NAME-2, FND-144). See also identity_interop_test
+//! for the FHIR routes and worker-service.
 //!
 //! `PERSON_SERVICE_LIVE_URL=http://localhost:5180 cargo test --test main person_service_live -- --ignored`. It makes and
 //! merges two people there, so give it a service made for testing. Without the variable it checks nothing and says so.

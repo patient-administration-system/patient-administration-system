@@ -422,7 +422,20 @@ async fn a_master_file_changes_the_bed_on_the_ward_it_names() {
     };
     let a = send("MUP", format!("^^{code}")).await;
     assert!(a.contains("MSA|AE"), "{a}");
-    let a = send("MUP", format!("{}^{}^{code}", two.ward, two.room)).await;
+    // A contradictory facility must never be ignored, even for an otherwise unique match.
+    for action in ["MUP", "MDL"] {
+        let a = send(
+            action,
+            format!("{}^{}^{code}^{}", two.ward, two.room, one.facility),
+        )
+        .await;
+        assert!(a.contains("MSA|AE"), "{action}: {a}");
+    }
+    let unchanged = bed(&s, two.bed).await;
+    assert_eq!(unchanged.name, "b");
+    assert_eq!(unchanged.status, BedStatus::Available);
+    // The facility alone can disambiguate a repeated bed code.
+    let a = send("MUP", format!("^^{code}^{}&1.2.3&ISO", two.facility)).await;
     assert!(a.contains("MSA|AA"), "{a}");
     assert_eq!(bed(&s, one.bed).await.name, "b");
     assert_eq!(bed(&s, two.bed).await.name, "Window bed");
@@ -430,7 +443,17 @@ async fn a_master_file_changes_the_bed_on_the_ward_it_names() {
     let a = send("MAD", format!("{}^{}^{code}", two.ward, two.room)).await;
     assert!(a.contains("MSA|AE"), "{a}");
     let third = place(&s.db, &Uuid::new_v4().simple().to_string()).await;
-    let a = send("MAD", format!("{}^{}^{code}", third.ward, third.room)).await;
+    let a = send(
+        "MAD",
+        format!("{}^{}^{code}^{}", third.ward, third.room, two.facility),
+    )
+    .await;
+    assert!(a.contains("MSA|AE"), "{a}");
+    let a = send(
+        "MAD",
+        format!("{}^{}^{code}^{}", third.ward, third.room, third.facility),
+    )
+    .await;
     assert!(a.contains("MSA|AA"), "{a}");
     // Taking an occupied bed out by message waits for the patient too.
     let adm = s

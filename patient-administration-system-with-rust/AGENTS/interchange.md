@@ -124,37 +124,34 @@ The import path runs these steps per row:
 
 There is no audit-log entry written for import (rows are created with a fresh `created_at`/`updated_at` but without going through the standard patient handler). If you need an audit trail, ingest one row at a time via `POST /api/patients` instead — slower, but every insert is audited.
 
-## HL7 v2 ADT (v0.3)
+## HL7 v2
 
-For interop with legacy clinical systems, v0.3 added a pipe-delimited HL7 v2 surface. Scope is intentionally narrow:
+The [route table](../src/hl7v2/routing.rs) lists all 27 accepted message and trigger pairs. HTTP, batch and MLLP share those handlers for ADT, DFT, MFN and SIU. Use the standard delimiters (`|^~\&`). A message sent to the wrong handler is refused before any change.
 
-- Standard delimiter set only: `|^~\&`. Custom delimiters return `400 + AR`.
-- Supported segments: `MSH`, `EVN`, `PID`, `PV1`.
-- Supported message types for domain mapping: `ADT^A01`, `ADT^A04`, `ADT^A08`, `ADT^A28`. The handler only consumes the `PID` segment for now (creating a patient); `PV1`-driven admission flow is a future task.
-- Outbound: `encode_adt_a28` builds an ADT^A28 message from a [`Patient`].
+The [API contract](../../spec/09-api-surface.md) covers patient matching and charges. PID-3 and MRG-1 identify a person by number and assigning authority. A conflicting birth date or an ambiguous match gives AE (FR-257).
 
 ### Endpoints
 
 | Method | Path                       | Purpose                                                                 |
 |--------|----------------------------|-------------------------------------------------------------------------|
-| POST   | `/api/hl7/v2/parse`            | Parse and return structured JSON for inspection.                        |
-| POST   | `/api/hl7/v2/batch`            | Accept an `FHS`/`BHS`/`BTS`/`FTS` envelope of up to 1000 ADT messages; dispatch each independently; respond with one batch ACK envelope. (*v0.6*) |
-| POST   | `/api/hl7/v2/patient`          | Create a Patient from the PID; respond with `ACK^...`.                  |
-| POST   | `/api/hl7/v2/update`           | ADT^A08: merge demographics from PID into the existing patient row. (*v0.4*) |
+| POST   | `/api/hl7/v2/parse`            | Return an ACK without applying the message. |
+| POST   | `/api/hl7/v2/batch`            | Dispatch up to 1000 messages independently. Return each ACK in a batch envelope. |
+| POST   | `/api/hl7/v2/patient`          | ADT^A28 matches or creates a patient in `person-service`. |
+| POST   | `/api/hl7/v2/update`           | ADT^A08 updates the supplied demographics in `person-service`. |
 | POST   | `/api/hl7/v2/update-person`    | ADT^A31: the same change as A08. |
-| POST   | `/api/hl7/v2/admit`            | ADT^A01: create Patient from PID, admit to bed identified by PV1-3.3, at PV1-44, else EVN-6, else now (FR-281). |
+| POST   | `/api/hl7/v2/admit`            | ADT^A01 matches or creates a patient and admits them to the bed in PV1-3.3 at PV1-44, else EVN-6, else now (FR-281). |
 | POST   | `/api/hl7/v2/transfer`         | ADT^A02: find open admission by MRN (PID-3.1), transfer to PV1-3.3 bed, at EVN-6, else now. |
 | POST   | `/api/hl7/v2/discharge`        | ADT^A03: find open admission by MRN and discharge, at PV1-45, else EVN-6, else now. |
 | POST   | `/api/hl7/v2/cancel-admit`     | ADT^A11: cancel the currently-open admission — bed → Cleaning, encounter → Cancelled. (*v0.4*) |
 | POST   | `/api/hl7/v2/cancel-discharge` | ADT^A13: reinstate the most-recently-discharged admission to its original bed, or an outpatient's visit with no bed. (*v0.4*) |
-| POST   | `/api/hl7/v2/merge`            | ADT^A40: merge source patient identified by MRG-1.1 MRN into survivor identified by PID. (*v0.18*) |
-| POST   | `/api/hl7/v2/dft`              | DFT^P03: post one or more charges from FT1 segments. Dedup-or-creates patient from PID; auto-creates an open account in the FT1-11.2 currency when none exists. Only `FT1-6 = CG` accepted (PY / AJ AE-ACK). v0.20 makes multi-FT1 messages all-or-nothing in one DB transaction; mixed FT1-11.2 currencies → 400. (*v0.19 + v0.20*) |
-| POST   | `/api/hl7/v2/mfn-staff`        | MFN^M02: master file notification for the practitioner roster. One or more MFE+STF pairs per message; each pair drives `MAD` (create), `MUP` (replace), or `MDL` (soft-delete via `active=false`). Atomic per message. EMR staff id (MFE-4 / STF-1) stored as `Identifier { type: Other, system: "urn:hl7v2:staff:id" }` for stable round-trip. (*v0.24*) |
-| POST   | `/api/hl7/v2/mfn-location`     | MFN^M05: master file notification for the bed roster. One or more MFE+LOC pairs per message; LOC-1 is `PL`-typed (LOC-1.1 = parent room code, LOC-1.3 = bed code), LOC-2 = bed name. `MAD` / `MUP` / `MDL` semantics mirror MFN^M02. `MDL` flips the bed to `OutOfService` via the same operator-bypass used for ADT^A13. Atomic per message. (*v0.26*) |
+| POST   | `/api/hl7/v2/merge`            | ADT^A40 resolves the source in MRG-1 before creating a survivor identified by PID. |
+| POST   | `/api/hl7/v2/dft`              | DFT^P03 checks every FT1 charge before creating a patient. All charges must share one currency. The account and charges commit together (FR-272). |
+| POST   | `/api/hl7/v2/mfn-staff`        | MFN^M02 checks all MFE and STF pairs and matches staff numbers in `urn:hl7v2:staff:id`. It then applies MAD, MUP or MDL in order in `worker-service`. An upstream failure can leave earlier changes in place. The ACK reports how many succeeded. |
+| POST   | `/api/hl7/v2/mfn-location`     | MFN^M05 applies MFE and LOC pairs in one transaction. LOC-1 gives `ward^room^bed^facility` and LOC-2 the bed name. MAD requires a room. MDL waits for an occupied bed to empty before taking it out of service. |
 | POST   | `/api/hl7/v2/schedule-book`        | SIU^S12: book appointment from SCH + PID (start in SCH-11, duration in SCH-9 and SCH-10, else to the end in SCH-11, rounded up once including fractional seconds; 30 minutes when the message says neither). AA carries the assigned filler uuid in MSA-3. (*v0.16*) |
-| POST   | `/api/hl7/v2/schedule-reschedule`  | SIU^S13: change the time of an appointment identified by SCH-2. Runs an overlap-excluding check so the row's own current window doesn't flag itself. 409 + AE on terminal status or sibling conflict. (*v0.17*) |
+| POST   | `/api/hl7/v2/schedule-reschedule`  | SIU^S13: change the time of an appointment identified by SCH-2. Runs an overlap-excluding check so the row's own current window doesn't flag itself. AE on terminal status or sibling conflict. (*v0.17*) |
 | POST   | `/api/hl7/v2/schedule-modify`      | SIU^S14: update `Appointment.reason` from SCH-7 (the text of its code, FR-280). SCH-11 ignored — use S13 for time changes. (*v0.17*) |
-| POST   | `/api/hl7/v2/schedule-cancel`      | SIU^S15: cancel appointment by the sender's id in SCH-1 or filler uuid in SCH-2. 404 + AE if unknown, 409 + AE if already terminal. (*v0.16*) |
+| POST   | `/api/hl7/v2/schedule-cancel`      | SIU^S15: cancel appointment by the sender's id in SCH-1 or filler uuid in SCH-2. AE if unknown, AE if already terminal. (*v0.16*) |
 | POST   | `/api/hl7/v2/schedule-delete`      | SIU^S17: cancel an appointment its owner deleted; found as S15. |
 | POST   | `/api/hl7/v2/schedule-no-show`     | SIU^S26: record an appointment as missed; found as S15. |
 
@@ -171,11 +168,7 @@ For interop with legacy clinical systems, v0.3 added a pipe-delimited HL7 v2 sur
 
 ### ACK codes
 
-The `/api/hl7/v2/patient` endpoint always responds with a v2 ACK envelope. The MSA-1 code is one of:
-
-- `AA` — Application Accept. Patient was created. HTTP 200.
-- `AE` — Application Error. The message parsed but the application rejected it (PID missing, family name empty, unsupported message type, etc.). HTTP 400.
-- `AR` — Application Reject. The message failed to parse at all (bad delimiters, missing MSH). HTTP 400 or 500.
+Read MSA-1 even on HTTP 200. AA means accepted, AE means an application refusal and AR means a parse rejection. MSA-3 gives the reason. An HTTP error before the handler runs can instead return a problem response.
 
 ### PV1 segment → Admission (ADT^A01)
 
@@ -185,7 +178,7 @@ The `/api/hl7/v2/admit` endpoint reads:
 - `PV1-3` (assigned patient location), parsed as `point_of_care^room^bed^facility^…`.
 - `PV1-3.3` (bed sub-component): the **bed code** the PAS uses to look up the destination bed via [`BedRepository::find_by_code`]. The bed must already exist (the PAS does not auto-create wards or beds from inbound ADT) and must be `Available`.
 
-On success: a new Patient is created (no MPI dedup in v0.3 — duplicate sends produce duplicate patients), an inpatient `Encounter` is opened, the bed flips to `Occupied`, an active `BedAssignment` is inserted, audit + outbox rows are written, and an `EncounterAdmitted` event is published. The full `AdtService::admit` transactional flow runs as if you'd called `POST /api/admissions` directly.
+The PAS matches or creates the person via `person-service`. Admission opens an inpatient encounter, occupies the bed and records its assignment, audit and `EncounterAdmitted` outbox event.
 
 ### MLLP framing (optional TCP listener)
 
@@ -203,56 +196,22 @@ The PAS exposes this transport as an opt-in TCP listener:
 - Set `HL7V2_MLLP_BIND=0.0.0.0:2575` (or any `host:port`) in the environment.
 - The binary spawns a [`tokio::net::TcpListener`] alongside the HTTP server.
 - Each accepted connection reads one or more MLLP frames; per frame the listener inspects MSH-9 to pick the matching `/api/hl7/v2/...` route and dispatches via `axum::Router::oneshot`. The HTTP response body is the ACK envelope, which the listener writes back framed.
-- The same auth (`API_TOKEN` bearer) does **not** apply on the MLLP path. Use network-level controls (private VLAN, firewall, mTLS via a sidecar) to gate MLLP traffic.
+- The listener does not use HTTP bearer authentication. See the [deployment settings](../../operations/deployment.md) for `PAS_HL7_TLS_CERT_FILE`, `PAS_HL7_TLS_KEY_FILE` and `PAS_HL7_TLS_CLIENT_CA_FILE`.
 
 The framing primitives (`read_frame` / `write_frame`) live in [`src/hl7v2/mllp.rs`](../src/hl7v2/mllp.rs); the listener in [`src/hl7v2/listener.rs`](../src/hl7v2/listener.rs).
 
-### Outbound HL7 v2 (push to a downstream EMR)
+### Outbound HL7 v2
 
-Set `HL7V2_OUTBOUND_PEER=host:port` to make the PAS *emit* ADT messages to a downstream MLLP receiver whenever an admission/transfer/discharge happens. Under the hood:
-
-1. ADT services (`admit`, `transfer`, `discharge`) write an `EncounterAdmitted` / `EncounterTransferred` / `EncounterDischarged` row to the `outbox_events` table inside the same DB transaction as the state change.
-2. The outbox dispatcher polls every 2s and calls `EventPublisher::publish` on each unpublished row.
-3. When `HL7V2_OUTBOUND_PEER` is set, the configured publisher is [`Hl7v2MllpPublisher`](../src/streaming/hl7v2_publisher.rs), which:
-   - Decodes the JSON payload to recover `patient_id` (and `bed_id` / `new_bed_id` when applicable).
-   - Hydrates the full Patient + Bed from the database.
-   - Builds an `ADT^A01` / `A02` / `A03` via `encode_adt_a01` and friends.
-   - Opens a fresh TCP connection to the peer, writes the MLLP frame, reads the ACK.
-   - Returns `Ok(())` only on `MSA|AA`. Any other ACK (or a network/timeout error) is reported as `Err`, which leaves the outbox row unpublished — the dispatcher retries on the next tick.
-
-Event types other than the three ADT ones (e.g. `PatientCreated`, `AppointmentBooked`) are silently dropped (publish returns `Ok(())`) so the outbox doesn't fill up with un-forwardable events. The MLLP path is fire-and-forget per event; for higher throughput, pool connections.
-
-```bash
-HL7V2_OUTBOUND_PEER=emr.example.com:2575 cargo run --bin patient-administration-system
-```
+The [MLLP publisher](../src/streaming/hl7v2_publisher.rs) builds messages from the encounter or appointment, local bed data where needed and demographics from `person-service`. See the [outbound mapping](#outbound-mapping) and [runbook](../../operations/runbook.md#hl7-v2-posting-and-delivery).
 
 ### Limitations
 
-- No batch envelope (`FHS` / `BHS`); one message per POST.
-- Escape sequences `\F\`/`\S\`/`\T\`/`\R\`/`\E\` are honored at the domain↔wire boundary by `pid_from_patient` (escape on encode) and `patient_from_pid` (unescape on decode). A patient name like `O^Brien-Jones` round-trips losslessly. Unknown sequences (`\H\`, `\X41\`, vendor extensions) pass through verbatim rather than being silently dropped.
 - A word (`UNKNOWN`, `N/A`), zeros only or a sign in PID-3.1, MRG-1.1 or SCH-1.1 is no number (`identifiers::names_nothing`, FR-257, FR-259).
-- ADT^A02 / ADT^A03 lookup uses PID-3.1 (the MRN value) — PV1-19 (visit number) is **not** consulted. If two patients share an MRN value (they shouldn't, but the schema doesn't enforce it across systems), the first match wins.
-- A02 / A03 require the patient to have exactly one currently-open inpatient admission. If they have none, the ACK is AE with `no currently-open admission`. If they somehow have multiple (an invariant violation), the most-recently-assigned one is chosen.
 - MLLP TCP listener is opt-in via `HL7V2_MLLP_BIND` (typically `:2575`). When off, the HTTP endpoints are the only path. The MLLP listener routes incoming frames to the same handlers as the HTTP endpoints — there is no separate dispatch path.
-- ADT^A01 / ^A28 ingest deduplicates by **exact MRN match** before insert. If PID-3.1 names an MRN that already exists in the `patients` table (non-deleted), the existing row is reused — no duplicate insert, no audit log entry. The AA ACK includes `matched existing patient <uuid>` in MSA-3 so the sender can confirm. Probabilistic dedup (name + DOB + SSN) still lives in the sister MPI crate; pair the two when you need it.
 
-### v0.4 lifecycle messages
+### Lifecycle messages
 
-The three v0.4 message types extend the inbound surface so an upstream
-EMR can express the full ADT correction lifecycle, not just the
-forward path:
-
-- **ADT^A08 (update patient)** → `/api/hl7/v2/update`. Looks up the
-  patient by PID-3.1 and **merges** the inbound demographics over the
-  existing row. PID-sourced fields (`identifiers`, `name`, `telecom`,
-  `gender`, `birth_date`, `addresses`) are overwritten; everything PID
-  does not carry (`mpi_id`, `additional_names`, `deceased*`,
-  `emergency_contacts`, `marital_status`, `created_at`, `active`, `id`)
-  is preserved. Single DB transaction writes the row + an audit log
-  entry (`action = "update_via_hl7v2_a08"`) + an outbox event
-  (`event_type = "PatientUpdated"`, payload includes `source:
-  "hl7v2_a08"`). AA ACK reports
-  `updated patient <uuid>` in MSA-3. Unknown MRN → AE.
+- **ADT^A08 and ADT^A31** update the existing record in `person-service`. Omitted, empty and explicitly null fields leave the corresponding values in place (FR-260).
 
 - **ADT^A11 (cancel admit)** → `/api/hl7/v2/cancel-admit`. Reverses a
   wrong admit: locates the patient's currently-open admission by
@@ -297,23 +256,20 @@ FTS|<batch_count>                              ← optional file trailer
 Rules:
 
 - Up to **1000 messages per transmission** (`MAX_BATCH_MESSAGES`).
-  Anything larger → `400 + AR` envelope with a diagnostic.
+  Anything larger → `200 + AR` envelope with a diagnostic.
 - **Per-message independence**: each contained `MSH` is dispatched to
   the same handler the HTTP single-message route would use. A bad
   message returns its own `MSA|AE|<msg-id>` inside the envelope; the
   surrounding messages still process. Matches FHIR `batch` Bundle
   semantics.
 - **One batch per request**: more than one `BHS` (multi-batch files)
-  → `400 + AR`. Real-world senders almost always emit one batch per
+  → `200 + AR`. Real-world senders almost always emit one batch per
   transmission anyway.
 - **`BTS` count is informational**: the parser does not enforce that
   it matches the actual message count. Some senders get it wrong;
   rejecting them helps nobody.
-- **HTTP status**: always `200 OK` when the envelope itself parses,
-  even if every individual message failed. The per-message AA/AE/AR
-  inside the response envelope is the sender's signal. `400` is
-  reserved for envelope-level problems (malformed, oversize, multi-
-  batch).
+- **HTTP status** is 200 for an ACK. A malformed envelope, a second batch or more than 1000 messages gives a single AR. For a parsed batch, check each ACK in the response envelope.
+
 - **MLLP path**: the listener routes any payload starting with `FHS`
   or `BHS` to `/api/hl7/v2/batch`, so the batch surface is reachable
   over MLLP without a second listener.
@@ -329,60 +285,34 @@ Rules:
   BTS|<n>
   ```
 
-Outbound publisher behavior is **unchanged**: the PAS still emits one
-ADT per state change. Bulk batches are an inbound convenience, not an
-outbound flush. (A batched outbound flush would be a separate feature.)
+The publisher sends individual messages. Batch processing is inbound only.
 
 Sample payload: [`examples/hl7-batch-adt.txt`](../examples/hl7-batch-adt.txt).
 
-### Outbound mapping (v0.3 + v0.4)
+### Outbound mapping
 
-When `HL7V2_OUTBOUND_PEER` is set, the publisher relays:
+`HL7V2_OUTBOUND_PEER` enables the following events. Selection depends on the event type alone. Prevent a downstream receiver from routing messages back to the same PAS. Charges, merges, staff and bed changes have no outbound MLLP message.
 
-| Domain event                      | Outbound message |
-|-----------------------------------|------------------|
-| `EncounterAdmitted`               | `ADT^A01`        |
-| `EncounterTransferred`            | `ADT^A02`        |
-| `EncounterDischarged`             | `ADT^A03`        |
-| `EncounterRegistered` (no `source` tag, OR source ≠ `hl7v2_a04`) | `ADT^A04` (PV1-2 = `O`/`E` from class) |
-| `EncounterPreAdmitted` (no `source` tag, OR source ≠ `hl7v2_a05`) | `ADT^A05` (PV1-3 = reserved bed code) |
-| `EncounterPromotedToInpatient` (no `source` tag, OR source ≠ `hl7v2_a06`) | `ADT^A06` (PV1-3 = bed code) |
-| `EncounterPreAdmitCancelled` (no `source` tag, OR source ≠ `hl7v2_a38`) | `ADT^A38` (PV1-3 = released bed code) |
-| `PatientUpdated` (`source = hl7v2_a08`)   | `ADT^A08`        |
-| `EncounterCancelled` (no `reason` tag, OR reason ≠ `hl7v2_a11`) | `ADT^A11` (v0.38; previously emitted only on the HL7 path, now source-gated against echo like the rest) |
-| `EncounterTransferCancelled` (no `source` tag, OR source ≠ `hl7v2_a12`) | `ADT^A12` (PV1-3 = origin bed code) |
-| `EncounterLeaveStarted` (no `source` tag, OR source ≠ `hl7v2_a21`) | `ADT^A21` (PID-only; no PV1) |
-| `EncounterLeaveEnded` (no `source` tag, OR source ≠ `hl7v2_a22`) | `ADT^A22` (PID-only; no PV1) |
-| `PatientDeleted` (no `source` tag, OR source ≠ `hl7v2_a23`) | `ADT^A23` (PID-only; no PV1) |
-| `EncounterDischargeCancelled`     | `ADT^A13`        |
-| `PatientMerged` (no `source` tag, OR source ≠ `hl7v2_a40`)            | `ADT^A40`        |
-| `ChargePosted` (no `source` tag, OR source ≠ `hl7v2_p03`)             | `DFT^P03`        |
-| `PractitionerCreated` (no `source` tag, OR source ≠ `hl7v2_mfn_m02`)  | `MFN^M02` MAD    |
-| `PractitionerUpdated` (no `source` tag, OR source ≠ `hl7v2_mfn_m02`)  | `MFN^M02` MUP    |
-| `PractitionerDeactivated` (no `source` tag, OR source ≠ `hl7v2_mfn_m02`) | `MFN^M02` MDL |
-| `BedCreated` (no `source` tag, OR source ≠ `hl7v2_mfn_m05`)          | `MFN^M05` MAD    |
-| `BedUpdated` (no `source` tag, OR source ≠ `hl7v2_mfn_m05`)          | `MFN^M05` MUP    |
-| `BedRetired` (no `source` tag, OR source ≠ `hl7v2_mfn_m05`)          | `MFN^M05` MDL    |
-| `AppointmentBooked` (no `source` tag, OR source ≠ `hl7v2_s12`)        | `SIU^S12`        |
-| `AppointmentRescheduled` (no `source` tag, OR source ≠ `hl7v2_s13`)   | `SIU^S13`        |
-| `AppointmentModified` (no `source` tag, OR source ≠ `hl7v2_s14`)      | `SIU^S14`        |
-| `AppointmentCancelled` (no `source` tag, OR source ≠ `hl7v2_s15`)     | `SIU^S15`        |
+| Outbox event | MSH-9 |
+|---|---|
+| `EncounterRegistered` | `ADT^A04` |
+| `EncounterAdmitted` | `ADT^A01` |
+| `EncounterPreAdmitted` | `ADT^A05` |
+| `EncounterPreAdmitCancelled` | `ADT^A38` |
+| `EncounterPromotedToInpatient` | `ADT^A06` |
+| `EncounterDemotedToOutpatient` | `ADT^A07` |
+| `EncounterCancelled` | `ADT^A11` |
+| `EncounterTransferred` | `ADT^A02` |
+| `EncounterTransferCancelled` | `ADT^A12` |
+| `EncounterDischarged` | `ADT^A03` |
+| `EncounterDischargeCancelled` | `ADT^A13` |
+| `AppointmentBooked` | `SIU^S12` |
+| `AppointmentRescheduled` | `SIU^S13` |
+| `AppointmentModified` | `SIU^S14` |
+| `AppointmentCancelled` | `SIU^S15` |
+| `AppointmentNoShow` | `SIU^S26` |
 
-`PatientUpdated` and `EncounterCancelled` are **source-gated**:
-REST-driven patient edits and REST-driven encounter cancellations do
-**not** echo to the EMR, because the inbound source is typically the
-same EMR and we want to avoid boomeranging the change. To explicitly
-emit an ADT^A08 from a REST flow, write the source tag onto the
-outbox payload yourself (or add a new event variant for "human
-correction at PAS").
-
-**SIU (v0.16 + v0.17) gates the other way around.** `AppointmentBooked`
-/ `Rescheduled` / `Modified` / `Cancelled` only **skip** when their
-payload's `source` is `hl7v2_s12` / `s13` / `s14` / `s15` respectively
-— i.e. PAS does relay REST- and FHIR-driven appointments to the EMR
-by default, and only refuses to echo back appointments it just
-received from that same EMR. The filler appointment id (PAS UUID)
-travels in SCH-2 in both directions so the EMR can dedupe on it. SCH-9 and SCH-10 give whole minutes (`min`) for an exact number of minutes and seconds (`s`) including any fraction otherwise (FND-138).
+An AA finishes delivery. AR rejects it permanently. AE, an unexpected code or an unreadable reply allows a retry (NFR-32). The [publisher tests](../tests/hub_hl7_publisher_test.rs) cover the mapping and outcomes.
 
 ## Limitations & gotchas
 

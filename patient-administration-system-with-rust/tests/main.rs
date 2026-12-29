@@ -94,6 +94,7 @@ mod hub_hl7_changes_test;
 mod hub_hl7_dft_test;
 mod hub_hl7_publisher_test;
 mod hub_hl7_schedule_master_test;
+mod identity_interop_test;
 mod ladder_settings_test;
 mod letters_http_test;
 mod licence_files;

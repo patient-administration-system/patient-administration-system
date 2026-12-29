@@ -1,6 +1,6 @@
 //! A ratchet on national and regional names in the server source (QUAL-40, NFR-26).
 //!
-//! `governance/national-assumptions-baseline.csv` records, per file under `src/`, how many times a token that
+//! `governance/national-assumptions-baseline.csv` records, per Rust source and SQL migration, how many times a token that
 //! names one country's or region's scheme appears (`NHS`, `Wales`, `WIMD`, `SNOMED`, `HIPAA`, `Europe/London` and
 //! the like). A file that gains one, or a new file that has one, fails here: a national form belongs in a
 //! profile or adapter, and the baseline is changed on purpose, with the register
@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-const TOKENS: [&str; 14] = [
+const TOKENS: [&str; 21] = [
     "NHS",
     "Wales",
     "Welsh",
@@ -25,6 +25,13 @@ const TOKENS: [&str; 14] = [
     "US Core",
     "UK Core",
     "Europe/London",
+    "british_sign_language",
+    "British Sign Language",
+    "BSL",
+    "Bsl",
+    "bsl",
+    "nhs_login",
+    "'wales'",
 ];
 
 fn count(dir: &Path, root: &Path, out: &mut BTreeMap<String, usize>) {
@@ -32,7 +39,7 @@ fn count(dir: &Path, root: &Path, out: &mut BTreeMap<String, usize>) {
         let path = entry.unwrap().path();
         if path.is_dir() {
             count(&path, root, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
+        } else if path.extension().is_some_and(|e| e == "rs" || e == "sql") {
             let text = std::fs::read_to_string(&path).unwrap();
             let n: usize = TOKENS
                 .iter()
@@ -52,6 +59,7 @@ fn no_file_gains_a_national_name() {
     count(&root.join("src"), root, &mut now);
     count(&root.join("domain/src"), root, &mut now);
     count(&root.join("hl7v2/src"), root, &mut now);
+    count(&root.join("migrations/sql"), root, &mut now);
     let baseline: BTreeMap<String, usize> =
         std::fs::read_to_string(root.join("../governance/national-assumptions-baseline.csv"))
             .unwrap()
@@ -78,4 +86,11 @@ fn no_file_gains_a_national_name() {
          governance/national-assumptions-baseline.csv and update governance/national-assumptions.md:\n{}",
         grew.join("\n")
     );
+    for (file, n) in baseline {
+        assert_eq!(
+            now.get(&file),
+            Some(&n),
+            "lower or remove the stale count for {file} in governance/national-assumptions-baseline.csv"
+        );
+    }
 }

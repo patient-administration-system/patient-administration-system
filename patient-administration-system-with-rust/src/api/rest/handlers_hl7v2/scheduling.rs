@@ -13,6 +13,8 @@ const NO_START: &str =
 /// Added to the acknowledgement of a visit that was kept though the patient has another at the same time (WPAS-27).
 /// MSA-3 is cut at 80 characters, so it follows our id and nothing longer.
 const OVERLAPS: &str = " overlap=kept";
+const OVERLAP_REFUSAL: &str = "SCH-11 appointment overlap";
+const TERMINAL_REFUSAL: &str = "appointment in SCH is terminal";
 
 /// The sender's own id for the appointment (SCH-1), with its issuer: the OID or the name in the field, or the
 /// sending application and facility when it names neither (FR-259). A word such as `N/A` in place of an id is none.
@@ -124,9 +126,7 @@ pub async fn schedule_book(
                 // It is kept, and the work queue asks a person to settle the two (WPAS-27). With no id nothing
                 // later could move or cancel it, so it is refused.
                 if !overlapping.is_empty() && placer.is_none() {
-                    return Err(crate::Error::conflict(format!(
-                        "appointment overlap for person {person_id} at {start}"
-                    )));
+                    return Err(crate::Error::conflict(OVERLAP_REFUSAL));
                 }
                 let mut appt = Appointment::new(person_id, start, end);
                 appt.status = AppointmentStatus::Booked;
@@ -247,10 +247,7 @@ pub async fn schedule_reschedule(
             existing.status,
             AppointmentStatus::Cancelled | AppointmentStatus::NoShow | AppointmentStatus::Fulfilled
         ) {
-            return Err(S13Fail::Reject(format!(
-                "appointment {filler} is terminal ({:?})",
-                existing.status
-            )));
+            return Err(S13Fail::Reject(TERMINAL_REFUSAL.to_owned()));
         }
         // With no length in the message, it keeps the one it has.
         let length = sch.duration_minutes.map_or_else(
@@ -273,11 +270,8 @@ pub async fn schedule_reschedule(
         .await
         .map_err(S13Fail::Err)?;
         // A visit its own system moved is kept where that system says it is, as a new one is (WPAS-27).
-        if let (Some(first), false) = (conflicts.first(), outside) {
-            return Err(S13Fail::Reject(format!(
-                "overlap with appointment {}",
-                first.id
-            )));
+        if !outside && !conflicts.is_empty() {
+            return Err(S13Fail::Reject(OVERLAP_REFUSAL.to_owned()));
         }
         let mut told = existing.clone();
         resources.onto(&mut told);
@@ -384,10 +378,7 @@ pub async fn schedule_modify(
             existing.status,
             AppointmentStatus::Cancelled | AppointmentStatus::NoShow | AppointmentStatus::Fulfilled
         ) {
-            return Ok(Some(format!(
-                "appointment {filler} is terminal ({:?})",
-                existing.status
-            )));
+            return Ok(Some(TERMINAL_REFUSAL.to_owned()));
         }
         let mut updated = existing.clone();
         // An empty SCH-7 says nothing about the reason; it does not remove it.

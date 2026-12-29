@@ -15,13 +15,14 @@ import tarfile
 import tempfile
 
 
-def archive(path, label):
+def archive(path, label, arch="amd64"):
     def put(tar, name, data):
         info = tarfile.TarInfo(name)
         info.size = len(data)
         tar.addfile(info, io.BytesIO(data))
 
-    config = hashlib.sha256(label.encode()).hexdigest()
+    data = json.dumps({"os": "linux", "architecture": arch, "label": label}).encode()
+    config = hashlib.sha256(data).hexdigest()
     manifest = json.dumps({"config": {"digest": "sha256:" + config}}).encode()
     digest = hashlib.sha256(manifest).hexdigest()
     layer = io.BytesIO()
@@ -30,6 +31,7 @@ def archive(path, label):
     with tarfile.open(path, "w") as tar:
         put(tar, "index.json", json.dumps({"manifests": [{"digest": "sha256:" + digest}]}).encode())
         put(tar, "blobs/sha256/" + digest, manifest)
+        put(tar, "blobs/sha256/" + config, data)
         put(tar, "blobs/sha256/layer", layer.getvalue())
     return config
 
@@ -56,15 +58,13 @@ def run(root):
     stub("uname", 'echo Linux')
     stub("container-test.sh", 'echo "$*" >> tests')
     stub("scan-container.sh", 'test -f "$1"; echo "$1" >> scans')
-    stub("gh", """
+    stub("gh", r"""
 case "$2" in
 view) echo v1.2.3 ;;
 download)
-  # The release's assets are named per platform; the drill's bundles are not.
   wanted="${5%.\*}"
-  kind="${5#pas-}"; kind="${kind%%-*}"
   mkdir -p "$7"
-  for f in target/independence/"$kind"/pas-"$kind"-1.2.3.*; do
+  for f in assets/"${SUBSTITUTE:-$wanted}".*; do
     cp "$f" "$7/$wanted.${f#*1.2.3.}"
   done
   ;;
@@ -74,7 +74,7 @@ esac""")
 case "$1" in
 pull) echo "${BLOCK:-registry is blocked}" >&2; exit 1 ;;
 build|load|tag) exit 0 ;;
-save) case "$6" in *pas-server*) cp server "$5";; *pas-ui*) cp ui "$5";; *pas-drill-postgres*) cp postgres "$5";; *) exit 1 ;; esac ;;
+save) case "$6" in fixture) cp fixture "$5";; *pas-server*) cp server "$5";; *pas-ui*) cp ui "$5";; *pas-drill-postgres*) cp postgres "$5";; *) exit 1 ;; esac ;;
 images) echo "${EXISTING:-}" ;;
 image) test "$2" = exists ;;
 *) exit 1 ;;
@@ -100,8 +100,28 @@ esac""")
     tests = (root / "tests").read_text()
     for kind in ("server", "ui"):
         assert f"{ids[kind]} --no-pull {kind}" in tests
-    check("scan", ALLOWED_SIGNERS="pas-release-independence@example.invalid " + env["DRILL_SIGNER"],
-          SIGNER_PRINCIPAL="pas-release-independence@example.invalid")
+    # NFR-52: use the real packager for each architecture. A renamed, correctly
+    # signed bundle from another platform must fail before the scanner runs.
+    principal = "release@example.invalid"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", "key"], cwd=root, check=True)
+    env.update(ALLOWED_SIGNERS=principal + " " + (root / "key.pub").read_text(), SIGNER_PRINCIPAL=principal)
+
+    def package(name, arch):
+        archive(root / "fixture", name, arch)
+        subprocess.run(["python3", "scripts/container-release.py", "package", "--image", "fixture",
+                        "--out-dir", "assets", "--name", name, "--version", "1.2.3",
+                        "--key", "key", "--principal", principal], cwd=root, env=env, check=True)
+
+    for kind in ("server", "ui"):
+        for arch in ("amd64", "arm64"):
+            package(f"pas-{kind}-{arch}", arch)
+    check("scan", False, SUBSTITUTE="pas-server-arm64-1.2.3")
+    assert not (root / "scans").exists()
+    package("pas-server-amd64", "arm64")
+    check("scan", False)
+    assert not (root / "scans").exists()
+    package("pas-server-amd64", "amd64")
+    check("scan")
     assert len((root / "scans").read_text().splitlines()) == 4
     print("container transfer and rescan checks passed")
 

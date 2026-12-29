@@ -378,3 +378,36 @@ async fn two_queries_at_the_last_unit_of_the_budget_are_not_both_answered() {
         .unwrap();
     assert_eq!(charged, budget, "one charge for the last unit");
 }
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL)"]
+async fn the_lookup_counts_duplicate_and_conflicting_postcodes_without_guessing() {
+    let s = common::build_state(&common::database_url().unwrap()).await;
+    let tag = Uuid::new_v4().as_u128() % 90 + 10;
+    let prior = format!("XY{tag}1AB");
+    let load = async |csv: &str, dataset: &str| {
+        s.analytics
+            .load_deprivation_lookup(csv, dataset, "Analyst", &sys())
+            .await
+            .unwrap()
+    };
+    assert_eq!(load(&format!("{prior},4"), "prior").await, (1, 0));
+    let input = format!(
+        "\n Postcode , QUINTILE \n{prior},1\nxy{tag} 1ab,2\n{prior},1\nXY{tag}2AB,5\nxy{tag} 2ab,5\n"
+    );
+    assert_eq!(load(&input, "replacement").await, (1, 4));
+    let row =
+        s.db.one(Stmt::new(
+            "SELECT quintile, dataset FROM deprivation_lookup WHERE postcode = $1",
+            [prior.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.col::<i16>("quintile").unwrap(), 4);
+    assert_eq!(row.col::<String>("dataset").unwrap(), "prior");
+    assert_eq!(
+        load("not a postcode,3\npostcode,quintile\n", "invalid").await,
+        (0, 2)
+    );
+}

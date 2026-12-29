@@ -9,6 +9,9 @@ the member crates at a point in time. For per-crate detail, see:
 
 ## Unreleased - arm64 release images (REL-14)
 
+- The browser job checks Valkey readiness and restores its demo Keycloak database to prove sign-in survives recovery (DEP-18, OPS-8). Valkey now has writable storage for its append-only log on the read-only stack.
+- CI reuses verified PostgreSQL and Debian image data from the Actions cache (OPS-11). A cold cache still requires Public ECR.
+- Release verification and weekly rescans reject renamed archives and mismatched platforms, including a valid signed bundle supplied for a different target (REL-14).
 - The release workflow builds, starts, scans and publishes both images for `linux/arm64` as well as `linux/amd64`, each on a runner of its own architecture. One job signs both and publishes a tag that serves both.
 - The signed archives are now named per architecture (`pas-server-amd64-X.Y.Z.oci.tar`, `pas-server-arm64-X.Y.Z.oci.tar`, and the same for the UI). The weekly rescan reads those names, so it needs a release made by this workflow.
 - The offline transfer drill saves its test PostgreSQL image under a local name. `podman load` refused the archive saved by digest, which had left `main` red since 27 December.

@@ -5,6 +5,7 @@ The equity splits in the analytics feed (CAP-11), the experiments (CAS-7) and th
 ## What is built
 
 - `PUT /api/analytics/deprivation-lookup?dataset=...&loaded_by=...` loads a CSV of `postcode,quintile` supplied by the board (a header line is fine; bad lines are counted and skipped, never guessed at). The PAS ships **no data**. Each row keeps the dataset name and who loaded it. Loading is audited.
+- The import ignores blank lines and an optional first `postcode,quintile` header. It compares postcodes in upper case without spaces across the whole file. The response counts distinct mappings loaded and all remaining data lines as rejected. If valid rows disagree about a postcode, it keeps any earlier mapping and rejects all the conflicting rows. Check the counts before refreshing demographics (FR-145).
 - `POST /api/analytics/demographics/refresh?limit=` (run it daily) takes patients who have appointments and no bands, reads the person record from person-service, derives the **age band from the date of birth** and the **quintile from the postcode**, and stores only the two bands with the source. The date of birth and postcode are used and not kept. A patient with no usable date or no matching postcode gets only the part that is known; the rest stays `unknown`, not guessed. Bands older than 90 days are refreshed.
 - Convention in the PAS: **quintile 1 is the most deprived, 5 the least** (as WIMD ranks start at 1 = most deprived). The file the board loads must follow it.
 

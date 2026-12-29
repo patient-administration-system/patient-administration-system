@@ -4,6 +4,42 @@ use super::*;
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Param, Stmt, Transact};
 use patient_administration_system_domain::arith::in_range;
+use std::collections::BTreeMap;
+
+/// Read the whole file before batching inserts. Two spellings of one
+/// postcode must have the same outcome even across a batch boundary.
+fn lookup_rows(csv: &str) -> Result<(Vec<(String, i16)>, u64)> {
+    let mut codes = BTreeMap::<String, Option<i16>>::new();
+    let mut total = 0u64;
+    for (i, line) in csv.lines().filter(|l| !l.trim().is_empty()).enumerate() {
+        let pair = line.split_once(',').map(|(p, q)| (p.trim(), q.trim()));
+        if i == 0
+            && pair.is_some_and(|(p, q)| {
+                p.eq_ignore_ascii_case("postcode") && q.eq_ignore_ascii_case("quintile")
+            })
+        {
+            continue;
+        }
+        total = crate::arith::add("lookup lines", total, 1)?;
+        let Some((pc, q)) = pair else { continue };
+        let Ok(q @ 1..=5) = q.parse::<i16>() else {
+            continue;
+        };
+        let pc = normalise_postcode(pc);
+        if is_postcode(&pc) {
+            // Once two valid rows disagree, no later repeat resolves them.
+            let held = codes.entry(pc).or_insert(Some(q));
+            if *held != Some(q) {
+                *held = None;
+            }
+        }
+    }
+    let rows = codes
+        .into_iter()
+        .filter_map(|(pc, q)| q.map(|q| (pc, q)))
+        .collect();
+    Ok((rows, total))
+}
 
 impl AnalyticsService {
     /// Record an upstream person's coarse bands. Nothing else about them is taken.
@@ -70,28 +106,13 @@ impl AnalyticsService {
     ) -> Result<(u64, u64)> {
         let (dataset, by) = (dataset.trim(), loaded_by.trim());
         if dataset.is_empty() || by.is_empty() {
-            return Err(Error::validation(
-                "name the dataset (for example WIMD 2019 with the postcode file used) and who loaded it",
-            ));
+            return Err(Error::validation("name the dataset and who loaded it"));
         }
-        let (mut loaded, mut rejected) = (0u64, 0u64);
-        let rows: Vec<(String, i16)> = csv
-            .lines()
-            .filter_map(|l| {
-                let mut it = l.split(',');
-                let (pc, q) = (it.next()?, it.next()?);
-                if it.next().is_some() {
-                    return None;
-                }
-                let pc = normalise_postcode(pc);
-                let q: i16 = q.trim().parse().ok()?;
-                ((1..=5).contains(&q) && is_postcode(&pc)).then_some((pc, q))
-            })
-            .collect();
-        let total = crate::arith::narrow::<u64, _>(
-            "rows in the file",
-            csv.lines().filter(|l| !l.trim().is_empty()).count(),
-        )?;
+        let (rows, total) = lookup_rows(csv)?;
+        let loaded = crate::arith::narrow::<u64, _>("rows loaded", rows.len())?;
+        let rejected = total
+            .checked_sub(loaded)
+            .ok_or_else(|| Error::internal("more postcodes than lookup lines"))?;
         let txn = self.db.begin_txn().await?;
         for chunk in rows.chunks(1000) {
             let mut sql = String::from(
@@ -112,25 +133,7 @@ impl AnalyticsService {
             }
             sql.push_str(" ON CONFLICT (postcode) DO UPDATE SET quintile = EXCLUDED.quintile, dataset = EXCLUDED.dataset, loaded_by = EXCLUDED.loaded_by, loaded_at = now()");
             txn.run(Stmt::new(sql, values)).await?;
-            loaded = crate::arith::add(
-                "rows loaded",
-                loaded,
-                crate::arith::narrow::<u64, _>("rows loaded", chunk.len())?,
-            )?;
         }
-        // A header line is not a rejection; anything else that did not parse is.
-        let header = csv
-            .lines()
-            .next()
-            .is_some_and(|l| l.to_lowercase().contains("postcode"));
-        // More lines parsed than were read leaves none rejected.
-        rejected = crate::arith::add(
-            "rows rejected",
-            rejected,
-            total
-                .checked_sub(loaded.checked_add(u64::from(header)).unwrap_or(u64::MAX))
-                .unwrap_or(0),
-        )?;
         AuditLogRepository::log(
             &txn,
             "deprivation_lookup",
@@ -242,6 +245,20 @@ impl AnalyticsService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conflicting_postcodes_are_refused_across_insert_batches() {
+        use std::fmt::Write;
+        let mut csv = String::from("postcode,quintile\nxy1 1aa,1\n");
+        for i in 0..1000 {
+            writeln!(csv, "AB{i:03}CD,2").unwrap();
+        }
+        csv.push_str("XY11AA,5\n");
+        let (rows, total) = lookup_rows(&csv).unwrap();
+        assert_eq!(total, 1002);
+        assert_eq!(rows.len(), 1000);
+        assert!(rows.iter().all(|(pc, q)| pc != "XY11AA" && *q == 2));
+    }
 
     #[tokio::test]
     async fn set_demographics_validates_source_and_quintile_and_propagates_db_errors() {

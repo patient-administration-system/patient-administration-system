@@ -35,7 +35,10 @@ fail() { echo "keycloak restore drill could not run: $*" >&2; exit 2; }
 differ() { echo "keycloak restore drill FAILED: $*" >&2; exit 1; }
 
 [[ -n "$admin_user" ]] || fail "KC_ADMIN_USER is not set (the administrator held in the backup)"
-dir="$(mktemp -d -t pas-kc-drill.XXXXXX)"
+if [[ -n "${PAS_OCI_CACHE:-}" && -z "${PG_IMAGE:-}" ]]; then
+  pg_image="$(python3 "$(dirname "$0")/cache-images.py" "$PAS_OCI_CACHE" postgres-19)" || fail "cannot load PostgreSQL"
+fi
+dir="$(mktemp -d -t pas-kc-drill.XXXXXX)" || fail "cannot create a temporary directory"
 if [[ -n "${KC_ADMIN_PASSWORD_FILE:-}" ]]; then
   cp "$KC_ADMIN_PASSWORD_FILE" "$dir/password" || fail "cannot read KC_ADMIN_PASSWORD_FILE"
 elif [[ -n "${KC_ADMIN_PASSWORD:-}" ]]; then
@@ -45,7 +48,7 @@ else
 fi
 tag="pas-kc-drill-$$"
 cleanup() {
-  "$engine" rm -f "$tag-kc" "$tag-pg" > /dev/null 2>&1
+  "$engine" rm -f -v "$tag-kc" "$tag-pg" > /dev/null 2>&1
   "$engine" network rm "$tag" > /dev/null 2>&1
   rm -rf "$dir"
 }
@@ -70,21 +73,27 @@ source_users="$(src_psql -c "BEGIN ISOLATION LEVEL REPEATABLE READ; SET TRANSACT
 exec 3> "$snap_pipe"; exec 3>&-
 wait "$holder"
 [[ -s "$dir/keycloak.dump" ]] || fail "the dump is empty"
-[[ "$(stat -f %Lp "$dir/keycloak.dump" 2> /dev/null || stat -c %a "$dir/keycloak.dump")" == 600 ]] || differ "the dump was not written mode 0600"
+[[ "$(stat -c %a "$dir/keycloak.dump" 2> /dev/null || stat -f %Lp "$dir/keycloak.dump")" == 600 ]] || differ "the dump was not written mode 0600"
 
 # 2. A throwaway PostgreSQL holding the restore.
 "$engine" network create "$tag" > /dev/null || fail "cannot create a network"
-"$engine" run -d --name "$tag-pg" --network "$tag" -e POSTGRES_USER="$kc_db_user" -e POSTGRES_PASSWORD=drill \
+"$engine" run -d --name "$tag-pg" --network "$tag" --tmpfs /var/lib/postgresql \
+  --security-opt no-new-privileges --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE \
+  --cap-add FOWNER --cap-add SETGID --cap-add SETUID --pids-limit 256 --memory 1g --cpus 2 \
+  -e POSTGRES_USER="$kc_db_user" -e POSTGRES_PASSWORD=drill \
   -e POSTGRES_DB="$kc_db" "$pg_image" > /dev/null || fail "cannot start PostgreSQL"
-for _ in $(seq 1 60); do "$engine" exec "$tag-pg" pg_isready -U "$kc_db_user" -d "$kc_db" > /dev/null 2>&1 && break; sleep 1; done
-sleep 2 # the image's init restarts the server once
-for _ in $(seq 1 30); do "$engine" exec "$tag-pg" pg_isready -U "$kc_db_user" -d "$kc_db" > /dev/null 2>&1 && break; sleep 1; done
+# TCP is available only after the temporary initialization server has stopped.
+for _ in $(seq 1 90); do
+  "$engine" exec "$tag-pg" pg_isready -h 127.0.0.1 -U "$kc_db_user" -d "$kc_db" > /dev/null 2>&1 && break
+  sleep 1
+done
 "$engine" exec -i "$tag-pg" pg_restore -U "$kc_db_user" -d "$kc_db" --no-owner --exit-on-error < "$dir/keycloak.dump" \
   || fail "pg_restore failed"
 restored=$(date +%s)
 
 # 3. Keycloak on the restored database: no import and no bootstrap admin, so all it has is the backup.
 "$engine" run -d --name "$tag-kc" --network "$tag" -p 127.0.0.1::8080 \
+  --user 1000:0 --security-opt no-new-privileges --cap-drop ALL --pids-limit 512 --memory 1g --cpus 2 \
   -e KC_DB=postgres -e KC_DB_URL="jdbc:postgresql://$tag-pg:5432/$kc_db" -e KC_DB_USERNAME="$kc_db_user" \
   -e KC_DB_PASSWORD=drill "$kc_image" start-dev > /dev/null || fail "cannot start Keycloak"
 port="$("$engine" port "$tag-kc" 8080 | head -1 | sed 's/.*://')"

@@ -125,6 +125,14 @@ async fn post(w: &World, path: &str, body: &str) -> String {
     String::from_utf8(to_bytes(resp.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap()
 }
 
+fn person(ack: &str) -> Uuid {
+    let why = parse_message(ack).unwrap().segment("MSA").unwrap().raw(3);
+    why.split_once("person ")
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .and_then(|id| id.parse().ok())
+        .unwrap_or_else(|| panic!("no person in {ack}"))
+}
+
 /// MSA-1 of the ACK in `text`, or the text itself when there is none.
 fn code(text: &str) -> String {
     let line = text
@@ -428,66 +436,48 @@ async fn without_a_person_service_the_endpoints_say_so() {
 #[ignore = "needs PostgreSQL"]
 async fn a_batch_routes_every_supported_type_and_refuses_the_rest() {
     let w = world().await;
-    let types = [
-        ("ADT", "A01"),
-        ("ADT", "A02"),
-        ("ADT", "A03"),
-        ("ADT", "A04"),
-        ("ADT", "A05"),
-        ("ADT", "A06"),
-        ("ADT", "A07"),
-        ("ADT", "A08"),
-        ("ADT", "A11"),
-        ("ADT", "A12"),
-        ("ADT", "A13"),
-        ("ADT", "A21"),
-        ("ADT", "A22"),
-        ("ADT", "A23"),
-        ("ADT", "A28"),
-        ("ADT", "A31"),
-        ("ADT", "A38"),
-        ("ADT", "A40"),
-        ("DFT", "P03"),
-        ("SIU", "S12"),
-        ("SIU", "S13"),
-        ("SIU", "S14"),
-        ("SIU", "S15"),
-        ("SIU", "S17"),
-        ("SIU", "S26"),
-        ("MFN", "M02"),
-        ("MFN", "M05"),
-        ("ORU", "R01"),
-    ];
+    let mut types: Vec<_> = patient_administration_system::hl7v2::routing::ROUTES
+        .into_iter()
+        .map(|(code, event, _)| (code, event))
+        .collect();
+    // Processing must continue after the unsupported message.
+    types.insert(1, ("ORU", "R01"));
     let mut batch = format!(
         "BHS|^~\\&|{}|WARDS|PAS|HOSP|20261116120000||||B-{}\r",
         w.sender,
         Uuid::new_v4().simple()
     );
-    for (code, event) in types {
+    for (code, event) in &types {
         batch += &format!(
-            "MSH|^~\\&|{}|WARDS|PAS|HOSP|20261116120000||{code}^{event}|{}|P|2.5\rPID|1||{}^^^HOSP^MR||Lovelace^Ada||19900115|F\rPV1|1|I|^^{}\r",
-            w.sender,
-            Uuid::new_v4().simple(),
-            w.mrn,
-            w.bed_code
+            "MSH|^~\\&|{}|WARDS|PAS|HOSP|20261116120000||{code}^{event}|ID-{code}-{event}|P|2.5\rPID|1||{}^^^HOSP^MR||Lovelace^Ada||19900115|F\rPV1|1|I|^^{}\r",
+            w.sender, w.mrn, w.bed_code
         );
     }
     batch += &format!("BTS|{}\r", types.len());
     let ack = post(&w, "/api/hl7/v2/batch", &batch).await;
-    let codes: Vec<&str> = ack
-        .split('\r')
-        .filter(|l| l.starts_with("MSA|"))
-        .map(|l| l.split('|').nth(1).unwrap_or(""))
-        .collect();
-    assert_eq!(codes.len(), types.len(), "one ACK per message: {ack:?}");
-    assert!(codes.iter().all(|c| !c.is_empty()), "{codes:?}");
+    let replies = patient_administration_system::hl7v2::parse_batch(&ack).unwrap();
     assert_eq!(
-        codes.last(),
-        Some(&"AR"),
-        "an unsupported type is refused: {codes:?}"
+        replies.messages.len(),
+        types.len(),
+        "one ACK per message: {ack:?}"
     );
+    for ((kind, event), reply) in types.iter().zip(&replies.messages) {
+        let msa = reply.segment("MSA").expect("an ACK must have an MSA");
+        assert_eq!(msa.raw(2), format!("ID-{kind}-{event}"), "{kind}^{event}");
+        if (*kind, *event) == ("ORU", "R01") {
+            assert_eq!(msa.raw(1), "AR");
+            assert_eq!(msa.raw(3), "unsupported message type");
+        } else {
+            // Some handlers need a segment this fixture lacks. An application error is
+            // expected then, but rejection as an unknown message means dispatch is broken.
+            assert!(
+                matches!(msa.raw(1).as_str(), "AA" | "AE"),
+                "{kind}^{event}: {msa:?}"
+            );
+        }
+    }
     // A batch that is not one is refused as a whole.
-    assert!(!post(&w, "/api/hl7/v2/batch", "not hl7").await.is_empty());
+    assert_eq!(code(&post(&w, "/api/hl7/v2/batch", "not hl7").await), "AR");
 }
 
 #[tokio::test]
@@ -497,7 +487,10 @@ async fn every_change_endpoint_refuses_a_patient_it_has_nothing_to_change_for() 
     // A known person with no admission, no pre-admission and no leave.
     let created = post(&w, "/api/hl7/v2/patient", &message(&w, "A28", true, false)).await;
     assert_eq!(code(&created), "AA", "{created:?}");
+    let id = person(&created).to_string();
     for (path, event) in [
+        ("transfer", "A02"),
+        ("discharge", "A03"),
         ("cancel-pre-admit", "A38"),
         ("change-to-outpatient", "A07"),
         ("cancel-admit", "A11"),
@@ -509,6 +502,7 @@ async fn every_change_endpoint_refuses_a_patient_it_has_nothing_to_change_for() 
         let url = format!("/api/hl7/v2/{path}");
         let ack = post(&w, &url, &message(&w, event, true, true)).await;
         assert_eq!(code(&ack), "AE", "{path}: {ack:?}");
+        assert!(!ack.contains(&id), "{path} disclosed the person id");
         // The refusal says why, in words fit for the sender.
         assert!(ack.contains("MSA|AE|"), "{path}: {ack:?}");
     }
@@ -542,13 +536,6 @@ async fn the_same_number_from_two_hospitals_is_two_people_and_merges_only_its_ow
     };
     let add =
         async |pid3: &str, born: &str| send("A28", "/api/hl7/v2/patient", pid3, born, None).await;
-    let person = |ack: &str| {
-        ack.split("person ")
-            .nth(1)
-            .and_then(|t| t.get(..36))
-            .map(|t| t.parse::<Uuid>().unwrap())
-            .unwrap_or_else(|| panic!("no person in {ack}"))
-    };
     let (north, south) = (
         format!("{}^^^NORTH^MR", w.mrn),
         format!("{}^^^SOUTH^MR", w.mrn),

@@ -93,6 +93,7 @@ pub fn check_person_identifiers(fields: &serde_json::Map<String, serde_json::Val
         let Some(scheme) = id
             .get("system")
             .and_then(|v| v.as_str())
+            .map(str::trim)
             .and_then(by_system)
         else {
             continue;

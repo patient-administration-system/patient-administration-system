@@ -58,10 +58,9 @@ pub fn parse_batch(raw: &str) -> Result<Batch> {
         Error::validation(format!("HL7v2 batch: {}", super::parser::parse_reason(&e)))
     })?;
     if parsed.separators != Separators::default() {
-        return Err(Error::validation(format!(
-            "HL7v2 batch: encoding characters must be \"^~\\&\", got {:?}",
-            parsed.separators.encoding_characters()
-        )));
+        return Err(Error::validation(
+            "HL7v2 batch: encoding characters must be \"^~\\&\"",
+        ));
     }
 
     let mut fhs = None;
@@ -299,6 +298,14 @@ PID|1||MRN-2^^^FAC^MR||Jones^Mary||19850515|F\r";
     fn test_parse_batch_rejects_empty_input() {
         assert!(matches!(parse_batch(""), Err(Error::Validation(_))));
         assert!(matches!(parse_batch("\r\n\r\n"), Err(Error::Validation(_))));
+    }
+
+    #[test]
+    fn a_batch_refuses_other_delimiters_without_quoting_them() {
+        let body = wrap_batch(&[A28]).replace("^~\\&", "@~\\&");
+        let e = parse_batch(&body).expect_err("other delimiters");
+        assert!(e.to_string().contains("encoding characters must be"), "{e}");
+        assert!(!e.to_string().contains('@'), "{e}");
     }
 
     #[test]

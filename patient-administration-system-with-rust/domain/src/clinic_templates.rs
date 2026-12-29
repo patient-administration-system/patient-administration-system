@@ -29,7 +29,7 @@ pub struct Line {
 pub struct VersionInput {
     /// ISO weekday: 1 Monday to 7 Sunday.
     pub weekday: i16,
-    /// Start of the first slot, London local time.
+    /// Start of the first slot in the configured clinic time zone (`PAS_TIMEZONE`).
     pub start_time: Time,
     pub slot_minutes: i32,
     /// The first day the version applies to.
@@ -233,6 +233,23 @@ mod tests {
         assert_eq!(p[2].end.strftime("%H:%M").to_string(), "10:00");
         assert_eq!(p[2].slot_type, "urgent");
         assert!(p[2].ring_fenced && !p[0].ring_fenced);
+    }
+
+    #[test]
+    fn a_session_uses_the_clinic_zone_and_the_earlier_repeated_time() {
+        let starts = |zone, day, time| {
+            let tz = crate::time::zone(zone).unwrap();
+            plan_session(day, time, 20, &lines(), &tz).unwrap()[0].start
+        };
+        use jiff::civil::{date, time};
+        assert_eq!(
+            starts("Asia/Kathmandu", date(2027, 1, 12), time(0, 15, 0, 0)),
+            "2027-01-11T18:30:00Z".parse::<jiff::Timestamp>().unwrap()
+        );
+        assert_eq!(
+            starts("America/New_York", date(2027, 11, 7), time(1, 30, 0, 0)),
+            "2027-11-07T05:30:00Z".parse::<jiff::Timestamp>().unwrap()
+        );
     }
 
     #[test]

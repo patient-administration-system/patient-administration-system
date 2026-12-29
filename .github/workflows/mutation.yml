@@ -315,7 +315,13 @@ jobs:
       - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: cargo-mutants,cargo-nextest,just
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pas-oci/postgres-19
+          key: pas-oci-v1-postgres-19-${{ runner.arch }}-${{ hashFiles('podman/dependencies.json') }}
       - run: just restore-up
+        env:
+          PAS_OCI_CACHE: ${{ runner.temp }}/pas-oci
       - run: cargo run -p patient-administration-system-migrations --bin pas-migrate -- up
       - name: Mutate and test
         env:

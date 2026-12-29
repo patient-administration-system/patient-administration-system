@@ -1,7 +1,7 @@
 //! Clinic session templates and slot types (NEW-8).
 //!
-//! A template belongs to a schedule and is versioned. A version names a weekday, a start time (London local
-//! time), a slot length and the run of slot types that make up one session, for example six `new`, four
+//! A template belongs to a schedule and is versioned. A version names a weekday, a start time in the
+//! configured clinic time zone (`PAS_TIMEZONE`), a slot length and the run of slot types that make up one session, for example six `new`, four
 //! `follow_up` and two `urgent` (the last two ring-fenced). **A version can generate nothing until a second,
 //! named person approves it**: the approver must differ from the proposer. Generating slots for a range of
 //! days is reproducible: the same version and the same days always make the same slots, and doing it again

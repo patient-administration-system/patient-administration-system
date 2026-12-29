@@ -36,15 +36,21 @@ pub fn marked(cp: &Value, wanted: &str) -> bool {
 /// A FHIR date or date-time as a day. A year alone, or a year and month, is the first day it covers when
 /// `start` and the last when not. `None` when it cannot be read.
 fn day(s: &str, start: bool) -> Option<Date> {
-    let date_part = s.split('T').next()?;
-    let mut parts = date_part.splitn(3, '-');
-    let year: i16 = parts.next()?.parse().ok()?;
+    // A timestamp's local date can be a day away from the UTC date used for delivery.
+    if s.contains('T') {
+        return s.parse::<jiff::Timestamp>().ok().map(crate::time::utc_date);
+    }
+    fn digits(part: &str, width: usize) -> Option<&str> {
+        (part.len() == width && part.bytes().all(|b| b.is_ascii_digit())).then_some(part)
+    }
+    let mut parts = s.splitn(3, '-');
+    let year: i16 = digits(parts.next()?, 4)?.parse().ok()?;
     let month: Option<i8> = match parts.next() {
-        Some(m) => Some(m.parse().ok()?),
+        Some(m) => Some(digits(m, 2)?.parse().ok()?),
         None => None,
     };
     let dom: Option<i8> = match parts.next() {
-        Some(d) => Some(d.get(..2)?.parse().ok()?),
+        Some(d) => Some(digits(d, 2)?.parse().ok()?),
         None => None,
     };
     match (month, dom) {
@@ -65,6 +71,9 @@ pub fn usable(cp: &Value, today: Date) -> bool {
     }
     let Some(period) = cp.get("period").filter(|p| !p.is_null()) else {
         return true;
+    };
+    let Some(period) = period.as_object() else {
+        return false;
     };
     for (key, start) in [("start", true), ("end", false)] {
         let Some(raw) = period.get(key).filter(|v| !v.is_null()) else {
@@ -195,6 +204,44 @@ mod tests {
                 expect,
                 "{period}"
             );
+        }
+    }
+
+    #[test]
+    fn a_malformed_period_never_makes_a_contact_current() {
+        for period in [
+            json!("unknown"),
+            json!([]),
+            json!(false),
+            json!({"end": "2026-12-11extra"}),
+            json!({"end": "2026-12-11Tinvalid"}),
+            json!({"end": "2026T12:00:00Z"}),
+            json!({"end": "2026-12-11T12:00:00"}),
+            json!({"start": "2026-1"}),
+            json!({"start": "2025-02-29"}),
+        ] {
+            assert_eq!(
+                phone(json!([
+                    {"system":"phone","use":"mobile","value":"111","period":period},
+                    {"system":"phone","value":"222"}
+                ]))
+                .as_deref(),
+                Some("222"),
+                "{period}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_period_with_a_time_uses_the_date_in_utc() {
+        for (endpoint, value, valid) in [
+            ("start", "2026-12-11T23:30:00-03:00", false),
+            ("start", "2026-12-12T00:30:00+05:30", true),
+            ("end", "2026-12-11T00:30:00+05:30", false),
+            ("end", "2026-12-10T23:30:00.123-03:00", true),
+        ] {
+            let cp = json!({"period":{(endpoint):value}});
+            assert_eq!(super::usable(&cp, date(2026, 12, 11)), valid, "{cp}");
         }
     }
 

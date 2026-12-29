@@ -66,7 +66,12 @@ pub fn validate_appointment(a: &Appointment) -> Result<()> {
 
 /// Validate a [`Charge`]: the monetary amount must be non-negative.
 pub fn validate_charge(c: &Charge) -> Result<()> {
-    if c.amount.amount.is_sign_negative() {
+    validate_charge_amount(&c.amount)
+}
+
+/// Check a charge before the account or even the patient exists (FR-272).
+pub fn validate_charge_amount(amount: &crate::models::Money) -> Result<()> {
+    if amount.amount.is_sign_negative() {
         return Err(Error::validation("charge amount must be non-negative"));
     }
     Ok(())

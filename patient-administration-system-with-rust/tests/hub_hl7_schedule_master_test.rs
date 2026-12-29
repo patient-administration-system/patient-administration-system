@@ -199,6 +199,48 @@ async fn a_booking_is_taken_moved_changed_and_cancelled_by_message() {
     assert!(["AA", "AE"].contains(&code(&again).as_str()), "{again:?}");
 }
 
+/// The refusal is a reason for the sender. Neither the patient nor either visit belongs in it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_schedule_refusal_omits_ids_and_times() {
+    let w = world().await;
+    // Without a placer id, a clash must be refused even when the original booking came by SIU.
+    let send = async |path: &str, event: &str, id: Option<&str>, at: &str| {
+        let msg = siu(&w, event, id, Some(at)).replace("SCH|P1|", "SCH||");
+        post(&w, &format!("/api/hl7/v2/{path}"), &msg).await
+    };
+    let at = "20271201093000+0000";
+    let later = "20271201120000+0000";
+    let book = async |when: &str| {
+        let ack = send("schedule-book", "S12", None, when).await;
+        assert_eq!(code(&ack), "AA", "{ack:?}");
+        uuid_in(&ack).unwrap()
+    };
+    let first = book(at).await;
+    let second = book(later).await;
+    let clash = send("schedule-book", "S12", None, at).await;
+    let moved = send("schedule-reschedule", "S13", Some(&second), at).await;
+    let cancel = send("schedule-cancel", "S15", Some(&first), at).await;
+    assert_eq!(code(&cancel), "AA", "{cancel:?}");
+    for (ack, reason) in [
+        (clash, "overlap"),
+        (moved, "overlap"),
+        (
+            send("schedule-reschedule", "S13", Some(&first), at).await,
+            "terminal",
+        ),
+        (
+            send("schedule-modify", "S14", Some(&first), at).await,
+            "terminal",
+        ),
+    ] {
+        assert_eq!(code(&ack), "AE", "{ack:?}");
+        let why = parse_message(&ack).unwrap().segment("MSA").unwrap().raw(3);
+        assert!(why.contains(reason), "{why}");
+        assert!(uuid_in(&why).is_none() && !why.contains("2027"), "{why}");
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_scheduling_message_without_what_it_needs_is_refused_with_an_ae() {
@@ -285,6 +327,19 @@ async fn a_staff_file_with_a_bad_entry_applies_none_of_it() {
             Uuid::new_v4().simple(),
         )
     };
+    for entries in [
+        entry("MAD", 1) + "MFE|MAD|||missing\r",
+        "MFE|MAD|||missing\r".to_owned() + &entry("MAD", 1),
+        entry("MAD", 1) + &entry("MAD", 2).replace("19800105", "19810229"),
+    ] {
+        let ack = post(&w, "/api/hl7/v2/mfn-staff", &file(entries)).await;
+        assert_eq!(code(&ack), "AE", "{ack}");
+        assert!(
+            !ack.contains("19810229") && !ack.contains("missing"),
+            "{ack}"
+        );
+        assert!(w.workers.is_empty());
+    }
     let bad = file(entry("MAD", 1) + &entry("MUP", 2));
     let ack = post(&w, "/api/hl7/v2/mfn-staff", &bad).await;
     assert_eq!(code(&ack), "AE", "{ack:?}");
@@ -300,6 +355,53 @@ async fn a_staff_file_with_a_bad_entry_applies_none_of_it() {
     let ack = post(&w, "/api/hl7/v2/mfn-staff", &good).await;
     assert_eq!(code(&ack), "AA", "{ack:?}");
     assert_eq!(w.workers.len(), 1);
+    let replacement = file(entry("MDL", 2) + &entry("MAD", 2) + &entry("MUP", 2));
+    let ack = post(&w, "/api/hl7/v2/mfn-staff", &replacement).await;
+    assert_eq!(code(&ack), "AA", "{ack:?}");
+    assert_eq!(w.workers.len(), 1);
+}
+
+/// The worker service can return matches from more than one identifier system.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_staff_change_requires_one_worker_in_the_staff_system() {
+    use patient_administration_system::upstream::Worker;
+    let w = world().await;
+    let insert = |system: &str, value: &str| {
+        w.workers.insert(Worker {
+            id: Uuid::new_v4(),
+            data: serde_json::json!({"identifiers": [{"system": system, "value": value}]})
+                .as_object()
+                .unwrap()
+                .clone(),
+        });
+    };
+    let retire = async || {
+        let msg = mfn(&w, "PRA", "MDL", "PRIVATE-ID", "STF|PRIVATE-ID");
+        post(&w, "/api/hl7/v2/mfn-staff", &msg).await
+    };
+    insert("urn:other", "PRIVATE-ID");
+    assert_eq!(code(&retire().await), "AE");
+    assert_eq!(w.workers.len(), 1);
+    insert("urn:hl7v2:staff:id", "PRIVATE-ID");
+    assert_eq!(code(&retire().await), "AA");
+    assert_eq!(w.workers.len(), 1);
+    for _ in 0..2 {
+        insert("urn:hl7v2:staff:id", "PRIVATE-ID");
+    }
+    let ack = retire().await;
+    assert_eq!(code(&ack), "AE");
+    assert!(
+        ack.contains("more than one") && !ack.contains("PRIVATE-ID"),
+        "{ack}"
+    );
+    assert_eq!(w.workers.len(), 3);
+    for _ in 0..17 {
+        insert("urn:other", "unrelated");
+    }
+    let ack = retire().await;
+    assert!(ack.contains("incomplete"), "{ack}");
+    assert_eq!(w.workers.len(), 20);
 }
 
 /// The same message as MFN^M05, the type `/api/hl7/v2/mfn-location` takes (DEV-4).
@@ -379,6 +481,10 @@ async fn master_file_location_rows_add_change_and_retire_beds() {
         let (w, msg) = (&w, to_locations(&mfn(&w, "LOC", event, &new_bed, &row)));
         async move { post(w, "/api/hl7/v2/mfn-location", &msg).await }
     };
+    let incomplete = loc(&new_bed, &w.room_code) + "\rMFE|MAD|||orphan";
+    let ack = send("MAD", incomplete).await;
+    assert_eq!(code(&ack), "AE", "{ack:?}");
+    // A clean resend can still add the same bed.
     let mad = send("MAD", loc(&new_bed, &w.room_code)).await;
     assert_eq!(code(&mad), "AA", "{mad:?}");
     let again = send("MAD", loc(&new_bed, &w.room_code)).await;

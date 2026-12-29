@@ -6,10 +6,16 @@
 | Rust integration | `cargo test -- --ignored` | PostgreSQL (`DATABASE_URL`) | every push, in the `rust-db` job |
 | UI unit | Vitest | nothing | every push |
 | UI browser | Playwright + axe | Keycloak (`podman/compose.yml`), mock PAS API | every push |
+| Keycloak recovery (OPS-8, NFR-52) | `just keycloak-restore-drill` | Disposable browser stack | every push, in the `ui-e2e` job |
 | Dependencies | `cargo deny check` | nothing | every push |
+| Hazard history (SAFE-2, SAFE-6) | `just hazards <base>` and `scripts/check-hazard-log-test.sh` | Git history back to the base | every push and pull request, in the docs job |
 | Links | `scripts/check-links.py` / lychee | nothing | every push |
 
 Rules: database tests are `#[ignore]`d and fail loudly without a database (NFR-10); the server crate's integration tests are one binary, `tests/main.rs`, with each file a module, so a test that changes process-wide state (an environment variable, the global log subscriber, the job registry) puts it back or has its own `[[test]]` (QUAL-59); a requirement names its test or says "not yet tested" (§6, §7); a bug fix adds the test that would have caught it.
+
+For FR-284 and FR-285 run `cargo test -p patient-administration-system --test main identity_interop_test -- --ignored --test-threads=1` with a migrated PAS test database. Set `PERSON_SERVICE_LIVE_URL` and `WORKER_SERVICE_LIVE_URL` to freshly started, disposable test services only. These tests create, change and delete synthetic records, including the fixed identifier in the Patient example. Each URL left unset selects that service's in-memory test client.
+
+The Keycloak drill MUST restore the browser fixture into an isolated PostgreSQL instance, start Keycloak without realm import or administrator bootstrap, sign in and match the source snapshot’s realm user count. The dump MUST have mode 0600. The drill MUST remove its temporary containers and volumes on success or failure.
 
 Known gaps are listed in §6 and §7 as "not yet tested".
 

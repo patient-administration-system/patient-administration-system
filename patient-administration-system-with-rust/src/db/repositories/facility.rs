@@ -176,11 +176,27 @@ impl RoomRepository {
         ward: Option<&str>,
         code: &str,
     ) -> Result<Option<Room>> {
+        Self::find_in_facility(conn, ward, code, None).await
+    }
+
+    /// A new bed must belong to the facility named in LOC-1.4 when supplied (FR-263).
+    pub async fn find_in_facility<C: Conn>(
+        conn: &C,
+        ward: Option<&str>,
+        code: &str,
+        facility: Option<&str>,
+    ) -> Result<Option<Room>> {
         let mut found = conn
             .all_as::<room::Model>(Stmt::new(
                 "SELECT r.* FROM rooms r LEFT JOIN wards w ON w.id = r.ward_id \
-                 WHERE r.code = $1 AND ($2::text IS NULL OR w.code = $2) ORDER BY r.id LIMIT 2",
-                [code.into(), ward.map(str::to_string).into()],
+                 LEFT JOIN facilities f ON f.id = w.facility_id \
+                 WHERE r.code = $1 AND ($2::text IS NULL OR w.code = $2) \
+                 AND ($3::text IS NULL OR f.code = $3) ORDER BY r.id LIMIT 2",
+                [
+                    code.into(),
+                    ward.map(str::to_string).into(),
+                    facility.map(str::to_string).into(),
+                ],
             ))
             .await?;
         if found.len() > 1 {

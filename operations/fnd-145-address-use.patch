@@ -1,0 +1,913 @@
+diff --git a/person/person-service-with-axum/.sqlx/query-6de52fbf46ad15efc19a0137eaaffc4e0a3e996f8dfe8202ef31f4abfe3e925f.json b/person/person-service-with-axum/.sqlx/query-6de52fbf46ad15efc19a0137eaaffc4e0a3e996f8dfe8202ef31f4abfe3e925f.json
+new file mode 100644
+index 0000000..62a7fe3
+--- /dev/null
++++ b/person/person-service-with-axum/.sqlx/query-6de52fbf46ad15efc19a0137eaaffc4e0a3e996f8dfe8202ef31f4abfe3e925f.json
+@@ -0,0 +1,25 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "INSERT INTO person_addresses\n                 (id, person_id, use_type, line1, line2, city, state, postal_code, country,\n                  is_primary, created_at, updated_at)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
++  "describe": {
++    "columns": [],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "Uuid",
++        "Varchar",
++        "Varchar",
++        "Varchar",
++        "Varchar",
++        "Varchar",
++        "Varchar",
++        "Varchar",
++        "Bool",
++        "Timestamptz",
++        "Timestamptz"
++      ]
++    },
++    "nullable": []
++  },
++  "hash": "6de52fbf46ad15efc19a0137eaaffc4e0a3e996f8dfe8202ef31f4abfe3e925f"
++}
+diff --git a/person/person-service-with-axum/.sqlx/query-6e2a54aceb65b85af8911349fc39d7146331272f5b6bcfdeb73bab2f6c5ca464.json b/person/person-service-with-axum/.sqlx/query-6e2a54aceb65b85af8911349fc39d7146331272f5b6bcfdeb73bab2f6c5ca464.json
+deleted file mode 100644
+index 7d4076d..0000000
+--- a/person/person-service-with-axum/.sqlx/query-6e2a54aceb65b85af8911349fc39d7146331272f5b6bcfdeb73bab2f6c5ca464.json
++++ /dev/null
+@@ -1,112 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "SELECT id, person_id, line1, line2, city, state, postal_code, country\n         FROM person_addresses WHERE person_id = $1",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "person_addresses",
+-            "name": "id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "person_id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "person_addresses",
+-            "name": "person_id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 2,
+-        "name": "line1",
+-        "type_info": "Varchar",
+-        "origin": {
+-          "Table": {
+-            "table": "person_addresses",
+-            "name": "line1"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 3,
+-        "name": "line2",
+-        "type_info": "Varchar",
+-        "origin": {
+-          "Table": {
+-            "table": "person_addresses",
+-            "name": "line2"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 4,
+-        "name": "city",
+-        "type_info": "Varchar",
+-        "origin": {
+-          "Table": {
+-            "table": "person_addresses",
+-            "name": "city"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 5,
+-        "name": "state",
+-        "type_info": "Varchar",
+-        "origin": {
+-          "Table": {
+-            "table": "person_addresses",
+-            "name": "state"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 6,
+-        "name": "postal_code",
+-        "type_info": "Varchar",
+-        "origin": {
+-          "Table": {
+-            "table": "person_addresses",
+-            "name": "postal_code"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 7,
+-        "name": "country",
+-        "type_info": "Varchar",
+-        "origin": {
+-          "Table": {
+-            "table": "person_addresses",
+-            "name": "country"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false,
+-      true,
+-      true,
+-      true,
+-      true,
+-      true,
+-      true
+-    ]
+-  },
+-  "hash": "6e2a54aceb65b85af8911349fc39d7146331272f5b6bcfdeb73bab2f6c5ca464"
+-}
+diff --git a/person/person-service-with-axum/.sqlx/query-a19e2b113df553a6f38e37d8a0ca348dc3fc2a7d488bca45a7308ee9c17e0646.json b/person/person-service-with-axum/.sqlx/query-a19e2b113df553a6f38e37d8a0ca348dc3fc2a7d488bca45a7308ee9c17e0646.json
+new file mode 100644
+index 0000000..3119705
+--- /dev/null
++++ b/person/person-service-with-axum/.sqlx/query-a19e2b113df553a6f38e37d8a0ca348dc3fc2a7d488bca45a7308ee9c17e0646.json
+@@ -0,0 +1,124 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "SELECT id, person_id, use_type, line1, line2, city, state, postal_code, country\n         FROM person_addresses WHERE person_id = $1",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "person_addresses",
++            "name": "id"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "person_id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "person_addresses",
++            "name": "person_id"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "use_type",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "person_addresses",
++            "name": "use_type"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "line1",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "person_addresses",
++            "name": "line1"
++          }
++        }
++      },
++      {
++        "ordinal": 4,
++        "name": "line2",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "person_addresses",
++            "name": "line2"
++          }
++        }
++      },
++      {
++        "ordinal": 5,
++        "name": "city",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "person_addresses",
++            "name": "city"
++          }
++        }
++      },
++      {
++        "ordinal": 6,
++        "name": "state",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "person_addresses",
++            "name": "state"
++          }
++        }
++      },
++      {
++        "ordinal": 7,
++        "name": "postal_code",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "person_addresses",
++            "name": "postal_code"
++          }
++        }
++      },
++      {
++        "ordinal": 8,
++        "name": "country",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "person_addresses",
++            "name": "country"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      true,
++      true,
++      true,
++      true,
++      true,
++      true,
++      true
++    ]
++  },
++  "hash": "a19e2b113df553a6f38e37d8a0ca348dc3fc2a7d488bca45a7308ee9c17e0646"
++}
+diff --git a/person/person-service-with-axum/.sqlx/query-d219b8c85f000dfc577381a43ba727b83f6edfeb7ed929ed85b274e78c07df70.json b/person/person-service-with-axum/.sqlx/query-d219b8c85f000dfc577381a43ba727b83f6edfeb7ed929ed85b274e78c07df70.json
+deleted file mode 100644
+index 55bc911..0000000
+--- a/person/person-service-with-axum/.sqlx/query-d219b8c85f000dfc577381a43ba727b83f6edfeb7ed929ed85b274e78c07df70.json
++++ /dev/null
+@@ -1,24 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "INSERT INTO person_addresses\n                 (id, person_id, use_type, line1, line2, city, state, postal_code, country,\n                  is_primary, created_at, updated_at)\n             VALUES ($1, $2, NULL, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+-  "describe": {
+-    "columns": [],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "Uuid",
+-        "Varchar",
+-        "Varchar",
+-        "Varchar",
+-        "Varchar",
+-        "Varchar",
+-        "Varchar",
+-        "Bool",
+-        "Timestamptz",
+-        "Timestamptz"
+-      ]
+-    },
+-    "nullable": []
+-  },
+-  "hash": "d219b8c85f000dfc577381a43ba727b83f6edfeb7ed929ed85b274e78c07df70"
+-}
+diff --git a/person/person-service-with-axum/spec/10-persistence.md b/person/person-service-with-axum/spec/10-persistence.md
+index 6729b89..6afca97 100644
+--- a/person/person-service-with-axum/spec/10-persistence.md
++++ b/person/person-service-with-axum/spec/10-persistence.md
+@@ -38,9 +38,12 @@ rules, from the family's `spec/tech-stack/index.md` §5.2:
+ - **Record digests are stamped over the record as stored** (INT-V1),
+   read back inside the write's transaction, so a fresh or updated record
+   verifies. Before, they covered the value the caller sent, which
+-  storage does not keep exactly (an address's `use` is not stored, a
+-  time of death is truncated to microseconds), so such a record failed
++  storage does not keep exactly (a time of death is truncated to
++  microseconds), so such a record failed
+   `/api/records/verify`.
++- **Address use.** Store and read each address's `use_type` in
++  `person_addresses.use_type`, including `old`. Leave an unknown use
++  null. Earlier writes lost the value and it cannot be inferred.
+ - **Verification covers soft-deleted records** (AUD-C11).
+   `/api/records/verify` and `integrity_resign` read each row with
+   `read_for_verification`, not `get_by_id`, which hides a deleted one.
+diff --git a/person/person-service-with-axum/spec/13-tasks.md b/person/person-service-with-axum/spec/13-tasks.md
+index 1eff5d6..9fdef35 100644
+--- a/person/person-service-with-axum/spec/13-tasks.md
++++ b/person/person-service-with-axum/spec/13-tasks.md
+@@ -1,5 +1,6 @@
+ ## 13. Tasks
+
++- [x] **Keep the use of a postal address.** *(done 2026-12-28)* Reuse the existing column for all address uses, including `old`. Verified by `tests/api_integration_test.rs::test_create_and_get_person` and the PAS FHIR round trip (FND-145).
+ - [x] **CUR-1 — Signed cursor pagination on `GET /api/persons`, `GET /api/persons/search`, and `GET /api/persons/review-queue`.** *(done 2026-12-03)* Replaced bounded `?offset=` pagination (`MAX_SEARCH_OFFSET`, `search_offset_within_bound`, `limit.min(100)`, and `review_queue::list`'s 500-row clamp) with `axa::cursor_pagination::CursorPage` + `CURSOR_KEY` (`src/cursor_key.rs`, init in `App::after_routes`), returning `Link: rel="next"` while more rows follow (decided before ABAC visibility filtering) and refusing `limit=0`, `limit > 500`, or forged/mismatched cursors with `422 invalid_page`. Verified by `page_tests`, `tests/api_integration_test.rs`, and `tests/review_queue_paging.rs` (repo `tasks.md` CUR-1).
+ - [x] **NW-13 — Controller-configured retention and scheduled purge.** *(done 2026-12-02)* `src/compliance/retention.rs` + `src/tasks/retention_sweep.rs` enforce `PERSON_RETENTION_INACTIVE_DAYS`, `PERSON_RETENTION_DELETED_DAYS`, `PERSON_RETENTION_DECEASED_DAYS`, and `PERSON_AUDIT_RETENTION_DAYS` (with `PERSON_RETENTION_SWEEP_SECS` and `PERSON_RETENTION_BATCH_SIZE`): aged records are purged via `erasure::erase_with_basis(..., "retention_schedule", Some(rule))` and expired `audit_log` rows have PII/snapshots redacted (`redacted_at = now()`) while preserving `prev_hash`, `prev_hash_sha3`, `hash`, `hash_sha3`, `mac`, `ip_commitment`, and `seq` so `/api/audit/verify` keeps verifying linkage; active posture is exposed under `retention` on `GET /api/compliance`. Verified by unit tests and `db_retention_sweep_purges_records_and_audit_rows_while_keeping_chain_verifiable` against Postgres (repo `tasks.md` NW-13, NHS Wales NWS-A8, NWS-A6).
+ - [x] **A merge no longer doubles a shared address.** *(done 2026-11-21)* The merge copied every address of the duplicate although its comment said "not already present", so the survivor held a shared address twice. A held address is now skipped; a unit test in `src/api/rest/handlers.rs` fails without the fix.
+@@ -1276,7 +1277,7 @@ PR; split larger tasks (`T-12a`, `T-12b`).
+       removed; `pg_dump --schema-only` old vs new is identical apart from
+       the bookkeeping table. Spec §10 has the rules.
+       - **INT-V1 fixed here.** Digests covered the caller's value, not
+-        the stored record (an address's `use` is not stored; a time of
++        the stored record (an address's `use` was not stored; a time of
+         death is truncated to microseconds), so a fresh record failed
+         `/api/records/verify`. Create, update and merge now stamp over
+         the record read back in the write's transaction. The DB test
+diff --git a/person/person-service-with-axum/src/db/models.rs b/person/person-service-with-axum/src/db/models.rs
+index f039653..1bd657a 100644
+--- a/person/person-service-with-axum/src/db/models.rs
++++ b/person/person-service-with-axum/src/db/models.rs
+@@ -125,6 +125,8 @@ pub struct AddressRow {
+     pub id: Uuid,
+     /// Owning person id.
+     pub person_id: Uuid,
++    /// Address use, including `old` for a retired address.
++    pub use_type: Option<String>,
+     /// Address line 1.
+     pub line1: Option<String>,
+     /// Address line 2.
+diff --git a/person/person-service-with-axum/src/db/repositories.rs b/person/person-service-with-axum/src/db/repositories.rs
+index 5ec2672..2f2dd3c 100644
+--- a/person/person-service-with-axum/src/db/repositories.rs
++++ b/person/person-service-with-axum/src/db/repositories.rs
+@@ -18,10 +18,9 @@
+ //!
+ //! Each write stamps the record's digests **over the record as stored**,
+ //! read back inside the write's own transaction (`stamp_digests`), not
+-//! over the value the caller sent. The two differ: storage drops an
+-//! address's `use`, truncates a time of death to microseconds, and skips a
+-//! telecom entry it cannot tag, so a digest over the caller's value made
+-//! a fresh record fail `/api/records/verify`.
++//! over the value the caller sent. Storage truncates a time of death
++//! to microseconds, so a digest over the caller's value could make a
++//! fresh record fail `/api/records/verify`.
+
+ // SEC-G4: user text in a `LIKE` pattern is escaped so it matches literally.
+ use axa::cursor_pagination::escape_like;
+@@ -148,7 +147,6 @@ async fn insert_name(
+ /// these five once used `format!("{:?}")` (`PascalCase`: `"Old"`,
+ /// `"Phone"`, `"Replaces"`), which every one of these columns'
+ /// lowercase-only CHECK constraints rejects with a `500 DATABASE_ERROR`.
+-/// An address's `use` is not stored (`use_type` is written `NULL`).
+ async fn insert_children(conn: &mut PgConnection, person: &Person) -> Result<()> {
+     insert_name(conn, person.id, &person.name, true).await?;
+     for name in &person.additional_names {
+@@ -181,9 +179,10 @@ async fn insert_children(conn: &mut PgConnection, person: &Person) -> Result<()>
+             "INSERT INTO person_addresses
+                  (id, person_id, use_type, line1, line2, city, state, postal_code, country,
+                   is_primary, created_at, updated_at)
+-             VALUES ($1, $2, NULL, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
++             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+             Uuid::new_v4(),
+             person.id,
++            addr.use_type.as_ref().and_then(enum_to_tag),
+             addr.line1,
+             addr.line2,
+             addr.city,
+@@ -540,7 +539,7 @@ async fn assemble(conn: &mut PgConnection, row: PersonRow) -> Result<Person> {
+     .await?;
+     let addresses = sqlx::query_as!(
+         AddressRow,
+-        "SELECT id, person_id, line1, line2, city, state, postal_code, country
++        "SELECT id, person_id, use_type, line1, line2, city, state, postal_code, country
+          FROM person_addresses WHERE person_id = $1",
+         id,
+     )
+@@ -1079,7 +1078,7 @@ impl PgPersonRepository {
+         let addresses = db_addresses
+             .iter()
+             .map(|addr| Address {
+-                use_type: None,
++                use_type: tag_to_enum(addr.use_type.as_ref()),
+                 line1: addr.line1.clone(),
+                 line2: addr.line2.clone(),
+                 city: addr.city.clone(),
+diff --git a/person/person-service-with-axum/tests/api_integration_test.rs b/person/person-service-with-axum/tests/api_integration_test.rs
+index 5dc553c..cdb16f7 100644
+--- a/person/person-service-with-axum/tests/api_integration_test.rs
++++ b/person/person-service-with-axum/tests/api_integration_test.rs
+@@ -114,6 +114,7 @@ async fn test_create_and_get_person() {
+             "family": family_name,
+             "given": ["Get", "Test"]
+         },
++        "addresses": [{ "use_type": "old", "line1": "Former Street", "city": "Cardiff" }],
+         "birth_date": "1985-03-20",
+         "gender": "male"
+     });
+@@ -163,6 +164,8 @@ async fn test_create_and_get_person() {
+     let retrieved_person = get_api_response;
+     assert_eq!(retrieved_person.id, person_id);
+     assert_eq!(retrieved_person.name.family, family_name);
++    let stored = serde_json::to_value(&retrieved_person.addresses).unwrap();
++    assert_eq!(stored[0]["use_type"], "old");
+ }
+
+ /// Create a person, then `PUT /api/persons/{id}` persists a changed
+@@ -1976,9 +1979,8 @@ async fn is_mismatched(app: &axum::Router, id: uuid::Uuid) -> bool {
+ /// SQL is still flagged, so the first two checks cannot pass by verifying
+ /// nothing.
+ ///
+-/// The payload carries what the stored record does not keep exactly as
+-/// sent: an address `use`, a sub-microsecond time of death, and every
+-/// child collection.
++/// The payload carries a sub-microsecond time of death and every child
++/// collection, including two addresses with distinct uses.
+ #[tokio::test]
+ #[ignore = "requires a running PostgreSQL database"]
+ async fn a_written_record_verifies() {
+@@ -2012,8 +2014,8 @@ async fn a_written_record_verifies() {
+             { "system": "email", "value": "ann@example.org", "use": "work" }
+         ],
+         "addresses": [
+-            { "use": "home", "line1": "1 Main St", "city": "Springfield", "postal_code": "12345", "country": "US" },
+-            { "use": "work", "line1": "2 Side St", "city": "Shelbyville", "country": "US" }
++            { "use_type": "home", "line1": "1 Main St", "city": "Springfield", "postal_code": "12345", "country": "US" },
++            { "use_type": "work", "line1": "2 Side St", "city": "Shelbyville", "country": "US" }
+         ],
+         "documents": [{
+             "document_type": "PASSPORT",
+diff --git a/worker/worker-service-with-axum/.sqlx/query-18a9615fad2412a3bd6313b545909160617ebac1b269b08f98f1abf45fe733b2.json b/worker/worker-service-with-axum/.sqlx/query-18a9615fad2412a3bd6313b545909160617ebac1b269b08f98f1abf45fe733b2.json
+new file mode 100644
+index 0000000..a319506
+--- /dev/null
++++ b/worker/worker-service-with-axum/.sqlx/query-18a9615fad2412a3bd6313b545909160617ebac1b269b08f98f1abf45fe733b2.json
+@@ -0,0 +1,25 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "INSERT INTO worker_addresses\n                 (id, worker_id, use_type, line1, line2, city, state, postal_code, country,\n                  is_primary, created_at, updated_at)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
++  "describe": {
++    "columns": [],
++    "parameters": {
++      "Left": [
++        "Uuid",
++        "Uuid",
++        "Varchar",
++        "Varchar",
++        "Varchar",
++        "Varchar",
++        "Varchar",
++        "Varchar",
++        "Varchar",
++        "Bool",
++        "Timestamptz",
++        "Timestamptz"
++      ]
++    },
++    "nullable": []
++  },
++  "hash": "18a9615fad2412a3bd6313b545909160617ebac1b269b08f98f1abf45fe733b2"
++}
+diff --git a/worker/worker-service-with-axum/.sqlx/query-1b9c1d22d812784c8d94eb1b6ca987d68287c7da02438c58de148739f8bd5fc1.json b/worker/worker-service-with-axum/.sqlx/query-1b9c1d22d812784c8d94eb1b6ca987d68287c7da02438c58de148739f8bd5fc1.json
+deleted file mode 100644
+index 097b74a..0000000
+--- a/worker/worker-service-with-axum/.sqlx/query-1b9c1d22d812784c8d94eb1b6ca987d68287c7da02438c58de148739f8bd5fc1.json
++++ /dev/null
+@@ -1,112 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "SELECT id, worker_id, line1, line2, city, state, postal_code, country\n         FROM worker_addresses WHERE worker_id = $1",
+-  "describe": {
+-    "columns": [
+-      {
+-        "ordinal": 0,
+-        "name": "id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "worker_addresses",
+-            "name": "id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 1,
+-        "name": "worker_id",
+-        "type_info": "Uuid",
+-        "origin": {
+-          "Table": {
+-            "table": "worker_addresses",
+-            "name": "worker_id"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 2,
+-        "name": "line1",
+-        "type_info": "Varchar",
+-        "origin": {
+-          "Table": {
+-            "table": "worker_addresses",
+-            "name": "line1"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 3,
+-        "name": "line2",
+-        "type_info": "Varchar",
+-        "origin": {
+-          "Table": {
+-            "table": "worker_addresses",
+-            "name": "line2"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 4,
+-        "name": "city",
+-        "type_info": "Varchar",
+-        "origin": {
+-          "Table": {
+-            "table": "worker_addresses",
+-            "name": "city"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 5,
+-        "name": "state",
+-        "type_info": "Varchar",
+-        "origin": {
+-          "Table": {
+-            "table": "worker_addresses",
+-            "name": "state"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 6,
+-        "name": "postal_code",
+-        "type_info": "Varchar",
+-        "origin": {
+-          "Table": {
+-            "table": "worker_addresses",
+-            "name": "postal_code"
+-          }
+-        }
+-      },
+-      {
+-        "ordinal": 7,
+-        "name": "country",
+-        "type_info": "Varchar",
+-        "origin": {
+-          "Table": {
+-            "table": "worker_addresses",
+-            "name": "country"
+-          }
+-        }
+-      }
+-    ],
+-    "parameters": {
+-      "Left": [
+-        "Uuid"
+-      ]
+-    },
+-    "nullable": [
+-      false,
+-      false,
+-      true,
+-      true,
+-      true,
+-      true,
+-      true,
+-      true
+-    ]
+-  },
+-  "hash": "1b9c1d22d812784c8d94eb1b6ca987d68287c7da02438c58de148739f8bd5fc1"
+-}
+diff --git a/worker/worker-service-with-axum/.sqlx/query-8eeff390164a5b3243d7b96ee1e680bb0044098b8607fe27f65f06b0cd4c46f4.json b/worker/worker-service-with-axum/.sqlx/query-8eeff390164a5b3243d7b96ee1e680bb0044098b8607fe27f65f06b0cd4c46f4.json
+deleted file mode 100644
+index b34f476..0000000
+--- a/worker/worker-service-with-axum/.sqlx/query-8eeff390164a5b3243d7b96ee1e680bb0044098b8607fe27f65f06b0cd4c46f4.json
++++ /dev/null
+@@ -1,24 +0,0 @@
+-{
+-  "db_name": "PostgreSQL",
+-  "query": "INSERT INTO worker_addresses\n                 (id, worker_id, use_type, line1, line2, city, state, postal_code, country,\n                  is_primary, created_at, updated_at)\n             VALUES ($1, $2, NULL, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+-  "describe": {
+-    "columns": [],
+-    "parameters": {
+-      "Left": [
+-        "Uuid",
+-        "Uuid",
+-        "Varchar",
+-        "Varchar",
+-        "Varchar",
+-        "Varchar",
+-        "Varchar",
+-        "Varchar",
+-        "Bool",
+-        "Timestamptz",
+-        "Timestamptz"
+-      ]
+-    },
+-    "nullable": []
+-  },
+-  "hash": "8eeff390164a5b3243d7b96ee1e680bb0044098b8607fe27f65f06b0cd4c46f4"
+-}
+diff --git a/worker/worker-service-with-axum/.sqlx/query-fb7fb840fad93fc32d79bd9d18f9aaa3cf2dfb534a2e72fbaa69c3591bae9c59.json b/worker/worker-service-with-axum/.sqlx/query-fb7fb840fad93fc32d79bd9d18f9aaa3cf2dfb534a2e72fbaa69c3591bae9c59.json
+new file mode 100644
+index 0000000..109307b
+--- /dev/null
++++ b/worker/worker-service-with-axum/.sqlx/query-fb7fb840fad93fc32d79bd9d18f9aaa3cf2dfb534a2e72fbaa69c3591bae9c59.json
+@@ -0,0 +1,124 @@
++{
++  "db_name": "PostgreSQL",
++  "query": "SELECT id, worker_id, use_type, line1, line2, city, state, postal_code, country\n         FROM worker_addresses WHERE worker_id = $1",
++  "describe": {
++    "columns": [
++      {
++        "ordinal": 0,
++        "name": "id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "worker_addresses",
++            "name": "id"
++          }
++        }
++      },
++      {
++        "ordinal": 1,
++        "name": "worker_id",
++        "type_info": "Uuid",
++        "origin": {
++          "Table": {
++            "table": "worker_addresses",
++            "name": "worker_id"
++          }
++        }
++      },
++      {
++        "ordinal": 2,
++        "name": "use_type",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "worker_addresses",
++            "name": "use_type"
++          }
++        }
++      },
++      {
++        "ordinal": 3,
++        "name": "line1",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "worker_addresses",
++            "name": "line1"
++          }
++        }
++      },
++      {
++        "ordinal": 4,
++        "name": "line2",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "worker_addresses",
++            "name": "line2"
++          }
++        }
++      },
++      {
++        "ordinal": 5,
++        "name": "city",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "worker_addresses",
++            "name": "city"
++          }
++        }
++      },
++      {
++        "ordinal": 6,
++        "name": "state",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "worker_addresses",
++            "name": "state"
++          }
++        }
++      },
++      {
++        "ordinal": 7,
++        "name": "postal_code",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "worker_addresses",
++            "name": "postal_code"
++          }
++        }
++      },
++      {
++        "ordinal": 8,
++        "name": "country",
++        "type_info": "Varchar",
++        "origin": {
++          "Table": {
++            "table": "worker_addresses",
++            "name": "country"
++          }
++        }
++      }
++    ],
++    "parameters": {
++      "Left": [
++        "Uuid"
++      ]
++    },
++    "nullable": [
++      false,
++      false,
++      true,
++      true,
++      true,
++      true,
++      true,
++      true,
++      true
++    ]
++  },
++  "hash": "fb7fb840fad93fc32d79bd9d18f9aaa3cf2dfb534a2e72fbaa69c3591bae9c59"
++}
+diff --git a/worker/worker-service-with-axum/spec/10-persistence.md b/worker/worker-service-with-axum/spec/10-persistence.md
+index 94afd31..1098b9c 100644
+--- a/worker/worker-service-with-axum/spec/10-persistence.md
++++ b/worker/worker-service-with-axum/spec/10-persistence.md
+@@ -36,10 +36,13 @@ PostgreSQL 18+ via **sqlx**, with no ORM (since 2026-11-08). The rules, from the
+ - **Record digests are stamped over the record as stored** (INT-V1),
+   read back inside the write's transaction, so a fresh or updated record
+   verifies. Before, they covered the value the caller sent, which
+-  storage does not keep exactly (an address's `use_type` is not stored, a
+-  time of death is truncated to microseconds), so such a record failed
++  storage does not keep exactly (a time of death is truncated to
++  microseconds), so such a record failed
+   `/api/records/verify`. An assessment is still hashed over the row it
+   writes, in the same statement, and comes back through `RETURNING`.
++- **Address use.** Store and read each address's `use_type` in
++  `worker_addresses.use_type`, including `old`. Leave an unknown use
++  null. Earlier writes lost the value and it cannot be inferred.
+ - **Verification covers soft-deleted records** (AUD-C11).
+   `/api/records/verify` and `integrity_resign` read each worker with
+   `read_for_verification`, not `get_by_id`, which hides a deleted one.
+diff --git a/worker/worker-service-with-axum/spec/13-tasks.md b/worker/worker-service-with-axum/spec/13-tasks.md
+index 6b5172a..3c7629f 100644
+--- a/worker/worker-service-with-axum/spec/13-tasks.md
++++ b/worker/worker-service-with-axum/spec/13-tasks.md
+@@ -3,6 +3,7 @@
+ Spec-driven work breakdown. Tick the box when an automated test or
+ clearly described manual check confirms the acceptance criterion.
+
++- [x] **Keep the use of a postal address.** *(done 2026-12-28)* Reuse the existing column for all address uses, including `old`. Verified by `tests/api_integration_test.rs::test_create_and_get_worker` and the PAS FHIR round trip (FND-145).
+ - [x] **CUR-1 — Signed cursor pagination on `GET /api/workers`, `GET /api/workers/search`, and `GET /api/workers/review-queue`.** *(done 2026-12-03)* Replaced bounded `?offset=` pagination (`MAX_LIST_OFFSET`, `limit.min(100)`, and `review_queue::list`'s 500-row clamp) with `axa::cursor_pagination::CursorPage` + `CURSOR_KEY` (`src/cursor_key.rs`, init in `App::after_routes`), returning `Link: rel="next"` while more rows follow (decided before ABAC visibility filtering) and refusing `limit=0`, `limit > 500`, or forged/mismatched cursors with `422 invalid_page`. Verified by `page_tests`, `tests/api_integration_test.rs`, and `tests/review_queue_paging.rs` (repo `tasks.md` CUR-1).
+ - [x] **NW-14 — Whole-workforce bulk export (JSONL / CSV / TSV).** *(done 2026-12-02)* Implements export half of T-11 / persistence §10.4 (`src/bulk/`, migration `2026120200000003_create_bulk_jobs`, `WorkerRepository::list_for_export`, `BulkJobWorker`, `reconcile`, `sweep`, and `bulk_artifact_sweep` task): `POST /api/workers/export`, `GET /api/workers/export/{id}`, `GET /api/workers/bulk-jobs`, `GET /api/workers/bulk-jobs/{id}` with bounded-memory temp-file spool streaming (`ArtifactStore::put_stream`), per-record ABAC visibility/obligation enforcement (`apply_export_masking`), `masking_profile=full` and `include_soft_deleted=true` gated to `Action::Destructive`, idempotent submit (`Idempotency-Key`), and delivery-gating `EXPORT` audit rows (`WorkerBulkExport`) even on zero-row exports. Verified by codec/masking/store unit tests and `tests/bulk_export_http.rs` against Postgres (repo `tasks.md` NW-14, NHS Wales NWS-A9).
+ - [x] **NW-13 — Controller-configured retention and scheduled purge.** *(done 2026-12-02)* `src/compliance/retention.rs` + `src/tasks/retention_sweep.rs` enforce `WORKER_RETENTION_INACTIVE_DAYS`, `WORKER_RETENTION_DELETED_DAYS`, `WORKER_RETENTION_DECEASED_DAYS`, and `WORKER_AUDIT_RETENTION_DAYS` (with `WORKER_RETENTION_SWEEP_SECS` and `WORKER_RETENTION_BATCH_SIZE`): aged records are purged via `erasure::erase_with_basis(..., "retention_schedule", Some(rule))` and expired `audit_log` rows have PII/snapshots redacted (`redacted_at = now()`) while preserving `prev_hash`, `prev_hash_sha3`, `hash`, `hash_sha3`, `mac`, `ip_commitment`, and `seq` so `/api/audit/verify` keeps verifying linkage; active posture is exposed under `retention` on `GET /api/compliance`. Verified by unit tests and `db_retention_sweep_purges_records_and_audit_rows_while_keeping_chain_verifiable` against Postgres (repo `tasks.md` NW-13, NHS Wales NWS-A8, NWS-A6).
+@@ -777,7 +778,7 @@ clearly described manual check confirms the acceptance criterion.
+       table. Spec §10 has the rules. The relay poll's `FOR UPDATE SKIP
+       LOCKED` pin on SeaORM's SQL text is now a DB test of the lock.
+       - **INT-V1 fixed here.** Digests covered the caller's value, not
+-        the stored record (an address's `use_type` is not stored; a time
++        the stored record (an address's `use_type` was not stored; a time
+         of death is truncated to microseconds), so a fresh record failed
+         `/api/records/verify`. Create, update and merge now stamp over
+         the record read back in the write's transaction. The DB test
+diff --git a/worker/worker-service-with-axum/src/db/models.rs b/worker/worker-service-with-axum/src/db/models.rs
+index 906987e..d9bbb96 100644
+--- a/worker/worker-service-with-axum/src/db/models.rs
++++ b/worker/worker-service-with-axum/src/db/models.rs
+@@ -128,6 +128,8 @@ pub struct AddressRow {
+     pub id: Uuid,
+     /// Owning worker id.
+     pub worker_id: Uuid,
++    /// Address use, including `old` for a retired address.
++    pub use_type: Option<String>,
+     /// Address line 1.
+     pub line1: Option<String>,
+     /// Address line 2.
+diff --git a/worker/worker-service-with-axum/src/db/repositories.rs b/worker/worker-service-with-axum/src/db/repositories.rs
+index c12e2f7..0ff6e51 100644
+--- a/worker/worker-service-with-axum/src/db/repositories.rs
++++ b/worker/worker-service-with-axum/src/db/repositories.rs
+@@ -16,10 +16,9 @@
+ //!
+ //! Each write stamps the record's digests **over the record as stored**,
+ //! read back inside the write's own transaction (`stamp_digests`), not
+-//! over the value the caller sent. The two differ: storage drops an
+-//! address's `use_type` and truncates a time of death to microseconds, so
+-//! a digest over the caller's value made a fresh record fail
+-//! `/api/records/verify`.
++//! over the value the caller sent. Storage truncates a time of death
++//! to microseconds, so a digest over the caller's value could make a
++//! fresh record fail `/api/records/verify`.
+
+ use chrono::{DateTime, Utc};
+ use sqlx::{PgConnection, PgPool};
+@@ -196,8 +195,7 @@ async fn insert_name(
+ /// it. [`PgWorkerRepository::from_db_models`] parses them back. They used
+ /// to be written in their Rust `Debug` form (`Official`, `Other`,
+ /// `Phone`, `Seealso`), which the constraints refuse, so any write
+-/// carrying one answered `500` (WK-D1). An address's `use_type` is not
+-/// stored (it is written `NULL`).
++/// carrying one answered `500` (WK-D1).
+ async fn insert_children(conn: &mut PgConnection, worker: &Worker) -> Result<()> {
+     insert_name(conn, worker.id, &worker.name, true).await?;
+     for name in &worker.additional_names {
+@@ -227,9 +225,10 @@ async fn insert_children(conn: &mut PgConnection, worker: &Worker) -> Result<()>
+             "INSERT INTO worker_addresses
+                  (id, worker_id, use_type, line1, line2, city, state, postal_code, country,
+                   is_primary, created_at, updated_at)
+-             VALUES ($1, $2, NULL, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
++             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+             Uuid::new_v4(),
+             worker.id,
++            addr.use_type.as_ref().and_then(enum_to_tag),
+             addr.line1,
+             addr.line2,
+             addr.city,
+@@ -572,7 +571,7 @@ async fn assemble(conn: &mut PgConnection, row: WorkerRow) -> Result<Worker> {
+     .await?;
+     let addresses = sqlx::query_as!(
+         AddressRow,
+-        "SELECT id, worker_id, line1, line2, city, state, postal_code, country
++        "SELECT id, worker_id, use_type, line1, line2, city, state, postal_code, country
+          FROM worker_addresses WHERE worker_id = $1",
+         id,
+     )
+@@ -1189,7 +1188,7 @@ impl PgWorkerRepository {
+         let addresses = db_addresses
+             .iter()
+             .map(|addr| Address {
+-                use_type: None,
++                use_type: tag_to_enum(addr.use_type.as_deref()),
+                 line1: addr.line1.clone(),
+                 line2: addr.line2.clone(),
+                 city: addr.city.clone(),
+diff --git a/worker/worker-service-with-axum/tests/api_integration_test.rs b/worker/worker-service-with-axum/tests/api_integration_test.rs
+index 8df7eef..5397ea6 100644
+--- a/worker/worker-service-with-axum/tests/api_integration_test.rs
++++ b/worker/worker-service-with-axum/tests/api_integration_test.rs
+@@ -113,6 +113,7 @@ async fn test_create_and_get_worker() {
+             "family": family_name,
+             "given": ["Get", "Test"]
+         },
++        "addresses": [{ "use_type": "old", "line1": "Former Street", "city": "Cardiff" }],
+         "birth_date": "1985-03-20",
+         "gender": "male"
+     });
+@@ -162,6 +163,8 @@ async fn test_create_and_get_worker() {
+     let retrieved_worker = get_api_response;
+     assert_eq!(retrieved_worker.id, worker_id);
+     assert_eq!(retrieved_worker.name.family, family_name);
++    let stored = serde_json::to_value(&retrieved_worker.addresses).unwrap();
++    assert_eq!(stored[0]["use_type"], "old");
+ }
+
+ /// `PUT /workers/{id}` updates an existing worker's fields.
+@@ -1807,8 +1810,7 @@ fn rich_worker_payload() -> serde_json::Value {
+ /// SQL is still flagged, so the first two checks cannot pass by verifying
+ /// nothing.
+ ///
+-/// The payload carries what the stored record may not keep exactly as
+-/// sent: address `use_type`s, sub-microsecond timestamps, and every child
++/// The payload carries address uses, sub-microsecond timestamps and every child
+ /// collection that can be written, plus an assessment. That includes
+ /// `telecom`, `links`, and every name and identifier use, which until
+ /// WK-D1 was fixed could not be stored at all ([`enum_columns`]).

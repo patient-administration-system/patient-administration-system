@@ -12,17 +12,12 @@
 //! 4. Opens a fresh MLLP TCP connection to `peer`, sends the frame, awaits
 //!    the ACK with a bounded timeout, parses MSA-1, and returns:
 //!    - `AA` → `Ok(())`.
-//!    - `AE` / `AR` / no ACK / connect failure → `Err(Error::Streaming)`,
-//!      which causes the outbox dispatcher to bump `retry_count` and
-//!      eventually DLQ the row.
+//!    - `AR` rejects delivery permanently. `AE` defers delivery. An
+//!      unexpected or unreadable ACK also allows a retry (NFR-32).
 //!
-//! **Scope.** The publisher handles every event the PAS API emits today
-//! that has a standard ADT or SIU trigger. Event types that don't have a
-//! 1:1 wire mapping (e.g. `LetterGenerated`, `BedStatusChanged`,
-//! `RTTClockStarted`, billing / coverage / waitlist events) are logged
-//! at debug and acknowledged with `Ok(())` — the outbox row + webhook
-//! sink remain the durable record. Adding a new mapping is a one-line
-//! addition to `dispatch_to_trigger` plus an encoder.
+//! Only events in [`wire_trigger`] have an outbound ADT or SIU mapping.
+//! All other events complete this publisher's work without naming a
+//! recipient or opening a connection. Other publishers run independently.
 
 use crate::db::sql::Pool;
 use std::sync::Arc;
@@ -123,7 +118,7 @@ impl Hl7v2MllpPublisher {
                 message: "peer answered AE".into(),
                 retry_after_secs: None,
             }),
-            other => Err(Error::Streaming(format!("unknown ACK code {other:?}"))),
+            _ => Err(Error::Streaming("unknown ACK code in MSA-1".into())),
         }
     }
 

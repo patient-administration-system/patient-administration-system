@@ -108,7 +108,7 @@ A summary. `Cargo.toml` is the source of truth.
 | **Database**         | PostgreSQL 19+                              | Persistence                              |
 | **Database**         | sqlx 0.9 (`postgres`, `runtime-tokio`), through `src/db/sql.rs` | Literal SQL, checked by a test that prepares every statement |
 | **Migrations**       | SQL files under `sqlx::migrate` + `pas-migrate` CLI | Schema management |
-| **Streaming**        | InMemoryEventPublisher (production + tests) + `Hl7v2MllpPublisher` (outbound ADT) + `WebhookEventPublisher` (v0.14, HMAC-signed HTTP POST) + `CompositePublisher` fan-out + `FluvioEventPublisher` stub | Event publishing |
+| **Streaming**        | InMemoryEventPublisher (production + tests) + `Hl7v2MllpPublisher` (outbound ADT and SIU) + `WebhookEventPublisher` (v0.14, HMAC-signed HTTP POST) + `CompositePublisher` fan-out + `FluvioEventPublisher` stub | Event publishing |
 | **API Docs**         | Utoipa 6.0 + `utoipa-swagger-ui` 10.0       | OpenAPI 3.1 annotations + Swagger UI     |
 | **Serialization**    | Serde 1.0, serde\_json 1.0, csv 1.4         | JSON / CSV                               |
 | **Logging / Tracing**| `tracing` 0.1, `tracing-subscriber` 0.3 (`env-filter`, `json`) | Structured logging (reads `RUST_LOG`) |
@@ -231,10 +231,10 @@ The table lists the main routes. [`spec/openapi.json`](../spec/openapi.json) has
 | | POST | `/api/consents/:id/revoke` |
 | Interchange (v0.2) | GET | `/api/patients/export.json` · `/api/patients/export.xml` · `/api/patients/export.tsv` · `/api/patients/export.csv` |
 | | POST | `/api/patients/import` (Content-Type picks JSON / XML / TSV / CSV) |
-| HL7 v2 (v0.3) | POST | `/api/hl7/v2/parse` (echoes parsed message as JSON) |
-| | POST | `/api/hl7/v2/batch` (v0.6 — accepts a batch envelope of up to 1000 ADT messages; returns per-message ACKs wrapped in one BHS/BTS envelope) |
-| | POST | `/api/hl7/v2/patient` (ingest ADT^A28/A01; returns ACK^... text body) |
-| | POST | `/api/hl7/v2/admit` (ingest ADT^A01; creates patient + admits to bed from PV1-3.3) |
+| HL7 v2 (v0.3) | POST | `/api/hl7/v2/parse` (checks the message and returns an ACK) |
+| | POST | `/api/hl7/v2/batch` (v0.6 — accepts a batch envelope of up to 1000 messages; returns per-message ACKs wrapped in one BHS/BTS envelope) |
+| | POST | `/api/hl7/v2/patient` (ingest ADT^A28; returns ACK^... text body) |
+| | POST | `/api/hl7/v2/admit` (ingest ADT^A01; matches or creates a patient and admits to bed from PV1-3.3) |
 | | POST | `/api/hl7/v2/pre-admit` (ingest ADT^A05; reserves bed from PV1-3.3 and opens a Planned inpatient encounter; no admission row; v0.32) |
 | | POST | `/api/hl7/v2/change-to-inpatient` (ingest ADT^A06; promotes most-recent active ambulatory encounter to Inpatient + bed allocation; v0.41) |
 | | POST | `/api/hl7/v2/change-to-outpatient` (ingest ADT^A07; demotes open inpatient admission to Outpatient; releases bed; encounter stays InProgress; v0.43) |
@@ -251,8 +251,8 @@ The table lists the main routes. [`spec/openapi.json`](../spec/openapi.json) has
 | | POST | `/api/hl7/v2/cancel-transfer` (ingest ADT^A12; reverses the most-recent transfer; restores patient to origin bed; v0.30) |
 | | POST | `/api/hl7/v2/cancel-discharge` (ingest ADT^A13; reinstates the most-recent discharge to the original bed, or an outpatient with none) |
 | | POST | `/api/hl7/v2/merge` (ingest ADT^A40 — merge source patient identified by MRG-1 MRN into survivor identified by PID; v0.18) |
-| | POST | `/api/hl7/v2/dft` (ingest DFT^P03 — post one or many charges from FT1 segments; v0.20 makes all-or-nothing across multi-FT1 messages; auto-creates an open billing account when none exists; v0.19) |
-| | POST | `/api/hl7/v2/mfn-staff` (ingest MFN^M02 — master file notification for practitioner roster; MAD/MUP/MDL via MFE+STF pairs, atomic per message; v0.24) |
+| | POST | `/api/hl7/v2/dft` (DFT^P03 checks all FT1 segments before creating a patient and posts the charges in one currency in one transaction) |
+| | POST | `/api/hl7/v2/mfn-staff` (MFN^M02 checks the file and applies changes in order through `worker-service`. Earlier changes can survive an upstream failure.) |
 | | POST | `/api/hl7/v2/mfn-location` (ingest MFN^M05 — master file notification for bed roster; MAD/MUP/MDL via MFE+LOC pairs, LOC-1 PL-typed `<room>^^<bed>`, atomic per message; v0.26) |
 | HL7 v2 SIU (v0.16 + v0.17) | POST | `/api/hl7/v2/schedule-book` (ingest SIU^S12 — book appointment from SCH + PID; AA ACK reports the assigned filler id) |
 | | POST | `/api/hl7/v2/schedule-reschedule` (ingest SIU^S13 — change start/end of appointment identified by SCH-2 filler uuid; overlap-excluding check) |
@@ -400,6 +400,8 @@ curl -X POST http://localhost:8080/api/letters/generate \
 
 Bulk patient data in JSON, XML, TSV and CSV, passed through to `person-service`. See [`AGENTS/interchange.md`](AGENTS/interchange.md) for the formats and [`examples/`](examples/) for working payloads.
 
+**Compatibility warning (FND-146).** The examples below require a legacy upstream. They fail against person-service 0.6.0, which takes jobs for JSON Lines and CSV, plus Parquet for export. The PAS does not yet expose that job interface.
+
 ```bash
 # Export every active patient (capped at 10k rows)
 curl -s http://localhost:8080/api/patients/export.json
@@ -431,14 +433,16 @@ curl -X POST http://localhost:8080/api/patients/import \
 
 ### FHIR R5
 
+Direct Patient and Practitioner writes take the [FR-285 demographic fields](../spec/09-api-surface.md). Read the assigned id from the response. The Patient list accepts only `_count` (1 to 500, default 20).
+
 ```bash
-# Create / read / update / soft-delete a Patient
+# Create and read a Patient
 curl -X POST http://localhost:8080/fhir/Patient \
   -H 'Content-Type: application/json' \
   --data-binary @examples/fhir-patient.json
 curl http://localhost:8080/fhir/Patient/{id}
 
-# Collection Bundle of recent patients
+# First page of Patient resources
 curl 'http://localhost:8080/fhir/Patient?_count=20'
 
 # Read other administrative resources
@@ -452,10 +456,10 @@ curl http://localhost:8080/fhir/Location/{id}   # PAS bed
 
 ### HL7 v2 ADT
 
-For interop with legacy clinical systems, v0.3 ships a pipe-delimited HL7 v2 ingest endpoint. The first cut supports `MSH`, `EVN`, `PID`, and `PV1` segments with the standard delimiter set `|^~\&`. See [`AGENTS/interchange.md`](AGENTS/interchange.md) for the segment-to-domain mapping and the [`examples/hl7-adt-a28.txt`](examples/hl7-adt-a28.txt) sample payload.
+The [HL7 v2 routes](src/hl7v2/routing.rs) accept ADT, DFT, MFN and SIU. See the [interchange guide](AGENTS/interchange.md#hl7-v2) for field mappings and acknowledgements and the [sample A28](examples/hl7-adt-a28.txt) for the message used below.
 
 ```bash
-# Inspect a message's structure as JSON
+# Check whether the message parses without applying it
 curl -X POST http://localhost:8080/api/hl7/v2/parse \
   -H 'Content-Type: application/hl7-v2' \
   --data-binary @examples/hl7-adt-a28.txt
@@ -468,7 +472,7 @@ curl -X POST http://localhost:8080/api/hl7/v2/patient \
 #    MSA|AA|MSG-EMR-001\r
 
 # Ingest an ADT^A01 (admit). The PV1-3.3 bed code must match an existing bed.
-# On success: creates the patient AND admits them through AdtService::admit,
+# Matches or creates the patient and admits them through AdtService::admit,
 # so the bed flips to "occupied" and an EncounterAdmitted event is published.
 curl -X POST http://localhost:8080/api/hl7/v2/admit \
   -H 'Content-Type: application/hl7-v2' \
@@ -490,10 +494,10 @@ ACK codes: `AA` = accepted, `AE` = application error (well-formed but rejected �
 
 #### MLLP TCP listener
 
-Real hospital networks ship HL7 v2 over MLLP, not HTTP. Set `HL7V2_MLLP_BIND=0.0.0.0:2575` (the conventional port) to enable a TCP listener that consumes MLLP-framed (`\x0b<message>\x1c\x0d`) ADT messages and routes them through the same handlers as the HTTP endpoints. The ACK is returned in the same MLLP framing.
+Set `HL7V2_MLLP_BIND` to listen for MLLP frames. The example binds to loopback. See [deployment settings](../operations/deployment.md) for listener TLS and client certificates.
 
 ```bash
-HL7V2_MLLP_BIND=0.0.0.0:2575 cargo run --bin patient-administration-system
+HL7V2_MLLP_BIND=127.0.0.1:2575 cargo run --bin patient-administration-system
 
 # Send a frame using Python:
 python3 - <<'PY'
@@ -527,14 +531,14 @@ Configuration is loaded from environment variables (or `.env`).
 | `LOCKOUT_CLIENT_ADDRESS_AFTER_COUNT` | `401`s per client IP address in 15 minutes before it is refused until they end. `0` turns the lockout off; it is off by default because the UI servers call for all their users from one address. Was `PAS_AUTH_LOCKOUT_FAILURES`, still read when this is not set. | `0` | No |
 | `API_TOKEN`          | If set, bearer-auth is enforced on every `/api/*` except `/api/health` | -          | No       |
 | `CORS_ORIGINS`       | Comma-separated allowlist; empty/unset = permissive (with warn)   | -                | No       |
-| `HL7V2_MLLP_BIND`    | `host:port` for the MLLP TCP listener (HL7 v2 ADT). Unset = off   | -                | No       |
-| `HL7V2_OUTBOUND_PEER`| `host:port` of a downstream MLLP receiver for outbound ADT messages | -            | No       |
+| `HL7V2_MLLP_BIND`    | `host:port` for the MLLP TCP listener (HL7 v2). Unset = off   | -                | No       |
+| `HL7V2_OUTBOUND_PEER`| `host:port` of a downstream MLLP receiver for [outbound ADT and SIU messages](AGENTS/interchange.md#outbound-mapping) | -            | No       |
 | `PAS_OUTBOX_MAX_RETRIES`| Per-event retry budget for the outbox dispatcher. After this many consecutive failed publishes, the row is moved to `outbox_dead_letters`. Set to `0` to disable dead-lettering. | `10` | No |
 | `PAS_WEBHOOK_URL`    | v0.14 — outbox webhook destination URL. When set, `WebhookEventPublisher` POSTs every `DomainEvent` as JSON. Combines with `HL7V2_OUTBOUND_PEER` via `CompositePublisher` fan-out when both are set. | unset (disabled) | No |
 | `PAS_WEBHOOK_SECRET` | v0.14 — HMAC-SHA256 secret for the webhook. When set, every POST carries `X-PAS-Signature: sha256=<hex>` over the raw body. | unset | No |
 | `PAS_WEBHOOK_TIMEOUT_SECS` | v0.14 — webhook request timeout in seconds. Keep strictly shorter than the dispatcher 2 s poll for responsive retries. | `10` | No |
 
-When the server is running, the **complete OpenAPI spec** (every REST + FHIR + HL7 v2 endpoint — patients, ADT, scheduling, billing, communication, audit, consent, interchange, FHIR Bundles, HL7 v2) is served at `/api-docs/openapi.json` with Swagger UI at `/swagger-ui`. An at-a-glance ops view (ward occupancy, RTT breaches, outbox unpublished count, recent audit) is served at `/dashboard` — Tera-rendered server-side on first load, then HTMX polls four fragment endpoints every 10s to keep each panel live. Works without JavaScript (initial render embeds every fragment inline); HTMX is a progressive enhancement. Markup uses [Lily Design System](https://github.com/LilyDesignSystem/lily) headless HTML class names (`header`, `footer`, `panel`, `data-table*`, `badge`, `alert`, `code`).
+When the server is running, the **complete OpenAPI spec** (every REST + FHIR + HL7 v2 endpoint — patients, ADT, scheduling, billing, communication, audit, consent, interchange, FHIR Bundles, HL7 v2) is served at `/api-docs/openapi.json` with Swagger UI at `/swagger-ui`. The server renders ward occupancy, RTT breaches and the unpublished outbox count at `/dashboard`. With per-user authentication, only administrators and authorised trusted services see the recent audit panel (FR-286). The page works without JavaScript. HTMX refreshes each visible panel every 10 seconds. Markup uses [Lily Design System](https://github.com/LilyDesignSystem/lily) headless HTML class names (`header`, `footer`, `panel`, `data-table*`, `badge`, `alert`, `code`).
 
 A parallel **Axum and axa front-end** lives at [`../patient-administration-system-frontend`](../patient-administration-system-frontend/) — separate crate, shares this app's PostgreSQL database, ports the same dashboard + adds patient list/detail pages. It runs on Axum and axa, with Tera pages and sqlx read-side queries. Boot with `cargo run -- start` from the `patient-administration-system-frontend/` directory; browse to `http://localhost:1241/dashboard`.
 

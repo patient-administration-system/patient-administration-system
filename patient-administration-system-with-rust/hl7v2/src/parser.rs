@@ -19,10 +19,9 @@ pub fn parse_message(raw: &str) -> Result<Message> {
         return Err(Error::validation("HL7v2: first segment must be MSH"));
     }
     if parsed.separators != er7::Separators::default() {
-        return Err(Error::validation(format!(
-            "HL7v2: encoding characters must be \"^~\\&\", got {:?}",
-            parsed.separators.encoding_characters()
-        )));
+        return Err(Error::validation(
+            "HL7v2: encoding characters must be \"^~\\&\"",
+        ));
     }
     Ok(parsed)
 }
@@ -55,6 +54,7 @@ PV1|1|I|WARD1^ROOM1^BED1|||||||||||||||VISIT001\r";
         assert_ne!(other, A01);
         let e = parse_message(&other).expect_err("other delimiters");
         assert!(e.to_string().contains("encoding characters must be"), "{e}");
+        assert!(!e.to_string().contains('@'), "{e}");
     }
 
     #[test]

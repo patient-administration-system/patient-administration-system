@@ -81,6 +81,17 @@ else
   echo "skip [1/4]: $step1_skipped"
 fi
 
+online=(--format oci)
+offline=(--format oci --no-cache --pull=never --network=none --build-arg OFFLINE=1)
+if [[ -n "${PAS_OCI_CACHE:-}" ]]; then
+  base="$(python3 "$root/scripts/cache-images.py" "$PAS_OCI_CACHE" debian-trixie-slim)"
+  pg="$(python3 "$root/scripts/cache-images.py" "$PAS_OCI_CACHE" postgres-19)"
+  export PAS_TEST_PG_IMAGE="$pg"
+  online+=(--pull=never --build-arg "BASE_IMAGE=$base")
+  offline+=(--build-arg "BASE_IMAGE=$base")
+else
+  pg="$(python3 -c 'import json; print(next(i["reference"] for i in json.load(open("podman/dependencies.json"))["images"] if i["id"] == "postgres-19"))')"
+fi
 add_hosts=(
   --add-host docker.io:127.0.0.1
   --add-host registry-1.docker.io:127.0.0.1
@@ -89,12 +100,12 @@ add_hosts=(
 )
 
 # Build online (without Docker/Google) to populate cache mounts.
-podman build --format oci "${add_hosts[@]}" \
+podman build "${online[@]}" "${add_hosts[@]}" \
   -f "$root/patient-administration-system-with-rust/Containerfile" \
   --build-arg "VERSION=$version" --build-arg "REVISION=$revision" \
   -t localhost/pas-server:indep "$root"
 
-podman build --format oci "${add_hosts[@]}" \
+podman build "${online[@]}" "${add_hosts[@]}" \
   -f "$root/patient-administration-system-ui-with-svelte/Containerfile" \
   --build-arg "VERSION=$version" --build-arg "REVISION=$revision" \
   -t localhost/pas-ui:indep "$root/patient-administration-system-ui-with-svelte"
@@ -104,12 +115,12 @@ podman build --format oci "${add_hosts[@]}" \
 echo "ok [1/4]: Podman builds and runtime tests succeeded with Docker/Google blocked"
 
 # Step 2: Offline rebuild with cached inputs and external network disabled.
-podman build --format oci --no-cache --pull=never --network=none --build-arg OFFLINE=1 \
+podman build "${offline[@]}" \
   -f "$root/patient-administration-system-with-rust/Containerfile" \
   --build-arg "VERSION=$version" --build-arg "REVISION=$revision" \
   -t localhost/pas-server:indep-offline "$root"
 
-podman build --format oci --no-cache --pull=never --network=none --build-arg OFFLINE=1 \
+podman build "${offline[@]}" \
   -f "$root/patient-administration-system-ui-with-svelte/Containerfile" \
   --build-arg "VERSION=$version" --build-arg "REVISION=$revision" \
   -t localhost/pas-ui:indep-offline "$root/patient-administration-system-ui-with-svelte"
@@ -122,7 +133,6 @@ for kind in server ui; do
     --source "https://github.com/patient-administration-system/patient-administration-system"
 done
 printf '%s' "$step1_skipped" > "$transfer/skipped"
-pg="$(python3 -c 'import json; print(next(i["reference"] for i in json.load(open("podman/dependencies.json"))["images"] if "/postgres:19@" in i["reference"]))')"
 # Save under a plain local name: `podman load` on the restore runner refuses an archive named by digest.
 podman tag "$pg" localhost/pas-drill-postgres:19
 podman save --format oci-archive -o "$transfer/postgres.oci.tar" localhost/pas-drill-postgres:19

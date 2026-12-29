@@ -47,6 +47,8 @@ KC_ADMIN_USER=admin KC_ADMIN_PASSWORD_FILE=~/.kc-admin scripts/keycloak-restore-
 
 It dumps Keycloak's database from `KC_SOURCE_CONTAINER` (only reading from it), restores the dump into a throwaway PostgreSQL, starts a throwaway Keycloak on it with no realm import and no bootstrap administrator, signs in as the backup's administrator through the master realm's `admin-cli` client, and compares the number of users in `KC_REALM` with the source's, read in the same snapshot as the dump. It then removes what it started. Exit 0 is a pass, 1 a restore that does not sign in or has a different number of users, 2 a drill that could not run. It was run on 2026-12-11 against the development stack: realm `pas`, 3 users, the administrator signed in, the restore took 8 s and sign-in worked 27 s after the drill began; with a wrong password it exited 1.
 
+The `ui-e2e` CI job runs the same drill against its disposable `pas-stack-postgres` after the browser stack is ready. On 28 December 2026 the local drill with Keycloak 26.8.4-2 matched the four demo users and signed in after 79 seconds. This measures the demo fixture only. Use deployment backups for the coordinated exercise below.
+
 ## A coordinated restore
 
 The PAS refers to people and staff held by `person-service` and `worker-service`, and to accounts held by Keycloak. Restoring one of them to an earlier point than the others leaves references the others cannot answer, so:

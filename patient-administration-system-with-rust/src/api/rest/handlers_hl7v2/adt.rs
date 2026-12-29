@@ -161,10 +161,7 @@ pub async fn transfer(
     let admission = match AdmissionRepository::find_open_for_patient(&state.db, person_id).await {
         Ok(Some(a)) => a,
         Ok(None) => {
-            return ae(
-                &h.inbound,
-                &format!("no open admission for person {person_id}"),
-            );
+            return ae(&h.inbound, "no open admission for person in PID");
         }
         Err(e) => return ae(&h.inbound, &client_text(&e)),
     };
@@ -228,10 +225,7 @@ pub async fn discharge(
     let admission = match AdmissionRepository::find_open_for_patient(&state.db, person_id).await {
         Ok(Some(a)) => a,
         Ok(None) => {
-            return ae(
-                &h.inbound,
-                &format!("no open admission for person {person_id}"),
-            );
+            return ae(&h.inbound, "no open admission for person in PID");
         }
         Err(e) => return ae(&h.inbound, &client_text(&e)),
     };

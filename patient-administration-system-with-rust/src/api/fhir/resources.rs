@@ -1,5 +1,5 @@
 //! FHIR R5 request and response shapes for Bundles. The resources themselves are built from PAS rows or
-//! forwarded from `person-service` / `worker-service` in `handlers.rs`.
+//! translated from `person-service` / `worker-service` in `r5.rs`.
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;

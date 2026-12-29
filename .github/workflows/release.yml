@@ -139,21 +139,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pas-oci/debian-trixie-slim
+          key: pas-oci-v1-debian-trixie-slim-${{ runner.arch }}-${{ hashFiles('podman/dependencies.json') }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pas-oci/postgres-19
+          key: pas-oci-v1-postgres-19-${{ runner.arch }}-${{ hashFiles('podman/dependencies.json') }}
       - name: Build, start, scan and stage the OCI images
         env:
+          PAS_OCI_CACHE: ${{ runner.temp }}/pas-oci
           ARCH: ${{ matrix.arch }}
           VERSION: ${{ needs.verify.outputs.version }}
           REVISION: ${{ github.sha }}
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -euo pipefail
-          podman build --format oci \
+          base="$(python3 scripts/cache-images.py "$PAS_OCI_CACHE" debian-trixie-slim)"
+          PAS_TEST_PG_IMAGE="$(python3 scripts/cache-images.py "$PAS_OCI_CACHE" postgres-19)"
+          export PAS_TEST_PG_IMAGE
+          podman build --format oci --pull=never --build-arg "BASE_IMAGE=$base" \
             -f patient-administration-system-with-rust/Containerfile \
             --build-arg "VERSION=$VERSION" \
             --build-arg "REVISION=$REVISION" \
             --build-arg "SOURCE=$SOURCE" \
             -t "localhost/pas-server:v$VERSION" .
-          podman build --format oci \
+          podman build --format oci --pull=never --build-arg "BASE_IMAGE=$base" \
             -f patient-administration-system-ui-with-svelte/Containerfile \
             --build-arg "VERSION=$VERSION" \
             --build-arg "REVISION=$REVISION" \
@@ -230,6 +242,7 @@ jobs:
                 --key "$key_dir/release_key" --principal "$SIGNER_PRINCIPAL"
               python3 scripts/container-release.py verify \
                 --bundle-dir "$out_dir/$name-$arch" \
+                --expected-prefix "$name-$arch-$VERSION" \
                 --allowed-signers "$out_dir/allowed_signers" \
                 --principal "$SIGNER_PRINCIPAL"
             done
@@ -243,6 +256,7 @@ jobs:
             for arch in amd64 arm64; do
               python3 scripts/container-release.py publish \
                 --bundle-dir "$out_dir/$name-$arch" \
+                --expected-prefix "$name-$arch-$VERSION" \
                 --allowed-signers "$out_dir/allowed_signers" \
                 --principal "$SIGNER_PRINCIPAL" \
                 --target "$image-$arch"

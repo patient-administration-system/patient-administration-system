@@ -143,8 +143,10 @@ fn repetition<'a>(field: &'a str, kind: &str) -> &'a str {
 
 /// PID-7 as `YYYY-MM-DD`, when it holds a whole date.
 pub fn birth_date_of(pid: &Segment) -> Option<String> {
-    let text = pid.raw(7);
-    let text = text.trim();
+    iso_birth_date(pid.raw(7).trim())
+}
+
+fn iso_birth_date(text: &str) -> Option<String> {
     let digits = text.get(..8)?;
     let (Some(y), Some(m), Some(d)) = (digits.get(..4), digits.get(4..6), digits.get(6..)) else {
         return None;
@@ -206,6 +208,18 @@ fn usual_name(field: &str, recorded: &str, name: &Map<String, Value>) -> Option<
     Some(usual)
 }
 
+/// PID-8 and STF-5 use the same codes. U and unrecognised codes say
+/// unknown. An absent field or an HL7 null supplies no value.
+fn administrative_sex(component: &str) -> Option<&'static str> {
+    match said(component).to_ascii_uppercase().as_str() {
+        "" => None,
+        "M" => Some("male"),
+        "F" => Some("female"),
+        "O" => Some("other"),
+        _ => Some("unknown"),
+    }
+}
+
 /// Convert a PID segment into the upstream's `PersonCreate` shape.
 /// Missing fields are simply omitted from the resulting JSON map.
 pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
@@ -247,15 +261,7 @@ pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
     }
 
     // PID-8: sex.
-    let sex = said(&pid.component_text(8, 1));
-    if !sex.is_empty() {
-        let gender = match sex.to_ascii_uppercase().as_str() {
-            "M" => "male",
-            "F" => "female",
-            "O" => "other",
-            "U" | "" => "unknown",
-            _ => "unknown",
-        };
+    if let Some(gender) = administrative_sex(&pid.component_text(8, 1)) {
         fields.insert("gender".to_string(), Value::String(gender.to_string()));
     }
 
@@ -350,31 +356,39 @@ impl Ft1 {
     }
 }
 
-/// Parse one FT1 segment. The 1-based `set_id` is the FT1-1 set-id field
-/// (mostly for diagnostics — "FT1\[2\]-11.1 ..."). Returns
-/// `Err(Error::Validation)` when a required field is missing.
+/// Parse a single charge. A required field that is missing or null is refused.
 pub fn parse_ft1(ft1: &Segment) -> crate::Result<Ft1> {
+    parse_ft1_at(ft1, 1)
+}
+
+/// Use the segment's position for diagnostics, never a sender-supplied set id.
+pub(crate) fn parse_ft1_at(ft1: &Segment, label: u32) -> crate::Result<Ft1> {
     let set_id_text = ft1.raw(1);
     let set_id = match set_id_text.trim() {
-        "" => None,
-        n => Some(
-            n.parse::<u32>()
-                .map_err(|_| crate::Error::validation("FT1-1 (set id) is not a whole number"))?,
-        ),
+        "" | "\"\"" => None,
+        n => Some(n.parse::<u32>().map_err(|_| {
+            crate::Error::validation(format!("FT1[{label}]-1 (set id) is not a whole number"))
+        })?),
     };
-    let label = set_id.map_or_else(|| "?".to_string(), |n| n.to_string());
-    let posted_at = parse_hl7_datetime(ft1.raw(4).trim());
-    let transaction_type_text = ft1.raw(6);
-    let transaction_type = transaction_type_text.trim().to_string();
+    let posted_at = match ft1.raw(4).trim() {
+        "" | "\"\"" => None,
+        text => Some(parse_hl7_datetime(text).ok_or_else(|| {
+            crate::Error::validation(format!("FT1[{label}]-4 invalid posting time"))
+        })?),
+    };
+    let text = |s: &str| match s.trim() {
+        "\"\"" => String::new(),
+        value => unescape_value(value),
+    };
+    let transaction_type = text(&ft1.raw(6));
     // FT1-7 is composite; 7.1 is the code.
-    let code = unescape_value(ft1.component_text(7, 1).trim());
+    let code = text(&ft1.component_text(7, 1));
     if code.is_empty() {
         return Err(crate::Error::validation(format!(
             "FT1[{label}]-7.1 (transaction code) is required"
         )));
     }
-    let description_text = ft1.raw(8);
-    let description = unescape_value(description_text.trim());
+    let description = text(&ft1.raw(8));
     if description.is_empty() {
         return Err(crate::Error::validation(format!(
             "FT1[{label}]-8 (description) is required"
@@ -390,12 +404,12 @@ pub fn parse_ft1(ft1: &Segment) -> crate::Result<Ft1> {
     };
     let amount = amt_parts.next().unwrap_or("").trim().to_string();
     let currency = amt_parts.next().unwrap_or("").trim().to_string();
-    if amount.is_empty() {
+    if amount.is_empty() || amount == "\"\"" {
         return Err(crate::Error::validation(format!(
             "FT1[{label}]-11.1 (amount) is required"
         )));
     }
-    if currency.is_empty() {
+    if currency.is_empty() || currency == "\"\"" {
         return Err(crate::Error::validation(format!(
             "FT1[{label}]-11.2 (currency) is required"
         )));
@@ -491,7 +505,7 @@ fn parse_datetime_in(
                 1
             };
             let tz_digits = raw.get(idx.checked_add(1)?..)?;
-            if tz_digits.len() != 4 {
+            if tz_digits.len() != 4 || !tz_digits.bytes().all(|digit| digit.is_ascii_digit()) {
                 return None;
             }
             let hours: i32 = tz_digits.get(0..2)?.parse().ok()?;
@@ -725,31 +739,21 @@ pub struct StaffItem {
     pub active: bool,
 }
 
-pub fn parse_mfe_stf(mfe: &Segment, stf: &Segment) -> crate::Result<StaffItem> {
-    let event_code_text = mfe.raw(1);
-    let event_code = event_code_text.trim().to_ascii_uppercase();
-    if !matches!(event_code.as_str(), "MAD" | "MUP" | "MDL") {
-        return Err(crate::Error::validation(format!(
-            "MFE-1 must be MAD/MUP/MDL, got {event_code:?}"
-        )));
+fn master_event(mfe: &Segment) -> crate::Result<String> {
+    let event = mfe.raw(1).trim().to_ascii_uppercase();
+    match event.as_str() {
+        "MAD" | "MUP" | "MDL" => Ok(event),
+        _ => Err(crate::Error::validation("MFE-1 must be MAD/MUP/MDL")),
     }
-    let staff_id = {
-        // A coded value: the id, and then perhaps a name and a coding system.
-        let raw_text = mfe.component_text(4, 1);
-        let raw = raw_text.trim();
-        if !raw.is_empty() {
-            unescape_value(raw)
-        } else {
-            let alt_text = stf.component_text(1, 1);
-            let alt = alt_text.trim();
-            if alt.is_empty() {
-                return Err(crate::Error::validation(
-                    "MFE-4 or STF-1 (staff id) is required",
-                ));
-            }
-            unescape_value(alt)
-        }
-    };
+}
+
+pub fn parse_mfe_stf(mfe: &Segment, stf: &Segment) -> crate::Result<StaffItem> {
+    let event_code = master_event(mfe)?;
+    let staff_id = [mfe.component_text(4, 1), stf.component_text(1, 1)]
+        .into_iter()
+        .map(|value| said(&value))
+        .find(|value| !value.is_empty())
+        .ok_or_else(|| crate::Error::validation("MFE-4 or STF-1 (staff id) is required"))?;
     let names = stf.raw(3);
     let mut parts = repetition(&names, "L").split('^');
     let family = said(parts.next().unwrap_or(""));
@@ -760,34 +764,15 @@ pub fn parse_mfe_stf(mfe: &Segment, stf: &Segment) -> crate::Result<StaffItem> {
     } else {
         Some(middle_raw)
     };
-    let gender = {
-        let raw_text = stf.component_text(5, 1);
-        let raw = raw_text.trim().to_ascii_uppercase();
-        match raw.as_str() {
-            "M" => Some("male".to_string()),
-            "F" => Some("female".to_string()),
-            "O" => Some("other".to_string()),
-            "U" => Some("unknown".to_string()),
-            "" => None,
-            _ => Some("unknown".to_string()),
-        }
-    };
-    let birth_date = {
-        let raw_text = stf.raw(6);
-        let raw = raw_text.trim();
-        if let (true, Some(y), Some(m), Some(d)) =
-            (raw.is_ascii(), raw.get(0..4), raw.get(4..6), raw.get(6..8))
-        {
-            if y.chars().all(|c| c.is_ascii_digit())
-                && m.chars().all(|c| c.is_ascii_digit())
-                && d.chars().all(|c| c.is_ascii_digit())
-            {
-                Some(format!("{y}-{m}-{d}"))
-            } else {
-                None
-            }
-        } else {
-            None
+    let gender = administrative_sex(&stf.component_text(5, 1)).map(str::to_owned);
+    // A birth date is a calendar day. Check the complete timestamp when supplied,
+    // but keep the day as written, even when its offset would shift the UTC date.
+    let birth_date = match stf.raw(6).trim() {
+        "" | "\"\"" => None,
+        raw => {
+            let invalid = || crate::Error::validation("STF-6 must give a valid birth date");
+            parse_datetime_in(raw, || Some(jiff::tz::TimeZone::UTC)).ok_or_else(invalid)?;
+            Some(iso_birth_date(raw).ok_or_else(invalid)?)
         }
     };
     let active = matches!(
@@ -822,13 +807,14 @@ impl NotExt for bool {
 /// `event_code` is MAD/MUP/MDL. `bed_code` is the operator key from
 /// LOC-1.3 (the third PL component). `room_code` is LOC-1.2 (second PL
 /// component) when present — MAD requires it so the new bed can be
-/// attached to a room. `ward_code` is LOC-1.1 when present. `bed_name` is LOC-2.
+/// attached to a room. `ward_code` is LOC-1.1, `facility_code` the namespace of LOC-1.4 and `bed_name` is LOC-2.
 #[derive(Debug, Clone)]
 pub struct LocationItem {
     pub event_code: String,
     pub bed_code: String,
     pub room_code: Option<String>,
     pub ward_code: Option<String>,
+    pub facility_code: Option<String>,
     pub bed_name: Option<String>,
 }
 
@@ -839,30 +825,30 @@ impl LocationItem {
             ward: self.ward_code.clone(),
             room: self.room_code.clone(),
             bed: self.bed_code.clone(),
-            facility: None,
+            facility: self.facility_code.clone(),
         }
     }
 }
 
 pub fn parse_mfe_loc(mfe: &Segment, loc: &Segment) -> crate::Result<LocationItem> {
-    let event_code_text = mfe.raw(1);
-    let event_code = event_code_text.trim().to_ascii_uppercase();
-    if !matches!(event_code.as_str(), "MAD" | "MUP" | "MDL") {
-        return Err(crate::Error::validation(format!(
-            "MFE-1 must be MAD/MUP/MDL, got {event_code:?}"
-        )));
-    }
+    let event_code = master_event(mfe)?;
     let raw = loc.raw(1);
     let mut parts = raw.split('^');
-    let ward_raw = parts.next().unwrap_or("").trim();
-    let room_raw = parts.next().unwrap_or("").trim();
-    let bed_raw = parts.next().unwrap_or("").trim();
-    if bed_raw.is_empty() {
-        return Err(crate::Error::validation("LOC-1.3 (bed code) is required"));
+    let part = |raw: &str| {
+        let value = said(raw);
+        (!value.is_empty()).then_some(value)
+    };
+    let ward_code = parts.next().and_then(part);
+    let room_code = parts.next().and_then(part);
+    let bed_code = parts
+        .next()
+        .and_then(part)
+        .ok_or_else(|| crate::Error::validation("LOC-1.3 (bed code) is required"))?;
+    let facility = parts.next().unwrap_or("").trim();
+    let facility_code = part(facility);
+    if facility_code.is_none() && !matches!(facility, "" | "\"\"") {
+        return Err(crate::Error::validation("LOC-1.4 needs a facility code"));
     }
-    let bed_code = unescape_value(bed_raw);
-    let part = |raw: &str| (!raw.is_empty()).then(|| unescape_value(raw));
-    let (ward_code, room_code) = (part(ward_raw), part(room_raw));
     let bed_name = {
         let raw_text = loc.raw(2);
         let raw = raw_text.trim();
@@ -877,6 +863,7 @@ pub fn parse_mfe_loc(mfe: &Segment, loc: &Segment) -> crate::Result<LocationItem
         bed_code,
         room_code,
         ward_code,
+        facility_code,
         bed_name,
     })
 }
@@ -993,10 +980,14 @@ mod tests {
         assert_eq!(parse_ft1(&ft1_with_set_id(" 7 ")).unwrap().set_id, Some(7));
         assert_eq!(parse_ft1(&ft1_with_set_id("7")).unwrap().label(), "7");
         assert_eq!(parse_ft1(&ft1_with_set_id("")).unwrap().label(), "?");
-        for bad in ["x", "-1", "1.5", "4294967296"] {
-            let e = parse_ft1(&ft1_with_set_id(bad)).unwrap_err().to_string();
+        for bad in ["private-marker", "-1", "1.5", "4294967296"] {
+            let e = parse_ft1_at(&ft1_with_set_id(bad), 3)
+                .unwrap_err()
+                .to_string();
             assert!(
-                e.contains("FT1-1") && e.contains("whole number"),
+                e.contains("FT1[3]-1")
+                    && e.contains("whole number")
+                    && !e.contains("private-marker"),
                 "{bad}: {e}"
             );
         }
@@ -1121,6 +1112,26 @@ mod tests {
             assert_eq!(item.staff_id, "S1");
             assert_eq!(item.gender.as_deref(), Some("female"));
         }
+    }
+
+    #[test]
+    fn a_charge_distinguishes_a_null_field_from_a_bad_time() {
+        let null = "\"\"";
+        let mut fields = [null, "", "", null, "", null, "X", "Exam", "", "", "12^JPY"];
+        let f = parse_ft1(&seg("FT1", &fields)).unwrap();
+        assert!(f.posted_at.is_none() && f.set_id.is_none() && f.transaction_type.is_empty());
+        for (i, value) in [(6, null), (7, null), (10, "\"\"^JPY"), (10, "12^\"\"")] {
+            let mut missing = fields;
+            missing[i] = value;
+            assert!(parse_ft1(&seg("FT1", &missing)).is_err());
+        }
+        fields[0] = "123456789";
+        fields[3] = "bad-time";
+        let reason = parse_ft1_at(&seg("FT1", &fields), 2)
+            .unwrap_err()
+            .to_string();
+        assert!(reason.contains("FT1[2]-4"));
+        assert!(!reason.contains("123456789") && !reason.contains("bad-time"));
     }
 
     #[test]
@@ -1390,13 +1401,46 @@ mod tests {
     }
 
     #[test]
-    fn test_gender_unknown_default() {
-        let pid = seg(
-            "PID",
-            &["1", "", "MRN^^^FAC^MR", "", "Doe^Jane", "", "", "X"],
-        );
-        let pc = pid_to_person_create(&pid);
-        assert_eq!(pc.fields["gender"].as_str(), Some("unknown"));
+    fn patient_and_staff_distinguish_an_unknown_sex_from_an_omitted_one() {
+        for (raw, want) in [
+            ("m^Male", Some("male")),
+            ("F", Some("female")),
+            ("O", Some("other")),
+            ("U^Unknown", Some("unknown")),
+            ("X", Some("unknown")),
+            ("", None),
+            ("\"\"", None),
+        ] {
+            let pid = seg("PID", &["1", "", "MRN", "", "Doe^Jane", "", "", raw]);
+            let person = pid_to_person_create(&pid);
+            assert_eq!(
+                person.fields.get("gender").and_then(Value::as_str),
+                want,
+                "PID-8: {raw}"
+            );
+            let stf = seg("STF", &["S1", "", "Doe^Jane", "", raw]);
+            let staff = parse_mfe_stf(&mfe("MAD", "S1"), &stf).unwrap();
+            assert_eq!(staff.gender.as_deref(), want, "STF-5: {raw}");
+        }
+    }
+
+    #[test]
+    fn an_offset_is_one_sign_and_four_digits_with_hours_and_minutes_in_range() {
+        let read = |raw: &str| parse_datetime_in(raw, || None).map(|t| t.to_string());
+        for (raw, utc) in [
+            ("202701010000+2359", "2026-12-31T00:01:00Z"),
+            ("202701010000-2359", "2027-01-01T23:59:00Z"),
+            ("20270101000000.125+0545", "2026-12-31T18:15:00.125Z"),
+            ("202701010000-0030", "2027-01-01T00:30:00Z"),
+        ] {
+            assert_eq!(read(raw).as_deref(), Some(utc), "{raw}");
+        }
+        for suffix in [
+            "+2400", "-2400", "+0060", "-0160", "+123", "+12345", "+01:00", "++100", "+-100",
+            "-00+1", "+00-1", "--100", "-+100", "+0x00",
+        ] {
+            assert_eq!(read(&format!("202701010000{suffix}")), None, "{suffix}");
+        }
     }
 
     #[test]
@@ -1540,7 +1584,15 @@ mod tests {
     fn test_staff_master_row_is_read_into_a_worker() {
         let stf = seg(
             "STF",
-            &["S9", "", "Okafor^Ada^Marie", "", "f", "19800231", "A"],
+            &[
+                "S9",
+                "",
+                "Okafor^Ada^Marie",
+                "",
+                "f",
+                "19800229001500+1300",
+                "A",
+            ],
         );
         let s = parse_mfe_stf(&mfe(" mup ", " EMR-7 "), &stf).unwrap();
         assert_eq!(s.event_code, "MUP");
@@ -1548,7 +1600,7 @@ mod tests {
         assert_eq!((s.family.as_str(), s.given.as_str()), ("Okafor", "Ada"));
         assert_eq!(s.middle.as_deref(), Some("Marie"));
         assert_eq!(s.gender.as_deref(), Some("female"));
-        assert_eq!(s.birth_date.as_deref(), Some("1980-02-31"), "shape only");
+        assert_eq!(s.birth_date.as_deref(), Some("1980-02-29"));
         assert!(s.active);
     }
 
@@ -1558,6 +1610,12 @@ mod tests {
         assert_eq!(parse_mfe_stf(&mfe("MAD", ""), &stf).unwrap().staff_id, "S9");
         let none = seg("STF", &["  ", "", "Okafor^Ada"]);
         assert!(parse_mfe_stf(&mfe("MAD", ""), &none).is_err());
+        let null = "\"\"";
+        assert_eq!(
+            parse_mfe_stf(&mfe("MAD", null), &stf).unwrap().staff_id,
+            "S9"
+        );
+        assert!(parse_mfe_stf(&mfe("MAD", null), &seg("STF", &[null])).is_err());
     }
 
     #[test]
@@ -1586,9 +1644,20 @@ mod tests {
             row("", "19800105", "").birth_date.as_deref(),
             Some("1980-01-05")
         );
-        assert_eq!(row("", "1980010", "").birth_date, None, "too short");
-        assert_eq!(row("", "19800x05", "").birth_date, None, "not digits");
-        assert_eq!(row("", "198001é5", "").birth_date, None, "not ASCII");
+        assert_eq!(row("", "\"\"", "").birth_date, None);
+        for invalid in [
+            "1980010",
+            "19800x05",
+            "198001é5",
+            "19800231",
+            "19800105extra",
+        ] {
+            let stf = seg("STF", &["S9", "", "A^B", "", "", invalid]);
+            let err = parse_mfe_stf(&mfe("MAD", "1"), &stf)
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("STF-6") && !err.contains(invalid), "{err}");
+        }
         assert!(row("", "", "A").active);
         assert!(!row("", "", "I").active);
         assert!(!row("", "", "inactive").active);
@@ -1613,6 +1682,9 @@ mod tests {
         assert!(parse_mfe_loc(&mfe("MUP", "x"), &seg("LOC", &["WARD1^R2"])).is_err());
         assert!(parse_mfe_loc(&mfe("MUP", "x"), &seg("LOC", &["WARD1^R2^ "])).is_err());
         assert!(parse_mfe_loc(&mfe("???", "x"), &loc).is_err());
+        for bad in ["W^R^\"\"", "W^R^B^&1.2.3&ISO"] {
+            assert!(parse_mfe_loc(&mfe("MUP", "x"), &seg("LOC", &[bad])).is_err());
+        }
     }
 
     #[test]

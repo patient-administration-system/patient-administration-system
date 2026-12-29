@@ -18,16 +18,22 @@ evidence whose reference cannot change (`commit=<40 hex>@date`,
 `test=<path>::<fn>#run=<CI run>@date`, `document=<path>#sha256=<hex>@date`),
 and the log's Status column must agree with the latest record. With
 `--base REF`, a hazard row present at REF must still be there, and the
-closure file must only have grown.
+closure file must only have grown. The change report compares REF with
+HEAD using the paths listed in both versions of the log.
 
     python3 scripts/check-hazard-log.py
-    python3 scripts/check-hazard-log.py --changed $(git diff --name-only origin/main...)
+    python3 scripts/check-hazard-log.py --changed patient-administration-system-with-rust/src/adt/mod.rs
     python3 scripts/check-hazard-log.py --base HEAD^1
     python3 scripts/check-hazard-log.py --self-test
 """
 
+import argparse
+import csv
+import io
+import os
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
 
@@ -64,6 +70,27 @@ def code_of(text):
     return {h: PATH.findall(cell) for h, cell in rows(text, "Code")}
 
 
+def table_problems(text):
+    """Only the hazard table defines hazards. Every id needs one row in both tables."""
+    problems = []
+    hazards = {h for h, _ in rows(text, "Hazard")}
+    if not hazards:
+        problems.append("the hazard table is empty or missing")
+    for column in ("Hazard", "Tests", "Status", "Code"):
+        seen = set()
+        for hazard, cell in rows(text, column):
+            if hazard in seen:
+                problems.append(f"{hazard}: duplicate {column} row")
+            if hazard not in hazards:
+                problems.append(f"{hazard}: {column} row has no hazard")
+            if column == "Code" and not PATH.search(cell):
+                problems.append(f"{hazard}: the Code cell names no path")
+            seen.add(hazard)
+        for hazard in sorted(hazards - seen):
+            problems.append(f"{hazard}: missing {column} entry")
+    return problems
+
+
 def check(text, crate):
     """Return (problems, untested hazard ids)."""
     problems, untested = [], []
@@ -91,7 +118,6 @@ def touched(text, changed):
     """The hazards whose code or named tests any of `changed` falls under."""
     files = set()
     for f in changed:
-        f = f.strip()
         if f.startswith(CRATE_DIR + "/"):
             files.add(f[len(CRATE_DIR) + 1 :])
     tests, code = tests_of(text), code_of(text)
@@ -148,18 +174,18 @@ def officers(text):
 
 def check_closures(text, csv_text):
     """Return problems with the closure records and the log's Status column."""
-    import csv
-    import io
-
     problems = []
     hazards = {h for h, _ in rows(text, "Status")}
     status = dict(rows(text, "Status"))
     allowed = officers(text)
-    reader = csv.DictReader(io.StringIO(csv_text))
+    reader = csv.DictReader(io.StringIO(csv_text), strict=True)
     if reader.fieldnames != FIELDS:
         return [f"{CLOSURES_PATH}: the header must be {','.join(FIELDS)}"]
     latest = {}
     for n, r in enumerate(reader, start=2):
+        if None in r or None in r.values():
+            problems.append(f"{CLOSURES_PATH} line {n}: expected {len(FIELDS)} fields")
+            continue
         where = f"{CLOSURES_PATH} line {n} ({r['hazard']})"
         if r["hazard"] not in hazards:
             problems.append(f"{where}: no such hazard in the log")
@@ -204,52 +230,75 @@ def check_closures(text, csv_text):
     return problems
 
 
-def at_base(base, path):
-    """The file as it stood at git ref `base`, or None if it did not exist."""
-    import subprocess
+def git(*args):
+    result = subprocess.run(["git", "-C", ROOT, *args], input=b"", capture_output=True)
+    if result.returncode:
+        raise ValueError(result.stderr.decode(errors="replace").strip())
+    return result.stdout
 
-    r = subprocess.run(["git", "-C", str(ROOT), "show", f"{base}:{path}"], capture_output=True, text=True)
-    if r.returncode != 0:
-        if "does not exist" in r.stderr or "exists on disk, but not in" in r.stderr:
-            return None
-        raise ValueError(f"cannot read {path} at {base}: {r.stderr.strip()}")
-    return r.stdout
+
+def base_snapshot(ref):
+    """Read both files from one verified tree. A new branch has an all-zero before SHA."""
+    if ref == "0" * 40:
+        tree = git("hash-object", "-t", "tree", "--stdin").decode().strip()
+    else:
+        tree = git("rev-parse", "--verify", "--end-of-options", ref + "^{tree}").decode().strip()
+    names = git("ls-tree", "--name-only", tree, "--", LOG_PATH, CLOSURES_PATH).decode().splitlines()
+
+    def read(path):
+        return git("show", f"{tree}:{path}").decode() if path in names else None
+
+    # Keep both ends of a rename and preserve whitespace in file names.
+    paths = git("diff", "--no-renames", "--name-only", "-z", tree, "HEAD", "--")
+    return read(LOG_PATH), read(CLOSURES_PATH), [os.fsdecode(p) for p in paths.split(b"\0") if p]
 
 
 def check_against_base(text, csv_text, base_text, base_csv):
     """No hazard row disappears; the closure file only grows."""
     problems = []
     if base_text is not None:
-        before = set(re.findall(r"^\| (H-\d+) \|", base_text, re.M))
-        now = set(re.findall(r"^\| (H-\d+) \|", text, re.M))
+        before = {h for h, _ in rows(base_text, "Hazard")}
+        now = {h for h, _ in rows(text, "Hazard")}
         for hazard in sorted(before - now):
             problems.append(f"{hazard} is in the log at the base but not now: a hazard is closed, never deleted")
-    if base_csv is not None and not csv_text.startswith(base_csv):
-        problems.append(f"{CLOSURES_PATH} changed a line it already had: it is append-only, a correction is a new line")
+    if base_csv and csv_text != base_csv:
+        # With no final newline, extending the last note would still pass startswith(base_csv).
+        prefix = base_csv if base_csv.endswith("\n") else base_csv + "\n"
+        if not csv_text.startswith(prefix):
+            problems.append(f"{CLOSURES_PATH} changed a line it already had: it is append-only, a correction is a new line")
     return problems
 
 
 def main(argv):
-    text = LOG.read_text()
+    parser = argparse.ArgumentParser(description="Check the hazard log and its closure records.")
+    parser.add_argument("--base", help="Compare against this Git revision and report changes up to HEAD")
+    parser.add_argument("--changed", nargs=argparse.REMAINDER, help="Also report hazards touched by these paths")
+    args = parser.parse_args(argv)
+    changed = args.changed or []
+    base_text = None
     try:
+        text = LOG.read_text()
         problems, untested = check(text, CRATE)
-        csv_text = CLOSURES.read_text()
+        problems += table_problems(text)
+        csv_text = CLOSURES.read_bytes().decode()
         problems += check_closures(text, csv_text)
-        if "--base" in argv:
-            base = argv[argv.index("--base") + 1]
-            problems += check_against_base(
-                text, csv_text, at_base(base, LOG_PATH), at_base(base, CLOSURES_PATH)
-            )
-    except (ValueError, IndexError) as e:
+        if args.base is not None:
+            base_text, base_csv, paths = base_snapshot(args.base)
+            problems += check_against_base(text, csv_text, base_text, base_csv)
+            changed.extend(paths)
+        hits = touched(text, changed)
+        if base_text:
+            for hazard, paths in touched(base_text, changed).items():
+                hits[hazard] = sorted(set(hits.get(hazard, [])) | set(paths))
+    except (ValueError, OSError, csv.Error) as e:
         print(f"check-hazard-log: {e}", file=sys.stderr)
         return 1
     for p in problems:
         print(f"check-hazard-log: {p}", file=sys.stderr)
     print(f"hazards with no named test: {len(untested)} ({', '.join(untested) or 'none'})")
-    if "--base" not in argv:
+    if args.base is None:
         print("rows and closures were not compared with a base (no --base): CI compares them")
-    if "--changed" in argv:
-        hits = touched(text, argv[argv.index("--changed") + 1 :])
+    if args.changed is not None or args.base is not None:
         if hits:
             print("hazards whose code or tests this change touches (for the CSO to review):")
             for hazard, why in hits.items():
@@ -269,6 +318,12 @@ def self_test():
         good = head + "| H-01 | x | `tests/a_test.rs::kept`<br>`tests/a_test.rs::also_kept` | |\n| H-02 | y | none | |\n"
         code = "\n| ID | Code |\n|---|---|\n| H-01 | `src/noshow/` |\n| H-02 | `src/noshow/` |\n"
         assert check(good + code, crate) == ([], ["H-02"]), check(good + code, crate)
+        complete = good.replace(" L |", " Status |") + code
+        assert table_problems(complete) == []
+        assert table_problems(complete + code), "duplicate code mappings hide changes"
+        assert table_problems(complete + good), "a hazard id cannot be reused"
+        assert table_problems(complete.replace(code, "")), "each hazard needs a code mapping"
+        assert table_problems(complete.replace("`src/noshow/`", "")), "a blank mapping names no code"
         renamed = good.replace("::kept`", "::renamed`")
         assert check(renamed, crate)[0] == ["H-01: tests/a_test.rs defines no fn renamed"]
         gone = good.replace("a_test.rs::kept", "gone_test.rs::kept")
@@ -301,6 +356,8 @@ def self_test():
     closed_log = log.replace("| H-01 | x | open |", "| H-01 | x | closed |")
     assert check_closures(closed_log, good_close) == [], check_closures(closed_log, good_close)
     assert check_closures(log, header) == []
+    assert check_closures(log, header + "H-02,reopened\n"), "a short record must be refused"
+    assert check_closures(closed_log, good_close.rstrip() + ",extra\n"), "extra fields must be refused"
     # A row closed with no record.
     assert check_closures(closed_log, header) == ["H-01: the log says closed, but its closure records leave it open"]
     # A record with no evidence is refused.
@@ -329,9 +386,13 @@ def self_test():
     assert check_against_base(gone, header, log, header) == [
         "H-02 is in the log at the base but not now: a hazard is closed, never deleted"
     ]
+    assert check_against_base(gone + code, header, log + code, header), "a code row cannot stand in for a hazard"
+    assert check_against_base(log + code, header, log.replace("| H-02 |", "|H-02|"), header) == []
+    assert check_against_base(gone, header, log.replace("| H-02 |", "|H-02|"), header)
     assert check_against_base(log, good_close + "x\n", log, good_close) == []
     edited = good_close.replace("2,3", "1,1")
     assert check_against_base(log, edited, log, good_close), "an edited closure line must be refused"
+    assert check_against_base(log, good_close.rstrip() + "edited\n", log, good_close.rstrip())
     assert check_against_base(log, header, None, None) == []
     # A log with no named CSO refuses every closure (tested on a synthetic log so naming a real CSO won't break CI).
     no_cso = log.replace("Clinical Safety Officer: Dr A Clinician", "Clinical Safety Officer: (not yet named)")
@@ -347,4 +408,4 @@ def self_test():
 
 
 if __name__ == "__main__":
-    sys.exit(self_test() if "--self-test" in sys.argv[1:] else main(sys.argv[1:]))
+    sys.exit(self_test() if sys.argv[1:] == ["--self-test"] else main(sys.argv[1:]))

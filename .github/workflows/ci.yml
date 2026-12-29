@@ -51,7 +51,13 @@ jobs:
       - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: cargo-llvm-cov,just
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pas-oci/postgres-19
+          key: pas-oci-v1-postgres-19-${{ runner.arch }}-${{ hashFiles('podman/dependencies.json') }}
       - run: just restore-up
+        env:
+          PAS_OCI_CACHE: ${{ runner.temp }}/pas-oci
       # `--include-ignored` runs the tests marked #[ignore] (they fail, not skip, without a database) and the
       # unit tests in one run under cargo-llvm-cov, so CI publishes one line-coverage report (QUAL-17).
       - run: just rust-db-coverage
@@ -83,7 +89,13 @@ jobs:
       - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: just
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pas-oci/postgres-19
+          key: pas-oci-v1-postgres-19-${{ runner.arch }}-${{ hashFiles('podman/dependencies.json') }}
       - run: just restore-up
+        env:
+          PAS_OCI_CACHE: ${{ runner.temp }}/pas-oci
       # Real responses of the R4 routes, checked by the official validator (pinned release and SHA-256 in the
       # script) against the BALP and IHE Scheduling profiles. It fetches the FHIR packages from packages.fhir.org.
       - run: just fhir
@@ -165,8 +177,21 @@ jobs:
           workspaces: ". -> target"
       # The token issuer for both suites; the API and its migrations for the real-API suite (QUAL-20).
       - run: just e2e-build
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pas-oci/postgres-19
+          key: pas-oci-v1-postgres-19-${{ runner.arch }}-${{ hashFiles('podman/dependencies.json') }}
       - run: just e2e-up
+        env:
+          PAS_OCI_CACHE: ${{ runner.temp }}/pas-oci
       - run: just e2e-wait
+      # OPS-8: only the disposable fixture created by just e2e-up.
+      - run: just keycloak-restore-drill
+        env:
+          PAS_OCI_CACHE: ${{ runner.temp }}/pas-oci
+          KC_SOURCE_CONTAINER: pas-stack-postgres
+          KC_ADMIN_USER: admin
+          KC_ADMIN_PASSWORD: admin
       - id: playwright
         run: just playwright-cache-key
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -221,8 +246,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Two commits, so a pull request's merge commit has its base (SAFE-6).
-          fetch-depth: 2
+          # The start of a push can be many commits behind HEAD (SAFE-2, SAFE-6).
+          fetch-depth: 0
       - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: just
@@ -230,13 +255,15 @@ jobs:
       # OPS-9: the example alert rules parse, and each alert fires and stays quiet as its tests say.
       - name: Alert rules (promtool)
         run: just alert-rules
-      # SAFE-2 and SAFE-6, against the commit before this one (a pull request's base, or
-      # main's previous commit): fails if a hazard row was deleted or a closure line edited,
-      # and lists the hazards the change touches in the step summary for the CSO.
+      # Compare the full push or pull request. A manual run uses the first parent.
       - name: Hazard log against its base
         shell: bash
+        env:
+          HAZARD_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^1' }}
         run: |
-          { echo '```'; just hazards; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          just hazards "$HAZARD_BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: --offline --config lychee.toml .
@@ -271,7 +298,13 @@ jobs:
       - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: just
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pas-oci/postgres-19
+          key: pas-oci-v1-postgres-19-${{ runner.arch }}-${{ hashFiles('podman/dependencies.json') }}
       - run: just restore-up
+        env:
+          PAS_OCI_CACHE: ${{ runner.temp }}/pas-oci
       - run: just migrate
         env:
           DATABASE_URL: postgres://pas:pas_dev_password@localhost:5432/pas
@@ -301,8 +334,18 @@ jobs:
           path: /var/tmp/buildah-cache-*
           key: server-image-${{ matrix.runner }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'patient-administration-system-with-rust/Containerfile') }}
           restore-keys: server-image-${{ matrix.runner }}-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pas-oci/debian-trixie-slim
+          key: pas-oci-v1-debian-trixie-slim-${{ runner.arch }}-${{ hashFiles('podman/dependencies.json') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.image == 'server'
+        with:
+          path: ${{ runner.temp }}/pas-oci/postgres-19
+          key: pas-oci-v1-postgres-19-${{ runner.arch }}-${{ hashFiles('podman/dependencies.json') }}
       - run: just container "$IMAGE"
         env:
+          PAS_OCI_CACHE: ${{ runner.temp }}/pas-oci
           IMAGE: ${{ matrix.image }}
       # Where the cache mounts are and how big, so a cache that keeps nothing shows here.
       - if: matrix.image == 'server'
@@ -319,7 +362,17 @@ jobs:
       - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: just
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pas-oci/debian-trixie-slim
+          key: pas-oci-v1-debian-trixie-slim-${{ runner.arch }}-${{ hashFiles('podman/dependencies.json') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pas-oci/postgres-19
+          key: pas-oci-v1-postgres-19-${{ runner.arch }}-${{ hashFiles('podman/dependencies.json') }}
       - run: just container-independence
+        env:
+          PAS_OCI_CACHE: ${{ runner.temp }}/pas-oci
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: drill-archives

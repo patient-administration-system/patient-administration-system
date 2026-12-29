@@ -1100,6 +1100,51 @@ async fn a_handler_can_ask_about_a_resource_the_path_does_not_name() {
     );
 }
 
+/// FND-35. Exercise both the initial HTML and its refresh with the same credentials.
+/// A closed pool gives the panels their empty states without needing a running database.
+#[tokio::test]
+async fn the_dashboard_only_embeds_and_refreshes_audit_for_an_administrator() {
+    use patient_administration_system::api::dashboard::{dashboard_audit, dashboard_page};
+    use patient_administration_system::api::rest::AppState;
+    use patient_administration_system::streaming::InMemoryEventPublisher;
+
+    let pool = sqlx::PgPool::connect_lazy("postgres://localhost/pas").unwrap();
+    pool.close().await;
+    let state = AppState::new(pool, Arc::new(InMemoryEventPublisher::new()));
+    let dashboard = Router::new()
+        .route("/dashboard", get(dashboard_page))
+        .route("/dashboard/audit", get(dashboard_audit))
+        .with_state(state);
+    let app = with_user_auth(dashboard, per_user().await);
+    for (who, token, allowed) in [
+        ("reader", Tok::default(), false),
+        ("writer", Tok::default().attr("access", "write"), false),
+        ("admin", Tok::default().attr("access", "admin"), true),
+        ("service", Tok::default().attr("svc", "true"), true),
+    ] {
+        let bearer = token.mint();
+        let (status, html) = call(&app, "GET", "/dashboard", Some(&bearer), &[]).await;
+        assert_eq!(status, StatusCode::OK, "{who}");
+        assert!(html.contains("Ward occupancy"), "{who}");
+        for marker in ["Recent audit", "No audit entries", "/dashboard/audit"] {
+            assert_eq!(html.contains(marker), allowed, "{who}: {marker}");
+        }
+        let expected = if allowed {
+            StatusCode::OK
+        } else {
+            StatusCode::FORBIDDEN
+        };
+        for method in ["GET", "HEAD"] {
+            let (status, body) = call(&app, method, "/dashboard/audit", Some(&bearer), &[]).await;
+            assert_eq!(status, expected, "{who}: {method}");
+            assert_eq!(
+                body.contains("No audit entries"),
+                allowed && method == "GET"
+            );
+        }
+    }
+}
+
 #[tokio::test]
 async fn administrator_only_routes_refuse_a_user_without_the_admin_attribute() {
     // OFH-6: one route or more from each administrator row of the role table in

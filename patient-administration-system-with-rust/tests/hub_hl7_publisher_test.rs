@@ -183,9 +183,18 @@ async fn each_outbox_event_becomes_its_adt_or_siu_frame_and_an_aa_finishes_it() 
 
     // An event with no wire mapping is acknowledged without a connection.
     let before = seen.lock().unwrap().len();
-    p.publish(DomainEvent::new("LetterGenerated", serde_json::json!({})))
-        .await
-        .unwrap();
+    for kind in [
+        "LetterGenerated",
+        "ChargePosted",
+        "PatientMerged",
+        "PractitionerUpdated",
+        "BedCreated",
+    ] {
+        assert!(p.recipients(kind).is_empty(), "{kind}");
+        p.publish(DomainEvent::new(kind, serde_json::json!({})))
+            .await
+            .unwrap();
+    }
     assert_eq!(seen.lock().unwrap().len(), before);
 }
 
@@ -199,7 +208,7 @@ async fn the_peers_answer_decides_between_done_retry_and_dead_letter() {
         ("AA", None),
         ("AE", Some("Deferred")),
         ("AR", Some("Rejected")),
-        ("AX", Some("unknown ACK code")),
+        ("private-marker", Some("unknown ACK code")),
         ("NOMSA", Some("missing MSA")),
         ("NONE", Some("closed before ACK")),
     ] {
@@ -213,6 +222,7 @@ async fn the_peers_answer_decides_between_done_retry_and_dead_letter() {
                 let e = r.expect_err(reply);
                 let shown = format!("{e:?} {e}");
                 assert!(shown.contains(text), "{reply}: {shown}");
+                assert!(!shown.contains("private-marker"), "{shown}");
             }
         }
     }

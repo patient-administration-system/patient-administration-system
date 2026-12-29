@@ -19,6 +19,10 @@ This document inventories every external container image, build tool download, p
 | `prometheus` | `quay.io/prometheus/prometheus:v3.16.0@sha256:9332054523223e2ddc18d8101799d54a4a8d823b030c53216f063a6c117773cd` | Prometheus v3.16.0 | `promtool` in `just alert-rules` | Replace with signed Prometheus release tarball or OS package. |
 | `zot` | `ghcr.io/project-zot/zot:v2.1.24@sha256:d8e106547699efc16c0267d7ff29efd7b17d93ecfc8c3b4d76437c2a690d9030` | zot v2.1.24 | Self-hosted primary OCI registry ([`podman/zot/`](../podman/zot/compose.registry.yml)) | **FLAGGED:** Upstream single-arch manifest annotations reference `gcr.io/distroless/base-nossl-debian13`. **Workable alternative:** compile zot statically from Go source (`CGO_ENABLED=0`) into `FROM scratch`, or substitute Harbor/Distribution/Forgejo/GitLab registry via `PAS_OCI_REGISTRY`. |
 
+## Reusing pinned inputs (OPS-11)
+
+The CI jobs save public PostgreSQL and Debian OCI blobs in GitHub Actions cache, keyed by image, runner architecture and the SHA-256 of the inventory. Release builds, benchmarks and mutation tests only restore from that cache. Another CI provider can persist the same directory. [The loader](../scripts/cache-images.py) checks every digest from the pinned index down to the selected Linux layers before Podman loads the image. Builds and tests use the resulting image ID with pulls disabled. Temporary files, including the anonymous registry token, stay outside the cached image directory.
+
 ## Tool downloads (SHA-256 verified)
 
 Every downloaded archive is pinned by exact version and SHA-256 checksum in [`podman/dependencies.json`](../podman/dependencies.json) and inside the `Containerfile` / helper script that consumes it:

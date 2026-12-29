@@ -66,7 +66,20 @@ impl Postal {
     /// arrive without it.
     pub fn one_line(&self) -> String {
         if !self.text.is_empty() {
-            return self.text.clone();
+            // A country code may also be the last letters of a street name.
+            if self.country.is_empty()
+                || self
+                    .text
+                    .to_lowercase()
+                    .strip_suffix(&self.country.to_lowercase())
+                    .is_some_and(|prefix| {
+                        prefix.is_empty()
+                            || prefix.ends_with(|c: char| c.is_whitespace() || c == ',')
+                    })
+            {
+                return self.text.clone();
+            }
+            return format!("{}, {}", self.text, self.country);
         }
         let mut parts: Vec<&str> = self.lines.iter().map(String::as_str).collect();
         parts.extend([
@@ -146,6 +159,32 @@ mod tests {
         ] {
             assert_eq!(pick(none), None);
         }
+    }
+
+    #[test]
+    fn a_preformatted_address_keeps_the_country_once() {
+        for (text, country, expected) in [
+            ("12 rue Haute, Lyon", "FR", "12 rue Haute, Lyon, FR"),
+            ("12 rue Haute, Lyon, fr", "FR", "12 rue Haute, Lyon, fr"),
+            ("12 rue Haute, Lyon FR", "FR", "12 rue Haute, Lyon FR"),
+            ("東京都千代田区", "日本", "東京都千代田区, 日本"),
+            (
+                "Rua Sul, Porto Alegre, Brasil",
+                "Brasil",
+                "Rua Sul, Porto Alegre, Brasil",
+            ),
+            ("1 Main", "IN", "1 Main, IN"),
+        ] {
+            assert_eq!(
+                pick(json!({"text": text, "country": country})).as_deref(),
+                Some(expected)
+            );
+        }
+        assert_eq!(
+            pick(json!([{"text":"old","period":"unreadable"},{"text":"current","country":"NZ"}]))
+                .as_deref(),
+            Some("current, NZ")
+        );
     }
 
     #[test]

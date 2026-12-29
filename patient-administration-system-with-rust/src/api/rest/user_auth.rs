@@ -578,7 +578,8 @@ pub fn administrator_only(method: &Method, path: &str) -> bool {
         || rest.starts_with("/fhir/$export-file/");
     // A subject access export (OEMR-2) is everything held about one person, so it is an export too.
     let audit_or_export = *method == Method::GET
-        && (rest.starts_with("/api/audit/")
+        && (rest == "/dashboard/audit"
+            || rest.starts_with("/api/audit/")
             || rest.starts_with("/api/patients/export.")
             || (rest.starts_with("/api/patients/") && rest.ends_with("/subject-access")));
     (tolerance && matches!(*method, Method::PUT | Method::DELETE))

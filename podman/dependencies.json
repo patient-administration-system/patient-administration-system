@@ -217,7 +217,7 @@
       "note": "Public builds and tests require no registry credentials; publishing is restricted to maintainers/release jobs."
     },
     "identity_provider": {
-      "default_dev": "Keycloak 26.8.3 (quay.io/keycloak/keycloak)",
+      "default_dev": "Keycloak 26.8.4-2 (quay.io/keycloak/keycloak)",
       "replacement": "Any OIDC 1.0 provider supporting Authorization Code + PKCE."
     },
     "ci_provider": {

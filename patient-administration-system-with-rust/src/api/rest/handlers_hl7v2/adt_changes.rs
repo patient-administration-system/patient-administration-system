@@ -145,10 +145,7 @@ pub async fn change_to_outpatient(
     let admission = match AdmissionRepository::find_open_for_patient(&state.db, r.person_id).await {
         Ok(Some(a)) => a,
         Ok(None) => {
-            return ae(
-                &r.inbound,
-                &format!("no open admission for person {}", r.person_id),
-            );
+            return ae(&r.inbound, "no open admission for person in PID");
         }
         Err(e) => return ae(&r.inbound, &client_text(&e)),
     };
@@ -248,10 +245,7 @@ pub async fn cancel_admit(
     let admission = match AdmissionRepository::find_open_for_patient(&state.db, r.person_id).await {
         Ok(Some(a)) => a,
         Ok(None) => {
-            return ae(
-                &r.inbound,
-                &format!("no open admission for person {}", r.person_id),
-            );
+            return ae(&r.inbound, "no open admission for person in PID");
         }
         Err(e) => return ae(&r.inbound, &client_text(&e)),
     };
@@ -294,10 +288,7 @@ pub async fn cancel_transfer(
     let admission = match AdmissionRepository::find_open_for_patient(&state.db, r.person_id).await {
         Ok(Some(a)) => a,
         Ok(None) => {
-            return ae(
-                &r.inbound,
-                &format!("no open admission for person {}", r.person_id),
-            );
+            return ae(&r.inbound, "no open admission for person in PID");
         }
         Err(e) => return ae(&r.inbound, &client_text(&e)),
     };
@@ -342,7 +333,7 @@ pub async fn cancel_discharge(
             Ok(None) => {
                 return ae(
                     &r.inbound,
-                    &format!("no discharged admission found for person {}", r.person_id),
+                    "no discharged admission found for person in PID",
                 );
             }
             Err(e) => return ae(&r.inbound, &client_text(&e)),
@@ -383,10 +374,7 @@ pub async fn leave_start(
     let admission = match AdmissionRepository::find_open_for_patient(&state.db, r.person_id).await {
         Ok(Some(a)) => a,
         Ok(None) => {
-            return ae(
-                &r.inbound,
-                &format!("no open admission for person {}", r.person_id),
-            );
+            return ae(&r.inbound, "no open admission for person in PID");
         }
         Err(e) => return ae(&r.inbound, &client_text(&e)),
     };
@@ -429,10 +417,7 @@ pub async fn leave_end(
     let admission = match AdmissionRepository::find_open_for_patient(&state.db, r.person_id).await {
         Ok(Some(a)) => a,
         Ok(None) => {
-            return ae(
-                &r.inbound,
-                &format!("no open admission for person {}", r.person_id),
-            );
+            return ae(&r.inbound, "no open admission for person in PID");
         }
         Err(e) => return ae(&r.inbound, &client_text(&e)),
     };
@@ -495,10 +480,8 @@ pub async fn merge(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    // A40 carries the SURVIVOR in PID and the SOURCE MRN in MRG-1. The
-    // upstream merge endpoint takes two ids — we resolve PID via
-    // dedup-or-create and MRG via a search on the source MRN.
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    // Validate the source before any write to person-service (FR-257).
+    let r = match person_request(&state, &headers, &body) {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
@@ -519,38 +502,53 @@ pub async fn merge(
         Err(e) => return ae(&r.inbound, &client_text(&e)),
     };
     let Some(source_id) = source_id else {
-        // Perhaps the merge was made and our part of it failed (FND-117).
-        let db = &state.db;
-        return match unfinished_merge::find(db, client, &source, r.person_id, &r.upstream).await {
-            Ok(Some(source_id)) => move_our_rows(&state, &r, source_id).await,
+        // A replay after the upstream merge needs two existing UUIDs.
+        let target_id = match existing_person(client, &r.pid, &r.upstream).await {
+            Ok(Some(id)) => id,
+            Ok(None) => return ae(&r.inbound, "patient in MRG-1 not found"),
+            Err(e) => return ae(&r.inbound, &client_text(&e)),
+        };
+        return match unfinished_merge::find(&state.db, client, &source, target_id, &r.upstream)
+            .await
+        {
+            Ok(Some(source_id)) => move_our_rows(&state, &r, source_id, target_id).await,
             Ok(None) => ae(&r.inbound, "patient in MRG-1 not found"),
             Err(e) => ae(&r.inbound, &client_text(&e)),
         };
     };
-    if source_id == r.person_id {
+    let target_id = match dedup_or_create_person(client, &r.pid, &r.upstream).await {
+        Ok((id, _)) => id,
+        Err(e) => return ae(&r.inbound, &client_text(&e)),
+    };
+    if source_id == target_id {
         return ae(
             &r.inbound,
             "MRG-1 resolved to the same person as PID (self-merge)",
         );
     }
-    if let Err(e) = unfinished_merge::begin(&state.db, &source, source_id, r.person_id).await {
+    if let Err(e) = unfinished_merge::begin(&state.db, &source, source_id, target_id).await {
         return ae(&r.inbound, &client_text(&e));
     }
-    match client.merge(source_id, r.person_id, &r.upstream).await {
-        Ok(_) => move_our_rows(&state, &r, source_id).await,
+    match client.merge(source_id, target_id, &r.upstream).await {
+        Ok(_) => move_our_rows(&state, &r, source_id, target_id).await,
         Err(e) => ae(&r.inbound, &client_text(&e)),
     }
 }
 
 /// Person-service has merged `source_id` into the message's patient: move our own rows, and answer.
-async fn move_our_rows(state: &AppState, r: &ResolvedHeader, source_id: uuid::Uuid) -> Hl7Response {
+async fn move_our_rows(
+    state: &AppState,
+    r: &PersonRequest,
+    source_id: uuid::Uuid,
+    target_id: uuid::Uuid,
+) -> Hl7Response {
     let event_id = uuid::Uuid::new_v5(
         &uuid::Uuid::NAMESPACE_OID,
-        format!("hl7-a40|{source_id}|{}", r.person_id).as_bytes(),
+        format!("hl7-a40|{source_id}|{target_id}").as_bytes(),
     );
     let outcome = crate::upstream::MergeOutcome {
         source_id,
-        target_id: r.person_id,
+        target_id,
     };
     match crate::api::rest::upstream_proxy::apply_person_merge(
         &state.db,
@@ -564,8 +562,7 @@ async fn move_our_rows(state: &AppState, r: &ResolvedHeader, source_id: uuid::Uu
         Ok(_) => aa(
             &r.inbound,
             Some(&format!(
-                "merged source={source_id} into target={}",
-                r.person_id
+                "merged source={source_id} into target={target_id}"
             )),
         ),
         Err(e) => ae(

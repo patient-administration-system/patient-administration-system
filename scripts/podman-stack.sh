@@ -30,7 +30,10 @@ ensure_net() {
 start_pg() {
   ensure_net
   if ! podman container exists "$pg_name"; then
-    podman run -d --name "$pg_name" --network "$net" --network-alias postgres \
+    if [[ -n "${PAS_OCI_CACHE:-}" ]]; then
+      pg_image="$(python3 "$root/scripts/cache-images.py" "$PAS_OCI_CACHE" postgres-19)"
+    fi
+    podman run -d ${PAS_OCI_CACHE:+--pull=never} --name "$pg_name" --network "$net" --network-alias postgres \
       --security-opt no-new-privileges \
       --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID \
       --pids-limit 256 --memory 1g --cpus 2 \
@@ -71,7 +74,7 @@ start_redis() {
     podman run -d --name "$redis_name" --network "$net" --network-alias redis \
       --user 999:1000 --read-only --security-opt no-new-privileges --cap-drop ALL \
       --pids-limit 128 --memory 256m --cpus 1 \
-      --tmpfs /tmp:rw,noexec,nosuid,size=16m \
+      --volume /data --tmpfs /tmp:rw,noexec,nosuid,size=16m \
       -p "127.0.0.1:${redis_port}:6379" \
       "$valkey_image" valkey-server --appendonly yes >/dev/null
   fi
@@ -88,6 +91,19 @@ wait_kc() {
   exit 1
 }
 
+wait_valkey() {
+  local response
+  for _ in $(seq 1 30); do
+    if response="$(podman exec "$redis_name" valkey-cli ping 2>/dev/null)" && [[ "$response" == PONG ]]; then
+      return 0
+    fi
+    [[ "$(podman inspect --format '{{.State.Running}}' "$redis_name")" == true ]] || break
+    sleep 1
+  done
+  echo "Valkey ($redis_name) did not answer PING" >&2
+  exit 1
+}
+
 case "$cmd" in
   pg-up)
     start_pg
@@ -98,6 +114,7 @@ case "$cmd" in
     start_redis
     ;;
   wait)
+    wait_valkey
     wait_kc
     ;;
   down)

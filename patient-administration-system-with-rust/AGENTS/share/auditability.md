@@ -31,6 +31,6 @@ Event types include `PatientCreated/Updated/Deleted`, `EncounterAdmitted/Transfe
 - `GET /api/admin/outbox/unpublished?limit=N` — currently-undelivered outbox rows for diagnostics.
 - `GET /api/admin/outbox/dead-letters?limit=N` (v0.5) — events that exceeded `PAS_OUTBOX_MAX_RETRIES` consecutive failed publishes and were moved out of `outbox_events`. Newest first; capped at 500. Each row carries the original payload + `event_type`, the final `retry_count`, and the last error string from the publisher.
 - `POST /api/admin/outbox/dead-letters/{id}/replay` (v0.5) — atomically re-inserts the event into `outbox_events` with `retry_count = 0` and deletes the DLQ row. Returns `{ dead_letter_id, new_outbox_id }`. The replay itself writes an `audit_log` row (`entity_type = "outbox_dead_letter"`, `action = "replay"`) so the operator action is traceable.
-- `GET /dashboard` — ops view (Tera + HTMX). The "outbox unpublished" panel is the same data, rendered for humans; the "recent audit" panel surfaces the last 10 `audit_log` rows.
+- `GET /dashboard` — ops view (Tera + HTMX). The "outbox unpublished" panel is the same data, rendered for humans. With per-user authentication the "recent audit" panel and its refresh show the last 10 `audit_log` rows only to administrators and authorised trusted services (FR-286).
 
 See [../architecture.md](../architecture.md#transactional-outbox) for the transactional invariant; see [../../spec.md](../../spec.md#63-transactional-outbox) §6.3 for the v0.5 dead-letter rule.

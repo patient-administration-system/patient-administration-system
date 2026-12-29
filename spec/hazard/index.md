@@ -43,6 +43,14 @@ The request said "chief safety officer" and "remove". Both are tightened here; t
 | Version of the log | So the log can be rebuilt as it stood |
 | Reopened at / why | If the hazard returns to the active list |
 
+## Checking a change in git (SAFE-2, SAFE-6)
+
+The hazard table MUST keep every identifier present at the base of the change. Each identifier MUST have one hazard row with Tests and Status cells and one row in the Code table naming its control paths. An entry in the Code table alone cannot keep a hazard in the log. The closure file MUST preserve all existing records in order, including the last record if the file ended without a newline. Every record MUST have the fields in the header.
+
+The docs job compares the result of a push to the previous tip of the branch and the result of a pull request to its base. A new branch starts from an empty tree. A manual run defaults to the first parent of HEAD. If a requested base is unavailable the check MUST fail. The review summary MUST include the hazards whose code or named tests changed, using the paths in both versions of the log so a move or deletion remains visible.
+
+Run `just hazards <base>` locally. The comparison checks the working copy of the log and closure file. The summary reports the file changes from the base to HEAD. The [Git regression test](../../scripts/check-hazard-log-test.sh) and `python3 scripts/check-hazard-log.py --self-test` run in `just script-tests`.
+
 ## How this applies today, and what is not built
 
 - Today the log is a markdown table in git with a `Status` column, and closures are lines in [`governance/hazard-closures.csv`](../../governance/hazard-closures.csv). `scripts/check-hazard-log.py`, run by CI, refuses a status of `closed` or `accepted` with no record to match it; a record not by the CSO or deputy named in the log; evidence submitted by the person closing; a closure with no evidence, or with evidence whose reference can change (only a full commit hash, a test with its CI run, or a document with its SHA-256 is accepted); `controlled` or `accepted` with no residual score; a deleted hazard row; and an edited closure line (the file is append-only). While nobody is named, every closure is refused. It is still possible to change the rule by changing the script: CODEOWNERS on the script, the log and the closure file, routed to the CSO, is the remaining step (SAFE-2).

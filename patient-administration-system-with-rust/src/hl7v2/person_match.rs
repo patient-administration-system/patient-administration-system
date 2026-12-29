@@ -55,7 +55,10 @@ enum Compared {
 
 fn compare(a: Option<&str>, b: Option<&str>) -> Compared {
     match (a, b) {
-        (Some(a), Some(b)) if a.eq_ignore_ascii_case(b) => Compared::Same,
+        // A URI path can be case-sensitive. Issuer names remain case-insensitive.
+        (Some(a), Some(b)) if a == b || (!a.contains(':') && a.eq_ignore_ascii_case(b)) => {
+            Compared::Same
+        }
         (Some(_), Some(_)) => Compared::Different,
         _ => Compared::Unsaid,
     }
@@ -72,7 +75,8 @@ fn issuer_of(stored: &Value, id: &MessageId) -> Compared {
             .filter(|s| !s.is_empty())
     };
     let name = field("assigner");
-    let oid = field("system").and_then(|s| s.strip_prefix("urn:oid:"));
+    let system = field("system");
+    let oid = system.and_then(|s| s.strip_prefix("urn:oid:"));
     match compare(id.issuer_oid.as_deref(), oid) {
         Compared::Unsaid => {}
         decided => return decided,
@@ -81,11 +85,16 @@ fn issuer_of(stored: &Value, id: &MessageId) -> Compared {
         Compared::Unsaid => {}
         decided => return decided,
     }
-    // Some records name the issuer in `system`. Another text there may be a type or an address, so it decides nothing.
-    if id.issuer.is_some() && compare(id.issuer.as_deref(), field("system")) == Compared::Same {
+    // A URI identifies a namespace even without an OID or assigner. A bare
+    // number cannot claim it. A plain system code may only be a type (MRN).
+    let uri = system.filter(|s| s.contains(':'));
+    if uri.is_some() && id.issuer.as_deref().is_some_and(|s| s.contains(':')) {
+        return compare(id.issuer.as_deref(), uri);
+    }
+    if id.issuer.is_some() && compare(id.issuer.as_deref(), system) == Compared::Same {
         return Compared::Same;
     }
-    if id.issuer.is_none() && id.issuer_oid.is_none() && name.is_none() && oid.is_none() {
+    if id.issuer.is_none() && id.issuer_oid.is_none() && name.is_none() && uri.is_none() {
         Compared::Same
     } else {
         Compared::Unsaid
@@ -275,6 +284,30 @@ mod tests {
         assert!(refused("123", None, &[person(1, Some(BORN), named)]));
         // Where nobody names an issuer there is only one, as in a single hospital.
         assert_eq!(found("123", None, &people), Some(1));
+    }
+
+    #[test]
+    fn a_system_uri_needs_an_issuer_or_corroborating_birth_date() {
+        for system in [
+            "https://hospital.example/MRN",
+            "urn:example:MRN",
+            "urn:oid:1.2.3",
+        ] {
+            let people = [person(
+                1,
+                Some(BORN),
+                json!([{"value":"123", "system":system}]),
+            )];
+            assert!(refused("123", None, &people));
+            assert_eq!(found("123", Some(BORN), &people), Some(1));
+            assert_eq!(found(&format!("123^^^{system}"), None, &people), Some(1));
+            assert_eq!(
+                found("123^^^https://hospital.example/mrn", Some(BORN), &people),
+                None
+            );
+        }
+        let local = [person(1, None, json!([{"value":"123", "system":"MRN"}]))];
+        assert_eq!(found("123", None, &local), Some(1));
     }
 
     #[test]

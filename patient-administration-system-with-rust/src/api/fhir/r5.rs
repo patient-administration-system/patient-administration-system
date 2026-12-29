@@ -510,6 +510,17 @@ pub fn person(resource_type: &str, id: uuid::Uuid, data: &Map<String, Value>) ->
         .filter_map(|i| {
             let value = text(i, "value")?;
             let mut o = json!({ "value": value });
+            let key = text(i, "use").map_or("use_type", |_| "use");
+            if let Some(u) = coded(
+                i,
+                key,
+                &["usual", "official", "temp", "secondary", "old"],
+                "",
+            )
+            .filter(|u| u != "")
+            {
+                json_set(&mut o, "use", u);
+            }
             // An identifier's system is a URI; anything else the upstream calls it is its type, as text.
             if let Some(sys) = text(i, "system").filter(|s| s.contains(':')) {
                 json_set(&mut o, "system", json!(sys));

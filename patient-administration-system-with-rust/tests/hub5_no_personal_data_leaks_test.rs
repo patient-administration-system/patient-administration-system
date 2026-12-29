@@ -13,7 +13,7 @@ use axum::{
 use patient_administration_system::api::fhir::fhir_router;
 use patient_administration_system::api::rest::AppState;
 use patient_administration_system::streaming::InMemoryEventPublisher;
-use patient_administration_system::upstream::StubPersonClient;
+use patient_administration_system::upstream::{StubPersonClient, StubWorkerClient};
 use std::io::Write;
 use std::sync::{Arc, Mutex, OnceLock};
 use tower::ServiceExt;
@@ -303,6 +303,46 @@ async fn the_marker_reaches_no_response_and_no_log_line() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// A sender can put identifying text even in the file type, the action or the room code.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_master_file_refusal_names_the_field_without_echoing_its_value() {
+    logs();
+    let state = common::build_state(&common::database_url().unwrap())
+        .await
+        .with_worker_client(Arc::new(StubWorkerClient::new()));
+    let mut cases = Vec::new();
+    for (path, trigger, file, row) in [
+        ("mfn-staff", "MFN^M02", "PRA", "STF|S1||Jones^Ada"),
+        ("mfn-location", "MFN^M05", "LOC", "LOC|^Room^Bed"),
+    ] {
+        for (kind, action, field) in [(NEEDLE, "MAD", "MFI-1"), (file, NEEDLE, "MFE-1")] {
+            cases.push((
+                "POST",
+                format!("/api/hl7/v2/{path}"),
+                "application/hl7-v2",
+                format!(
+                    "{}MFI|{kind}|||UPD|AL\rMFE|{action}|||S1\r{row}\r",
+                    msh(trigger)
+                ),
+                field,
+            ));
+        }
+    }
+    cases.push((
+        "POST",
+        "/api/hl7/v2/mfn-location".to_owned(),
+        "application/hl7-v2",
+        format!(
+            "{}MFI|LOC|||UPD|AL\rMFE|MAD|||B1\rLOC|^{NEEDLE}^B1\r",
+            msh("MFN^M05")
+        ),
+        "LOC-1.2",
+    ));
+    let problems = problems(&state, cases).await;
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
 /// The database refuses every statement: the values that were in them are in no answer and no log line.
 #[tokio::test]
 async fn a_database_fault_puts_no_value_in_an_answer_or_the_log() {
@@ -463,12 +503,17 @@ async fn a_search_reaches_no_log_line_while_person_service_is_down() {
         .with_person_client(Arc::new(client));
     for path in [
         format!("/api/patients/search?q={NEEDLE}&family={NEEDLE}"),
-        format!("/fhir/Patient?name={NEEDLE}&identifier={NEEDLE}"),
+        "/fhir/Patient?_count=1".to_string(),
     ] {
         let answer = call(&state, "GET", &path, "application/json", String::new()).await;
         assert!(answer.starts_with('5'), "{path}: {answer}");
         assert!(!answer.contains(NEEDLE), "{path}: {answer}");
     }
+    // Unsupported filters must be refused without returning all patients or naming the search.
+    let path = format!("/fhir/Patient?name={NEEDLE}&identifier={NEEDLE}");
+    let answer = call(&state, "GET", &path, "application/json", String::new()).await;
+    assert!(answer.starts_with("400"), "{answer}");
+    assert!(!answer.contains(NEEDLE));
     let text = String::from_utf8_lossy(&logs.lock().unwrap()).into_owned();
     let leaks: Vec<&str> = text.lines().filter(|l| l.contains(NEEDLE)).collect();
     assert!(leaks.is_empty(), "{}", leaks.join("\n"));

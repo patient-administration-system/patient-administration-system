@@ -43,7 +43,7 @@ async fn a_text_goes_to_the_current_mobile_and_never_to_a_number_marked_old_or_e
     let log: Log = Arc::new(Mutex::new(Vec::new()));
     let (old, expired, current) = (number(), number(), number());
     let stub = Arc::new(StubPersonClient::new());
-    // Listed first: a number marked old, then one whose period ended; the mobile in use is last.
+    // The current number follows an old one, an expired one and one with an unreadable period.
     let moved = Uuid::new_v4();
     let mut data = serde_json::Map::new();
     data.insert("name".into(), json!({ "given": ["Ada"] }));
@@ -52,6 +52,7 @@ async fn a_text_goes_to_the_current_mobile_and_never_to_a_number_marked_old_or_e
         json!([
             { "system": "phone", "value": old, "use": "old" },
             { "system": "phone", "value": expired, "use": "mobile", "period": { "end": "2024-06-30" } },
+            { "system": "phone", "value": number(), "use": "mobile", "period": "unknown" },
             { "system": "phone", "value": current, "use": "mobile" }
         ]),
     );

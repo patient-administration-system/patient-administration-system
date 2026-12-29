@@ -6334,7 +6334,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List patients */
+    /** List patients as a FHIR R5 searchset */
     get: operations["get_fhir_Patient"];
     put?: never;
     /** Create patient */
@@ -7620,7 +7620,10 @@ export interface components {
      *     an RFC 9457 problem: see [`problem`].
      */
     ApiResponse_DeprivationLoaded: {
-      /** @description How many lookup lines were loaded and how many were skipped as bad. */
+      /**
+       * @description Distinct postcodes loaded and data lines rejected. Identical repeats count once as loaded.
+       *     Conflicting quintiles reject every line for that postcode.
+       */
       data?: {
         /** Format: int64 */
         loaded: number;
@@ -12053,7 +12056,10 @@ export interface components {
       deprivation_quintile?: number | null;
       source: string;
     };
-    /** @description How many lookup lines were loaded and how many were skipped as bad. */
+    /**
+     * @description Distinct postcodes loaded and data lines rejected. Identical repeats count once as loaded.
+     *     Conflicting quintiles reject every line for that postcode.
+     */
     DeprivationLoaded: {
       /** Format: int64 */
       loaded: number;
@@ -13396,7 +13402,7 @@ export interface components {
       proposed_by: string;
       /** Format: int32 */
       slot_minutes: number;
-      /** @description `HH:MM` or `HH:MM:SS`, London local time. */
+      /** @description `HH:MM` or `HH:MM:SS`, local time in `PAS_TIMEZONE`. */
       start_time: string;
       /**
        * Format: int32
@@ -16470,7 +16476,7 @@ export interface operations {
   put_api_analytics_deprivation_lookup: {
     parameters: {
       query: {
-        /** @description Which dataset the file was built from, for example `WIMD 2019 + ONSPD Aug 2026`. */
+        /** @description Name and edition of the deprivation index and postcode data used to build the file. */
         dataset: string;
         loaded_by: string;
       };
@@ -29708,14 +29714,17 @@ export interface operations {
   };
   get_fhir_Patient: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Maximum patients, 1 to 500 (default 20) */
+        _count?: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
     };
     requestBody?: never;
     responses: {
-      /** @description FHIR resource, Bundle or OperationOutcome */
+      /** @description FHIR R5 searchset Bundle of Patient resources */
       200: {
         headers: {
           [name: string]: unknown;
@@ -29747,7 +29756,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description FHIR resource, Bundle or OperationOutcome */
+      /** @description FHIR R5 Patient */
       200: {
         headers: {
           [name: string]: unknown;
@@ -29782,7 +29791,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description FHIR resource, Bundle or OperationOutcome */
+      /** @description FHIR R5 Patient */
       200: {
         headers: {
           [name: string]: unknown;
@@ -29817,7 +29826,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description FHIR resource, Bundle or OperationOutcome */
+      /** @description FHIR R5 Patient */
       200: {
         headers: {
           [name: string]: unknown;
@@ -29852,8 +29861,8 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description FHIR resource, Bundle or OperationOutcome */
-      200: {
+      /** @description Deleted */
+      204: {
         headers: {
           [name: string]: unknown;
         };
@@ -29884,7 +29893,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description FHIR resource, Bundle or OperationOutcome */
+      /** @description FHIR R5 Practitioner */
       200: {
         headers: {
           [name: string]: unknown;
@@ -29919,7 +29928,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description FHIR resource, Bundle or OperationOutcome */
+      /** @description FHIR R5 Practitioner */
       200: {
         headers: {
           [name: string]: unknown;
@@ -29954,7 +29963,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description FHIR resource, Bundle or OperationOutcome */
+      /** @description FHIR R5 Practitioner */
       200: {
         headers: {
           [name: string]: unknown;
@@ -29989,8 +29998,8 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description FHIR resource, Bundle or OperationOutcome */
-      200: {
+      /** @description Deleted */
+      204: {
         headers: {
           [name: string]: unknown;
         };

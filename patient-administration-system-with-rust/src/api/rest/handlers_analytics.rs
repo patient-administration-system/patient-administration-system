@@ -205,7 +205,8 @@ pub async fn set_demographics(
     }
 }
 
-/// How many lookup lines were loaded and how many were skipped as bad.
+/// Distinct postcodes loaded and data lines rejected. Identical repeats count once as loaded.
+/// Conflicting quintiles reject every line for that postcode.
 #[derive(Debug, serde::Serialize, Deserialize, utoipa::ToSchema)]
 pub struct DeprivationLoaded {
     pub loaded: u64,
@@ -222,7 +223,7 @@ pub struct Refreshed {
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct LookupQuery {
-    /// Which dataset the file was built from, for example `WIMD 2019 + ONSPD Aug 2026`.
+    /// Name and edition of the deprivation index and postcode data used to build the file.
     pub dataset: String,
     pub loaded_by: String,
 }

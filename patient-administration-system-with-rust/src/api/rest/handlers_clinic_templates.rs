@@ -111,7 +111,7 @@ pub async fn list(
 pub struct ProposeBody {
     /// ISO weekday: 1 Monday to 7 Sunday.
     pub weekday: i16,
-    /// `HH:MM` or `HH:MM:SS`, London local time.
+    /// `HH:MM` or `HH:MM:SS`, local time in `PAS_TIMEZONE`.
     #[schema(value_type = String)]
     pub start_time: Time,
     pub slot_minutes: i32,

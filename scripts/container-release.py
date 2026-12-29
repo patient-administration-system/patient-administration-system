@@ -9,8 +9,8 @@ Subcommands:
   join    --target REGISTRY/REPO:TAG --source REGISTRY/REPO:TAG-amd64 --source REGISTRY/REPO:TAG-arm64
   prepare --event EVENT --key PRIVKEY --allowed-signers FILE --principal EMAIL
   package --image REF --out-dir DIR --name NAME --version VER --key PRIVKEY --principal EMAIL [--revision SHA] [--source URL]
-  verify  --bundle-dir DIR --allowed-signers FILE --principal EMAIL
-  publish --bundle-dir DIR --allowed-signers FILE --principal EMAIL --target REGISTRY/REPO:TAG
+  verify  --bundle-dir DIR [--expected-prefix PREFIX] --allowed-signers FILE --principal EMAIL
+  publish --bundle-dir DIR [--expected-prefix PREFIX] --allowed-signers FILE --principal EMAIL --target REGISTRY/REPO:TAG
   --self-test
 """
 import argparse
@@ -18,6 +18,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -44,8 +45,8 @@ def extract_manifest_digest(oci_tar: Path) -> str:
             raise ValueError("OCI archive is missing index.json")
         index = json.loads(idx_member.read().decode("utf-8"))
         manifests = index.get("manifests") or []
-        if not manifests:
-            raise ValueError("OCI archive index.json has no manifests")
+        if len(manifests) != 1:
+            raise ValueError("expected exactly one image manifest in the OCI archive")
         digest = manifests[0].get("digest", "")
         if not digest.startswith("sha256:"):
             raise ValueError(f"unexpected manifest digest: {digest!r}")
@@ -60,7 +61,10 @@ def image_platform(oci_tar: Path) -> str:
             member = tf.extractfile("blobs/" + name.replace(":", "/"))
             if member is None:
                 raise ValueError(f"OCI archive is missing {name}")
-            return json.loads(member.read().decode("utf-8"))
+            data = member.read()
+            if "sha256:" + hashlib.sha256(data).hexdigest() != name:
+                raise ValueError(f"OCI blob digest mismatch for {name}")
+            return json.loads(data)
 
         config = blob(blob(digest)["config"]["digest"])
     return f"{config.get('os')}/{config.get('architecture')}"
@@ -227,6 +231,9 @@ def cmd_verify(args: argparse.Namespace) -> dict:
         raise ValueError(f"expected exactly 1 *.digest.txt in {bundle}, found {len(digest_files)}")
     digest_file = digest_files[0]
     prefix = digest_file.name.removesuffix(".digest.txt")
+    expected = getattr(args, "expected_prefix", None)
+    if expected and prefix != expected:
+        raise ValueError(f"expected bundle {expected}, got {prefix}")
     oci_tar = bundle / f"{prefix}.oci.tar"
     sbom_file = bundle / f"{prefix}.cdx.json"
     prov_file = bundle / f"{prefix}.intoto.jsonl"
@@ -237,8 +244,10 @@ def cmd_verify(args: argparse.Namespace) -> dict:
         verify_file(f, allowed, args.principal)
 
     lines = digest_file.read_text(encoding="utf-8").splitlines()
+    if len(lines) != 2 or lines[1].partition("  ")[2] != oci_tar.name:
+        raise ValueError("signed digest does not name the requested archive")
     signed_manifest_digest = lines[0].strip()
-    signed_archive_sha = lines[1].split()[0].strip()
+    signed_archive_sha = lines[1].partition("  ")[0]
     actual_manifest_digest = extract_manifest_digest(oci_tar)
     actual_archive_sha = sha256_file(oci_tar)
     if signed_manifest_digest != actual_manifest_digest:
@@ -249,10 +258,13 @@ def cmd_verify(args: argparse.Namespace) -> dict:
     prov = json.loads(prov_file.read_text(encoding="utf-8"))
     subjects = {s["name"]: s["digest"]["sha256"] for s in prov.get("subject", [])}
     hex_digest = actual_manifest_digest.split(":", 1)[1]
-    if hex_digest not in subjects.values():
-        raise ValueError("provenance subject does not match OCI manifest digest")
-    if actual_archive_sha not in subjects.values():
-        raise ValueError("provenance subject does not match OCI archive SHA-256")
+    version = prov["predicate"]["buildDefinition"]["externalParameters"]["version"]
+    name = prefix.removesuffix(f"-{version}")
+    if name == prefix or subjects != {name: hex_digest, oci_tar.name: actual_archive_sha}:
+        raise ValueError("provenance subjects do not match the named image and archive")
+    release = re.fullmatch(r"pas-(?:server|ui)-(amd64|arm64)-(.+)", prefix)
+    if release and (release[2] != version or image_platform(oci_tar) != f"linux/{release[1]}"):
+        raise ValueError(f"image platform does not match {name}")
     json.loads(sbom_file.read_text(encoding="utf-8"))
     print(f"ok: verified {oci_tar.name} ({actual_manifest_digest}) signed by {args.principal}")
     return {"oci_tar": str(oci_tar), "manifest_digest": actual_manifest_digest, "archive_sha256": actual_archive_sha}
@@ -439,11 +451,13 @@ def main() -> int:
 
     v = sub.add_parser("verify")
     v.add_argument("--bundle-dir", required=True)
+    v.add_argument("--expected-prefix")
     v.add_argument("--allowed-signers", required=True)
     v.add_argument("--principal", required=True)
 
     pub = sub.add_parser("publish")
     pub.add_argument("--bundle-dir", required=True)
+    pub.add_argument("--expected-prefix")
     pub.add_argument("--allowed-signers", required=True)
     pub.add_argument("--principal", required=True)
     pub.add_argument("--target", required=True)
