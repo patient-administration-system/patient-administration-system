@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { appointmentEvents, appointmentGantt, dayOf, knownZone, startOfDayIn, timeOf, todayIn } from "#lib/views.js";
 
 // PA-13: the portal shows an appointment on the clinic's clock, as the reminder does, whatever the zone of the
-// server or the browser. Europe/London is the default clinic zone (PAS_TIMEZONE).
+// server or the browser. These examples use Europe/London as the configured clinic zone (PAS_TIMEZONE).
 const LONDON = "Europe/London";
 const t = (key: string) => key;
 

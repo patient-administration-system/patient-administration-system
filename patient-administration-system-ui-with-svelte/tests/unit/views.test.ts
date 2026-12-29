@@ -170,6 +170,18 @@ describe("scheduleWindow (FR-10)", () => {
       to: "2027-04-16T23:00:00.000Z",
     });
   });
+  it("uses the first instant of the clinic day when midnight is skipped or repeated", () => {
+    // Santiago advanced from 23:59 to 01:00. Amman had two midnights.
+    expect(scheduleWindow("America/Santiago", Date.parse("2024-09-08T12:00:00Z")).from).toBe(
+      "2024-09-08T04:00:00.000Z",
+    );
+    expect(scheduleWindow("Asia/Amman", Date.parse("2021-10-29T12:00:00Z")).from).toBe("2021-10-28T21:00:00.000Z");
+  });
+  it("uses the same rule for the exclusive end, even when the whole date is skipped", () => {
+    expect(scheduleWindow("America/Santiago", Date.parse("2024-08-11T12:00:00Z")).to).toBe("2024-09-08T04:00:00.000Z");
+    // Apia advanced from 29 to 31 December 2011.
+    expect(scheduleWindow("Pacific/Apia", Date.parse("2011-12-02T12:00:00Z")).to).toBe("2011-12-30T10:00:00.000Z");
+  });
   it("stays 28 civil days at UTC+12 and farther east or west", () => {
     const instant = Date.parse("2026-12-07T00:00:00Z");
     expect(scheduleWindow("Pacific/Auckland", instant)).toEqual({

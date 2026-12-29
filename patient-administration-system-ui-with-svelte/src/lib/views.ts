@@ -16,7 +16,9 @@ export interface AppointmentLike {
 
 /** The wall-clock parts of an instant in a time zone (an IANA name such as `Europe/London`). */
 function wallClock(iso: string, zone: string): Record<string, string> {
-  const f = new Intl.DateTimeFormat("en-GB", {
+  const f = new Intl.DateTimeFormat("en-001", {
+    calendar: "iso8601",
+    numberingSystem: "latn",
     timeZone: zone,
     year: "numeric",
     month: "2-digit",
@@ -46,20 +48,13 @@ export const timeOf = (iso: string, zone = "UTC"): string => {
 /** Today's `YYYY-MM-DD` on the clock of `zone` at the instant `now` (milliseconds). */
 export const todayIn = (zone: string, now: number): string => dayOf(new Date(now).toISOString(), zone);
 
-/** The instant at which the civil date `day` (`YYYY-MM-DD`) begins in `zone`: local midnight, as a `Date`. */
+/** The server (Node 26) asks the zone for the first instant of the clinic date.
+ * This handles both skipped and repeated midnights, including a skipped date. */
 export function startOfCivilDayIn(zone: string, day: string): Date {
-  const asUtc = Date.parse(`${day}T00:00:00Z`);
-  // The zone's offset at that moment: its wall clock read back as if it were UTC, less the instant.
-  const offset = (at: number) => {
-    const p = wallClock(new Date(at).toISOString(), zone);
-    return Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`) - at;
-  };
-  const first = asUtc - offset(asUtc);
-  // Once more, in case midnight falls on the other side of a clock change from the first guess.
-  return new Date(asUtc - offset(first));
+  return new Date(Temporal.PlainDate.from(day).toZonedDateTime(zone).epochMilliseconds);
 }
 
-/** The instant at which today (on the clock of `zone`, at `now`) began: local midnight, as a `Date`. */
+/** The first instant of today on the clock of `zone` at `now` (milliseconds). */
 export const startOfDayIn = (zone: string, now: number): Date => startOfCivilDayIn(zone, todayIn(zone, now));
 
 /**
@@ -96,7 +91,7 @@ const addDays = (day: string, n: number): string =>
 /** How many civil days the staff schedule covers (FR-10). */
 const SCHEDULE_DAYS = 28;
 
-/** The staff schedule's window: from the clinic's midnight today, for four weeks on the clinic's calendar. */
+/** The staff schedule's window: from the start of the clinic's day, for four weeks on the clinic's calendar. */
 export function scheduleWindow(zone: string, now: number): { today: string; from: string; to: string } {
   const today = todayIn(zone, now);
   return {

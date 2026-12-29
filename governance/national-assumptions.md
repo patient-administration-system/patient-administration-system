@@ -56,7 +56,11 @@ The SQL review covered migrations 1 to 107. The initial RTT default of 18 weeks,
 
 **Read 2026-12-29, examples.** The clinic template contract and OpenAPI still described a London start even though the scheduler uses `PAS_TIMEZONE` (finding 3). FR-193 and the schema now agree with NFR-41. Tests cover a day boundary in Kathmandu, a repeated start in New York and a skipped start in London. The mobile demo still fixes London by design (FR-227). Other examples include the payer names in OpenAPI, the bulk patient samples and named currencies in arithmetic examples (finding 12). The Wales R4 routes and the comparison of capacity calculations with the NHS England model name the specific profile and comparison (findings 8 and 11). The national case studies in `spec/lessons/` describe those systems.
 
-**Still to read:** remaining operator and governance examples and UI sample text outside the catalogues.
+**Read 2026-12-29, UI dates and examples.** The schedule used two offset estimates to find midnight. On a clock change at midnight that could include an hour from the previous day or lose the last hour of the schedule. The server now takes the first instant of each boundary date in the configured zone. [FR-10 tests](../patient-administration-system-ui-with-svelte/tests/unit/views.test.ts) cover Santiago, Amman and a whole missing date in Apia. The helper that extracts numeric calendar parts now asks for the ISO calendar and Latin digits explicitly. Display text still uses the reader's locale.
+
+A search of the operator and governance examples and Svelte source outside the catalogues found the board's postcode file in the runbook and the Welsh index in the [data route](deprivation-data-route.md) (finding 9). The translation review gives London as an example zone. Regional variants in `locales.ts` are selectable languages. None of these examples sets the clinic zone.
+
+**Still open:** follow up the individual findings, including the postcode format (9), clinician name order (10) and named sign languages (17).
 
 ## Acceptance for QUAL-40
 
