@@ -69,7 +69,8 @@ while IFS= read -r path; do
       l_rust=true ;;
     # External files read by Rust crates/tests or checked by Rust/docs gates.
     governance/personal-data-inventory.csv | governance/retention-schedule.md | \
-    governance/national-assumptions-baseline.csv | governance/cryptography-inventory.md | \
+    governance/national-assumptions-baseline.csv | governance/regulatory-regime-map.md | \
+    governance/cryptography-inventory.md | \
     governance/crypto-inventory.csv | governance/container-dependencies.md | \
     governance/container-vulnerability-exceptions.json | \
     podman/dependencies.json | podman/postgres/* | podman/base/* | podman/zot/* | trivy.yaml | \

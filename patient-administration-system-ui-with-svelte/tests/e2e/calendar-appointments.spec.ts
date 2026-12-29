@@ -42,7 +42,10 @@ test("the agenda still lists an appointment with its fields", async ({ page }) =
   await page.goto("/en-001/appointments");
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "Agenda" }).click();
-  await expect(page.getByText(kneeReviewTitle()).first()).toBeVisible();
+  // On the last day of a month, tomorrow's appointment falls in the next month.
+  const row = page.getByText(kneeReviewTitle()).first();
+  if ((await row.count()) === 0) await page.getByRole("button", { name: /^Next\b/ }).click();
+  await expect(row).toBeVisible();
   await expect(page.getByText("Reasonable adjustments")).toHaveCount(1);
 });
 
@@ -56,7 +59,10 @@ test("the schedule and the agenda say in words that a visit was cancelled or mis
   await page.goto("/en-001/appointments");
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "Agenda" }).click();
-  await expect(page.getByText("Hip review – Cancelled").first()).toBeVisible();
+  // Hip review is 3 days away, so on the last 3 days of a month it falls on the next month's page.
+  const hip = page.getByText("Hip review – Cancelled").first();
+  if ((await hip.count()) === 0) await page.getByRole("button", { name: /^Next\b/ }).click();
+  await expect(hip).toBeVisible();
 });
 
 test("the schedule still renders the 28-day grid when empty", async ({ page, request }) => {
