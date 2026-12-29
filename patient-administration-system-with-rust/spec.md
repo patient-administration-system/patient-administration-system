@@ -290,7 +290,7 @@ HMAC-SHA256 signed via `X-Upstream-Signature` keyed by `PERSON_SERVICE_WEBHOOK_S
 - **MFN^M02** checks the complete file before sending changes to `worker-service` in order. A later upstream failure can leave earlier changes applied. The ACK gives the count.
 - **DFT^P03** validates every FT1 before creating a person and posts all charges in one PAS transaction (FR-272).
 - **HL7 v2 SIU, referral (PCC-1, FR-197):** an outbound SIU for an appointment booked from a referral carries the sender's reference in SCH-26 and our referral id in SCH-27.
-- **SIU** accepts booking (S12), rescheduling (S13), modification (S14), cancellation (S15), deletion (S17) and non-attendance (S26).
+- **SIU** accepts booking (S12), rescheduling (S13), modification (S14), cancellation (S15), deletion (S17) and non-attendance (S26). S12, S13 and S14 keep the [place and clinician text](AGENTS/interchange.md#appointment-resources) with the sender's name order (FR-279).
 - **Batch envelope** accepts up to 1000 messages in a single batch. Each has an independent ACK. The batch handler returns a single AR if the envelope fails to parse.
 - **MLLP TCP listener** (opt-in via `HL7V2_MLLP_BIND`): consumes MLLP-framed (`\x0b<payload>\x1c\x0d`) messages; dispatches each frame to the matching HTTP route via `axum::Router::oneshot`. **Bearer auth does not apply on the MLLP path** — use network-level controls.
 - **Outbound MLLP** uses `HL7V2_OUTBOUND_PEER` for [mapped encounter and appointment events](AGENTS/interchange.md#outbound-mapping). AA completes delivery, AR rejects it permanently and AE allows retry.

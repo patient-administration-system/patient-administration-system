@@ -102,6 +102,12 @@ For POST and PUT to `/api/patients` and `/fhir/Patient`, the PAS checks each sub
 
 For HL7 v2, a stored identifier with a system URI and a bare PID-3 or MRG-1 number require equal, known dates of birth to match (FR-257). Where the assigning authority supplies the system URI without an OID, the same scheme check applies before search. A refused message gets an AE.
 
+## HL7 v2 appointment resources (FR-279)
+
+For `SIU^S12`, `SIU^S13` and `SIU^S14`, the PAS reads the first AIL and AIP segments whose action is not `D`. AIL-3 supplies the place. The first repetition of AIP-3 supplies the clinician. Set AIP-3.18 to `F` for family name first or `G` for given names first. The default for missing or unknown values is given names first. The [field mapping](../patient-administration-system-with-rust/AGENTS/interchange.md#appointment-resources) gives the component order.
+
+Omitted details leave the stored text unchanged. If either the location or clinician label exceeds 250 characters after assembly, the PAS returns `AE` before writing the appointment. The clinician text can appear on a reminder. It does not assign a worker or reserve a calendar.
+
 ## HL7 v2 master files (FR-263, FR-272, FR-280)
 
 For `MFN^M02` and `MFN^M05`, pair each MFE with one STF or LOC respectively. An unpaired entry gives AE before any writes. A staff identifier comes from MFE-4.1 or, if absent or null, STF-1.1. Lookups use the system `urn:hl7v2:staff:id`. A search with multiple matches or a full page of 20 results gives AE because uniqueness cannot be established. A replacement in the same file gets its own worker id. STF-6 takes a whole calendar date or a timestamp with a valid date and time. Its date stays in the sender's calendar day. The PAS checks the complete staff file before applying entries in order. If worker-service fails midway, check the applied count in MSA-3 before resending.

@@ -149,11 +149,22 @@ The [API contract](../../spec/09-api-surface.md) covers patient matching and cha
 | POST   | `/api/hl7/v2/mfn-staff`        | MFN^M02 checks all MFE and STF pairs and matches staff numbers in `urn:hl7v2:staff:id`. It then applies MAD, MUP or MDL in order in `worker-service`. An upstream failure can leave earlier changes in place. The ACK reports how many succeeded. |
 | POST   | `/api/hl7/v2/mfn-location`     | MFN^M05 applies MFE and LOC pairs in one transaction. LOC-1 gives `ward^room^bed^facility` and LOC-2 the bed name. MAD requires a room. MDL waits for an occupied bed to empty before taking it out of service. |
 | POST   | `/api/hl7/v2/schedule-book`        | SIU^S12: book appointment from SCH + PID (start in SCH-11, duration in SCH-9 and SCH-10, else to the end in SCH-11, rounded up once including fractional seconds; 30 minutes when the message says neither). AA carries the assigned filler uuid in MSA-3. (*v0.16*) |
-| POST   | `/api/hl7/v2/schedule-reschedule`  | SIU^S13: change the time of an appointment identified by SCH-2. Runs an overlap-excluding check so the row's own current window doesn't flag itself. AE on terminal status or sibling conflict. (*v0.17*) |
+| POST   | `/api/hl7/v2/schedule-reschedule`  | SIU^S13 changes the time of an appointment found by SCH-1 or SCH-2. A terminal visit gives AE. An overlap on a visit booked by the sender is kept for staff review (FR-279). |
 | POST   | `/api/hl7/v2/schedule-modify`      | SIU^S14: update `Appointment.reason` from SCH-7 (the text of its code, FR-280). SCH-11 ignored — use S13 for time changes. (*v0.17*) |
 | POST   | `/api/hl7/v2/schedule-cancel`      | SIU^S15: cancel appointment by the sender's id in SCH-1 or filler uuid in SCH-2. AE if unknown, AE if already terminal. (*v0.16*) |
 | POST   | `/api/hl7/v2/schedule-delete`      | SIU^S17: cancel an appointment its owner deleted; found as S15. |
 | POST   | `/api/hl7/v2/schedule-no-show`     | SIU^S26: record an appointment as missed; found as S15. |
+
+### Appointment resources
+
+For S12, S13 and S14 the PAS reads the first AIL and AIP whose action is not `D`. AIL-3.9 supplies the location description, with room, point of care and building as a fallback. For the clinician it takes the first repetition of AIP-3 (FR-279).
+
+| AIP-3.18 | Order of the XCN components for display |
+|---|---|
+| `F` | Prefix (6), family (2), given (3), further given (4), suffix (5) |
+| `G`, omitted or unrecognised | Prefix (6), given (3), further given (4), family (2), suffix (5) |
+
+Empty and explicit null components are skipped. When components 2 to 4 are all empty, use the sender's identifier (1) alone. If the identifier is also missing, leave the clinician unchanged. A location or clinician label over 250 characters gives `AE`. The appointment keeps the assembled text independently of `worker_id`.
 
 ### PID segment → Patient mapping
 

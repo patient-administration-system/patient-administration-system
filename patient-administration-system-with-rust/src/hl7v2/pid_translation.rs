@@ -644,12 +644,21 @@ pub fn where_and_whom(message: &crate::hl7v2::Message) -> crate::Result<WhereAnd
         found.place = kept("AIL-3", words, ", ")?;
     }
     if let Some(aip) = first("AIP") {
-        // Prefix, given and family name.
-        let named = parts(aip, &[6, 3, 2]);
-        let words = if named.is_empty() {
+        // XCN-18 gives the name order. Keep the existing given-first order
+        // for G and senders without a recognised preference (FR-279).
+        let name = if said(&aip.component_text(3, 18)) == "F" {
+            parts(aip, &[2, 3, 4])
+        } else {
+            parts(aip, &[3, 4, 2])
+        };
+        let words = if name.is_empty() {
+            // A title or suffix on its own cannot identify the clinician.
             parts(aip, &[1])
         } else {
-            named
+            let mut words = parts(aip, &[6]);
+            words.extend(name);
+            words.extend(parts(aip, &[5]));
+            words
         };
         found.clinician_name = kept("AIP-3", words, " ")?;
     }
@@ -924,6 +933,58 @@ mod tests {
     }
 
     use super::*;
+
+    fn clinician(xcn: &str) -> crate::Result<Option<String>> {
+        let m = crate::hl7v2::parse_message(&format!(
+            "MSH|^~\\&|S|F|R|F|20261117||SIU^S12|X|P|2.5\rAIP|1|A|{xcn}\r"
+        ))
+        .unwrap();
+        Ok(where_and_whom(&m)?.clinician_name)
+    }
+
+    #[test]
+    fn the_sender_can_put_the_family_name_first_in_aip() {
+        for (order, expected) in [
+            ("F", "Dr 林 明 春 Jr"),
+            ("G", "Dr 明 春 林 Jr"),
+            ("", "Dr 明 春 林 Jr"),
+            ("local", "Dr 明 春 林 Jr"),
+        ] {
+            let xcn = format!("D7^林^明^春^Jr^Dr{}{order}", "^".repeat(12));
+            assert_eq!(clinician(&xcn).unwrap().as_deref(), Some(expected));
+        }
+        // The family name has subcomponents. A separator escaped in a name is literal.
+        assert_eq!(
+            clinician(r"D7^van Dam&van&Dam^Ana\S\María^L~D8^Other^Name")
+                .unwrap()
+                .as_deref(),
+            Some("Ana^María L van Dam")
+        );
+    }
+
+    #[test]
+    fn a_title_or_suffix_alone_is_not_a_clinician_name() {
+        for (xcn, expected) in [
+            ("D7^^^^^Dr", Some("D7")),
+            ("^^^^Jr^Dr", None),
+            ("D7^李", Some("李")),
+            ("D7^^Ayla", Some("Ayla")),
+            ("D7^^^Ravi", Some("Ravi")),
+            (r#"D7^""^""^""^Jr^Dr"#, Some("D7")),
+        ] {
+            assert_eq!(clinician(xcn).unwrap().as_deref(), expected, "{xcn}");
+        }
+    }
+
+    #[test]
+    fn the_whole_clinician_name_is_limited_in_characters() {
+        let name = "林".repeat(248);
+        assert_eq!(
+            clinician(&format!("D7^{name}^^明")).unwrap(),
+            Some(format!("明 {name}"))
+        );
+        assert!(clinician(&format!("D7^{name}^^明春")).is_err());
+    }
 
     /// FND-25: `Jones^Ann~Smith^Ann` was one name, with "Ann~Smith" as the first name.
     #[test]

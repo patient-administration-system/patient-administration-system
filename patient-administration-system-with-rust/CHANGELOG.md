@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Incoming HL7 appointments honour family-first clinician names, retain further given names and suffixes, and use the sender's identifier when there is only a title or suffix (FR-279, QUAL-40).
+
 - Equity imports accept local postal formats and document the CSV body in OpenAPI. The refresh uses a current home area even without a street and leaves conflicting home areas unknown (FR-145, FR-146).
 
 - A missed appointment follow-up closed as `no_answer` or `wrong_number` now leaves a phone attempt in the booking queue (FND-84).

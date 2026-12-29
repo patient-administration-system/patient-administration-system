@@ -565,6 +565,72 @@ async fn messages_arriving_together_cannot_double_book_a_patient() {
     }
 }
 
+/// FR-279: all three SIU writes keep the sender's display order and reject an overlong replacement.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn the_clinician_name_follows_the_sender_across_booking_move_and_change() {
+    use patient_administration_system::db::repositories::appointment::AppointmentRepository;
+    let w = world().await;
+    let send = async |event, path: &str, start, xcn: &str| {
+        let m = siu(&w, event, None, start);
+        let wire = format!("{m}AIP|1|D|OLD^Former\rAIP|2|A|{xcn}\r");
+        post(&w, &format!("/api/hl7/v2/{path}"), &wire).await
+    };
+    let too_long = format!("D9^Silva^Ana^{}", "林".repeat(245));
+    let refused = send("S12", "schedule-book", Some("20280301090000"), &too_long).await;
+    assert_eq!(code(&refused), "AE", "{refused:?}");
+    assert!(refused.contains("AIP-3 is too long") && !refused.contains("Silva"));
+
+    let family_first = format!("D7^林^明^春^^Dr{}F", "^".repeat(12));
+    let book = send(
+        "S12",
+        "schedule-book",
+        Some("20280301090000"),
+        &family_first,
+    )
+    .await;
+    assert_eq!(code(&book), "AA", "{book:?}");
+    let id = uuid_in(&book).unwrap().parse().unwrap();
+    let visit = async || {
+        AppointmentRepository::find_by_id(&w.s.db, id)
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(visit().await.clinician_name.as_deref(), Some("Dr 林 明 春"));
+
+    let moved = send(
+        "S13",
+        "schedule-reschedule",
+        Some("20280302120000"),
+        "D8^Silva^Ana^L^Jr^Dr",
+    )
+    .await;
+    assert_eq!(code(&moved), "AA", "{moved:?}");
+    assert_eq!(
+        visit().await.clinician_name.as_deref(),
+        Some("Dr Ana L Silva Jr")
+    );
+
+    let change = send("S14", "schedule-modify", None, "D9^^^^^Dr").await;
+    assert_eq!(code(&change), "AA", "{change:?}");
+    assert_eq!(visit().await.clinician_name.as_deref(), Some("D9"));
+
+    let title = send("S14", "schedule-modify", None, "^^^^^Dr").await;
+    assert_eq!(code(&title), "AA", "{title:?}");
+    assert_eq!(visit().await.clinician_name.as_deref(), Some("D9"));
+    let before = visit().await;
+    for (event, path) in [("S13", "schedule-reschedule"), ("S14", "schedule-modify")] {
+        let ack = send(event, path, Some("20280303150000"), &too_long).await;
+        assert_eq!(code(&ack), "AE", "{ack:?}");
+        assert!(ack.contains("AIP-3 is too long") && !ack.contains("Silva"));
+        let after = visit().await;
+        assert_eq!(after.clinician_name, before.clinician_name);
+        assert_eq!(after.start_datetime, before.start_datetime);
+        assert_eq!(after.updated_at, before.updated_at);
+    }
+}
+
 /// FR-279: a visit another system booked at the same time as another is kept, with where it is and whom it is with,
 /// and is work for a person until one of the two is moved or ended.
 #[tokio::test]
