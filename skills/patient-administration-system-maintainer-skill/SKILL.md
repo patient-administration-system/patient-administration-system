@@ -60,7 +60,7 @@ python3 scripts/check-links.py && python3 scripts/generate-llms.py && python3 sc
 
 `just` lists the recipes: `just smoke` (cheap-first in-tree checks, no Postgres), `just changed` (smoke checks for changed files only), `just quick` (under two minutes), `just ci` (everything that needs no image build, needs `DATABASE_URL`), `just deny`, `just mutants`, `just bench`, `just load`, `just gate` (isolated local gate via `scripts/ci-local.sh`).
 `Makefile` provides `make ci-minimum-supported-rust-version`, `make test-benchmarks`, and `make test-coverage`.
-MSRV is 1.98 (`cargo +1.98 check --workspace --all-targets`). After pushing, check `gh run list` and fix a red run first.
+MSRV is 1.99 (`cargo +1.99 check --workspace --all-targets`). After pushing, check `gh run list` and fix a red run first.
 
 ## CI and releasing
 

@@ -1,11 +1,11 @@
-# Test image: Debian trixie-slim + SHA-256-verified Rust 1.100.1 toolchain for running
+# Test image: Debian trixie-slim + SHA-256-verified Rust 1.101.0 toolchain for running
 # unit tests without Docker Hub images (spec/containerization-with-podman/index.md, NFR-52).
 
 # debian:13-trixie-slim
 ARG BASE_IMAGE=public.ecr.aws/debian/debian:trixie-slim@sha256:3910dcf0fed8eee3ac04696372a367e9ec6c8e4195e4bb6311fd7e85a6811496
 
 FROM ${BASE_IMAGE}
-ARG RUST_VERSION=1.100.1
+ARG RUST_VERSION=1.101.0
 ARG RUST_GNU_SHA256_X86_64=cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea
 ARG RUST_GNU_SHA256_AARCH64=480fe52727ce7372f0b2597c24e462bb3f25d1dc534a05c3e003cf7254e69153
 

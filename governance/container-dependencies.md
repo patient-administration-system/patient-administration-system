@@ -23,7 +23,7 @@ This document inventories every external container image, build tool download, p
 
 Every downloaded archive is pinned by exact version and SHA-256 checksum in [`podman/dependencies.json`](../podman/dependencies.json) and inside the `Containerfile` / helper script that consumes it:
 
-- **Rust toolchain `1.100.1`** (`x86_64` and `aarch64` GNU host + MUSL stdlib) from `static.rust-lang.org`.
+- **Rust toolchain `1.101.0`** (`x86_64` and `aarch64` GNU host + MUSL stdlib) from `static.rust-lang.org`.
 - **Node.js `26.15.1`** (`x64` and `arm64`) from `nodejs.org/dist`.
 - **pnpm `12.10.1`** from `registry.npmjs.org`.
 - **actionlint `1.7.12`** from GitHub releases (`scripts/run-actionlint.sh`).
