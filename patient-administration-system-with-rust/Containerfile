@@ -7,7 +7,7 @@
 #   podman build --format oci --no-cache --pull=never --network=none --build-arg OFFLINE=1 \
 #     -f patient-administration-system-with-rust/Containerfile -t pas-server .
 #
-# Stage 1 (builder): pinned Debian trixie-slim + SHA-256-verified Rust 1.100.1 + musl stdlib.
+# Stage 1 (builder): pinned Debian trixie-slim + SHA-256-verified Rust 1.101.0 + musl stdlib.
 #   Compiles fully static musl binaries (verified with readelf -l) and builds a CycloneDX SBOM offline.
 # Stage 2 (runtime): FROM scratch with only static binaries, CA bundle, explicit UID/GID 10001:10001,
 #   minimal dpkg status metadata, and embedded SBOM. No shell, compiler, package manager, or curl.
@@ -17,11 +17,11 @@ ARG BASE_IMAGE=public.ecr.aws/debian/debian:trixie-slim@sha256:3910dcf0fed8eee3a
 
 FROM ${BASE_IMAGE} AS builder
 ARG OFFLINE=0
-ARG RUST_VERSION=1.100.1
-ARG RUST_GNU_SHA256_X86_64=cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea
-ARG RUST_MUSL_SHA256_X86_64=077a34ee391534782ff4b33e7d47f9517f694b92ae7c60e2a8526cce043da8ad
-ARG RUST_GNU_SHA256_AARCH64=480fe52727ce7372f0b2597c24e462bb3f25d1dc534a05c3e003cf7254e69153
-ARG RUST_MUSL_SHA256_AARCH64=af15016b12ee0e63c54c6142c4dd141a6cdbd98cba2ccecbc1e1ab22eadc7353
+ARG RUST_VERSION=1.101.0
+ARG RUST_GNU_SHA256_X86_64=1ca5a637c974ee38f38baf6d2bc697d87dc9c221579982d00b44a179f67a8858
+ARG RUST_MUSL_SHA256_X86_64=51845309afbdfe1f5b4139f82c9843ad848ad3f909a54feb7ed5f5d28f60d368
+ARG RUST_GNU_SHA256_AARCH64=e220bb96590b2916669dc431dda267366907fdedfc5a9e6877cf47cb70e93d17
+ARG RUST_MUSL_SHA256_AARCH64=3202ef1435128e17bfea24abbd542467c1028b9769682b9868f0142b37c85b74
 
 # Keep downloaded .deb archives inside the cache mount so OFFLINE=1 works without network access.
 RUN --mount=type=cache,id=pas-apt-cache,target=/var/cache/apt,sharing=locked \
