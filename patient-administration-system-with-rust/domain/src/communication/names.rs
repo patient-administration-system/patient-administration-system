@@ -180,8 +180,28 @@ pub fn for_templates(person: &Value) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::{for_templates, read};
+    use super::{all_given, for_templates, read};
     use serde_json::{Value, json};
+
+    /// A null `name` is no name, so `names` is read instead.
+    #[test]
+    fn a_null_name_does_not_hide_names() {
+        let n = named(&json!({ "name": null, "names": [{ "given": ["Jane"], "family": "Doe" }] }));
+        assert_eq!(n.text, "Jane Doe");
+    }
+
+    #[test]
+    fn all_given_lists_every_given_name_of_the_recorded_name() {
+        let record = json!({ "name": [
+            { "use": "usual", "given": ["Marie"] },
+            { "use": "official", "given": ["Jane", "Marie"], "family": "Doe" }
+        ] });
+        let today = jiff::civil::date(2026, 12, 25);
+        assert_eq!(
+            all_given(record.as_object().unwrap(), today),
+            ["Jane", "Marie"]
+        );
+    }
 
     #[test]
     fn a_name_has_one_shape_however_the_record_holds_it() {
