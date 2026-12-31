@@ -164,7 +164,7 @@ The table lists the main routes. [`spec/openapi.json`](../spec/openapi.json) has
 |-------|--------|------|
 | Health | GET | `/api/health` |
 | Patient CRUD | POST · GET | `/api/patients` (`?limit=N`) |
-| | GET · PUT · DELETE | `/api/patients/:id` (v0.40: DELETE refuses 409 if patient has open admission; writes outbox `PatientDeleted` that fans out as ADT^A23) |
+| | GET · PUT · DELETE | `/api/patients/:id` (DELETE refuses 409 if the patient has an open admission, FR-287; person-service deletes the record, and the PAS publishes no event for it) |
 | | GET | `/api/patients/search?q=…&limit=N` |
 | | GET | `/api/patients/:id/masked` |
 | | GET | `/api/patients/:id/export` |
@@ -241,7 +241,7 @@ The table lists the main routes. [`spec/openapi.json`](../spec/openapi.json) has
 | | POST | `/api/hl7/v2/cancel-pre-admit` (ingest ADT^A38; releases the bed reservation and cancels the Planned inpatient encounter; v0.34) |
 | | POST | `/api/hl7/v2/leave-start` (ingest ADT^A21; encounter InProgress → OnLeave; bed remains Occupied; v0.36) |
 | | POST | `/api/hl7/v2/leave-end` (ingest ADT^A22; encounter OnLeave → InProgress; v0.36) |
-| | POST | `/api/hl7/v2/delete-patient` (ingest ADT^A23; soft-deletes patient + drops from search; refuses if patient has any open admission; v0.39) |
+| | POST | `/api/hl7/v2/delete-patient` (ingest ADT^A23; deletes the person in person-service; an AE if the patient has an open admission or is not known, FR-287, FR-288; needs the permission a REST delete needs, FR-289) |
 | | POST | `/api/hl7/v2/register` (ingest ADT^A04; dedup-or-create patient, open Outpatient or Emergency encounter in Arrived status — no bed; v0.28) |
 | | POST | `/api/hl7/v2/transfer` (ingest ADT^A02; finds open admission by MRN, transfers to bed from PV1-3.3) |
 | | POST | `/api/hl7/v2/discharge` (ingest ADT^A03; finds open admission by MRN and discharges) |

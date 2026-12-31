@@ -58,7 +58,7 @@ pub async fn cancel_pre_admit(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    let r = match known_person_or_ack(&state, &headers, &body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
@@ -98,7 +98,7 @@ pub async fn change_to_inpatient(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    let r = match known_person_or_ack(&state, &headers, &body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
@@ -138,7 +138,7 @@ pub async fn change_to_outpatient(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    let r = match known_person_or_ack(&state, &headers, &body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
@@ -238,7 +238,7 @@ pub async fn cancel_admit(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    let r = match known_person_or_ack(&state, &headers, &body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
@@ -281,7 +281,7 @@ pub async fn cancel_transfer(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    let r = match known_person_or_ack(&state, &headers, &body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
@@ -321,7 +321,7 @@ pub async fn cancel_discharge(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    let r = match known_person_or_ack(&state, &headers, &body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
@@ -367,7 +367,7 @@ pub async fn leave_start(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    let r = match known_person_or_ack(&state, &headers, &body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
@@ -410,7 +410,7 @@ pub async fn leave_end(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    let r = match known_person_or_ack(&state, &headers, &body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
@@ -453,10 +453,13 @@ pub async fn delete_patient(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    let r = match known_person_or_ack(&state, &headers, &body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
+    if let Err(e) = AdmissionRepository::refuse_if_open(&state.db, r.person_id).await {
+        return ae(&r.inbound, &client_text(&e));
+    }
     let client = r.client.as_ref();
     match client.delete(r.person_id, &r.upstream).await {
         Ok(()) => aa(&r.inbound, Some(&format!("deleted person={}", r.person_id))),

@@ -1391,3 +1391,80 @@ async fn a_shared_work_view_is_open_to_the_role_in_the_token() {
     let (st, _) = call(&app, "GET", &items, Some(&other), &says).await;
     assert_eq!(st, StatusCode::NOT_FOUND);
 }
+
+/// FR-289: what a caller may not send on its own, it may not send inside a batch either, and deleting a patient by
+/// message needs what deleting one by REST needs.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_message_needs_the_same_permission_alone_and_in_a_batch() {
+    let s = crate::common::build_state(&crate::common::database_url().unwrap())
+        .await
+        .with_person_client(Arc::new(
+            patient_administration_system::upstream::StubPersonClient::new(),
+        ));
+    let app = with_user_auth(
+        patient_administration_system::api::rest::router(s.clone()),
+        per_user().await,
+    );
+    let write = Tok::default().attr("access", "write").mint();
+    let admin = Tok::default().attr("access", "admin").mint();
+    let tag = uuid::Uuid::new_v4().simple().to_string();
+    let message = |event: &str, mrn: &str| {
+        let mrg = if event == "A40" {
+            format!("MRG|{tag}-B^^^HOSP^MR\r")
+        } else {
+            String::new()
+        };
+        format!(
+            "MSH|^~\\&|{tag}|W|PAS|H|20261116120000||ADT^{event}|{}|P|2.5\rEVN|{event}|20261116120000\r\
+             PID|1||{tag}-{mrn}^^^HOSP^MR||Lovelace^Ada||19900115|F\r{mrg}",
+            uuid::Uuid::new_v4().simple()
+        )
+    };
+    let send = async |path: &str, token: &str, body: String| {
+        let r = Request::post(path)
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", "application/hl7-v2")
+            .body(Body::from(body))
+            .unwrap();
+        let r = app.clone().oneshot(r).await.unwrap();
+        let status = r.status();
+        let bytes = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap();
+        (status, String::from_utf8_lossy(&bytes).to_string())
+    };
+    let batch = |messages: String| format!("BHS|^~\\&|{tag}|W\r{messages}BTS|1\r");
+    let people = async || {
+        let ctx = patient_administration_system::upstream::UserContext::system();
+        let client = s.person_client.as_ref().unwrap();
+        client.search("", 100, &ctx).await.unwrap().len()
+    };
+
+    // An ordinary message is allowed, alone and in a batch.
+    let (status, ack) = send("/api/hl7/v2/patient", &write, message("A28", "A")).await;
+    assert!(status.is_success() && ack.contains("MSA|AA|"), "{ack}");
+    let (_, ack) = send("/api/hl7/v2/batch", &write, batch(message("A28", "B"))).await;
+    assert!(ack.contains("MSA|AA|"), "{ack}");
+    assert_eq!(people().await, 2);
+
+    // Deleting and merging are not, alone or in a batch, and the refusal says nothing of the rule.
+    for (path, event) in [("delete-patient", "A23"), ("merge", "A40")] {
+        let alone = format!("/api/hl7/v2/{path}");
+        let (status, _) = send(&alone, &write, message(event, "A")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{event}");
+        let (_, ack) = send("/api/hl7/v2/batch", &write, batch(message(event, "A"))).await;
+        assert!(
+            ack.contains("MSA|AR|") && ack.contains("not allowed") && !ack.contains("MSA|AA|"),
+            "{event}: {ack}"
+        );
+    }
+    assert_eq!(people().await, 2, "nobody was deleted or merged");
+
+    // The message refused does not stop the ones beside it, and an administrator may send it.
+    let mixed = batch(message("A23", "A") + &message("A28", "C"));
+    let (_, ack) = send("/api/hl7/v2/batch", &write, mixed).await;
+    assert!(ack.contains("MSA|AR|") && ack.contains("MSA|AA|"), "{ack}");
+    assert_eq!(people().await, 3);
+    let (_, ack) = send("/api/hl7/v2/batch", &admin, batch(message("A23", "A"))).await;
+    assert!(ack.contains("MSA|AA|"), "{ack}");
+    assert_eq!(people().await, 2);
+}

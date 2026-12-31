@@ -274,6 +274,21 @@ struct PersonHeader<T> {
     client: std::sync::Arc<dyn PersonClient>,
 }
 
+impl PersonRequest {
+    fn resolved(self, person_id: uuid::Uuid) -> ResolvedHeader {
+        PersonHeader {
+            person_id,
+            message: self.message,
+            inbound: self.inbound,
+            pid: self.pid,
+            audit: self.audit,
+            upstream: self.upstream,
+            client: self.client,
+        }
+    }
+}
+
+/// For a message that may introduce a patient: the person its PID means, created when there is none.
 async fn resolve_person_or_ack(
     state: &AppState,
     headers: &HeaderMap,
@@ -283,15 +298,33 @@ async fn resolve_person_or_ack(
     let (person_id, _) = dedup_or_create_person(r.client.as_ref(), &r.pid, &r.upstream)
         .await
         .map_err(|e| ae(&r.inbound, &client_text(&e)))?;
-    Ok(ResolvedHeader {
-        message: r.message,
-        inbound: r.inbound,
-        pid: r.pid,
-        person_id,
-        audit: r.audit,
-        upstream: r.upstream,
-        client: r.client,
-    })
+    Ok(r.resolved(person_id))
+}
+
+/// For a message about something the PAS already holds, such as a stay or a booking: the person its PID means, who must
+/// exist. A mistyped number is refused and creates nobody (FR-288).
+async fn known_person_or_ack(
+    state: &AppState,
+    headers: &HeaderMap,
+    body: &str,
+) -> Result<ResolvedHeader, Hl7Response> {
+    let r = person_request(state, headers, body)?;
+    let person_id = known_person(r.client.as_ref(), &r.pid, &r.upstream, &r.inbound).await?;
+    Ok(r.resolved(person_id))
+}
+
+/// The person the PID means, or the AE to answer.
+async fn known_person(
+    client: &dyn PersonClient,
+    pid: &crate::hl7v2::Segment,
+    upstream_ctx: &UpstreamUserContext,
+    inbound: &Inbound,
+) -> Result<uuid::Uuid, Hl7Response> {
+    match existing_person(client, pid, upstream_ctx).await {
+        Ok(Some(id)) => Ok(id),
+        Ok(None) => Err(ae(inbound, "patient in PID-3 not found")),
+        Err(e) => Err(ae(inbound, &client_text(&e))),
+    }
 }
 
 // ─── /api/hl7/v2/register (ADT^A04 register outpatient) ────────────────

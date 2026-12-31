@@ -7,6 +7,12 @@ the member crates at a point in time. For per-crate detail, see:
 - [`patient-administration-system-frontend/CHANGELOG.md`](patient-administration-system-frontend/CHANGELOG.md)
 - [`patient-administration-system-ui-with-svelte/CHANGELOG.md`](patient-administration-system-ui-with-svelte/CHANGELOG.md)
 
+## Unreleased - fixes from the audit of 2026-12-31 (FND)
+
+- Four faults are fixed in the server: a patient in a bed could be deleted, an unknown patient number in a stay message created a person, a move during a reminder run lost the new date's reminders, and messages in a batch were not checked one by one (FR-265, FR-287 to FR-289). See the [server's changelog](patient-administration-system-with-rust/CHANGELOG.md) for a permission that integrations may need.
+- The browser tests that read tomorrow's appointment in the agenda no longer fail on the last day of a month.
+- The open findings of the audits of 25 and 31 December are in `tasks.md`.
+
 ## Unreleased - arm64 release images (REL-14)
 
 - The browser job checks Valkey readiness and restores its demo Keycloak database to prove sign-in survives recovery (DEP-18, OPS-8). Valkey now has writable storage for its append-only log on the read-only stack.

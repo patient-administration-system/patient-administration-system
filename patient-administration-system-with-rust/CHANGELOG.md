@@ -5,6 +5,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Changed permission:** `POST /api/hl7/v2/delete-patient` (A23) now needs what `DELETE /api/patients/{id}` needs, and each message in `POST /api/hl7/v2/batch` is checked as if it were sent alone. An integration with an `access=write` token that sends A23, or A40 in a batch, needs `access=admin` or a service token (FR-289, FND-164).
+- A patient with an open admission is not deleted, by REST, FHIR or `ADT^A23` (FR-287, FND-149).
+- A message about a stay or a booking whose patient number is not known gets an AE and no longer creates a person (FR-288, FND-151).
+- An appointment moved while the reminder job runs keeps every reminder for its new time (FR-265, FND-148).
+
 - FHIR R4 reads (`/fhir/r4/{Appointment,Encounter,ServiceRequest}/{id}`) now use a registered profile selected by `PAS_FHIR_R4_PROFILE` (`base`, `wales`, `uk-core`, `us-core`; default `wales`), validated at startup (FR-194, QUAL-40).
 - Named sign languages (`InterpreterKind::Sign` with a 2–35 character language code) and the `sign_language` accessibility need are supported across booking, rescheduling, need changes and cancellations, while keeping legacy `bsl` and `british_sign_language` records valid (migration 108, FR-182, QUAL-40).
 - Deprivation lookup CSVs accept optional country scoping (`country,postcode,quintile`) so overlapping national postal systems do not collide, and conflicting countries across current home addresses leave the quintile unknown (migration 109, FR-145, FR-146, QUAL-40).

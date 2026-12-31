@@ -154,9 +154,9 @@ pub async fn transfer(
     };
     let audit = request_audit_ctx(&headers);
     let ctx = upstream_ctx(&audit);
-    let (person_id, _) = match dedup_or_create_person(client, pid, &ctx).await {
-        Ok(r) => r,
-        Err(e) => return ae(&h.inbound, &client_text(&e)),
+    let person_id = match known_person(client, pid, &ctx, &h.inbound).await {
+        Ok(id) => id,
+        Err(answer) => return answer,
     };
     let admission = match AdmissionRepository::find_open_for_patient(&state.db, person_id).await {
         Ok(Some(a)) => a,
@@ -218,9 +218,9 @@ pub async fn discharge(
     };
     let audit = request_audit_ctx(&headers);
     let ctx = upstream_ctx(&audit);
-    let (person_id, _) = match dedup_or_create_person(client, pid, &ctx).await {
-        Ok(r) => r,
-        Err(e) => return ae(&h.inbound, &client_text(&e)),
+    let person_id = match known_person(client, pid, &ctx, &h.inbound).await {
+        Ok(id) => id,
+        Err(answer) => return answer,
     };
     let admission = match AdmissionRepository::find_open_for_patient(&state.db, person_id).await {
         Ok(Some(a)) => a,

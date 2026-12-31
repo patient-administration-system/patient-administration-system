@@ -600,6 +600,7 @@ pub fn derive_action(method: &Method, path: &str) -> Action {
         Method::DELETE => Action::Delete,
         _ if path.contains("/import")
             || path.contains("/merge")
+            || path.contains("/delete-patient")
             || path.contains("/dead-letters/") =>
         {
             Action::Destructive
@@ -1022,6 +1023,10 @@ mod tests {
         );
         assert_eq!(
             derive_action(&Method::POST, "/api/admin/outbox/dead-letters/1/skip"),
+            Action::Destructive
+        );
+        assert_eq!(
+            derive_action(&Method::POST, "/api/hl7/v2/delete-patient"),
             Action::Destructive
         );
     }

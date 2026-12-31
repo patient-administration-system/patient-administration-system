@@ -651,6 +651,8 @@ async fn a_transfer_message_for_someone_not_admitted_is_refused() {
     let tag = Uuid::new_v4().simple().to_string();
     let p = place(&s.db, &tag[..8]).await;
     let to = format!("{}^{}^{}", p.ward, p.room, &tag[..8]);
+    let known = hl7(&s, "patient", "ADT^A28", &tag, "").await;
+    assert!(known.contains("MSA|AA"), "{known}");
     let ack = hl7(&s, "transfer", "ADT^A02", &tag, &to).await;
     assert!(ack.contains("MSA|AE"), "{ack}");
     assert!(ack.contains("no open admission for person"), "{ack}");

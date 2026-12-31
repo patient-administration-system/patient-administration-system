@@ -245,7 +245,7 @@ async fn a_call_step_for_an_appointment_moved_after_the_scan_makes_no_call_task(
     let w = world(days(365)).await;
     let stale = w.appt.clone();
     w.move_by_an_hour().await;
-    // Just after T-3, the call step (main and second are logged as skipped late, unsent).
+    // Just after T-3, the call step.
     let at = stale.start_datetime - days(3) + SignedDuration::from_mins(1);
     let r = w.ladder().run_for(vec![stale], at).await.unwrap();
     assert_eq!(r.skipped_not_booked, 1, "{r:?}");
@@ -255,12 +255,6 @@ async fn a_call_step_for_an_appointment_moved_after_the_scan_makes_no_call_task(
         "no person is asked to ring about a moved appointment"
     );
     assert_eq!(w.texts(), 0);
-    assert!(
-        w.steps()
-            .await
-            .iter()
-            .any(|(_, o)| o == "skipped_not_booked"),
-        "{:?}",
-        w.steps().await
-    );
+    // A row here would count as that step for the new time, which would then never be sent (FR-265).
+    assert_eq!(w.steps().await, []);
 }

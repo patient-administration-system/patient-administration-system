@@ -101,6 +101,9 @@ pub async fn delete_patient(
 ) -> Result<StatusCode, (StatusCode, Json<OperationOutcome>)> {
     let client = need_person_client(&state).map_err(error_to_response)?;
     let ctx = user_context_from_headers(&headers);
+    AdmissionRepository::refuse_if_open(&state.db, id)
+        .await
+        .map_err(error_to_response)?;
     client.delete(id, &ctx).await.map_err(error_to_response)?;
     Ok(StatusCode::NO_CONTENT)
 }

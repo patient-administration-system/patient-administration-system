@@ -266,7 +266,7 @@ HMAC-SHA256 signed via `X-Upstream-Signature` keyed by `PERSON_SERVICE_WEBHOOK_S
   - `POST /api/hl7/v2/cancel-pre-admit` (ADT^A38: release the bed reservation and cancel the Planned inpatient encounter set by a prior A05 — *v0.34*).
   - `POST /api/hl7/v2/leave-start` (ADT^A21: patient goes on leave of absence; encounter InProgress → OnLeave; bed remains Occupied — *v0.36*).
   - `POST /api/hl7/v2/leave-end` (ADT^A22: patient returns from leave of absence; encounter OnLeave → InProgress — *v0.36*).
-  - `POST /api/hl7/v2/delete-patient` (ADT^A23: soft-delete a patient record sent in error; refuses if the patient has any open admission — *v0.39*).
+  - `POST /api/hl7/v2/delete-patient` (ADT^A23: delete a patient record sent in error; refuses if the patient has any open admission, FR-287).
   - `POST /api/hl7/v2/register` (ADT^A04: register outpatient / emergency, no bed; PV1-2 = `E` → Emergency else Outpatient — *v0.28*).
   - `POST /api/hl7/v2/change-to-inpatient` (ADT^A06: promote the most-recent active ambulatory encounter to Inpatient + bed allocation — *v0.41*).
   - `POST /api/hl7/v2/change-to-outpatient` (ADT^A07: demote the open inpatient admission to Outpatient + release the bed; encounter stays InProgress — *v0.43*).

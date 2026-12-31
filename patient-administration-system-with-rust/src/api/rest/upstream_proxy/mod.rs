@@ -34,6 +34,7 @@ use crate::Error;
 use crate::api::rest::AppState;
 use crate::api::rest::handlers::{HandlerResult, error_to_response};
 use crate::api::rest::handlers::{ok, ok_json, ok_page};
+use crate::db::repositories::admission::AdmissionRepository;
 use crate::upstream::{
     MergeOutcome, PersonClient, PersonCreate, UserContext, WorkerClient, WorkerCreate,
 };

@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::Error;
 use crate::api::rest::AppState;
 use crate::api::rest::upstream_proxy::user_context_from_headers;
+use crate::db::repositories::admission::AdmissionRepository;
 use crate::upstream::{PersonClient, PersonCreate, WorkerClient, WorkerCreate};
 
 use super::operation_outcome::{self, OperationOutcome};
@@ -318,12 +319,15 @@ mod tests {
         .await
         .expect("update patient");
         assert_eq!(upd_p.0["id"], pid.to_string());
-        assert_eq!(
-            delete_patient(State(state.clone()), Path(pid), headers.clone())
-                .await
-                .expect("delete patient"),
-            StatusCode::NO_CONTENT
-        );
+        // The pool is closed, so nobody can say whether they are in a bed: refused, and still there (FR-287).
+        let (status, _) = delete_patient(State(state.clone()), Path(pid), headers.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        let kept = get_patient(State(state.clone()), Path(pid), headers.clone())
+            .await
+            .expect("not deleted");
+        assert_eq!(kept.0["id"], pid.to_string());
 
         let created_w = create_practitioner(
             State(state.clone()),

@@ -135,6 +135,9 @@ pub async fn delete_patient(
         Err(e) => return error_to_response(e),
     };
     let ctx = user_context_from_headers(&headers);
+    if let Err(e) = AdmissionRepository::refuse_if_open(&state.db, id).await {
+        return error_to_response(e);
+    }
     match client.delete(id, &ctx).await {
         Ok(()) => ok(Value::Null),
         Err(e) => error_to_response(e),

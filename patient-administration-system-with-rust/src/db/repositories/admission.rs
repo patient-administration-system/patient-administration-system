@@ -108,6 +108,16 @@ impl AdmissionRepository {
         m.map(admission_from_model).transpose()
     }
 
+    /// Refuse to delete a patient who has an open admission, by any route (FR-287). A fault in asking refuses too.
+    pub async fn refuse_if_open<C: Conn>(conn: &C, person_id: Uuid) -> Result<()> {
+        match Self::find_open_for_patient(conn, person_id).await? {
+            Some(_) => Err(crate::Error::Conflict(
+                "the patient has an open admission; discharge them first".into(),
+            )),
+            None => Ok(()),
+        }
+    }
+
     /// All admissions for a given patient, joined via `encounters`. Returns
     /// the admission rows only — callers can hydrate the encounter
     /// separately if needed.

@@ -1180,7 +1180,6 @@ async fn failing_upstream_clients_return_safe_errors_on_proxy_and_hl7_routes() {
     // Failing upstream returns 502 on every patient/practitioner proxy route.
     for (method, path, body) in [
         (Method::POST, "/api/patients".to_string(), Some("{}")),
-        (Method::DELETE, format!("/api/patients/{id}"), None),
         (Method::GET, "/api/patients?q=smith".to_string(), None),
         (Method::GET, format!("/api/patients/{id}/audit"), None),
         (Method::GET, "/api/patients/export.json".to_string(), None),
@@ -1194,6 +1193,11 @@ async fn failing_upstream_clients_return_safe_errors_on_proxy_and_hl7_routes() {
         let (st, _) = send(&app, method.clone(), &path, body, false).await;
         assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE, "{method} {path}");
     }
+    // A deletion asks our own database first whether the patient is in a bed. It is closed here, so person-service is
+    // not asked at all (FR-287).
+    let path = format!("/api/patients/{id}");
+    let (st, _) = send(&app, Method::DELETE, &path, None, false).await;
+    assert_eq!(st, StatusCode::INTERNAL_SERVER_ERROR);
 
     // HL7v2 update/delete/merge with unwired person_client and UUID PID-3 return AE ack.
     let unwired_app = router(base.clone());

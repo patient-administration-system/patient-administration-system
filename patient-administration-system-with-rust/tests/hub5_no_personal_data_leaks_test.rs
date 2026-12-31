@@ -299,6 +299,17 @@ async fn the_marker_reaches_no_response_and_no_log_line() {
     let state = common::build_state(&common::database_url().unwrap())
         .await
         .with_person_client(Arc::new(StubPersonClient::new()));
+    // The refusals about a stay or a booking are for a patient who is known (FR-288).
+    let add = format!("{}{}", msh("ADT^A28"), pid());
+    let known = call(
+        &state,
+        "POST",
+        "/api/hl7/v2/patient",
+        "application/hl7-v2",
+        add,
+    )
+    .await;
+    assert!(known.contains("created person"), "{known}");
     let problems = problems(&state, cases()).await;
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

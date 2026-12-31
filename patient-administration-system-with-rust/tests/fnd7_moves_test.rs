@@ -654,3 +654,93 @@ async fn the_same_time_again_is_taken_even_in_a_group_session() {
         "{ack}"
     );
 }
+
+/// Another system moves the appointment while the first message is on its way.
+struct MovesMeanwhile {
+    w: Arc<World>,
+    to: Timestamp,
+    appt: Mutex<Option<Uuid>>,
+}
+
+#[async_trait]
+impl MessageSender for MovesMeanwhile {
+    fn is_enabled(&self) -> bool {
+        true
+    }
+    async fn send(&self, _: &str, _: &str, _: &str) -> patient_administration_system::Result<()> {
+        let appt = self.appt.lock().unwrap().take();
+        if let Some(id) = appt {
+            let ack = self.w.move_to(id, self.to, "30").await;
+            assert!(ack.contains("MSA|AA"), "{ack}");
+        }
+        Ok(())
+    }
+}
+
+/// A job that read the appointment before it was moved must not use up the new date's reminders.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_move_after_the_job_read_the_appointment_keeps_every_reminder_for_the_new_time() {
+    let w = world().await;
+    let (old, new) = (in_days(20), in_days(60));
+    let stale = w.book(old, 30).await;
+    let ack = w.move_to(stale.id, new, "30").await;
+    assert!(ack.contains("MSA|AA"), "{ack}");
+    let ladder = w.ladder();
+    // The last hours before the old time, when every step of it was due.
+    let r = ladder
+        .run_for(vec![stale.clone()], old - mins(20 * 60))
+        .await
+        .unwrap();
+    assert_eq!((r.sent, r.skipped_not_booked), (0, 1), "{r:?}");
+    assert_eq!(w.steps(stale.id).await, [], "nothing is settled yet");
+
+    let moved = w.read(stale.id).await;
+    for before in [days(7), days(4), days(3), days(1)] {
+        ladder
+            .run_for(vec![moved.clone()], new - before + mins(1))
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        w.steps(stale.id).await,
+        pairs(&[
+            ("main", "sent"),
+            ("second", "sent"),
+            ("call", "call_task"),
+            ("final", "sent")
+        ])
+    );
+    assert_eq!(w.new_texts().len(), 3);
+}
+
+/// The same when the move comes while the message for the old time is being sent.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_move_while_a_reminder_is_being_sent_keeps_that_reminder_for_the_new_time() {
+    let w = Arc::new(world().await);
+    let (old, new) = (in_days(20), in_days(60));
+    let appt = w.book(old, 30).await;
+    let sender = MovesMeanwhile {
+        w: w.clone(),
+        to: new,
+        appt: Mutex::new(Some(appt.id)),
+    };
+    let s =
+        w.s.clone()
+            .with_sender(DeliveryChannel::Sms, Arc::new(sender));
+    LadderService::new(s.db.clone(), s.communication.clone())
+        .run_for(vec![appt.clone()], old - days(7) + mins(1))
+        .await
+        .unwrap();
+    let moved = w.read(appt.id).await;
+    assert_eq!(moved.start_datetime, new, "it was moved during the send");
+    assert_eq!(w.steps(appt.id).await, [], "the old time's step is history");
+
+    w.ladder()
+        .run_for(vec![moved], new - days(7) + mins(1))
+        .await
+        .unwrap();
+    assert_eq!(w.steps(appt.id).await, pairs(&[("main", "sent")]));
+    assert_eq!(w.new_texts().len(), 1);
+}

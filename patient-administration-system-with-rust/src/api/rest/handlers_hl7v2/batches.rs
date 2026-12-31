@@ -1,6 +1,18 @@
 //! Part of [`super`]: batches.
 
 use super::*;
+use crate::api::rest::user_auth::RequestAuth;
+
+/// May this caller send `msg` to its own path? The middleware sees only the batch's path (FR-289). No `auth` is a caller
+/// the middleware does not check, for whom the batch and the message are alike.
+fn may_send(auth: Option<&RequestAuth>, msg: &crate::hl7v2::Message) -> bool {
+    let (code, event) = crate::hl7v2::routing::message_type(msg);
+    match (auth, crate::hl7v2::routing::path_for(&code, &event)) {
+        (Some(auth), Some(path)) => auth.allows(&axum::http::Method::POST, path),
+        // A type with no path is refused as unsupported.
+        _ => true,
+    }
+}
 
 pub(super) async fn dispatch_inner_to_ack_body(
     state: &AppState,
@@ -81,6 +93,7 @@ pub(super) async fn dispatch_inner_to_ack_body(
 )]
 pub async fn batch(
     State(state): State<AppState>,
+    auth: Option<axum::Extension<RequestAuth>>,
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
@@ -91,7 +104,16 @@ pub async fn batch(
     let inbound = crate::hl7v2::BatchInbound::of(parsed.bhs.as_ref());
     let mut per_message: Vec<String> = Vec::with_capacity(parsed.messages.len());
     for inner in &parsed.messages {
-        per_message.push(dispatch_inner_to_ack_body(&state, &headers, inner).await);
+        per_message.push(if may_send(auth.as_deref(), inner) {
+            dispatch_inner_to_ack_body(&state, &headers, inner).await
+        } else {
+            let inbound = Inbound::of(inner);
+            ack_to(
+                &inbound,
+                AckCode::Reject,
+                Some("message not allowed for this caller"),
+            )
+        });
     }
     let envelope = encode_batch_ack(&inbound, &per_message);
     (StatusCode::OK, TEXT_PLAIN, envelope)

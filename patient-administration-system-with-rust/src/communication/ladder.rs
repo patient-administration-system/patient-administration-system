@@ -188,13 +188,16 @@ impl LadderService {
             .collect()
     }
 
+    /// Log a step's outcome, for the time `a` was read with. If the appointment has moved since, the outcome is for a time
+    /// that is history, and a row would count as this step for the new one, so none is written (FR-265). The lock makes a
+    /// move under way finish first, and one that comes later find the row to close.
     #[expect(
         clippy::too_many_arguments,
         reason = "one log row has this many columns; a struct would only rename them"
     )]
     async fn log(
         &self,
-        appointment_id: Uuid,
+        a: &Appointment,
         step: Step,
         planned_for: Timestamp,
         channel: Option<DeliveryChannel>,
@@ -204,16 +207,18 @@ impl LadderService {
     ) -> Result<()> {
         self.db
             .run(Stmt::new("INSERT INTO reminder_steps (id, appointment_id, step, planned_for, channel, locale, outcome, letter_id) \
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (appointment_id, step) WHERE superseded_at IS NULL DO NOTHING",
+                 SELECT $1,a.id,$3,$4,$5,$6,$7,$8 FROM appointments a WHERE a.id = $2 AND a.start_datetime = $9 FOR SHARE \
+                 ON CONFLICT (appointment_id, step) WHERE superseded_at IS NULL DO NOTHING",
                 [
                     Uuid::new_v4().into(),
-                    appointment_id.into(),
+                    a.id.into(),
                     step.as_str().into(),
                     planned_for.into(),
                     channel.map(|c| crate::db::repositories::letter::delivery_channel_to_str(c).to_string()).into(),
                     locale.map(String::from).into(),
                     outcome.as_str().into(),
                     letter_id.into(),
+                    a.start_datetime.into(),
                 ],
             ))
 .await?;
@@ -390,8 +395,9 @@ impl LadderService {
     }
 
     /// Run the next due step of each of `appointments`, as one scan found them. Each is checked again just
-    /// before its step acts, so one cancelled or moved since the scan gets no message and no call task, and the
-    /// step is logged as `skipped_not_booked` (TSC-2). Public so a test can hand it a stale list.
+    /// before its step acts, so one cancelled or moved since the scan gets no message and no call task (TSC-2). A
+    /// cancelled one's step is logged as `skipped_not_booked`; a moved one's is not logged, because it is still to come
+    /// for the new time (FR-265). Public so a test can hand it a stale list.
     #[expect(
         clippy::arithmetic_side_effects,
         reason = "RCA-EXC-2: each report counter rises by one per appointment in a list already held in memory, so it stays below usize::MAX"
@@ -488,7 +494,7 @@ impl LadderService {
         at: (Step, Timestamp),
         outcome: StepOutcome,
     ) -> Result<()> {
-        self.log(a.id, at.0, at.1, None, None, outcome, None).await
+        self.log(a, at.0, at.1, None, None, outcome, None).await
     }
 
     /// Run the latest due step of one appointment, whose claim is held.
@@ -502,6 +508,14 @@ impl LadderService {
         now: Timestamp,
         report: &mut LadderReport,
     ) -> Result<()> {
+        // Moved since the list was read: these steps are for the old time. The next run reads the new one (FR-265).
+        if AppointmentRepository::find_by_id(&self.db, a.id)
+            .await?
+            .is_some_and(|held| held.start_datetime != a.start_datetime)
+        {
+            report.skipped_not_booked += 1;
+            return Ok(());
+        }
         let logged = self.logged(a.id).await?;
         let mut due = self.unlogged(a, &logged, now);
         // A message whose time had passed when the appointment was moved is not sent: the notice of the move told
@@ -589,7 +603,7 @@ impl LadderService {
             };
             return self
                 .log(
-                    a.id,
+                    a,
                     step,
                     planned,
                     Some(channel),
@@ -621,7 +635,7 @@ impl LadderService {
                 report.sent += 1;
                 return self
                     .log(
-                        a.id,
+                        a,
                         step,
                         planned,
                         Some(channel),

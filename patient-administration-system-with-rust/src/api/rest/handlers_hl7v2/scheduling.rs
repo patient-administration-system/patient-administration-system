@@ -193,7 +193,7 @@ pub async fn schedule_reschedule(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    let r = match known_person_or_ack(&state, &headers, &body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
@@ -342,7 +342,7 @@ pub async fn schedule_modify(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match resolve_person_or_ack(&state, &headers, &body).await {
+    let r = match known_person_or_ack(&state, &headers, &body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
@@ -496,7 +496,7 @@ async fn end_booking(
     body: &str,
     ending: Ending,
 ) -> Hl7Response {
-    let r = match resolve_person_or_ack(state, headers, body).await {
+    let r = match known_person_or_ack(state, headers, body).await {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };

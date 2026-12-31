@@ -629,3 +629,96 @@ async fn an_update_keeps_what_the_message_does_not_say() {
         assert_eq!(now["telecom"], held["telecom"], "{event}");
     }
 }
+
+/// Everyone person-service holds in this world.
+async fn people(w: &World) -> Vec<Uuid> {
+    let client = w.s.person_client.as_ref().unwrap();
+    let ctx = patient_administration_system::upstream::UserContext::system();
+    let found = client.search("", 1000, &ctx).await.unwrap();
+    found.iter().map(|p| p.id).collect()
+}
+
+async fn delete(app: axum::Router, uri: String) -> u16 {
+    app.oneshot(Request::delete(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap()
+        .status()
+        .as_u16()
+}
+
+/// FR-287: whoever asks, and by whichever route, a patient in a bed stays.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_patient_in_a_bed_is_not_deleted_by_message_rest_or_fhir() {
+    let w = world().await;
+    let ack = post(&w, "/api/hl7/v2/admit", &in_bed(&w, "A01", &w.bed_code)).await;
+    assert_eq!(code(&ack), "AA", "{ack:?}");
+    let id = people(&w).await[0];
+
+    let a23 = post(
+        &w,
+        "/api/hl7/v2/delete-patient",
+        &message(&w, "A23", true, false),
+    )
+    .await;
+    assert_eq!(code(&a23), "AE", "{a23:?}");
+    assert!(a23.contains("open admission"), "{a23:?}");
+    let rest = patient_administration_system::api::rest::router(w.s.clone());
+    assert_eq!(delete(rest, format!("/api/patients/{id}")).await, 409);
+    let fhir = patient_administration_system::api::fhir::fhir_router(w.s.clone());
+    assert_eq!(delete(fhir, format!("/fhir/Patient/{id}")).await, 409);
+    assert_eq!(people(&w).await, [id], "the person is still there");
+
+    // Once they have left, the record can go.
+    let out = post(&w, "/api/hl7/v2/discharge", &in_bed(&w, "A03", &w.bed_code)).await;
+    assert_eq!(code(&out), "AA", "{out:?}");
+    let rest = patient_administration_system::api::rest::router(w.s.clone());
+    assert_eq!(delete(rest, format!("/api/patients/{id}")).await, 200);
+    assert!(people(&w).await.is_empty());
+}
+
+/// FR-288: a mistyped number must not leave a person behind who does not exist.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_message_about_a_patient_nobody_knows_makes_nobody() {
+    let w = world().await;
+    for (path, event) in [
+        ("transfer", "A02"),
+        ("discharge", "A03"),
+        ("change-to-inpatient", "A06"),
+        ("change-to-outpatient", "A07"),
+        ("cancel-admit", "A11"),
+        ("cancel-transfer", "A12"),
+        ("cancel-discharge", "A13"),
+        ("leave-start", "A21"),
+        ("leave-end", "A22"),
+        ("delete-patient", "A23"),
+        ("cancel-pre-admit", "A38"),
+    ] {
+        let ack = post(
+            &w,
+            &format!("/api/hl7/v2/{path}"),
+            &in_bed(&w, event, &w.bed_code),
+        )
+        .await;
+        assert_eq!(code(&ack), "AE", "{event}: {ack:?}");
+        assert!(
+            ack.contains("patient in PID-3 not found"),
+            "{event}: {ack:?}"
+        );
+        assert!(people(&w).await.is_empty(), "{event} made a person");
+    }
+    for (path, event) in [
+        ("schedule-reschedule", "S13"),
+        ("schedule-modify", "S14"),
+        ("schedule-cancel", "S15"),
+        ("schedule-delete", "S17"),
+        ("schedule-no-show", "S26"),
+    ] {
+        let m = message(&w, "A08", true, false).replace("ADT^A08", &format!("SIU^{event}"))
+            + &format!("SCH||{}|||||||30|min|^^^20270601090000\r", Uuid::new_v4());
+        let ack = post(&w, &format!("/api/hl7/v2/{path}"), &m).await;
+        assert_eq!(code(&ack), "AE", "{event}: {ack:?}");
+        assert!(people(&w).await.is_empty(), "{event} made a person");
+    }
+}
