@@ -241,7 +241,7 @@ The table lists the main routes. [`spec/openapi.json`](../spec/openapi.json) has
 | | POST | `/api/hl7/v2/cancel-pre-admit` (ingest ADT^A38; releases the bed reservation and cancels the Planned inpatient encounter; v0.34) |
 | | POST | `/api/hl7/v2/leave-start` (ingest ADT^A21; encounter InProgress → OnLeave; bed remains Occupied; v0.36) |
 | | POST | `/api/hl7/v2/leave-end` (ingest ADT^A22; encounter OnLeave → InProgress; v0.36) |
-| | POST | `/api/hl7/v2/delete-patient` (ingest ADT^A23; deletes the person in person-service; an AE if the patient has an open admission or is not known, FR-287, FR-288; needs the permission a REST delete needs, FR-289) |
+| | POST | `/api/hl7/v2/delete-patient` (ADT^A23; deletes nothing and answers an AE that names what to use, FR-290) |
 | | POST | `/api/hl7/v2/register` (ingest ADT^A04; dedup-or-create patient, open Outpatient or Emergency encounter in Arrived status — no bed; v0.28) |
 | | POST | `/api/hl7/v2/transfer` (ingest ADT^A02; finds open admission by MRN, transfers to bed from PV1-3.3) |
 | | POST | `/api/hl7/v2/discharge` (ingest ADT^A03; finds open admission by MRN and discharges) |

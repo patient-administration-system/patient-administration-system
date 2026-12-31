@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Sessions and login transactions in memory, token refresh, and the provider caches (QUAL-19).
+// Sessions in memory, logins in flight, token refresh, and the provider caches (QUAL-19).
 import { createSign, generateKeyPairSync } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -8,9 +8,11 @@ import {
   accessTokenFor,
   buildSession,
   displayName,
+  openTransaction,
   providerMetadata,
   resetOidcCaches,
   rolesOf,
+  sealTransaction,
   signingKeys,
   type OidcSession,
 } from "#lib/server/oidc-session.js";
@@ -26,7 +28,7 @@ const CLAIMS: IdTokenClaims = {
   realm_access: { roles: ["staff"] },
 };
 const NEW = { accessToken: "at", refreshToken: "rt", sessionSeconds: 3600, claims: CLAIMS };
-const TX = { nonce: "n", verifier: "v", returnTo: "/", redirectUri: "r", locale: "en-001" };
+const TX = { state: "s", nonce: "n", verifier: "v", returnTo: "/", redirectUri: "r", locale: "en-001" };
 
 function clocked(idleSeconds = 0, maxEntries = 10_000) {
   const clock = { t: 1_800_000_000_000 };
@@ -53,17 +55,38 @@ describe("claims", () => {
   });
 });
 
-describe("OidcStore", () => {
-  it("spends a login transaction once, and not after its ten minutes", () => {
-    const { clock, store } = clocked();
-    store.startTransaction("s", TX);
-    expect(store.takeTransaction("s")).toMatchObject({ nonce: "n" });
-    expect(store.takeTransaction("s")).toBeNull();
-    store.startTransaction("s", TX);
-    clock.t += TX_TTL_MS;
-    expect(store.takeTransaction("s")).toBeNull();
+describe("a login in flight", () => {
+  it("is read back for its own state, and not after its ten minutes", () => {
+    const cookie = sealTransaction(TX, 1000);
+    expect(openTransaction(cookie, "s", 1000)).toEqual({ ...TX, expiresAt: 1000 + TX_TTL_MS });
+    expect(openTransaction(cookie, "s", 999 + TX_TTL_MS)).not.toBeNull();
+    expect(openTransaction(cookie, "s", 1000 + TX_TTL_MS)).toBeNull();
+    expect(openTransaction(cookie, "t", 1000)).toBeNull();
+    expect(openTransaction(undefined, "s")).toBeNull();
+    expect(openTransaction(sealTransaction({ ...TX, state: "" }, 1000), "", 1000)).toBeNull();
   });
 
+  it("is refused when a part is missing, and never leads to another site", () => {
+    for (const field of ["nonce", "verifier", "returnTo", "redirectUri", "locale"]) {
+      const cookie = sealTransaction({
+        ...TX,
+        [field]: 7 as never,
+        ...(field === "returnTo" ? { returnTo: [] as never } : {}),
+      });
+      expect(openTransaction(cookie, "s")).toBeNull();
+    }
+    expect(openTransaction(sealTransaction({ ...TX, returnTo: "//evil.test" }), "s")?.returnTo).toBe("/");
+  });
+
+  it("fits in a cookie however long the address to return to", () => {
+    const long = sealTransaction({ ...TX, returnTo: "/" + "x".repeat(9_000) });
+    expect(long.length).toBeLessThan(3_500);
+    expect(openTransaction(long, "s")?.returnTo).toBe("/");
+    expect(sealTransaction({ ...TX, returnTo: "/" + "x".repeat(1_499) }).length).toBeLessThan(3_500);
+  });
+});
+
+describe("OidcStore", () => {
   it("ends a session at its hard end", () => {
     const { clock, store } = clocked();
     const s = store.createSession(NEW);
@@ -96,12 +119,10 @@ describe("OidcStore", () => {
 
   it("clears out what has expired when something new arrives", () => {
     const { clock, store } = clocked();
-    store.startTransaction("old", TX);
     store.createSession(NEW);
-    clock.t += Math.max(TX_TTL_MS, 3600 * 1000);
+    clock.t += 3600 * 1000;
     store.createSession(NEW);
     expect(store.size).toBe(1);
-    expect(store.takeTransaction("old")).toBeNull();
   });
 
   it("deletes a session at once", () => {
@@ -262,8 +283,6 @@ describe("MemorySessionStore", () => {
     const { store: mem } = clocked(60);
     const store = new MemorySessionStore(mem);
     store.setIdleSeconds(0);
-    await store.startTransaction("s", TX);
-    await expect(store.takeTransaction("s")).resolves.toMatchObject({ verifier: "v" });
     const s: OidcSession = await store.createSession(NEW);
     await expect(store.get(s.id)).resolves.toBe(s);
     await store.save(s);

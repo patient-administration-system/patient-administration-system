@@ -23,7 +23,7 @@ Checked 2026-11-02 against `patient-administration-system-ui-with-svelte/src/rou
 | Tolerances: read | no | yes | yes | UI: `requireStaff` |
 | Tolerances: set, reset, acknowledge an alert | no | no | yes | UI: `requireAdmin`; **API: `administrator_only`** (a verified token needs `access=admin` or `svc=true`) |
 | Reminder and message templates (`/admin/reminders`) | no | no | yes | UI: `requireAdmin` |
-| Operational metrics, notification subscribers (`/api/admin/*`) | no | no | yes | **API: `administrator_only`** |
+| Operational metrics, the outbox and its dead letters, notification subscribers (`/api/admin/*`, `/fhir/Subscription`) | no | no | yes | **API: `administrator_only`** |
 | Record holds and retention dispositions, reads included (`/api/patients/{id}/record-holds`, `/api/patients/{id}/retention-dispositions`, `/api/record-holds*`, `/api/retention-dispositions/cleared`; FR-254) | no | no | yes | **API: `administrator_only`**; no page in the UI |
 | Audit log reads, bulk patient exports, and safety/governance gates (`/api/audit/*`, the API dashboard audit panel and `/dashboard/audit` (FR-286), `/api/patients/export.*`, `/api/noshow/reviews`, `/api/noshow/rollout/*`, `/api/follow-up-policies/*`, `/api/virtual-ok-services/*`, `/api/analytics/deprivation-lookup`, `/api/identity-proofings/*` writes) | no | no | yes | **API: `administrator_only`** |
 

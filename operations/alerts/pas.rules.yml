@@ -12,6 +12,39 @@
 # the server's to exported_job, so a rule on job="ladder" would never match.
 
 groups:
+  - name: pas-server-and-database
+    rules:
+      - alert: PasServerDown
+        # up is Prometheus's own: 0 when a scrape fails. Set job to the name your scrape configuration gives the PAS.
+        expr: up{job="pas"} == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "The PAS server {{ $labels.instance }} does not answer"
+          description: "Nothing can be read from it, so no other rule here can fire for it. If the server is up, check the scraper's administrator token."
+          runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+      - alert: PasDatabaseDown
+        expr: pas_database_up == 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "The PAS server {{ $labels.instance }} cannot read its database"
+          description: "Requests that need the database fail. The gauges read from it (outbox, staff calls, messaging pause, merges) are absent until it is back, so their alerts are quiet."
+          runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+
+      - alert: PasMergeUnfinished
+        expr: max(pas_person_merges_unfinished) > 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Two patient records were being merged and the PAS has not finished"
+          description: "Person-service may have retired a number whose appointments and admissions the PAS still holds under it. Ask the sender to send the ADT^A40 again; the runbook says what to do if that is refused."
+          runbook: "operations/runbook.md#recovering-interrupted-a40-merges"
+
   - name: pas-messages-and-events
     rules:
       - alert: PasOutboxNotPublishing

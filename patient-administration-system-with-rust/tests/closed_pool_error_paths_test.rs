@@ -101,7 +101,8 @@ fn unsafe_answer(uri: &str, status: StatusCode, kind: &str, text: &str) -> Optio
         "sqlx",
         "panicked",
     ] {
-        if text.contains(raw) {
+        // The metrics explain that a job can be counted as panicked.
+        if text.contains(raw) && !(raw == "panicked" && kind.starts_with("text/plain; version=")) {
             return Some(format!("says {raw:?}"));
         }
     }
@@ -170,8 +171,9 @@ const QUERIES: &[(&str, &str)] = &[
 
 /// Those that answer something else, because they do not need the database.
 const NO_DATABASE: &[(&str, u16)] = &[
-    ("/fhir/$export", 503), // no key is set in this test
-    ("/api/health", 200),   // says that the database is unreachable
+    ("/fhir/$export", 503),      // no key is set in this test
+    ("/api/health", 200),        // says that the database is unreachable
+    ("/api/admin/metrics", 200), // says `pas_database_up 0`
     // Constants of this program.
     ("/api/identifier-schemes", 200),
     ("/api/noshow/model-card", 200),

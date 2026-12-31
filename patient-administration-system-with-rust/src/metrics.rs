@@ -414,8 +414,8 @@ async fn one_row(db: &Pool, sql: &str) -> Result<Row> {
     clippy::cast_precision_loss,
     reason = "RCA-CONV-4: each figure is a count of queued rows, far below 2^53"
 )]
-pub async fn render(db: &Pool) -> Result<String> {
-    let mut out = render_process();
+async fn database_gauges(db: &Pool) -> Result<String> {
+    let mut out = String::new();
     let outbox = one_row(
         db,
         "SELECT count(*)::bigint AS n, COALESCE(extract(epoch FROM now() - min(at)), 0)::float8 AS oldest \
@@ -432,6 +432,11 @@ pub async fn render(db: &Pool) -> Result<String> {
         db,
         "SELECT count(*)::bigint AS n, COALESCE(extract(epoch FROM now() - min(paused_at)), 0)::float8 AS secs \
          FROM messaging_pause",
+    )
+    .await?;
+    let merges = one_row(
+        db,
+        "SELECT count(*)::bigint AS n FROM person_merges_under_way WHERE begun_at < now() - interval '5 minutes'",
     )
     .await?;
     let gauges = [
@@ -465,6 +470,11 @@ pub async fn render(db: &Pool) -> Result<String> {
             "Staff call tasks not yet handled.",
             calls.col::<i64>("n")? as f64,
         ),
+        (
+            "pas_person_merges_unfinished",
+            "Merges begun more than five minutes ago whose rows here have not moved.",
+            merges.col::<i64>("n")? as f64,
+        ),
     ];
     for (name, help, value) in gauges {
         let _ = writeln!(
@@ -473,6 +483,36 @@ pub async fn render(db: &Pool) -> Result<String> {
         );
     }
     Ok(out)
+}
+
+/// How long the database has to give its gauges. Less than the ten seconds after which Prometheus gives up on a
+/// scrape by default, so a database that hangs does not take this process's own counters with it.
+const DATABASE_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// The metrics, whatever the state of the database (FND-219): what this process counts itself, `pas_database_up`,
+/// and the gauges read from the database when it answers.
+pub async fn render(db: &Pool) -> String {
+    let mut out = render_process();
+    let read = match tokio::time::timeout(DATABASE_WAIT, database_gauges(db)).await {
+        Ok(Ok(gauges)) => Some(gauges),
+        Ok(Err(e)) => {
+            tracing::warn!(error = %e, "the database could not be read for the metrics");
+            None
+        }
+        Err(_) => {
+            tracing::warn!("the database did not answer in time for the metrics");
+            None
+        }
+    };
+    let up = u8::from(read.is_some());
+    let _ = writeln!(
+        out,
+        "# HELP pas_database_up 1 when the database could be read for this answer, else 0.\n# TYPE pas_database_up gauge\npas_database_up {up}"
+    );
+    if let Some(gauges) = read {
+        out.push_str(&gauges);
+    }
+    out
 }
 
 #[cfg(test)]

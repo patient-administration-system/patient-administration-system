@@ -12,7 +12,7 @@ use axum::http::Request;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tower::ServiceExt;
 
 use crate::hl7v2::mllp::Frame;
@@ -123,6 +123,30 @@ impl MllpOptions {
     }
 }
 
+/// Refuse a listener that would take messages from anyone (NFR-53). MLLP carries no bearer token, so the settings that
+/// protect the HTTP routes do not cover it: what says who may send is the client certificate, or a network that lets
+/// nobody else reach the port, which only the operator can know (`allowed`).
+pub fn check_senders(bind: &str, client_ca: bool, allowed: bool) -> Result<()> {
+    let host = bind.rsplit_once(':').map_or(bind, |(host, _)| host);
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let here = host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.to_canonical().is_loopback());
+    if here || client_ca {
+        return Ok(());
+    }
+    if allowed {
+        tracing::warn!(target: "pas::hl7v2::mllp", "the HL7 listener on {bind} takes messages from anyone who can reach it (PAS_HL7_ALLOW_UNVERIFIED_SENDERS)");
+        return Ok(());
+    }
+    Err(Error::config(format!(
+        "the HL7 listener on {bind} would take messages from anyone who can reach it. Set \
+         PAS_HL7_TLS_CLIENT_CA_FILE with PAS_HL7_TLS_CERT_FILE and PAS_HL7_TLS_KEY_FILE, or \
+         PAS_HL7_ALLOW_UNVERIFIED_SENDERS=true where the network lets only known senders reach it"
+    )))
+}
+
 /// A rustls server configuration from PEM: the certificate chain, its private key, and optionally the CA a
 /// sender's certificate must chain to. The provider is [`crate::tls::provider`]: a sender that offers
 /// `X25519MLKEM768` gets it, and one that offers only a classical group still connects (NFR-39).
@@ -171,6 +195,23 @@ pub fn tls_server_config(
         .map_err(|e| bad("certificate and key", &e))
 }
 
+/// The first wait after a failed accept; it doubles with each one, up to [`ACCEPT_WAIT_MOST`].
+const ACCEPT_WAIT_FIRST: Duration = Duration::from_millis(100);
+const ACCEPT_WAIT_MOST: Duration = Duration::from_secs(5);
+
+/// Where connections come from: the socket, or a test that makes it fail.
+trait Accept: Send {
+    fn next(
+        &mut self,
+    ) -> impl Future<Output = std::io::Result<(TcpStream, std::net::SocketAddr)>> + Send;
+}
+
+impl Accept for TcpListener {
+    async fn next(&mut self) -> std::io::Result<(TcpStream, std::net::SocketAddr)> {
+        self.accept().await
+    }
+}
+
 /// MLLP TCP server. Owns a clone of the axum router and accepts connections
 /// in a loop; each connection runs on its own tokio task and may carry
 /// multiple frames.
@@ -193,9 +234,8 @@ impl MllpServer {
         self
     }
 
-    /// Bind and accept connections forever. Returns only on a fatal accept
-    /// error (e.g. socket closed); per-connection errors are logged and the
-    /// connection is dropped, but the listener keeps running.
+    /// Bind and accept connections forever. Returns only when the address cannot be bound: a connection that fails is
+    /// logged and dropped, and so is a failed accept.
     pub async fn serve(self, bind: &str) -> Result<()> {
         let listener = TcpListener::bind(bind).await.map_err(|e| {
             set_state(STOPPED);
@@ -207,7 +247,14 @@ impl MllpServer {
 
     /// Accept on a listener already bound (the tests bind port 0).
     pub async fn serve_listener(self, listener: TcpListener) -> Result<()> {
+        self.accept_from(listener).await
+    }
+
+    /// Accept for ever. An accept fails when the process has no file descriptor left, or the sender has already gone.
+    /// Neither lasts, so it is tried again, and health says `stopped` until it works (FND-155).
+    async fn accept_from(self, mut listener: impl Accept) -> Result<()> {
         set_state(ACCEPTING);
+        let mut wait = None;
         let slots = Arc::new(tokio::sync::Semaphore::new(
             self.options.max_connections.max(1),
         ));
@@ -218,12 +265,40 @@ impl MllpServer {
             .map(tokio_rustls::TlsAcceptor::from);
         let idle = self.options.idle;
         loop {
-            let (sock, peer) = match listener.accept().await {
-                Ok(v) => v,
+            let next = if wait.is_none() {
+                listener.next().await
+            } else if let Ok(next) = tokio::time::timeout(ACCEPT_WAIT_MOST, listener.next()).await {
+                next
+            } else {
+                // Nobody called, and nothing failed either: it is waiting as it should.
+                wait = None;
+                set_state(ACCEPTING);
+                continue;
+            };
+            let (sock, peer) = match next {
+                Ok(v) => {
+                    if wait.take().is_some() {
+                        set_state(ACCEPTING);
+                        tracing::info!(target: "pas::hl7v2::mllp", "taking connections again");
+                    }
+                    v
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::ConnectionAborted => {
+                    tracing::debug!(target: "pas::hl7v2::mllp", "a sender left before it was answered: {e}");
+                    continue;
+                }
                 Err(e) => {
                     set_state(STOPPED);
-                    tracing::error!(target: "pas::hl7v2::mllp", "accept: {e}");
-                    return Err(Error::Streaming(format!("MLLP accept: {e}")));
+                    let pause = wait.unwrap_or(ACCEPT_WAIT_FIRST);
+                    tracing::error!(target: "pas::hl7v2::mllp", "accept: {e}; next try in {pause:?}");
+                    tokio::time::sleep(pause).await;
+                    wait = Some(
+                        pause
+                            .checked_mul(2)
+                            .unwrap_or(ACCEPT_WAIT_MOST)
+                            .min(ACCEPT_WAIT_MOST),
+                    );
+                    continue;
                 }
             };
             let Ok(slot) = slots.clone().try_acquire_owned() else {
@@ -627,6 +702,74 @@ mod tests {
         for (state, name) in [(ACCEPTING, "accepting"), (STOPPED, "stopped"), (OFF, "off")] {
             set_state(state);
             assert_eq!(listener_state(), name);
+        }
+    }
+
+    /// FND-155: one accept that failed, for want of a file descriptor, ended HL7 intake until a restart.
+    #[tokio::test]
+    async fn the_listener_goes_on_after_accepts_that_fail() {
+        struct Failing(Vec<std::io::Error>, TcpListener);
+        impl Accept for Failing {
+            async fn next(&mut self) -> std::io::Result<(TcpStream, std::net::SocketAddr)> {
+                match self.0.pop() {
+                    Some(e) => Err(e),
+                    None => self.1.accept().await,
+                }
+            }
+        }
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let too_many = || std::io::Error::other("too many open files");
+        let failing = Failing(
+            vec![
+                too_many(),
+                std::io::ErrorKind::ConnectionAborted.into(),
+                too_many(),
+            ],
+            listener,
+        );
+        let server = tokio::spawn(MllpServer::new(Router::new()).accept_from(failing));
+        let mut sender = TcpStream::connect(addr).await.unwrap();
+        mllp::write_frame(
+            &mut sender,
+            b"MSH|^~\\&|S|F|R|F|20261117||XYZ^X99|M1|P|2.5\r",
+        )
+        .await
+        .unwrap();
+        let answer = tokio::time::timeout(
+            Duration::from_secs(10),
+            mllp::read_frame_checked(&mut sender),
+        )
+        .await
+        .expect("an answer");
+        assert!(matches!(answer, Ok(Frame::Message(_))));
+        assert!(!server.is_finished());
+        server.abort();
+    }
+
+    /// NFR-53: only the operator can know that the network says who sends.
+    #[test]
+    fn a_listener_open_to_the_network_must_know_its_senders() {
+        for bind in [
+            "127.0.0.1:2575",
+            "localhost:2575",
+            "[::1]:2575",
+            "[::ffff:127.0.0.1]:2575",
+        ] {
+            assert!(check_senders(bind, false, false).is_ok(), "{bind}");
+        }
+        for bind in [
+            "0.0.0.0:2575",
+            "[::]:2575",
+            "10.0.0.5:2575",
+            "pas.example:2575",
+            "2575",
+            "",
+        ] {
+            let e = check_senders(bind, false, false).unwrap_err().to_string();
+            assert!(e.contains("PAS_HL7_TLS_CLIENT_CA_FILE"), "{bind}: {e}");
+            assert!(check_senders(bind, true, false).is_ok(), "{bind}");
+            assert!(check_senders(bind, false, true).is_ok(), "{bind}");
         }
     }
 

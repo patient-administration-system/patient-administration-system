@@ -1695,7 +1695,7 @@ async fn run(url: &str, all_refuse: bool) -> Vec<String> {
     let db = connect(url).await.unwrap();
     migration::up(&db).await.unwrap();
     let (person, proxy) = (Uuid::new_v4(), Uuid::new_v4());
-    let stub = Arc::new(StubPersonClient::new().with_replacements());
+    let stub = Arc::new(StubPersonClient::new());
     for id in [person, proxy] {
         let data = json!({"birth_date": "1980-01-02", "name": {"given": "Ada", "family": "Lovelace"}, "telecom": [{"system": "phone", "value": "+447700900123"}],
             "addresses": [{"line": ["1 Road"], "city": "Town", "postal_code": "AB1 2CD"}]});

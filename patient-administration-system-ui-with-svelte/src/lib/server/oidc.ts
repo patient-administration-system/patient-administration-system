@@ -142,17 +142,26 @@ export function authorizationUrl(
   return `${meta.authorization_endpoint}${sep}${q.toString()}`;
 }
 
+/** How long the provider may take to give its metadata or its keys before it counts as out of order (FND-163). */
+const PROVIDER_TIMEOUT_MS = 8_000;
+
 /** Fetch and check the provider's discovery document. */
 export async function discover(fetchFn: FetchFn, issuer: string): Promise<ProviderMetadata> {
   const url = `${issuer.replace(/\/$/, "")}/.well-known/openid-configuration`;
   let res: Response;
   try {
-    res = await fetchFn(url, { headers: { accept: "application/json" } });
+    res = await fetchFn(url, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+    });
   } catch {
     throw new OidcError("metadata", "the provider's metadata could not be fetched");
   }
   if (!res.ok) throw new OidcError("metadata", `metadata answered ${res.status}`);
-  const meta = (await res.json()) as Partial<ProviderMetadata>;
+  // The limit covers the body too: a provider can stop half-way through it.
+  const meta = (await res.json().catch(() => {
+    throw new OidcError("metadata", "the provider's metadata could not be read");
+  })) as Partial<ProviderMetadata>;
   if (typeof meta.issuer !== "string" || meta.issuer.includes("{")) {
     // Entra's "common" and "organizations" metadata carry a `{tenantid}` template.
     throw new OidcError(
@@ -175,12 +184,17 @@ export async function discover(fetchFn: FetchFn, issuer: string): Promise<Provid
 export async function fetchJwks(fetchFn: FetchFn, meta: ProviderMetadata): Promise<Jwk[]> {
   let res: Response;
   try {
-    res = await fetchFn(meta.jwks_uri, { headers: { accept: "application/json" } });
+    res = await fetchFn(meta.jwks_uri, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+    });
   } catch {
     throw new OidcError("jwks", "the signing keys could not be fetched");
   }
   if (!res.ok) throw new OidcError("jwks", `keys answered ${res.status}`);
-  const body = (await res.json()) as { keys?: Jwk[] };
+  const body = (await res.json().catch(() => {
+    throw new OidcError("jwks", "the signing keys could not be read");
+  })) as { keys?: Jwk[] };
   if (!Array.isArray(body.keys)) throw new OidcError("jwks", "no keys in the key set");
   return body.keys;
 }

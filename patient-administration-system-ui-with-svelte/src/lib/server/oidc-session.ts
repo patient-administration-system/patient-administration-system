@@ -1,6 +1,7 @@
-// Server-side storage for OIDC logins (HD-12): the in-flight login transactions
-// (state, nonce, PKCE verifier) and the signed-in sessions (tokens). The browser
-// holds only an opaque, random, httpOnly cookie id; the tokens stay here.
+// OIDC logins (HD-12). The signed-in sessions (tokens) are stored here, on the server: the browser holds only an
+// opaque, random, httpOnly cookie id. A login in flight (state, nonce, PKCE verifier) is kept by the browser that
+// started it, in a short-lived httpOnly cookie, so the server stores nothing for a visitor who has not signed in
+// and nobody can use up a store that others need (FND-166).
 //
 // One process, in memory. That is deliberate for now: a restart signs everyone
 // out (they sign in again with one click), and with several front-end replicas a
@@ -19,6 +20,7 @@ import {
   type Jwk,
   type OidcConfig,
   type ProviderMetadata,
+  safeReturnPath,
 } from "./oidc";
 
 import type { SessionStore } from "./session-store";
@@ -27,7 +29,10 @@ type FetchFn = typeof fetch;
 
 /** The httpOnly cookie that names an OIDC session (host-locked via `__Host-`). */
 export const OIDC_COOKIE = "__Host-pas_oidc";
-/** The short-lived cookie that binds a callback to the browser that started it. */
+/**
+ * The short-lived cookie that holds a login in flight and binds its callback to the browser that started it. The
+ * `__Host-` prefix stops any other site, a sibling domain included, from setting it.
+ */
 export const OIDC_TX_COOKIE = "__Host-pas_oidc_tx";
 
 /** Cookie attributes: httpOnly, Secure, host-locked, sent on top-level navigations. */
@@ -41,8 +46,9 @@ export const OIDC_COOKIE_OPTIONS = {
 /** How long a login may take between redirect and callback. */
 export const TX_TTL_MS = 10 * 60 * 1000;
 
-/** A login in flight. Single use. */
+/** A login in flight. The callback deletes the cookie that holds it, and the provider takes its code once. */
 export interface LoginTransaction {
+  state: string;
   nonce: string;
   verifier: string;
   returnTo: string;
@@ -50,6 +56,33 @@ export interface LoginTransaction {
   /** The reader's UI locale, for the redirect back with an error. */
   locale: string;
   expiresAt: number;
+}
+
+/** The longest return path kept: a browser drops a cookie over 4 KB, and the sign-in with it. */
+const MAX_RETURN_TO = 1_500;
+
+/** The cookie value for a login started at `now`. */
+export function sealTransaction(tx: Omit<LoginTransaction, "expiresAt">, now = Date.now()): string {
+  const returnTo = tx.returnTo.length > MAX_RETURN_TO ? "/" : tx.returnTo;
+  return Buffer.from(JSON.stringify({ ...tx, returnTo, expiresAt: now + TX_TTL_MS })).toString("base64url");
+}
+
+/** The login a cookie holds; `null` when it is for another `state`, has expired or is not one we wrote. */
+export function openTransaction(cookie: string | undefined, state: string, now = Date.now()): LoginTransaction | null {
+  if (!cookie || !state) return null;
+  let tx: Partial<LoginTransaction> | null;
+  try {
+    tx = JSON.parse(Buffer.from(cookie, "base64url").toString("utf8")) as Partial<LoginTransaction> | null;
+  } catch {
+    return null;
+  }
+  if (!tx || typeof tx !== "object" || tx.state !== state) return null;
+  for (const field of ["nonce", "verifier", "returnTo", "redirectUri", "locale"] as const) {
+    if (typeof tx[field] !== "string") return null;
+  }
+  if (typeof tx.expiresAt !== "number" || tx.expiresAt <= now) return null;
+  // The browser held it meanwhile, so the path is checked again.
+  return { ...(tx as LoginTransaction), returnTo: safeReturnPath(tx.returnTo) };
 }
 
 /** A signed-in session. Server-side only. */
@@ -116,7 +149,6 @@ function userOf(claims: IdTokenClaims): OidcSession["user"] {
 
 export class OidcStore {
   private sessions = new Map<string, OidcSession>();
-  private transactions = new Map<string, LoginTransaction>();
   /** Sessions that ended because they sat idle (remembered briefly, to tell the person why). */
   private idleEnded = new Set<string>();
   private idleMs: number;
@@ -141,26 +173,9 @@ export class OidcStore {
 
   private sweep(): void {
     const t = this.now();
-    for (const [k, v] of this.transactions) if (v.expiresAt <= t) this.transactions.delete(k);
     for (const [k, v] of this.sessions) if (v.expiresAt <= t) this.sessions.delete(k);
-    for (const map of [this.sessions, this.transactions] as Map<string, unknown>[]) {
-      // Bounded memory: drop the oldest (insertion order) beyond the cap.
-      while (map.size > this.maxEntries) map.delete(map.keys().next().value as string);
-    }
-  }
-
-  /** Remember a login in flight under its `state`. */
-  startTransaction(state: string, tx: Omit<LoginTransaction, "expiresAt">): void {
-    this.transactions.set(state, { ...tx, expiresAt: this.now() + TX_TTL_MS });
-    this.sweep(); // after the insert, so the cap holds exactly
-  }
-
-  /** Take (and forget) the transaction for `state`; `null` if unknown or expired. */
-  takeTransaction(state: string): LoginTransaction | null {
-    const tx = this.transactions.get(state);
-    this.transactions.delete(state);
-    if (!tx || tx.expiresAt <= this.now()) return null;
-    return tx;
+    // Bounded memory: drop the oldest (insertion order) beyond the cap.
+    while (this.sessions.size > this.maxEntries) this.sessions.delete(this.sessions.keys().next().value as string);
   }
 
   /** Create a session; returns it (its `id` goes in the cookie). */

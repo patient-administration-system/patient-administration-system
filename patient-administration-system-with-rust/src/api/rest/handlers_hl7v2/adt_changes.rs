@@ -453,18 +453,16 @@ pub async fn delete_patient(
     headers: HeaderMap,
     body: String,
 ) -> impl IntoResponse {
-    let r = match known_person_or_ack(&state, &headers, &body).await {
+    // HL7 v2 deletes a visit with A23 and a person with A29. Senders do not agree on which they mean, and a person
+    // deleted by mistake cannot be put back, so this deletes neither and says what to do (FR-290).
+    let r = match person_request(&state, &headers, &body) {
         Ok(r) => r,
         Err(ack_resp) => return ack_resp,
     };
-    if let Err(e) = AdmissionRepository::refuse_if_open(&state.db, r.person_id).await {
-        return ae(&r.inbound, &client_text(&e));
-    }
-    let client = r.client.as_ref();
-    match client.delete(r.person_id, &r.upstream).await {
-        Ok(()) => aa(&r.inbound, Some(&format!("deleted person={}", r.person_id))),
-        Err(e) => ae(&r.inbound, &client_text(&e)),
-    }
+    ae(
+        &r.inbound,
+        "A23 deletes nothing here: cancel a stay with A11, delete a patient record with DELETE /api/patients",
+    )
 }
 
 #[utoipa::path(
@@ -534,7 +532,19 @@ pub async fn merge(
     }
     match client.merge(source_id, target_id, &r.upstream).await {
         Ok(_) => move_our_rows(&state, &r, source_id, target_id).await,
-        Err(e) => ae(&r.inbound, &client_text(&e)),
+        Err(e) => {
+            // A plain refusal leaves nothing to finish. After any other fault the merge may have been made.
+            if matches!(
+                e,
+                crate::Error::Validation(_)
+                    | crate::Error::Conflict(_)
+                    | crate::Error::Forbidden(_)
+            ) && let Err(e) = unfinished_merge::forget(&state.db, source_id).await
+            {
+                tracing::warn!(error = %e, "a refused merge is still written down as under way");
+            }
+            ae(&r.inbound, &client_text(&e))
+        }
     }
 }
 

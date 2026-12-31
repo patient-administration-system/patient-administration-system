@@ -9,7 +9,6 @@ use super::*;
 /// Not suitable for production. Production runs use [`HttpPersonClient`].
 pub struct StubPersonClient {
     rows: Mutex<HashMap<Uuid, Person>>,
-    keep_replacements: bool,
 }
 
 impl Default for StubPersonClient {
@@ -22,14 +21,7 @@ impl StubPersonClient {
     pub fn new() -> Self {
         Self {
             rows: Mutex::new(HashMap::new()),
-            keep_replacements: false,
         }
-    }
-
-    /// Simulate a service that retains an explicit replacement when a merge succeeds.
-    pub fn with_replacements(mut self) -> Self {
-        self.keep_replacements = true;
-        self
     }
 
     /// Pre-seed a person row. Useful for tests that want a known id to
@@ -158,18 +150,23 @@ impl PersonClient for StubPersonClient {
         if source == target {
             return Err(Error::validation("self-merge"));
         }
+        // As person-service 0.6 does: the retired number is found nowhere, and the survivor's record says whom it
+        // replaces.
         rows.remove(&source);
-        if self.keep_replacements {
-            rows.insert(
-                source,
-                Person {
-                    id: source,
-                    data: serde_json::Map::from_iter([(
-                        "replaced_by".into(),
-                        serde_json::json!(target),
-                    )]),
-                },
-            );
+        if let Some(survivor) = rows.get_mut(&target) {
+            let link = serde_json::json!({ "other_person_id": source, "link_type": "replaces" });
+            match survivor
+                .data
+                .get_mut("links")
+                .and_then(|v| v.as_array_mut())
+            {
+                Some(links) => links.push(link),
+                None => {
+                    survivor
+                        .data
+                        .insert("links".into(), serde_json::json!([link]));
+                }
+            }
         }
         Ok(MergeOutcome {
             source_id: source,

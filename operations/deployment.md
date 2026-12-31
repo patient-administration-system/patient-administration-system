@@ -100,8 +100,9 @@ The restore reports `current user cannot be dropped` and `role "pas" already exi
 | `PAS_OUTBOX_MAX_RETRIES` | API | Attempts before an outbox event is dead-lettered (default 10). Only a delivery that may pass later uses them: one the receiver refuses outright (a 400 or 422, an HL7 `AR`) is dead-lettered at once, and a deferred one waits 5 s, doubling to 15 minutes, or the receiver's `Retry-After` (NFR-32). A dead letter holds the later events of its record until it is replayed or skipped (`POST /api/admin/outbox/dead-letters/{id}/skip`) |
 | `PAS_OUTBOX_STALE_SECONDS` | API | `GET /api/health` says `degraded` when the oldest undelivered event is older than this (default 1800, 60 to 604800), on a server that runs the outbox dispatcher; it also says so when the dispatcher has not finished a tick for three intervals (NFR-34) |
 | `PAS_HL7_DEDUPE_DAYS` | API | How long a received HL7 v2 message is remembered, so a resend with the same MSH-10 is answered from its first ACK and not processed again (default 7, 1 to 3650; NFR-31). Only a hash of MSH-10 is kept |
-| `PAS_HL7_TLS_CERT_FILE`, `PAS_HL7_TLS_KEY_FILE` | API | PEM certificate chain and private key for the MLLP listener (`HL7V2_MLLP_BIND`). Set both for TLS; one without the other stops the server at start. Without them the listener is plain TCP, for a private network only |
-| `PAS_HL7_TLS_CLIENT_CA_FILE` | API | With the two above: the MLLP listener asks each sender for a certificate signed by this CA and refuses one without |
+| `PAS_HL7_TLS_CERT_FILE`, `PAS_HL7_TLS_KEY_FILE` | API | PEM certificate chain and private key for the MLLP listener (`HL7V2_MLLP_BIND`). Set both for TLS; one without the other stops the server at start. Without them the listener is plain TCP, and starts only on a loopback address (see the next two settings) |
+| `PAS_HL7_TLS_CLIENT_CA_FILE` | API | With the two above: the MLLP listener asks each sender for a certificate signed by this CA and refuses one without. MLLP carries no bearer token, so this is the only check of who sends: without it the server does not start with `HL7V2_MLLP_BIND` on an address other than loopback (NFR-53) |
+| `PAS_HL7_ALLOW_UNVERIFIED_SENDERS` | API | `true` starts the MLLP listener on any address without asking senders for a certificate, with a warning at each start. Only where a firewall or a tunnel lets known senders alone reach the port: whoever reaches it can admit, discharge and merge patients (default `false`) |
 | `PAS_HL7_IDLE_SECONDS` | API | An MLLP connection with no frame for this long is closed (default 30, 1 to 86400) |
 | `PAS_HL7_MAX_CONNECTIONS` | API | MLLP connections open at once; one more is closed at once (default 64, 1 to 10000) |
 | `PAS_LOOP_LIMIT`, `PAS_LOOP_WINDOW_SECONDS` | API | A write (POST, PUT, PATCH, DELETE) that succeeds and repeats exactly, from the same caller to the same path with the same body, more than `PAS_LOOP_LIMIT` times (default 10) in `PAS_LOOP_WINDOW_SECONDS` (default 60) is refused with `429`, `code: repeated_change` and `Retry-After`, and logged once (`pas::loop_guard`), so a write-back loop with a subscriber is seen (TSC-12). `0` turns it off. Counted in each process, so with several replicas a loop is caught at the limit on each |
@@ -148,7 +149,15 @@ Before anything is built for publication, the release workflow's `gate` job requ
     podman build --format oci -f patient-administration-system-with-rust/Containerfile --build-arg VERSION=0.45.0 --build-arg REVISION=$(git rev-parse HEAD) -t pas-server .
     podman inspect pas-server --format '{{ index .Config.Labels "org.opencontainers.image.version" }}'
 
-Use `pas --healthcheck` (or `node /app/container-server.mjs --healthcheck` for the UI) as the orchestrator readiness/liveness probe; both `FROM scratch` images omit shells and `curl`. Verify and publish portable `.oci.tar` releases with `scripts/scan-container.sh` and `scripts/container-release.py` (see [`governance/container-dependencies.md`](../governance/container-dependencies.md)).
+Both `FROM scratch` images omit shells and `curl`, so each has its own probe. For the API there are three, because a restart cures only one kind of fault (FND-218, NFR-54):
+
+| Command | Succeeds when | Use it for |
+|---|---|---|
+| `pas --healthcheck live` | The process answers HTTP, whatever the answer | Liveness: restart the container when it fails |
+| `pas --healthcheck` | `/api/health` says the database is `ok` | Readiness: send no requests while it fails |
+| `pas --healthcheck strict` | `/api/health` says `status: ok`: the database, both neighbouring services, the outbox, the HL7 listener and the jobs | A check after a deployment. Never a probe: a neighbour that is down would take every replica out together |
+
+For the UI use `node /app/container-server.mjs --healthcheck`. Verify and publish portable `.oci.tar` releases with `scripts/scan-container.sh` and `scripts/container-release.py` (see [`governance/container-dependencies.md`](../governance/container-dependencies.md)).
 
 ## Applying a change to the development realm
 

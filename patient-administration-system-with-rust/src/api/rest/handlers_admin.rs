@@ -211,7 +211,8 @@ pub async fn jobs(State(state): State<AppState>) -> HandlerResult {
 
 /// `GET /api/admin/metrics`: counters and gauges in the Prometheus text format (QUAL-16): requests by status
 /// class, background job runs and when each last finished, outbox events waiting and dead-lettered, and open
-/// staff call tasks. No identifiers. Administrators only.
+/// staff call tasks. No identifiers. Administrators only. When the database cannot be read the answer is still
+/// `200`: `pas_database_up` is `0` and the gauges read from the database are absent.
 #[utoipa::path(
     get,
     path = "/api/admin/metrics",
@@ -224,18 +225,15 @@ pub async fn jobs(State(state): State<AppState>) -> HandlerResult {
 )]
 pub async fn metrics(State(state): State<AppState>) -> axum::response::Response {
     use axum::response::IntoResponse;
-    match crate::metrics::render(&state.db).await {
-        Ok(text) => (
-            axum::http::StatusCode::OK,
-            [(
-                axum::http::header::CONTENT_TYPE,
-                "text/plain; version=0.0.4",
-            )],
-            text,
-        )
-            .into_response(),
-        Err(e) => error_to_response(e).into_response(),
-    }
+    (
+        axum::http::StatusCode::OK,
+        [(
+            axum::http::header::CONTENT_TYPE,
+            "text/plain; version=0.0.4",
+        )],
+        crate::metrics::render(&state.db).await,
+    )
+        .into_response()
 }
 
 /// Whether outgoing messages to patients are paused, and if so since when, by whom and why (FR-248).

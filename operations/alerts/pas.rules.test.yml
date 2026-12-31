@@ -13,6 +13,52 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
+  # The server stops answering, its database goes, and a merge is left half done; a healthy neighbour stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="pas",instance="a"}'
+        values: '1x5 0x10'
+      - series: 'up{job="pas",instance="b"}'
+        values: '1x15'
+      - series: 'pas_database_up{job="pas",instance="b"}'
+        values: '1x5 0x10'
+      - series: 'pas_person_merges_unfinished{job="pas",instance="b"}'
+        values: '0x5 1x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PasServerDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: PasDatabaseDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: PasMergeUnfinished
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PasServerDown
+        exp_alerts:
+          - exp_labels: { severity: page, job: pas, instance: a }
+            exp_annotations:
+              summary: "The PAS server a does not answer"
+              description: "Nothing can be read from it, so no other rule here can fire for it. If the server is up, check the scraper's administrator token."
+              runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+      - eval_time: 10m
+        alertname: PasDatabaseDown
+        exp_alerts:
+          - exp_labels: { severity: page, job: pas, instance: b }
+            exp_annotations:
+              summary: "The PAS server b cannot read its database"
+              description: "Requests that need the database fail. The gauges read from it (outbox, staff calls, messaging pause, merges) are absent until it is back, so their alerts are quiet."
+              runbook: "operations/runbook.md#watching-the-server-request-ids-and-metrics-qual-16"
+      - eval_time: 15m
+        alertname: PasMergeUnfinished
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "Two patient records were being merged and the PAS has not finished"
+              description: "Person-service may have retired a number whose appointments and admissions the PAS still holds under it. Ask the sender to send the ADT^A40 again; the runbook says what to do if that is refused."
+              runbook: "operations/runbook.md#recovering-interrupted-a40-merges"
+
   # Events wait more than five minutes for five minutes: fires. Two minutes' wait: quiet.
   - interval: 1m
     input_series:

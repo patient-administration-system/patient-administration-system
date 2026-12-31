@@ -749,6 +749,12 @@ fn start_mllp(cfg: &Config, app: &axum::Router) -> Result<()> {
     // without a key (or a file that does not load) stops the server here instead of listening in plain text.
     let options = patient_administration_system::hl7v2::listener::MllpOptions::from_env()?;
     if let Some(bind) = cfg.hl7v2_mllp_bind.clone() {
+        patient_administration_system::hl7v2::listener::check_senders(
+            &bind,
+            patient_administration_system::config::env::text("PAS_HL7_TLS_CLIENT_CA_FILE")
+                .is_some(),
+            patient_administration_system::config::env::flag("PAS_HL7_ALLOW_UNVERIFIED_SENDERS")?,
+        )?;
         tracing::info!("HL7 v2 MLLP listener requested on {bind}");
         let server = patient_administration_system::hl7v2::MllpServer::new(app.clone())
             .with_options(options);
@@ -1223,7 +1229,7 @@ mod tests {
 
         // Invalid bind in start_mllp spawns the task which logs an error on bind failure.
         let mut bad_mllp = config();
-        bad_mllp.hl7v2_mllp_bind = Some("invalid:bind:addr".into());
+        bad_mllp.hl7v2_mllp_bind = Some("127.0.0.1:no-port".into());
         start_mllp(&bad_mllp, &axum::Router::new()).expect("start_mllp spawns");
         tokio::time::sleep(std::time::Duration::from_millis(30)).await;
     }
@@ -1338,6 +1344,11 @@ mod tests {
         start_mllp(&cfg, &app).unwrap();
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         assert!(tokio::net::TcpStream::connect(address).await.is_err());
+
+        // Open to the network with no check of who sends: the server does not start (NFR-53).
+        cfg.hl7v2_mllp_bind = Some("0.0.0.0:0".into());
+        let refused = start_mllp(&cfg, &app).unwrap_err().to_string();
+        assert!(refused.contains("from anyone"), "{refused}");
 
         cfg.hl7v2_mllp_bind = Some(address.to_string());
         start_mllp(&cfg, &app).unwrap();

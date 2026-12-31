@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- A sign-in in progress is kept by the browser that started it, in a `__Host-` cookie, not on the server. One visitor could use up the sign-ins of a whole deployment (NFR-55, FND-166). Sign-ins under way during the upgrade must be started again.
+- Reading the identity provider's metadata and keys ends after eight seconds (FND-163), and the log holds only provider error codes that are known (FND-230).
+
 - The generated API types include the CSV request body for the equity lookup (FR-145).
 
 - Refresh the generated FHIR types for the Patient list limit and Patient and Practitioner responses (FR-285). The UI continues to use the REST routes.

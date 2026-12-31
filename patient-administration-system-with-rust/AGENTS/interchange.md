@@ -204,7 +204,7 @@ CR = 0x0D
 
 The PAS exposes this transport as an opt-in TCP listener:
 
-- Set `HL7V2_MLLP_BIND=0.0.0.0:2575` (or any `host:port`) in the environment.
+- Set `HL7V2_MLLP_BIND=127.0.0.1:2575` (or any `host:port`) in the environment. On an address other than loopback the server starts only when it verifies senders, with `PAS_HL7_TLS_CLIENT_CA_FILE`, or `PAS_HL7_ALLOW_UNVERIFIED_SENDERS=true` says the network does (NFR-53).
 - The binary spawns a [`tokio::net::TcpListener`] alongside the HTTP server.
 - Each accepted connection reads one or more MLLP frames; per frame the listener inspects MSH-9 to pick the matching `/api/hl7/v2/...` route and dispatches via `axum::Router::oneshot`. The HTTP response body is the ACK envelope, which the listener writes back framed.
 - The listener does not use HTTP bearer authentication. See the [deployment settings](../../operations/deployment.md) for `PAS_HL7_TLS_CERT_FILE`, `PAS_HL7_TLS_KEY_FILE` and `PAS_HL7_TLS_CLIENT_CA_FILE`.

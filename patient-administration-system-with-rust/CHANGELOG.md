@@ -6,7 +6,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 - **Changed permission:** `POST /api/hl7/v2/delete-patient` (A23) now needs what `DELETE /api/patients/{id}` needs, and each message in `POST /api/hl7/v2/batch` is checked as if it were sent alone. An integration with an `access=write` token that sends A23, or A40 in a batch, needs `access=admin` or a service token (FR-289, FND-164).
-- A patient with an open admission is not deleted, by REST, FHIR or `ADT^A23` (FR-287, FND-149).
+- **Breaking:** `ADT^A23` no longer deletes a person. It changes nothing and gets an AE. A sender that relied on it must use `DELETE /api/patients/{id}` for a patient record, or A11 to cancel a stay (FR-290, FND-150).
+- **Breaking:** the server does not start with `HL7V2_MLLP_BIND` on an address other than loopback unless senders are asked for a certificate (`PAS_HL7_TLS_CLIENT_CA_FILE`) or `PAS_HL7_ALLOW_UNVERIFIED_SENDERS=true` is set (NFR-53, FND-229).
+- **Changed permission:** all of `/api/admin/*`, the outbox lists included, and `/fhir/Subscription` need `access=admin` or a service token. A read-only token could read the outbox lists, and through FHIR the addresses of subscribers (FND-165, FND-167). If such a token may have leaked, treat any secret kept in a subscriber's address as known, and change it.
+- `pas --healthcheck` now fails only when the database does. It has two more forms, `live` and `strict`; use `live` for a liveness probe (NFR-54, FND-218).
+- `GET /api/admin/metrics` answers `200` when the database is down, with `pas_database_up 0`. New gauges and alerts: `pas_database_up`, `pas_person_merges_unfinished`, and one on `up == 0` (FND-219, FND-221).
+- An `ADT^A40` that was interrupted is finished by sending it again. The PAS had waited for a field that person-service does not send (FR-291, FND-221).
+- A failed `accept()` no longer stops the HL7 listener until a restart (FND-155).
+- The no-show fairness audit keeps past visits in their group after a refresh, and gives the share with no known quintile (migration 112, FR-292, FND-222).
+- A patient with an open admission is not deleted, by REST or FHIR (FR-287, FND-149).
 - A message about a stay or a booking whose patient number is not known gets an AE and no longer creates a person (FR-288, FND-151).
 - An appointment moved while the reminder job runs keeps every reminder for its new time (FR-265, FND-148).
 

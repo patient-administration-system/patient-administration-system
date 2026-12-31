@@ -1,7 +1,14 @@
 //! Built-in HTTP health probe for shell-less container runtimes (`FROM scratch`, NFR-52).
 //!
-//! Invoked via `pas --healthcheck [path]` (default path `/api/health`) against
-//! `127.0.0.1:${SERVER_PORT:-8080}` using only `std::net::TcpStream`.
+//! Invoked via `pas --healthcheck [what]` against `127.0.0.1:${SERVER_PORT:-8080}` using only
+//! `std::net::TcpStream`. A restart cures only a process that hangs, so there is more than one question (NFR-54):
+//!
+//! - `live`: the process answers, whatever it says. For a liveness probe.
+//! - `ready`, the default: the database is `ok`. For a readiness probe.
+//! - `strict`: nothing at all is degraded. For a check after a deployment, never for a probe: every replica shares a
+//!   neighbour that is down.
+//! - `authenticated-read`: `API_TOKEN` reads one page of appointments.
+//! - a path: it answers `200` (`/api/health` is `ready`).
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
@@ -15,10 +22,25 @@ const READ_PATH: &str =
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_RESPONSE_BYTES: u64 = 65536;
 
-/// Probe `127.0.0.1:${SERVER_PORT:-8080}` at `path` (default `/api/health`).
-pub fn from_env_path(path: Option<&str>) -> Result<()> {
+/// What an answer must be for the probe to succeed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Want {
+    /// Any HTTP answer.
+    Answer,
+    /// `200`.
+    Ok,
+    /// `200`, and health says the database is `ok`.
+    Database,
+    /// `200`, and health says that and that nothing else is degraded.
+    Everything,
+    /// `200`, and a list.
+    List,
+}
+
+/// Probe `127.0.0.1:${SERVER_PORT:-8080}` for `what` (see the module; default `ready`).
+pub fn from_env_path(what: Option<&str>) -> Result<()> {
     let port = crate::config::env::count::<u16>("SERVER_PORT")?;
-    let target = path.unwrap_or(DEFAULT_PATH);
+    let target = what.unwrap_or("ready");
     let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
     if target == "authenticated-read" {
         let token = crate::config::env::secret("API_TOKEN")?
@@ -26,17 +48,30 @@ pub fn from_env_path(path: Option<&str>) -> Result<()> {
         if token.contains(['\r', '\n']) {
             return Err(Error::config("invalid API_TOKEN"));
         }
-        return probe(addr, READ_PATH, DEFAULT_TIMEOUT, Some(&token));
+        return probe(addr, READ_PATH, DEFAULT_TIMEOUT, Some(&token), Want::List);
     }
     probe_addr(addr, target, DEFAULT_TIMEOUT)
 }
 
-/// Perform an HTTP/1.0 GET to `addr` and succeed only on a `200` status line.
-pub fn probe_addr(addr: SocketAddr, path: &str, timeout: Duration) -> Result<()> {
-    probe(addr, path, timeout, None)
+/// Ask the server at `addr` for `what` (see the module) with an HTTP/1.0 GET.
+pub fn probe_addr(addr: SocketAddr, what: &str, timeout: Duration) -> Result<()> {
+    let (path, want) = match what {
+        // A path that is no route: answering it needs neither the database nor a neighbour.
+        "live" => ("/", Want::Answer),
+        "ready" | DEFAULT_PATH => (DEFAULT_PATH, Want::Database),
+        "strict" => (DEFAULT_PATH, Want::Everything),
+        path => (path, Want::Ok),
+    };
+    probe(addr, path, timeout, None, want)
 }
 
-fn probe(addr: SocketAddr, path: &str, timeout: Duration, token: Option<&str>) -> Result<()> {
+fn probe(
+    addr: SocketAddr,
+    path: &str,
+    timeout: Duration,
+    token: Option<&str>,
+    want: Want,
+) -> Result<()> {
     if !path.starts_with('/') || path.contains(['\r', '\n', ' ']) {
         return Err(Error::config("healthcheck path must start with '/'"));
     }
@@ -63,21 +98,26 @@ fn probe(addr: SocketAddr, path: &str, timeout: Duration, token: Option<&str>) -
         .split_once("\r\n\r\n")
         .ok_or_else(|| Error::internal("incomplete healthcheck response"))?;
     let mut status = headers.split_whitespace();
-    if !matches!(status.next(), Some("HTTP/1.1" | "HTTP/1.0")) || status.next() != Some("200") {
+    if !matches!(status.next(), Some("HTTP/1.1" | "HTTP/1.0")) {
+        return Err(Error::internal("healthcheck answer is not HTTP"));
+    }
+    if want == Want::Answer {
+        return Ok(());
+    }
+    if status.next() != Some("200") {
         return Err(Error::internal("healthcheck did not return HTTP 200"));
     }
-    if path == DEFAULT_PATH || path == READ_PATH {
+    if want != Want::Ok {
         let response: serde_json::Value =
             serde_json::from_str(body).map_err(|_| Error::internal("malformed probe response"))?;
         let data = response
             .get("data")
             .ok_or_else(|| Error::internal("missing probe data"))?;
-        let ready = if path == DEFAULT_PATH {
-            ["status", "database"]
-                .iter()
-                .all(|key| data.get(*key).and_then(serde_json::Value::as_str) == Some("ok"))
-        } else {
-            data.is_array()
+        let ok = |key: &str| data.get(key).and_then(serde_json::Value::as_str) == Some("ok");
+        let ready = match want {
+            Want::List => data.is_array(),
+            Want::Everything => ok("status") && ok("database"),
+            _ => ok("database"),
         };
         if !ready {
             return Err(Error::internal("probe did not confirm readiness"));
@@ -122,15 +162,38 @@ mod tests {
             "HTTP/1.1 200 OK\r\n\r\n{\"data\":{\"status\":\"degraded\",\"database\":\"unreachable\"}}",
         );
         assert!(probe_addr(degraded, DEFAULT_PATH, DEFAULT_TIMEOUT).is_err());
+        let list = |addr, token| probe(addr, READ_PATH, DEFAULT_TIMEOUT, Some(token), Want::List);
         let denied = serve_once("HTTP/1.1 401 Unauthorized\r\n\r\n{}");
-        assert!(probe(denied, READ_PATH, DEFAULT_TIMEOUT, Some("invalid")).is_err());
+        assert!(list(denied, "invalid").is_err());
         let ready = serve_once("HTTP/1.1 200 OK\r\n\r\n{\"data\":[]}");
-        assert!(probe(ready, READ_PATH, DEFAULT_TIMEOUT, Some("valid")).is_ok());
+        assert!(list(ready, "valid").is_ok());
+        let no_list = serve_once("HTTP/1.1 200 OK\r\n\r\n{\"data\":{}}");
+        assert!(list(no_list, "valid").is_err());
         let bad = serve_once("NOT HTTP");
         assert!(probe_addr(bad, "/api/health", Duration::from_secs(2)).is_err());
 
         assert!(probe_addr(ok, "api/health", Duration::from_secs(1)).is_err());
         assert!(probe_addr(ok, "/a\r\nb", Duration::from_secs(1)).is_err());
+    }
+
+    /// FND-218: the probe that restarts a server failed when its neighbour was down, so every replica restarted at once.
+    #[test]
+    fn a_neighbour_that_is_down_fails_only_the_strict_probe() {
+        const NEIGHBOUR: &str =
+            "HTTP/1.1 200 OK\r\n\r\n{\"data\":{\"status\":\"degraded\",\"database\":\"ok\"}}";
+        const DATABASE: &str = "HTTP/1.1 200 OK\r\n\r\n{\"data\":{\"status\":\"degraded\",\"database\":\"unreachable\"}}";
+        const BUSY: &str = "HTTP/1.1 503 Service Unavailable\r\n\r\n";
+        for (answer, live, ready, strict) in [
+            (NEIGHBOUR, true, true, false),
+            (DATABASE, true, false, false),
+            (BUSY, true, false, false),
+            ("NOT HTTP\r\n\r\n", false, false, false),
+        ] {
+            for (what, succeeds) in [("live", live), ("ready", ready), ("strict", strict)] {
+                let done = probe_addr(serve_once(answer), what, Duration::from_secs(2));
+                assert_eq!(done.is_ok(), succeeds, "{what}: {answer}");
+            }
+        }
     }
 
     #[test]

@@ -133,3 +133,34 @@ async fn the_metrics_are_prometheus_text() {
         String::from_utf8(to_bytes(r.into_body(), usize::MAX).await.unwrap().to_vec()).unwrap();
     assert!(text.contains("# TYPE") || text.contains("# HELP"), "{text}");
 }
+
+/// FND-219: the numbers that say what fails while the database is down must be readable while it is down.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn the_metrics_are_there_when_the_database_is_not() {
+    let s = common::build_state(&common::database_url().unwrap()).await;
+    let app = patient_administration_system::api::rest::router(s.clone());
+    for (up, gauges) in [(1, true), (0, false)] {
+        if up == 0 {
+            s.db.close().await;
+        }
+        let r = app
+            .clone()
+            .oneshot(
+                Request::get("/api/admin/metrics")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::OK, "database up: {up}");
+        let text =
+            String::from_utf8(to_bytes(r.into_body(), usize::MAX).await.unwrap().to_vec()).unwrap();
+        assert!(
+            text.contains(&format!("\npas_database_up {up}\n")),
+            "{text}"
+        );
+        assert!(text.contains("pas_http_requests_total"), "{text}");
+        assert_eq!(text.contains("pas_outbox_pending "), gauges, "{text}");
+    }
+}

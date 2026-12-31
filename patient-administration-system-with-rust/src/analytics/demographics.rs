@@ -118,7 +118,9 @@ impl AnalyticsService {
         let txn = self.db.begin_txn().await?;
         txn
             .run(Stmt::new("INSERT INTO person_demographics (person_id, age_band, deprivation_quintile, source) VALUES ($1,$2,$3,$4) \
-                 ON CONFLICT (person_id) DO UPDATE SET age_band = $2, deprivation_quintile = $3, source = $4, updated_at = now(), retry_after = NULL",
+                 ON CONFLICT (person_id) DO UPDATE SET age_band = $2, deprivation_quintile = $3, source = $4, updated_at = now(), retry_after = NULL, \
+                   bands_since = CASE WHEN (person_demographics.age_band, person_demographics.deprivation_quintile) IS DISTINCT FROM ($2, $3) \
+                     THEN now() ELSE person_demographics.bands_since END",
                 [
                     person_id.into(),
                     age_band.map(String::from).into(),

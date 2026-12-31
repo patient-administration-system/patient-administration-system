@@ -313,7 +313,7 @@ async fn a_pre_admission_is_cancelled_and_an_outpatient_is_promoted_and_returned
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL"]
-async fn deleting_a_patient_and_merging_two_records() {
+async fn merging_two_records_and_a_delete_message_that_deletes_nobody() {
     let w = world().await;
     // The record to merge away exists under its own MRN.
     let old = format!("OLD-{}", w.mrn);
@@ -326,13 +326,18 @@ async fn deleting_a_patient_and_merging_two_records() {
     assert_eq!(code(&reg), "AA", "{reg:?}");
     let merge = post(&w, "/api/hl7/v2/merge", &message(&w, "A40", true, false)).await;
     assert!(["AA", "AE"].contains(&code(&merge).as_str()), "{merge:?}");
+    // FND-150: HL7 deletes a visit with A23 and a person with A29, so A23 must not cost anybody their record.
+    let before = people(&w).await;
+    assert!(!before.is_empty());
     let gone = post(
         &w,
         "/api/hl7/v2/delete-patient",
         &message(&w, "A23", true, false),
     )
     .await;
-    assert_eq!(code(&gone), "AA", "{gone:?}");
+    assert_eq!(code(&gone), "AE", "{gone:?}");
+    assert!(gone.contains("A23 deletes nothing"), "{gone:?}");
+    assert_eq!(people(&w).await.len(), before.len());
 }
 
 #[tokio::test]
@@ -662,7 +667,6 @@ async fn a_patient_in_a_bed_is_not_deleted_by_message_rest_or_fhir() {
     )
     .await;
     assert_eq!(code(&a23), "AE", "{a23:?}");
-    assert!(a23.contains("open admission"), "{a23:?}");
     let rest = patient_administration_system::api::rest::router(w.s.clone());
     assert_eq!(delete(rest, format!("/api/patients/{id}")).await, 409);
     let fhir = patient_administration_system::api::fhir::fhir_router(w.s.clone());
@@ -692,7 +696,6 @@ async fn a_message_about_a_patient_nobody_knows_makes_nobody() {
         ("cancel-discharge", "A13"),
         ("leave-start", "A21"),
         ("leave-end", "A22"),
-        ("delete-patient", "A23"),
         ("cancel-pre-admit", "A38"),
     ] {
         let ack = post(

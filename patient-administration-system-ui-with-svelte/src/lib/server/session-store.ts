@@ -9,21 +9,10 @@
 // Which one is chosen by `OIDC_SESSION_STORE` (`memory` or `redis`) and `REDIS_URL`; see
 // `session-store-instance.ts`.
 
-import {
-  OidcStore,
-  REFRESH_LOCK_MS,
-  buildSession,
-  type LoginTransaction,
-  type NewSession,
-  type OidcSession,
-  TX_TTL_MS,
-} from "./oidc-session";
+import { OidcStore, REFRESH_LOCK_MS, buildSession, type NewSession, type OidcSession } from "./oidc-session";
 import { RedisClient } from "./resp";
 
 export interface SessionStore {
-  startTransaction(state: string, tx: Omit<LoginTransaction, "expiresAt">): Promise<void>;
-  /** Take (and spend) the login transaction for `state`; `null` if unknown, spent or expired. */
-  takeTransaction(state: string): Promise<LoginTransaction | null>;
   createSession(p: NewSession): Promise<OidcSession>;
   /** The live session for a cookie value (and mark it used), or `null`. */
   get(id: string | null | undefined): Promise<OidcSession | null>;
@@ -44,12 +33,6 @@ export interface SessionStore {
 /** The in-process store, as the asynchronous interface. */
 export class MemorySessionStore implements SessionStore {
   constructor(private readonly inner: OidcStore = new OidcStore()) {}
-  async startTransaction(state: string, tx: Omit<LoginTransaction, "expiresAt">): Promise<void> {
-    this.inner.startTransaction(state, tx);
-  }
-  async takeTransaction(state: string): Promise<LoginTransaction | null> {
-    return this.inner.takeTransaction(state);
-  }
   async createSession(p: NewSession): Promise<OidcSession> {
     return this.inner.createSession(p);
   }
@@ -85,20 +68,11 @@ const KEY = {
   /** When a session was last used, in a key of its own: a page must never write a session's tokens (FND-40). */
   seen: "pas:seen:",
   refresh: "pas:refresh:",
-  tx: "pas:tx:",
   idle: "pas:idle:",
-  rate: "pas:txrate:",
 } as const;
 
 /** Random identifiers made by `randomToken` (base64url). Anything else is not one of ours. */
 const TOKEN = /^[A-Za-z0-9_-]{20,128}$/;
-
-/**
- * Login transactions an unauthenticated visitor may start per minute, for the whole deployment. The
- * in-memory store caps its own size; Redis does not, so without this a loop on `/signin/oidc` could
- * fill it (each key lives ten minutes). Generous for real sign-ins (a morning rush of hundreds).
- */
-export const MAX_LOGINS_PER_MINUTE = 600;
 
 function parse<T>(raw: string): T | null {
   try {
@@ -120,26 +94,6 @@ export class RedisSessionStore implements SessionStore {
 
   setIdleSeconds(seconds: number): void {
     this.idleMs = Math.max(0, seconds) * 1000;
-  }
-
-  async startTransaction(state: string, tx: Omit<LoginTransaction, "expiresAt">): Promise<void> {
-    if (!TOKEN.test(state)) throw new Error("not a login state");
-    const minute = Math.floor(this.now() / 60_000);
-    const n = await this.redis.command("INCR", KEY.rate + minute);
-    if (n === 1) await this.redis.command("EXPIRE", KEY.rate + minute, 120);
-    if (typeof n === "number" && n > MAX_LOGINS_PER_MINUTE)
-      throw new Error("too many sign-ins started; try again in a minute");
-    const full: LoginTransaction = { ...tx, expiresAt: this.now() + TX_TTL_MS };
-    await this.redis.command("SET", KEY.tx + state, JSON.stringify(full), "EX", Math.ceil(TX_TTL_MS / 1000));
-  }
-
-  async takeTransaction(state: string): Promise<LoginTransaction | null> {
-    if (!TOKEN.test(state)) return null;
-    // GETDEL is atomic: two callbacks racing on one state cannot both win.
-    const raw = await this.redis.command("GETDEL", KEY.tx + state);
-    if (typeof raw !== "string") return null;
-    const tx = parse<LoginTransaction>(raw);
-    return tx && tx.expiresAt > this.now() ? tx : null;
   }
 
   async createSession(p: NewSession): Promise<OidcSession> {

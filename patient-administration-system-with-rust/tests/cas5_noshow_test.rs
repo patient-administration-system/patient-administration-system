@@ -726,8 +726,8 @@ async fn the_fairness_audit_backtests_by_quintile_and_language_withholds_small_c
                 .set_demographics(person, Some("45-54"), Some(q), "ETL", &sys())
                 .await
                 .unwrap();
-            s.db.run(Stmt::new("UPDATE person_demographics SET updated_at = now() - interval '30 days' WHERE person_id = $1",[person.into()])).await.unwrap();
-            s.db.run(Stmt::new("INSERT INTO patient_communication_profiles (person_id, preferred_language, updated_at) VALUES ($1,$2,now() - interval '30 days')",
+            s.db.run(Stmt::new("UPDATE person_demographics SET bands_since = now() - interval '30 days' WHERE person_id = $1",[person.into()])).await.unwrap();
+            s.db.run(Stmt::new("INSERT INTO patient_communication_profiles (person_id, preferred_language, language_since) VALUES ($1,$2,now() - interval '30 days')",
                 [person.into(), lang.clone().into()],
             ))
             .await
@@ -774,10 +774,79 @@ async fn the_fairness_audit_backtests_by_quintile_and_language_withholds_small_c
     let json = audit.to_string();
     assert!(!json.contains("person_id"));
     let later = format!("y{}", &Uuid::new_v4().simple().to_string()[..6]);
-    s.db.run(Stmt::new("UPDATE patient_communication_profiles SET preferred_language = $2, updated_at = now() WHERE preferred_language = $1",[lang.into(),later.clone().into()])).await.unwrap();
+    s.db.run(Stmt::new("UPDATE patient_communication_profiles SET preferred_language = $2, language_since = now() WHERE preferred_language = $1",[lang.into(),later.clone().into()])).await.unwrap();
     let changed =
         serde_json::to_string(&s.noshow.fairness_audit(365, None).await.unwrap()).unwrap();
     assert!(!changed.contains(&later));
+}
+
+/// FND-222: a refresh that finds what it found before, and an edit of something else on the profile, leave each
+/// past visit in its group. A change of band or language takes effect from now, not for the visits before it.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored --test-threads=1`"]
+async fn a_refresh_that_changes_nothing_leaves_each_past_visit_in_its_group() {
+    use patient_administration_system::contact::ProfileInput;
+    let s = state().await;
+    reset(&s).await;
+    let lang = format!("z{}", &Uuid::new_v4().simple().to_string()[..6]);
+    let profile = |language: &str, channel: &str| ProfileInput {
+        preferred_language: Some(language.to_string()),
+        preferred_channel: Some(channel.to_string()),
+        ..Default::default()
+    };
+    let mut people = Vec::new();
+    for _ in 0..12 {
+        let person = Uuid::new_v4();
+        s.analytics
+            .set_demographics(person, Some("45-54"), Some(5), "ETL", &sys())
+            .await
+            .unwrap();
+        s.contact
+            .put(person, profile(&lang, "sms"), &sys())
+            .await
+            .unwrap();
+        for sql in [
+            "UPDATE person_demographics SET bands_since = now() - interval '30 days' WHERE person_id = $1",
+            "UPDATE patient_communication_profiles SET language_since = now() - interval '30 days' WHERE person_id = $1",
+        ] {
+            s.db.run(Stmt::new(sql, [person.into()])).await.unwrap();
+        }
+        history(&s, person, "no_show", 1).await;
+        people.push(person);
+    }
+    let groups = async || -> Vec<String> {
+        let audit = s.noshow.fairness_audit(365, None).await.unwrap();
+        assert!(audit.unlabelled_share.is_some());
+        audit
+            .cells
+            .iter()
+            .filter(|c| c.language == lang)
+            .map(|c| c.deprivation_quintile.clone())
+            .collect()
+    };
+    assert_eq!(groups().await, ["5"]);
+    for person in &people {
+        s.analytics
+            .set_demographics(*person, Some("45-54"), Some(5), "refresh:ETL", &sys())
+            .await
+            .unwrap();
+        s.contact
+            .put(*person, profile(&lang, "email"), &sys())
+            .await
+            .unwrap();
+    }
+    assert_eq!(groups().await, ["5"], "nothing about them had changed");
+    for person in &people {
+        s.analytics
+            .set_demographics(*person, Some("45-54"), Some(1), "refresh:ETL", &sys())
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        groups().await,
+        ["unknown"],
+        "the new band is not put on an old visit"
+    );
 }
 
 #[tokio::test]
@@ -1266,9 +1335,9 @@ async fn the_fairness_audit_figures_follow_the_lead_time_and_the_top_tenth() {
                 .set_demographics(person, Some("45-54"), Some(4), "ETL", &sys())
                 .await
                 .unwrap();
-            s.db.run(Stmt::new("UPDATE person_demographics SET updated_at = now() - interval '30 days' WHERE person_id = $1",[person.into()])).await.unwrap();
+            s.db.run(Stmt::new("UPDATE person_demographics SET bands_since = now() - interval '30 days' WHERE person_id = $1",[person.into()])).await.unwrap();
             s.db.run(Stmt::new(
-                "INSERT INTO patient_communication_profiles (person_id, preferred_language, updated_at) VALUES ($1,$2,now() - interval '30 days')",
+                "INSERT INTO patient_communication_profiles (person_id, preferred_language, language_since) VALUES ($1,$2,now() - interval '30 days')",
                 [person.into(), lang(lead).into()],
             ))
             .await

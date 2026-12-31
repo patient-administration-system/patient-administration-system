@@ -5,8 +5,13 @@ import { error, redirect } from "@sveltejs/kit";
 import { oidcConfig, oidcOptions } from "#lib/server/config.js";
 import { authorizationUrl, pkcePair, randomToken, safeReturnPath } from "#lib/server/oidc.js";
 import { localizePath } from "#lib/locales.js";
-import { OIDC_COOKIE_OPTIONS, OIDC_TX_COOKIE, TX_TTL_MS, providerMetadata } from "#lib/server/oidc-session.js";
-import { sessions } from "#lib/server/session-store-instance.js";
+import {
+  OIDC_COOKIE_OPTIONS,
+  OIDC_TX_COOKIE,
+  TX_TTL_MS,
+  providerMetadata,
+  sealTransaction,
+} from "#lib/server/oidc-session.js";
 
 export const GET: RequestHandler = async ({ url, cookies, fetch, locals }) => {
   const cfg = oidcConfig();
@@ -21,7 +26,8 @@ export const GET: RequestHandler = async ({ url, cookies, fetch, locals }) => {
   const nonce = randomToken();
   const { verifier, challenge } = pkcePair();
   const redirectUri = oidcOptions().redirectUri ?? `${url.origin}/signin/oidc/callback`;
-  await sessions().startTransaction(state, {
+  const login = sealTransaction({
+    state,
     nonce,
     verifier,
     // Remember where to land, in the reader's own language.
@@ -29,6 +35,6 @@ export const GET: RequestHandler = async ({ url, cookies, fetch, locals }) => {
     redirectUri,
     locale: locals.locale,
   });
-  cookies.set(OIDC_TX_COOKIE, state, { ...OIDC_COOKIE_OPTIONS, maxAge: TX_TTL_MS / 1000 });
+  cookies.set(OIDC_TX_COOKIE, login, { ...OIDC_COOKIE_OPTIONS, maxAge: TX_TTL_MS / 1000 });
   redirect(303, authorizationUrl(meta, cfg, { state, nonce, challenge, redirectUri }), { external: true });
 };

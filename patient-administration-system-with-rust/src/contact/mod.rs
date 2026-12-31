@@ -108,6 +108,8 @@ impl ContactService {
                    alternate_phone_e164 = EXCLUDED.alternate_phone_e164, alternate_email = EXCLUDED.alternate_email, \
                    alternate_is_carer = EXCLUDED.alternate_is_carer, alternate_is_emergency = EXCLUDED.alternate_is_emergency, \
                    preferred_channel = EXCLUDED.preferred_channel, preferred_language = EXCLUDED.preferred_language, \
+                   language_since = CASE WHEN patient_communication_profiles.preferred_language IS DISTINCT FROM EXCLUDED.preferred_language \
+                     THEN now() ELSE patient_communication_profiles.language_since END, \
                    accessibility_needs = EXCLUDED.accessibility_needs, updated_at = now(), updated_by = EXCLUDED.updated_by \
                  RETURNING {COLS}"
             ),

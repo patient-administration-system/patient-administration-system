@@ -61,7 +61,7 @@ function browser() {
       const redirect = await Promise.resolve(start(event as never)).catch((e) => e);
       expect(redirect.status).toBe(303);
       const params = new URL(redirect.location).searchParams;
-      expect(params.get("state")).toBe(cookies.get(OIDC_TX_COOKIE));
+      expect(cookies.has(OIDC_TX_COOKIE)).toBe(true);
       expect(params.get("code_challenge_method")).toBe("S256");
       event.url = new URL("/signin/oidc/callback?state=" + params.get("state"), url);
       return params.get("nonce")!;
@@ -110,6 +110,72 @@ it.each(["denied", "missing code", "no identity"])(
     expect(event.cookies.size).toBe(0);
   },
 );
+
+it("lets a person finish signing in however many others have started", async () => {
+  const { event, begin } = browser();
+  const nonce = await begin();
+  for (let i = 0; i < 10_001; i++) {
+    const other = { cookies: new Map(), url: new URL("https://ui.test/signin/oidc"), fetch: event.fetch, locals: {} };
+    await Promise.resolve(start(other as never)).catch(() => {});
+  }
+  event.url.searchParams.set("code", "test");
+  event.fetch
+    .mockResolvedValueOnce(Response.json({ access_token: "access", id_token: identity(nonce) }))
+    .mockResolvedValueOnce(Response.json({ keys: [key] }));
+  await expect(finish(event as never)).rejects.toMatchObject({ status: 303, location: "/cy-001/home" });
+});
+
+it("refuses a sign-in that another browser started, a stale one and a damaged one", async () => {
+  const mine = browser();
+  await mine.begin();
+  const theirs = browser();
+  await theirs.begin();
+  mine.event.url = theirs.event.url;
+  await expect(finish(mine.event as never)).rejects.toMatchObject({ location: "/cy-001/signin?error=failed" });
+
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const late = browser();
+    await late.begin();
+    vi.setSystemTime(Date.now() + 10 * 60 * 1000 + 1);
+    await expect(finish(late.event as never)).rejects.toMatchObject({ location: "/cy-001/signin?error=failed" });
+  } finally {
+    vi.useRealTimers();
+  }
+
+  for (const cookie of ["", "not json", encode({ state: "x" }), encode(null)]) {
+    const { event, begin } = browser();
+    await begin();
+    event.cookies.set(OIDC_TX_COOKIE, cookie);
+    await expect(finish(event as never)).rejects.toMatchObject({ location: "/cy-001/signin?error=failed" });
+  }
+});
+
+it("logs only the provider errors it knows", async () => {
+  for (const [sent, logged] of [
+    ["login_required", "login_required"],
+    ["x\nsign-in accepted for admin", "unrecognised"],
+  ]) {
+    const { event, begin } = browser();
+    await begin();
+    event.url.searchParams.set("error", sent!);
+    await expect(finish(event as never)).rejects.toMatchObject({ location: "/cy-001/signin?error=failed" });
+    expect(console.warn).toHaveBeenLastCalledWith("oidc sign-in refused: provider error " + logged);
+  }
+});
+
+it("gives up on a provider that accepts the call and never answers", async () => {
+  const { event } = browser();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort(new Error("time is up")));
+  event.fetch.mockImplementation(
+    ((_url: string, init?: RequestInit) =>
+      new Promise((_, reject) => {
+        if (init?.signal?.aborted) reject(init.signal.reason);
+      })) as never,
+  );
+  await expect(start(event as never)).rejects.toMatchObject({ location: "/cy-001/signin?error=unavailable" });
+  expect(timeout).toHaveBeenCalledWith(8_000);
+}, 3_000);
 
 it("returns to sign-in if discovery fails", async () => {
   const { event } = browser();

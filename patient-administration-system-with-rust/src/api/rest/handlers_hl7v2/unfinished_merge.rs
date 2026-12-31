@@ -1,7 +1,8 @@
 //! A merge that person-service made and we did not finish (FND-117).
 //!
 //! Person-service merges first, and then its retired number is found nowhere. So the two people are written down before it
-//! is asked; the row goes when our own rows have moved, in the same transaction.
+//! is asked; the row goes when our own rows have moved, in the same transaction, or when person-service refuses. One
+//! that stays is counted by `pas_person_merges_unfinished`.
 
 use uuid::Uuid;
 
@@ -37,8 +38,21 @@ pub(super) async fn begin(
     Ok(())
 }
 
+/// Person-service refused the merge, so there is nothing to finish.
+pub(super) async fn forget(db: &Pool, source: Uuid) -> Result<()> {
+    db.run(Stmt::new(
+        "DELETE FROM person_merges_under_way WHERE source_id = $1",
+        [source.into()],
+    ))
+    .await?;
+    Ok(())
+}
+
 /// The person whom person-service has already merged into `target` under the number `retired`, and whose rows here have
-/// not moved. `None` when no such merge was begun, or person-service did not make it.
+/// not moved. `None` when no such merge was begun, or person-service does not say that it made it.
+///
+/// It answers 404 for a retired person, which it also does for one that was deleted. What proves the merge is the
+/// survivor: its `links` name each person it `replaces` (FND-221).
 pub(super) async fn find(
     db: &Pool,
     client: &dyn PersonClient,
@@ -54,15 +68,21 @@ pub(super) async fn find(
         .await?;
     let Some(row) = row else { return Ok(None) };
     let source: Uuid = row.col("source_id")?;
-    let merged = match client.get(source, ctx).await {
-        Err(Error::NotFound(_)) => false,
-        Err(e) => return Err(e),
-        Ok(person) => match person.data.get("replaced_by").and_then(|v| v.as_str()) {
-            Some(by) => by.parse() == Ok(target),
-            None => false,
-        },
-    };
-    Ok(merged.then_some(source))
+    match client.get(target, ctx).await {
+        Err(Error::NotFound(_)) => Ok(None),
+        Err(e) => Err(e),
+        Ok(survivor) => Ok(replaces(&survivor.data, source).then_some(source)),
+    }
+}
+
+/// Whether the record of a person says that they replace `other`.
+fn replaces(person: &serde_json::Map<String, serde_json::Value>, other: Uuid) -> bool {
+    let links = person.get("links").and_then(|v| v.as_array());
+    links.into_iter().flatten().any(|link| {
+        let text = |name: &str| link.get(name).and_then(|v| v.as_str());
+        text("link_type") == Some("replaces")
+            && text("other_person_id").is_some_and(|id| id.parse() == Ok(other))
+    })
 }
 
 #[cfg(test)]
@@ -70,39 +90,41 @@ mod tests {
     use super::*;
     use crate::upstream::{Person, StubPersonClient};
 
-    /// Only a replacement naming this target proves the intended merge.
+    /// Only a survivor that says it replaces this very person proves the intended merge.
     #[tokio::test]
     #[ignore = "needs PostgreSQL"]
-    async fn a_merge_person_service_made_is_found_by_what_it_says_of_the_retired_record() {
+    async fn a_merge_person_service_made_is_found_by_what_it_says_of_the_survivor() {
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
         let db = sqlx::PgPool::connect(&url).await.unwrap();
         let ctx = UserContext::default();
-        let target = Uuid::new_v4();
+        let source = Uuid::new_v4();
+        let link = |kind: &str, other: Uuid| serde_json::json!({ "link_type": kind, "other_person_id": other });
         for (says, made) in [
-            (serde_json::json!({ "replaced_by": target }), true),
-            (serde_json::json!({ "replaced_by": Uuid::new_v4() }), false),
-            (serde_json::json!({ "active": false }), false),
-            (serde_json::json!({ "active": true }), false),
+            (serde_json::json!([link("replaces", source)]), true),
+            (
+                serde_json::json!([link("refer", Uuid::new_v4()), link("replaces", source)]),
+                true,
+            ),
+            (serde_json::json!([link("replaces", Uuid::new_v4())]), false),
+            (serde_json::json!([link("replaced_by", source)]), false),
+            (serde_json::json!([link("refer", source)]), false),
+            (serde_json::json!([]), false),
+            (serde_json::Value::Null, false),
         ] {
-            let source = Uuid::new_v4();
+            let target = Uuid::new_v4();
             let retired = MessageId::read(&format!("{}^^^NORTH^MR", source.simple())).unwrap();
             let client = StubPersonClient::new();
             client.insert(Person {
-                id: source,
-                data: says.as_object().unwrap().clone(),
+                id: target,
+                data: serde_json::Map::from_iter([("links".to_string(), says.clone())]),
             });
             let look = async || find(&db, &client, &retired, target, &ctx).await.unwrap();
             assert_eq!(look().await, None, "no merge was begun");
             begin(&db, &retired, source, target).await.unwrap();
             assert_eq!(look().await, made.then_some(source), "{says}");
-            client.delete(source, &ctx).await.unwrap();
-            assert_eq!(look().await, None, "deletion proves no target");
-            db.run(Stmt::new(
-                "DELETE FROM person_merges_under_way WHERE source_id = $1",
-                [source.into()],
-            ))
-            .await
-            .unwrap();
+            client.delete(target, &ctx).await.unwrap();
+            assert_eq!(look().await, None, "nobody is there to say so");
+            forget(&db, source).await.unwrap();
         }
     }
 

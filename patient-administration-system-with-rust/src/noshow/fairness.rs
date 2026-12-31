@@ -50,8 +50,8 @@ impl NoShowService {
                       AND p.start_datetime < a.start_datetime AND p.status = 'no_show')::bigint AS missed, \
                    (SELECT count(*) FROM appointments p WHERE p.person_id = a.person_id AND p.id <> a.id AND p.deleted_at IS NULL \
                       AND p.start_datetime < a.start_datetime AND p.status IN ('fulfilled','arrived'))::bigint AS attended \
-                 FROM appointments a LEFT JOIN person_demographics d ON d.person_id = a.person_id AND d.updated_at <= a.start_datetime \
-                 LEFT JOIN patient_communication_profiles cp ON cp.person_id = a.person_id AND cp.updated_at <= a.start_datetime \
+                 FROM appointments a LEFT JOIN person_demographics d ON d.person_id = a.person_id AND d.bands_since <= a.start_datetime \
+                 LEFT JOIN patient_communication_profiles cp ON cp.person_id = a.person_id AND cp.language_since <= a.start_datetime \
                  WHERE a.deleted_at IS NULL AND a.status IN ('fulfilled','arrived','no_show') \
                    AND a.start_datetime > now() - make_interval(days => $1::int) AND a.start_datetime < now() \
                  ORDER BY a.start_datetime DESC LIMIT $2",
@@ -99,7 +99,9 @@ impl NoShowService {
             .get(ps.len().div_ceil(10).checked_sub(1).unwrap_or(0))
             .copied();
         // Pass 2: accumulate by group.
+        let mut unlabelled: i64 = 0;
         for (p, missed, key) in scored {
+            unlabelled += i64::from(key.0 == "unknown");
             for acc in [cells.entry(key).or_default(), &mut all] {
                 acc.n += 1;
                 acc.predicted += p;
@@ -165,8 +167,10 @@ impl NoShowService {
                 observed_no_show_rate: r3(all.missed as f64 / all.n as f64),
                 share_in_top_tenth: r3(all.high as f64 / all.n as f64),
             }),
+            unlabelled_share: (all.n >= k)
+                .then(|| crate::arith::round_to(unlabelled as f64 / all.n as f64, 1)),
             cells: out,
-            how_to_read: "calibration_gap is mean predicted minus observed no-show rate. A group with a much larger share in the top tenth than its observed rate supports, or a large gap of either sign, is a reason to reject the model or change its weights. Support only: this model never removes or reorders a slot.".into(),
+            how_to_read: "unlabelled_share is the part of the visits whose patient had no known quintile at the time: the larger it is, the less this says about any group. calibration_gap is mean predicted minus observed no-show rate. A group with a much larger share in the top tenth than its observed rate supports, or a large gap of either sign, is a reason to reject the model or change its weights. Support only: this model never removes or reorders a slot.".into(),
         })
     }
 
@@ -241,6 +245,10 @@ pub struct FairnessAudit {
     /// `null` when there were fewer than `k` appointments with an outcome in the period.
     #[schema(required = true)]
     pub overall: Option<FairnessOverall>,
+    /// The part of the visits whose patient had no known deprivation quintile at the time, to the nearest tenth so
+    /// that it gives no withheld cell away. `null` when `overall` is.
+    #[schema(required = true)]
+    pub unlabelled_share: Option<f64>,
     pub cells: Vec<FairnessCell>,
     pub how_to_read: String,
 }

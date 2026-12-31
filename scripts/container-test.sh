@@ -183,7 +183,7 @@ if ! check_migrations; then echo "migrations lost across DB restart (volume fail
 
 ready=0
 for _ in $(seq 1 40); do
-  if "$cmd" exec "$name-api" /usr/local/bin/pas --healthcheck /api/health >/dev/null 2>&1; then
+  if "$cmd" exec "$name-api" /usr/local/bin/pas --healthcheck strict >/dev/null 2>&1; then
     ready=1
     break
   fi

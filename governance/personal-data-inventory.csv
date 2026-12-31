@@ -233,6 +233,7 @@ patient_communication_profiles,accessibility_needs,health,"Administrative care i
 patient_communication_profiles,interpreter_kind,health,"Administrative care information (why, where, what service, outcome); accessibility needs can reveal a disability",record
 patient_communication_profiles,interpreter_language,preference,"A personal preference or need that shapes how care is offered (language, transport, contact mode, accessibility)",record
 patient_communication_profiles,updated_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+patient_communication_profiles,language_since,none,"Not personal data (structure, status, timestamps, places, templates)",record
 patient_communication_profiles,updated_by,staff-trace,"Audit of who did what, from where",record
 patient_communication_profiles,needs_reviewed_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
 patient_communication_profiles,needs_reviewed_by,staff-identifier,Attribute work to a staff member held by worker-service,record
@@ -490,6 +491,7 @@ person_demographics,deprivation_quintile,health,"Administrative care information
 person_demographics,source,none,"Not personal data (structure, status, timestamps, places, templates)",record
 person_demographics,retry_after,none,"When to retry a failed upstream lookup",record
 person_demographics,updated_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+person_demographics,bands_since,none,"Not personal data (structure, status, timestamps, places, templates)",record
 slot_offers,id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 slot_offers,release_id,none,"Not personal data (structure, status, timestamps, places, templates)",record
 slot_offers,slot_id,none,"Not personal data (structure, status, timestamps, places, templates)",record

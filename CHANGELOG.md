@@ -10,6 +10,7 @@ the member crates at a point in time. For per-crate detail, see:
 ## Unreleased - fixes from the audit of 2026-12-31 (FND)
 
 - Four faults are fixed in the server: a patient in a bed could be deleted, an unknown patient number in a stay message created a person, a move during a reminder run lost the new date's reminders, and messages in a batch were not checked one by one (FR-265, FR-287 to FR-289). See the [server's changelog](patient-administration-system-with-rust/CHANGELOG.md) for a permission that integrations may need.
+- Twelve more findings are fixed, five of them about access and sign-in. **Three can stop something that works today:** `ADT^A23` no longer deletes a person, the HL7 listener needs to know its senders, and `/api/admin/*` needs an administrator. Read the [server's changelog](patient-administration-system-with-rust/CHANGELOG.md) and the [UI's](patient-administration-system-ui-with-svelte/CHANGELOG.md) before upgrading. Apply migration 112.
 - The browser tests that read tomorrow's appointment in the agenda no longer fail on the last day of a month.
 - The open findings of the audits of 25 and 31 December are in `tasks.md`.
 

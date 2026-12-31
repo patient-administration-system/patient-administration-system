@@ -36,11 +36,9 @@ The [follow-up audit](docs/audits/2026-12-25.md) gives the evidence and regressi
 
 The entries from FND-148 on were added on 2026-12-31 and carry the number of their finding. FND-187 was answered by FND-203. The [audit of 31 December](docs/audits/2026-12-31.md#what-became-of-findings-148-to-192) says which it saw in the code; it did not check 153, 166, 171, 173, 178, 179, 181 to 185 and 190 to 192 again. **Write the failing test first.**
 
-- [ ] **FND-150 (S, a decision), `ADT^A23` deletes the person, and should delete a visit.** High. Decide with the sending systems what A23 means here. HL7 uses it for a visit, and A29 for a person. Since FND-149 it is refused while the patient has an open admission. **Acceptance:** an A23 for a finished visit leaves the person in place, or `spec/16-open-questions.md` records why not.
 - [ ] **FND-152 (M), a bad or old address replaces the patient's home address.** Medium. **Acceptance:** an A08 whose PID-11 is marked bad or old leaves the home address as it was.
 - [ ] **FND-153 (S), an update can lose a title and record a maiden name as the current one.** Medium. **Acceptance:** an A08 with a maiden-name repetition keeps the title and the current name.
 - [ ] **FND-154 (M), an HL7 sender that hangs up is refused for days.** Medium. Finding 12 of 31 December. **Acceptance:** the same message sent again after a dropped connection is handled.
-- [ ] **FND-155 (S), one failed `accept()` stops the HL7 listener until a restart.** Medium. Finding 08 of 31 December, reproduced. **Acceptance:** the listener takes connections again once descriptors are free.
 - [ ] **FND-156 (S), one unfinished request can keep the server from stopping.** Medium. Finding 23 of 31 December. **Acceptance:** the server stops within its time limit with a request half sent.
 - [ ] **FND-157 (S), a merge brings back a consent the patient withdrew.** Medium. **Acceptance:** after a merge the later withdrawal stands.
 - [ ] **FND-158 (S), after a merge, ending a proxy's authority can leave a second one in force.** Medium. **Acceptance:** ending it leaves none in force.
@@ -48,10 +46,6 @@ The entries from FND-148 on were added on 2026-12-31 and carry the number of the
 - [ ] **FND-160 (S), a reply to the old reminder confirms the new time.** Medium. **Acceptance:** a reply to a message sent before a move does not confirm the new time.
 - [ ] **FND-161 (S), a booked slot can be deleted by FHIR, and the visit can then not be cancelled.** Medium. **Acceptance:** the delete is refused with `409`.
 - [ ] **FND-162 (S), a visit rebooked in the PAS loses its link to the system that booked it.** Medium. **Acceptance:** an S15 from that system finds the new visit.
-- [ ] **FND-163 (S), sign-in pages hang when the identity provider hangs.** Medium. Finding 23 of 31 December. **Acceptance:** a stalled provider gives the 502 page within the time limit.
-- [ ] **FND-165 (S), what a read-only account can see of the subscribers to notifications.** Medium. Finding 24 of 31 December. Details held privately under `SECURITY.md`. **Acceptance:** the test described to the maintainer passes.
-- [ ] **FND-166 (S), availability of sign-in to the UI.** Medium. Details held privately under `SECURITY.md`. **Acceptance:** the test described to the maintainer passes.
-- [ ] **FND-167 (S), which accounts may read some administrator lists.** Low to medium. Finding 25 of 31 December. Details held privately under `SECURITY.md`. **Acceptance:** the test described to the maintainer passes.
 - [ ] **FND-168 (S), the webhook signature that can be replayed is still sent.** Medium. **Acceptance:** the old header is gone, or off unless a subscriber asks for it.
 - [ ] **FND-169 (S), the restore drill does not show that its checksum works.** Medium. Finding 17 of 31 December. **Acceptance:** a tampered copy fails the drill in CI.
 - [ ] **FND-170 (S), finding 170.** Low. `find_person` in `handlers_hl7v2/mod.rs:155-163`: It asks person-service for 20 people. A full page with no match is read as "nobody", so a duplicate can be made. The stand-in showed it with 2,000 similar people. The real service ranks an exact number high, so this should be rare. The number also goes unescaped into a search that has its own syntax. **Acceptance:** refuse when the page is full and has no match. Escape the number, with a test that fails today.
@@ -81,19 +75,13 @@ The entries from FND-148 on were added on 2026-12-31 and carry the number of the
 
 The [audit](docs/audits/2026-12-31.md) gives the evidence, a fix and a first test for each. Its findings 01 to 04, 08, 12, 14, 16, 17 and 22 to 25 are the same faults as findings of 25 December and are listed above under those numbers. Its [fix plan](docs/audits/2026-12-31.md#fix-plan) gives the order.
 
-- [ ] **FND-218 (S), the documented liveness probe fails when a neighbouring service is down.** High. Finding 06. Caused by the fix for FND-204. **Acceptance:** with person-service down and the database up, `--healthcheck` exits 0.
-- [ ] **FND-219 (S), metrics answer 500 when the database is down.** High. Finding 07. **Acceptance:** `/api/admin/metrics` answers 200 and says the database is down.
 - [ ] **FND-220 (M), with two outbound sinks, a refusal by the first starves the second.** High. Finding 09. **Acceptance:** the second gets every event while the first refuses.
-- [ ] **FND-221 (S), an interrupted `ADT^A40` cannot be finished by sending it again.** High. Finding 10. Caused by the fix for FND-214. The stand-in supplies a `replaced_by` the real service does not. **Acceptance:** a replay after an interruption moves the rows, with a stand-in that answers as person-service does.
-- [ ] **FND-222 (S), the fairness audit loses its group labels at each refresh.** High. Finding 11. Caused by the fix for FND-196. Do this before the score is approved. **Acceptance:** a refresh with the same values leaves each past visit in its group.
 - [ ] **FND-223 (S), standby offers use up a patient's turn when nobody can be told.** Medium. Finding 13. **Acceptance:** with no link address no offer is made, and the log says why.
 - [ ] **FND-224 (S), one marketing policy ignores a withdrawn consent for post.** Medium. Finding 15. Do this before that policy is used. **Acceptance:** a withdrawal stops post under every policy.
 - [ ] **FND-225 (M), 40 mutants survive in the HL7 v2 code while the weekly job passes.** Medium. Finding 18. **Acceptance:** the job fails on a survivor that is not listed.
 - [ ] **FND-226 (S), the weekly load test fails five weeks in six.** Medium. Finding 19. **Acceptance:** four scheduled runs pass in a row, or the limit is changed with a reason.
 - [ ] **FND-227 (S), two HL7 tests pass with the behaviour they name removed.** Medium. Finding 20. **Acceptance:** each fails with that behaviour removed.
 - [ ] **FND-228 (S), the testing guide describes 14 test files that do not exist.** Low. Finding 21. **Acceptance:** a check compares the names in the guide with the files.
-- [ ] **FND-229 (S), access control on one inbound interface.** Medium. Finding 26. Details held privately under `SECURITY.md`. **Acceptance:** the test described to the maintainer passes.
-- [ ] **FND-230 (S), what a log line in the UI may contain.** Low. Finding 26, last line. Details held privately under `SECURITY.md`. **Acceptance:** the test described to the maintainer passes.
 - [ ] **FND-231 (S), a finding can be left out of the task list.** Medium. Finding 05. Findings 148 to 192 were, until 2026-12-31. **Acceptance:** the docs job fails when a numbered finding has no entry here or in `tasks-done.md`.
 - [ ] **FND-232 (S), finding 27.** Low. `patient-administration-system-with-rust/src/noshow/assess.rs:246`: One booking cancelled or edited mid-pass ends the whole scoring pass, before the call list is refreshed. **Acceptance:** skip and count those two outcomes, with a check that fails today.
 - [ ] **FND-233 (S), finding 28.** Low. `patient-administration-system-with-rust/src/noshow/rollout.rs:215-232`: A clinic returned to shadow is compared with a group that includes itself. **Acceptance:** record the dates of each stage, with a check that fails today.

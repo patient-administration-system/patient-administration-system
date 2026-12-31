@@ -110,7 +110,10 @@ fn the_server_writes_no_label_that_prometheus_sets_itself() {
             );
         }
     }
-    let rules = fs::read_to_string(root().join("operations/alerts/pas.rules.yml")).unwrap();
+    // `up` is Prometheus's own series, and `job` on it is the scrape's name.
+    let rules = fs::read_to_string(root().join("operations/alerts/pas.rules.yml"))
+        .unwrap()
+        .replace("up{job=\"pas\"}", "up");
     for bad in ["{job=", ",job=", "$labels.job"] {
         assert!(
             !rules.contains(bad),

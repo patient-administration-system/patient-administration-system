@@ -1166,6 +1166,14 @@ async fn administrator_only_routes_refuse_a_user_without_the_admin_attribute() {
         ("GET", "/api/admin/subscriptions"),
         ("POST", "/api/admin/subscriptions/1"),
         ("PUT", "/api/admin/messaging/pause"),
+        // The outbox lists, and the subscribers as FHIR shows them (FND-165, FND-167).
+        ("GET", "/api/admin/outbox/unpublished"),
+        ("GET", "/api/admin/outbox/dead-letters"),
+        ("POST", "/api/admin/outbox/dead-letters/1/replay"),
+        ("GET", "/api/admin/a-route-added-later"),
+        ("GET", "/fhir/Subscription"),
+        ("HEAD", "/fhir/Subscription"),
+        ("GET", "/fhir/Subscription/1"),
         // Record holds and retention dispositions.
         ("GET", "/api/record-holds"),
         ("POST", "/api/record-holds/1/release"),
@@ -1464,7 +1472,7 @@ async fn a_message_needs_the_same_permission_alone_and_in_a_batch() {
     let (_, ack) = send("/api/hl7/v2/batch", &write, mixed).await;
     assert!(ack.contains("MSA|AR|") && ack.contains("MSA|AA|"), "{ack}");
     assert_eq!(people().await, 3);
-    let (_, ack) = send("/api/hl7/v2/batch", &admin, batch(message("A23", "A"))).await;
+    let (_, ack) = send("/api/hl7/v2/batch", &admin, batch(message("A40", "A"))).await;
     assert!(ack.contains("MSA|AA|"), "{ack}");
     assert_eq!(people().await, 2);
 }

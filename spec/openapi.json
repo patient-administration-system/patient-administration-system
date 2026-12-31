@@ -3051,6 +3051,14 @@
               "truncated": {
                 "description": "`true` when the period held more appointments than one audit reads: the figures cover its newest\n50,000 only, so ask for fewer days to see the older ones.",
                 "type": "boolean"
+              },
+              "unlabelled_share": {
+                "description": "The part of the visits whose patient had no known deprivation quintile at the time, to the nearest tenth so\nthat it gives no withheld cell away. `null` when `overall` is.",
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -3060,6 +3068,7 @@
               "truncated",
               "top_tenth_cutoff",
               "overall",
+              "unlabelled_share",
               "cells",
               "how_to_read"
             ],
@@ -16043,6 +16052,14 @@
           "truncated": {
             "description": "`true` when the period held more appointments than one audit reads: the figures cover its newest\n50,000 only, so ask for fewer days to see the older ones.",
             "type": "boolean"
+          },
+          "unlabelled_share": {
+            "description": "The part of the visits whose patient had no known deprivation quintile at the time, to the nearest tenth so\nthat it gives no withheld cell away. `null` when `overall` is.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -16052,6 +16069,7 @@
           "truncated",
           "top_tenth_cutoff",
           "overall",
+          "unlabelled_share",
           "cells",
           "how_to_read"
         ],
@@ -24657,7 +24675,7 @@
             "bearer": []
           }
         ],
-        "summary": "`GET /api/admin/metrics`: counters and gauges in the Prometheus text format (QUAL-16): requests by status\nclass, background job runs and when each last finished, outbox events waiting and dead-lettered, and open\nstaff call tasks. No identifiers. Administrators only.",
+        "summary": "`GET /api/admin/metrics`: counters and gauges in the Prometheus text format (QUAL-16): requests by status\nclass, background job runs and when each last finished, outbox events waiting and dead-lettered, and open\nstaff call tasks. No identifiers. Administrators only. When the database cannot be read the answer is still\n`200`: `pas_database_up` is `0` and the gauges read from the database are absent.",
         "tags": [
           "Admin"
         ]

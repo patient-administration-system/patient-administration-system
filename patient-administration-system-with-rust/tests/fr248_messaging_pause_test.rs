@@ -157,9 +157,7 @@ async fn while_messages_are_paused_nothing_is_sent_and_what_was_due_goes_out_aft
     assert_eq!(v["data"]["paused_by"], admin.as_str(), "{v}");
 
     // The metrics say so, for an alert on a pause that was forgotten.
-    let text = patient_administration_system::metrics::render(&s.db)
-        .await
-        .unwrap();
+    let text = patient_administration_system::metrics::render(&s.db).await;
     assert!(text.contains("\npas_messaging_paused 1\n"), "{text}");
 
     // The reminder job sends nothing, and records nothing against the appointment.
@@ -217,9 +215,7 @@ async fn while_messages_are_paused_nothing_is_sent_and_what_was_due_goes_out_aft
         1,
         "the reminder due during the pause was lost"
     );
-    let text = patient_administration_system::metrics::render(&s.db)
-        .await
-        .unwrap();
+    let text = patient_administration_system::metrics::render(&s.db).await;
     assert!(text.contains("\npas_messaging_paused 0\n"), "{text}");
     // Resuming when not paused is not an error and writes no audit row.
     let (st, _) = call(&app, "DELETE", &admin, None).await;

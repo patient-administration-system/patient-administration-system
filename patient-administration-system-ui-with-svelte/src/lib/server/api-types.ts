@@ -172,7 +172,8 @@ export interface paths {
     /**
      * `GET /api/admin/metrics`: counters and gauges in the Prometheus text format (QUAL-16): requests by status
      *     class, background job runs and when each last finished, outbox events waiting and dead-lettered, and open
-     *     staff call tasks. No identifiers. Administrators only.
+     *     staff call tasks. No identifiers. Administrators only. When the database cannot be read the answer is still
+     *     `200`: `pas_database_up` is `0` and the gauges read from the database are absent.
      */
     get: operations["get_api_admin_metrics"];
     put?: never;
@@ -7801,6 +7802,12 @@ export interface components {
          *     50,000 only, so ask for fewer days to see the older ones.
          */
         truncated: boolean;
+        /**
+         * Format: double
+         * @description The part of the visits whose patient had no known deprivation quintile at the time, to the nearest tenth so
+         *     that it gives no withheld cell away. `null` when `overall` is.
+         */
+        unlabelled_share: number | null;
       };
       meta?: components["schemas"]["PageMeta"] | null;
       success: boolean;
@@ -12296,6 +12303,12 @@ export interface components {
        *     50,000 only, so ask for fewer days to see the older ones.
        */
       truncated: boolean;
+      /**
+       * Format: double
+       * @description The part of the visits whose patient had no known deprivation quintile at the time, to the nearest tenth so
+       *     that it gives no withheld cell away. `null` when `overall` is.
+       */
+      unlabelled_share: number | null;
     };
     /**
      * @description One group in the fairness audit. A cell under the minimum size is listed with `suppressed: true` and

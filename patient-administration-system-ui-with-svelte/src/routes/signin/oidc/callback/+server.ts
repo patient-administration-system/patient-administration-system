@@ -1,7 +1,7 @@
 // Finish the sign-in. Every check fails closed to the sign-in page with a
 // generic error (the reason is logged by code, never with a token): state must
-// match both the cookie and a pending server-side login (single use), the code
-// must exchange with the PKCE verifier, and the ID token must verify.
+// match the login this browser started (a cookie, deleted here), the code must
+// exchange with the PKCE verifier, and the ID token must verify.
 import type { RequestHandler } from "./$types";
 import { error, redirect } from "@sveltejs/kit";
 import { oidcConfig, oidcOptions } from "#lib/server/config.js";
@@ -10,11 +10,32 @@ import {
   OIDC_COOKIE,
   OIDC_COOKIE_OPTIONS,
   OIDC_TX_COOKIE,
+  openTransaction,
   providerMetadata,
   verifiedClaims,
 } from "#lib/server/oidc-session.js";
 import { sessions } from "#lib/server/session-store-instance.js";
 import { DEFAULT_LOCALE, localizePath, normalizeLocale } from "#lib/locales.js";
+
+/** The errors an authorization server may send back (RFC 6749 4.1.2.1, OpenID Connect Core 3.1.2.6). */
+const PROVIDER_ERRORS = new Set([
+  "access_denied",
+  "account_selection_required",
+  "consent_required",
+  "interaction_required",
+  "invalid_request",
+  "invalid_request_object",
+  "invalid_request_uri",
+  "invalid_scope",
+  "login_required",
+  "registration_not_supported",
+  "request_not_supported",
+  "request_uri_not_supported",
+  "server_error",
+  "temporarily_unavailable",
+  "unauthorized_client",
+  "unsupported_response_type",
+]);
 
 export const GET: RequestHandler = async ({ url, cookies, fetch, locals }) => {
   const cfg = oidcConfig();
@@ -29,15 +50,15 @@ export const GET: RequestHandler = async ({ url, cookies, fetch, locals }) => {
   };
 
   const state = url.searchParams.get("state") ?? "";
-  const bound = cookies.get(OIDC_TX_COOKIE) ?? "";
+  const tx = openTransaction(cookies.get(OIDC_TX_COOKIE), state);
   cookies.delete(OIDC_TX_COOKIE, OIDC_COOKIE_OPTIONS);
-  const tx = state ? await sessions().takeTransaction(state) : null;
   if (tx) language = normalizeLocale(tx.locale) ?? language;
-  if (!tx || !bound || bound !== state) fail("state");
+  else fail("state");
 
   const denied = url.searchParams.get("error");
   if (denied) {
-    console.warn(`oidc sign-in refused: provider error ${denied}`);
+    // The address is the visitor's to write, so only a code we know goes in the log (FND-230).
+    console.warn(`oidc sign-in refused: provider error ${PROVIDER_ERRORS.has(denied) ? denied : "unrecognised"}`);
     redirect(303, signin(denied === "access_denied" ? "denied" : "failed"));
   }
   const code = url.searchParams.get("code");
