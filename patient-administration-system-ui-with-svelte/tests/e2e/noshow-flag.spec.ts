@@ -3,6 +3,7 @@
 // page changes because of it.
 import { expect, test } from "./support/test";
 import AxeBuilder from "@axe-core/playwright";
+import { openAgendaAt } from "./support/agenda";
 import { keycloakLogin } from "./support/login";
 
 test("a flagged appointment shows the band, the percentage and why, and the page still passes axe", async ({
@@ -12,8 +13,8 @@ test("a flagged appointment shows the band, the percentage and why, and the page
   await page.goto("/en-001/appointments");
   await page.waitForLoadState("networkidle");
   // The agenda lists each appointment with its fields; only the flagged one carries the support flag.
-  await page.getByRole("button", { name: "Agenda" }).click();
   const flag = page.getByText(/▲ High\. Based on 4 past visits/);
+  await openAgendaAt(page, flag);
   await expect(flag).toBeVisible();
   await expect(page.getByText("Support flag")).toHaveCount(1);
   await expect(page.getByText(/Based on 4 past visits\./)).toBeVisible();

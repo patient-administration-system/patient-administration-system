@@ -2,6 +2,7 @@
 // events in its month, four-week and week grids unless the page draws them.
 import { expect, test } from "./support/test";
 import AxeBuilder from "@axe-core/playwright";
+import { openAgendaAt } from "./support/agenda";
 import { keycloakLogin } from "./support/login";
 
 // The mock creates tomorrow's Knee review at 09:00 UTC; format it in the clinic zone (GMT = 09:00, BST = 10:00).
@@ -41,10 +42,8 @@ test("the agenda still lists an appointment with its fields", async ({ page }) =
   await keycloakLogin(page, "admin");
   await page.goto("/en-001/appointments");
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: "Agenda" }).click();
-  // On the last day of a month, tomorrow's appointment falls in the next month.
   const row = page.getByText(kneeReviewTitle()).first();
-  if ((await row.count()) === 0) await page.getByRole("button", { name: /^Next\b/ }).click();
+  await openAgendaAt(page, row);
   await expect(row).toBeVisible();
   await expect(page.getByText("Reasonable adjustments")).toHaveCount(1);
 });
@@ -58,10 +57,8 @@ test("the schedule and the agenda say in words that a visit was cancelled or mis
   await expect(chart).not.toContainText("Knee review –");
   await page.goto("/en-001/appointments");
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: "Agenda" }).click();
-  // Hip review is 3 days away, so on the last 3 days of a month it falls on the next month's page.
   const hip = page.getByText("Hip review – Cancelled").first();
-  if ((await hip.count()) === 0) await page.getByRole("button", { name: /^Next\b/ }).click();
+  await openAgendaAt(page, hip);
   await expect(hip).toBeVisible();
 });
 
