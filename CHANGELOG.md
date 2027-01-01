@@ -7,16 +7,22 @@ the member crates at a point in time. For per-crate detail, see:
 - [`patient-administration-system-frontend/CHANGELOG.md`](patient-administration-system-frontend/CHANGELOG.md)
 - [`patient-administration-system-ui-with-svelte/CHANGELOG.md`](patient-administration-system-ui-with-svelte/CHANGELOG.md)
 
-## Unreleased - fixes from the audit of 2026-12-31 (FND)
+## 2027-01-01 - Release 0.60.0 (REL-15)
+
+- **Release 0.60.0 (REL-15):** server, domain and HL7 v2 crates `0.60.0`, migrations crate `0.9.0` (migrations 108 to 114). **Before upgrading,** read the breaking changes in the [server's changelog](patient-administration-system-with-rust/CHANGELOG.md). It also holds the two sections that follow: fixes from the audit of 2026-12-31, and arm64 release images.
+- **Not done:** no container image and no GitHub release, for this version or for 0.58.0 and 0.59.0. They need the signing key and the separately managed trust list (REL-13).
+
+### Fixes from the audit of 2026-12-31 (FND)
 
 - Four faults are fixed in the server: a patient in a bed could be deleted, an unknown patient number in a stay message created a person, a move during a reminder run lost the new date's reminders, and messages in a batch were not checked one by one (FR-265, FR-287 to FR-289). See the [server's changelog](patient-administration-system-with-rust/CHANGELOG.md) for a permission that integrations may need.
 - Twelve more findings are fixed, five of them about access and sign-in. **Three can stop something that works today:** `ADT^A23` no longer deletes a person, the HL7 listener needs to know its senders, and `/api/admin/*` needs an administrator. Read the [server's changelog](patient-administration-system-with-rust/CHANGELOG.md) and the [UI's](patient-administration-system-ui-with-svelte/CHANGELOG.md) before upgrading. Apply migration 112.
 - Eighteen more findings are fixed, about merges, consent, HL7 messages, event delivery and stopping the server. **Two can stop something that works today:** the old webhook signature is gone, and standby offers need `PAS_LINK_BASE_URL`. Apply migration 113.
 - The other findings of the audits of 25 and 31 December are fixed. **Five more things can stop what works today:** a misspelt message or transport provider, a country code such as `+44`, an unreadable `RUST_LOG` or an unreadable session length stops the server or the UI at start, and the disclosure list gives at most 500. Apply migration 114, and load the deprivation lookup again if you do not use five bands.
 - The docs job now checks that every audit finding has a task, that the files and settings the guides name exist and are complete, and that the upgrade order names each migration that needs the server stopped (NFR-58).
-- **Not done / not verified:** the weekly load and mutation jobs have not run since they were changed.- The browser tests that read tomorrow's appointment in the agenda no longer fail on the last day of a month.
+- **Not done / not verified:** the weekly load and mutation jobs have not run since they were changed.
+- The browser tests that read tomorrow's appointment in the agenda no longer fail on the last day of a month.
 
-## Unreleased - arm64 release images (REL-14)
+### arm64 release images (REL-14)
 
 - The browser job checks Valkey readiness and restores its demo Keycloak database to prove sign-in survives recovery (DEP-18, OPS-8). Valkey now has writable storage for its append-only log on the read-only stack.
 - CI reuses verified PostgreSQL and Debian image data from the Actions cache (OPS-11). A cold cache still requires Public ECR.

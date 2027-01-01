@@ -1,6 +1,6 @@
 [package]
 name = "patient-administration-system-migrations"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 # MSRV: n-2 (1.99; current stable 1.101); `cargo +1.99 check` proves it.
 rust-version = "1.99"

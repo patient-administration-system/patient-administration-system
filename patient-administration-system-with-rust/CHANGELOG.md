@@ -5,6 +5,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.60.0] - 2027-01-01
+
+- **Before you upgrade,** read each entry marked **Breaking** or **Changed permission** below: several stop the server at start, or refuse a caller that worked before. Apply migrations 108 to 114 (migrations crate `0.9.0`), and load the deprivation lookup again if you do not use five bands. Coming from 0.57.1 or earlier, read the notes of 0.58.0 and 0.59.0 too.
+
 - **Changed permission:** `POST /api/hl7/v2/delete-patient` (A23) now needs what `DELETE /api/patients/{id}` needs, and each message in `POST /api/hl7/v2/batch` is checked as if it were sent alone. An integration with an `access=write` token that sends A23, or A40 in a batch, needs `access=admin` or a service token (FR-289, FND-164).
 - **Breaking:** `ADT^A23` no longer deletes a person. It changes nothing and gets an AE. A sender that relied on it must use `DELETE /api/patients/{id}` for a patient record, or A11 to cancel a stay (FR-290, FND-150).
 - **Breaking:** the server does not start with `HL7V2_MLLP_BIND` on an address other than loopback unless senders are asked for a certificate (`PAS_HL7_TLS_CLIENT_CA_FILE`) or `PAS_HL7_ALLOW_UNVERIFIED_SENDERS=true` is set (NFR-53, FND-229).
