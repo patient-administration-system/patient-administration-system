@@ -2,6 +2,10 @@
 
 # The workspace's `[profile.mutants]`: the test profile without debug information, so each mutant builds faster.
 profile = "mutants"
+
+# cargo-nextest runs the tests, as in `just mutants` and the weekly job: it kills a test that a mutant makes hang, even one that
+# ignores SIGTERM, as a `cargo test` process does once the stop-signal test (src/jobs.rs) has run in it. It runs no doctests.
+test_tool = "nextest"
 #
 # Mutants that cannot change behaviour, each with the reason. Anything listed here is never tested, so each
 # pattern names the exact line and column: if the code moves, the pattern stops matching and the weekly job

@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- `cargo mutants` typed by hand runs the tests with cargo-nextest, as `just mutants` and the weekly job already do (QUAL-18).
+
 ## [0.60.0] - 2027-01-01
 
 - **Before you upgrade,** read each entry marked **Breaking** or **Changed permission** below: several stop the server at start, or refuse a caller that worked before. Apply migrations 108 to 114 (migrations crate `0.9.0`), and load the deprivation lookup again if you do not use five bands. Coming from 0.57.1 or earlier, read the notes of 0.58.0 and 0.59.0 too.
