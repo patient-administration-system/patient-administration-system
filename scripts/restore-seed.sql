@@ -6,10 +6,11 @@ SELECT ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid, 'practition
   FROM generate_series(1, 5) i
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO slots (id, schedule_id, start_datetime, end_datetime, status, created_at, updated_at)
+-- The slot type is a value the tamper run can blank: no other seeded column may be empty, and the audit log refuses a change.
+INSERT INTO slots (id, schedule_id, start_datetime, end_datetime, status, slot_type, created_at, updated_at)
 SELECT gen_random_uuid(), ('00000000-0000-4000-8000-' || lpad((1 + i % 5)::text, 12, '0'))::uuid,
        timestamptz '2030-01-01 09:00Z' + i * interval '30 minutes',
-       timestamptz '2030-01-01 09:30Z' + i * interval '30 minutes', 'free', now(), now()
+       timestamptz '2030-01-01 09:30Z' + i * interval '30 minutes', 'free', 'new', now(), now()
   FROM generate_series(1, 50) i
  WHERE NOT EXISTS (SELECT 1 FROM slots s WHERE s.schedule_id = '00000000-0000-4000-8000-000000000001');
 
