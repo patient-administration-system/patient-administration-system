@@ -53,7 +53,7 @@ fmt:
     cargo fmt --all -- --check
 
 clippy:
-    cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy --workspace --all-targets --test needs_input -- -D warnings
 
 # The cryptography inventory is complete, only the listed crates select ring, and nothing pins TLS groups (NFR-39).
 crypto:
@@ -96,7 +96,8 @@ rust-db-coverage: migrate
     DB_URL="${DB_URL:-$DATABASE_URL}" cargo llvm-cov --workspace --lcov --output-path lcov.info --ignore-filename-regex 'patient-administration-system-with-rust/fuzz/' -- --include-ignored --test-threads=1
 
 # The share of Rust lines, test code left out, that the tests must run (FND-69). Raise it when the figure has risen;
-# never lower it to let a change through.
+# never lower it to let a change through. The run says how many lines it is above the floor (FND-192); write the tests of new
+# code before that is used up.
 coverage_floor := "99.0"
 
 # The line coverage of the last `rust-db-coverage`, per crate, from lcov.info.
@@ -267,6 +268,7 @@ docs-scripts:
     python3 scripts/generate-faq-schema.py --check
     python3 scripts/check-ci-entry-points.py
     python3 scripts/check-containers.py
+    python3 scripts/check-docs-facts.py
 
 # Tests of the local gate and the hook; no database or build needed.
 script-tests:
@@ -281,6 +283,7 @@ script-tests:
     python3 scripts/check-nfr-tests.py --self-test
     python3 scripts/check-ci-entry-points.py --self-test
     python3 scripts/check-containers.py --self-test
+    python3 scripts/check-docs-facts.py --self-test
     python3 scripts/cargo-lock-to-cdx.py --self-test
     python3 scripts/container-release.py --self-test
     python3 scripts/update-container-digests.py --self-test
@@ -329,7 +332,10 @@ restore: need-pg-container
     {{ container_cmd }} exec -i "$PG_CONTAINER" psql -U pas -d pas -v ON_ERROR_STOP=1 -q < scripts/restore-seed.sql
     scripts/restore-test.sh
     @# The tamper run must find a difference (exit 1); 0 means it noticed nothing, 2 that the drill itself failed.
-    @status=0; RESTORE_DRILL_TAMPER=1 scripts/restore-test.sh || status=$?; if [ "$status" -ne 1 ]; then echo "the tamper run should exit 1 (contents differ), not $status" >&2; exit 1; fi
+    @# It must be one changed value, as a lost row is found by the count alone (FND-169).
+    @status=0; said="$(RESTORE_DRILL_TAMPER=1 scripts/restore-test.sh 2>&1)" || status=$?; echo "$said"; \
+      if [ "$status" -ne 1 ]; then echo "the tamper run should exit 1 (contents differ), not $status" >&2; exit 1; fi; \
+      case "$said" in *"tampered with one value"*) ;; *) echo "the tamper run did not change one value" >&2; exit 1;; esac
 
 # OPS-8: restore Keycloak's database into throwaway containers and sign in to it. Needs KC_ADMIN_USER and
 # KC_ADMIN_PASSWORD_FILE (or KC_ADMIN_PASSWORD); reads from KC_SOURCE_CONTAINER (default podman-postgres-1).

@@ -46,8 +46,8 @@ fn the_example_alert_rules_name_only_metrics_the_server_emits_and_miss_none() {
     let source =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/metrics.rs")).unwrap();
     // Only what the server writes, not what its tests mention.
-    let production = source.split("#[cfg(test)]").next().unwrap();
-    let emitted = metric_names(production);
+    let production = crate::common::production(&source);
+    let emitted = metric_names(&production);
     assert!(
         emitted.len() >= 10,
         "could not read the metric names: {emitted:?}"
@@ -100,7 +100,7 @@ fn the_example_alert_rules_name_only_metrics_the_server_emits_and_miss_none() {
 fn the_server_writes_no_label_that_prometheus_sets_itself() {
     let source =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/metrics.rs")).unwrap();
-    let production = source.split("#[cfg(test)]").next().unwrap();
+    let production = crate::common::production(&source);
     for label in ["job", "instance"] {
         for opener in ["{", ","] {
             let written = format!("{opener}{label}=");
@@ -153,11 +153,7 @@ fn labels(text: &str) -> BTreeSet<(String, String)> {
 fn the_operator_documents_name_metrics_and_labels_the_server_writes() {
     let source =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/metrics.rs")).unwrap();
-    let production = source
-        .split("#[cfg(test)]")
-        .next()
-        .unwrap()
-        .replace("\\\"", "\"");
+    let production = crate::common::production(&source).replace("\\\"", "\"");
     let (names, written) = (metric_names(&production), labels(&production));
     let task = ("pas_job_runs_total".to_string(), "task".to_string());
     assert!(written.contains(&task), "{written:?}");

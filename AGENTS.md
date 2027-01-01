@@ -43,7 +43,7 @@ A behavioural change is one change: **spec edit + code edit + test edit** ([`age
 # Rust (from the repo root). The toolchain is pinned in rust-toolchain.toml; CI uses the same.
 # The crates' rust-version (MSRV) is 1.99 (required by Axa 0.31): `cargo +1.99 check --workspace --all-targets`.
 cargo fmt --all -- --check                      # from the ROOT: the migrations crate is formatted too
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --test needs_input -- -D warnings
 cargo test --workspace                          # unit tests; the DB tests are #[ignore]d
 just test                                       # the same tests with cargo-nextest, in parallel (about 25 s), then the doctests
 

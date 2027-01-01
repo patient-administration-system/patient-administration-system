@@ -130,6 +130,13 @@ export async function pasArray<T>(
   return data as T[];
 }
 
+/** A record endpoint: a body without what the page reads is a broken answer (502), not a render error (FND-244). */
+async function pasRecord<T>(fetchFn: FetchFn, path: string, whole: (data: T) => boolean): Promise<T> {
+  const data = await pas<T | null>(fetchFn, path);
+  if (!data || !whole(data)) throw new PasError(502, "the PAS API answered with an unexpected shape");
+  return data;
+}
+
 /** Where a list was cut: the limit that applied when more rows exist, or `null` when it is whole. */
 function cutAt(meta: Schemas["PageMeta"] | undefined): number | null {
   return meta?.truncated ? meta.limit : null;
@@ -220,7 +227,9 @@ export const updateLetterTemplate = (f: FetchFn, t: LetterTemplate, ifMatch?: st
 export type MessagingPause = Schemas["MessagingPauseState"];
 
 /** FR-248: whether every outgoing message to patients is paused, and since when, by whom and why. */
-export const messagingPause = (f: FetchFn) => pas<MessagingPause>(f, "/api/admin/messaging/pause");
+export const messagingPause = (f: FetchFn) =>
+  // Without `paused` the page would say that messages are going out.
+  pasRecord<MessagingPause>(f, "/api/admin/messaging/pause", (d) => typeof d.paused === "boolean");
 
 export const pauseMessaging = (f: FetchFn, reason: string) =>
   pas<MessagingPause>(f, "/api/admin/messaging/pause", {
@@ -385,7 +394,7 @@ export type ReplyLinkStatus = Schemas["LinkStatus"];
 
 /** Read-only: what the link page may show. Opening a link never acts. */
 export const replyLinkInfo = (f: FetchFn, token: string) =>
-  pas<ReplyLinkInfo>(f, `/api/reply-links/${encodeURIComponent(token)}`);
+  pasRecord<ReplyLinkInfo>(f, `/api/reply-links/${encodeURIComponent(token)}`, (d) => typeof d.state === "string");
 
 /** A deliberate tap. The first `cancel` answers `needs_confirmation`; send it again with `confirmed`. */
 export const replyLinkAct = (
@@ -416,7 +425,7 @@ export type OfferLinkInfo = Schemas["OfferInfo"];
 
 /** Read-only: what the offer page may show. Opening a link never acts. */
 export const offerLinkInfo = (f: FetchFn, token: string) =>
-  pas<OfferLinkInfo>(f, `/api/offer-links/${encodeURIComponent(token)}`);
+  pasRecord<OfferLinkInfo>(f, `/api/offer-links/${encodeURIComponent(token)}`, (d) => typeof d.state === "string");
 
 /** A deliberate tap: `accept` books the slot, `decline` offers it to the next person. */
 export const offerLinkAct = (f: FetchFn, token: string, action: "accept" | "decline") =>
@@ -431,7 +440,8 @@ export type Suspicion = Schemas["Suspicion"];
 export type SuspicionProfile = Schemas["ActiveProfile"];
 
 /** The active profile: which conditions are tracked, with their subtypes and targets (WPAS-8). */
-export const suspicionProfile = (f: FetchFn) => pas<SuspicionProfile>(f, "/api/suspicion-profile");
+export const suspicionProfile = (f: FetchFn) =>
+  pasRecord<SuspicionProfile>(f, "/api/suspicion-profile", (d) => Array.isArray(d.conditions));
 
 /** Open suspected conditions, longest wait first, optionally of one condition of the active profile. */
 export const openSuspicions = (f: FetchFn, condition: string | null, cursor?: string | null) =>
@@ -451,13 +461,27 @@ export type Enquiry = Schemas["Enquiry"];
 
 /** Everything the PAS holds for one person. The PAS audits the read. */
 export const patientEnquiry = (f: FetchFn, personId: string) =>
-  pas<Enquiry>(f, `/api/patients/${encodeURIComponent(personId)}/enquiry`);
+  pasRecord<Enquiry>(f, `/api/patients/${encodeURIComponent(personId)}/enquiry`, (d) =>
+    [
+      d.suspected_conditions,
+      d.appointments,
+      d.referrals,
+      d.waitlist_entries,
+      d.rtt_pathways,
+      d.admissions,
+      d.letters,
+    ].every(Array.isArray),
+  );
 
 export type WardOverview = Schemas["WardOverview"];
 
 /** Every bed of a ward and who is in it. */
 export const wardOverview = (f: FetchFn, wardId: string) =>
-  pas<WardOverview>(f, `/api/wards/${encodeURIComponent(wardId)}/overview`);
+  pasRecord<WardOverview>(
+    f,
+    `/api/wards/${encodeURIComponent(wardId)}/overview`,
+    (d) => Array.isArray(d.beds) && typeof d.occupancy?.occupied === "number",
+  );
 
 export type Facility = Schemas["Facility"];
 export type Ward = Schemas["Ward"];
@@ -501,7 +525,8 @@ export function workItems(f: FetchFn, filter: WorkFilter, cursor?: string | null
   return pasPage<WorkItem>(f, `/api/work-items${qs ? `?${qs}` : ""}`, cursor);
 }
 
-export const workReminders = (f: FetchFn) => pas<WorkReminders>(f, "/api/work-items/reminders");
+export const workReminders = (f: FetchFn) =>
+  pasRecord<WorkReminders>(f, "/api/work-items/reminders", (d) => [d.overdue, d.due_today].every(Array.isArray));
 
 /** The signed-in person takes an item; the PAS refuses one someone else has. */
 export const claimWork = (f: FetchFn, id: string) =>
@@ -515,7 +540,7 @@ export const releaseWork = (f: FetchFn, id: string) =>
 export type WorkView = Schemas["WorkView"];
 
 /** The views the signed-in person may use: their own and those shared with a role of theirs. */
-export const workViews = (f: FetchFn) => pas<WorkView[]>(f, "/api/work-views");
+export const workViews = (f: FetchFn) => pasArray<WorkView>(f, "/api/work-views");
 
 /** The items of a saved view, as the signed-in person sees them. */
 export const workViewItems = (f: FetchFn, id: string, cursor?: string | null) =>

@@ -11,7 +11,7 @@ const KEYCLOAK = process.env.KEYCLOAK_URL ?? "http://localhost:8180";
 const API_PORT = Number(process.env.REAL_API_PORT ?? 4196);
 const PERSON_PORT = Number(process.env.PERSON_SERVICE_PORT ?? 4197);
 const ISSUER_PORT = Number(process.env.ISSUER_PORT ?? 4195);
-const ISSUER_DIR = `${process.cwd()}/test-results/issuer-real`;
+export const ISSUER_DIR = `${process.cwd()}/test-results/issuer-real`;
 export const DATABASE_URL = process.env.REAL_API_DATABASE_URL ?? "postgres://pas:pas_dev_password@localhost:5432/pas";
 const API = process.env.PAS_SERVER_BIN ?? "cargo run --quiet --bin patient-administration-system";
 const MIGRATE =
@@ -39,7 +39,8 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
-      // Migrations first, then the API itself, in trusted-caller mode (no per-user keys) on its own port.
+      // Migrations first, then the API itself on its own port. It checks the UI's service token against the
+      // issuer's keys, as a deployment does, so what the UI says about the signed-in person is believed (FND-185).
       command: `${MIGRATE} up && ${API}`,
       cwd: "..",
       url: `http://127.0.0.1:${API_PORT}/api/health`,
@@ -49,6 +50,7 @@ export default defineConfig({
         DATABASE_URL,
         SERVER_HOST: "127.0.0.1",
         SERVER_PORT: String(API_PORT),
+        PAS_PASETO_KEYS_URL: `http://127.0.0.1:${ISSUER_PORT}/keys.json`,
         PERSON_SERVICE_URL: `http://127.0.0.1:${PERSON_PORT}`,
         PAS_QUIET_HOURS: "off",
         PAS_TIMEZONE: "Europe/London",

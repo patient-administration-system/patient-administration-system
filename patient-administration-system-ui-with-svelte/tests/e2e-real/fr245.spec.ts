@@ -1,6 +1,6 @@
 // FR-245 against the real PAS API (QUAL-20): the anonymous-figures page reads the real analytics feed, both
-// reports, and shows either groups or the no-figures line, never an error page. (This API runs in trusted-caller
-// mode, so the role header's limit is tested in the Rust suite, `user_auth_test.rs`.)
+// reports, and shows either groups or the no-figures line, never an error page. (The role header's limit is tested
+// in the Rust suite, `user_auth_test.rs`.)
 import { expect, test } from "@playwright/test";
 import { keycloakLogin } from "../e2e/support/login";
 

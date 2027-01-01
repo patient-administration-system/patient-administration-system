@@ -101,6 +101,14 @@ struct Reply<'a> {
     now: Timestamp,
 }
 
+/// An appointment they have been texted about.
+struct Reminded {
+    id: Uuid,
+    at: Timestamp,
+    /// Whether a text has gone since it was last moved.
+    told: bool,
+}
+
 /// What `target_of` found: an answer to send now, or the action and appointment to apply.
 enum Target {
     Answer(Decision),
@@ -295,10 +303,13 @@ impl InboundService {
     }
 
     /// Appointments to come that a text-channel reminder was sent for recently, soonest first.
-    async fn open_reminded(&self, person: Uuid) -> Result<Vec<(Uuid, Timestamp)>> {
+    async fn open_reminded(&self, person: Uuid) -> Result<Vec<Reminded>> {
         let rows = self
             .db
-            .all(Stmt::new("SELECT a.id, a.start_datetime FROM appointments a \
+            .all(Stmt::new("SELECT a.id, a.start_datetime, \
+                   a.moved_at IS NULL OR EXISTS (SELECT 1 FROM generated_letters l WHERE l.appointment_id = a.id \
+                     AND l.status = 'sent' AND l.channel IN ('sms','whatsapp','apple_messages') \
+                     AND l.created_at > a.moved_at) AS told FROM appointments a \
                  WHERE a.person_id = $1 AND a.status = 'booked' AND a.deleted_at IS NULL AND a.start_datetime > now() \
                    AND EXISTS (SELECT 1 FROM generated_letters l WHERE l.appointment_id = a.id AND l.status = 'sent' \
                                AND l.channel IN ('sms','whatsapp','apple_messages') \
@@ -308,7 +319,13 @@ impl InboundService {
             ))
 .await?;
         rows.iter()
-            .map(|r| Ok((r.col("id")?, r.col("start_datetime")?)))
+            .map(|r| {
+                Ok(Reminded {
+                    id: r.col("id")?,
+                    at: r.col("start_datetime")?,
+                    told: r.col("told")?,
+                })
+            })
             .collect()
     }
 
@@ -529,6 +546,12 @@ impl InboundService {
             },
             Intent::Confirm | Intent::Cancel | Intent::Reschedule => {
                 let open = self.open_reminded(who.person).await?;
+                // One moved since the last text about it is asked about with its new time, as what they agree to, or give
+                // up, may be the old one (FND-160). Asking for another time is safe either way.
+                let alone = match open.as_slice() {
+                    [one] if one.told || intent == Intent::Reschedule => Some(one.id),
+                    _ => None,
+                };
                 match open.len() {
                     0 => Target::Answer(blank(
                         intent,
@@ -537,11 +560,11 @@ impl InboundService {
                         Some(messages::text(who.lang, Kind::NoOpenReminder, "", help)),
                         Some(who.lang),
                     )),
-                    1 => Target::Act(intent, open.first().map(|o| o.0)),
+                    1 if alone.is_some() => Target::Act(intent, alone),
                     _ => {
                         let times: Vec<String> = open
                             .iter()
-                            .map(|(_, at)| messages::when(*at, who.lang, who.tz.clone()))
+                            .map(|o| messages::when(o.at, who.lang, who.tz.clone()))
                             .collect();
                         let pending = match intent {
                             Intent::Confirm => ConsumedAction::Confirm,
@@ -554,7 +577,7 @@ impl InboundService {
                             outcome: TextOutcome::Asked,
                             person_id: Some(who.person),
                             appointment_id: None,
-                            candidates: Some(open.iter().map(|(id, _)| *id).collect()),
+                            candidates: Some(open.iter().map(|o| o.id).collect()),
                             pending_intent: Some(pending),
                             reply_text: Some(messages::ask(who.lang, &times)),
                             lang: Some(who.lang),

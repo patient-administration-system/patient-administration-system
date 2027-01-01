@@ -26,6 +26,7 @@ function event<P extends string>(path: P, role: string, fields: Record<string, s
   const fetch = vi.fn(async (input: string, _init?: RequestInit) => {
     if (input.includes("/tolerances/status?"))
       return Response.json({ data: { readings: [], by_service: [], by_ward: [] } });
+    if (input.endsWith("/work-items/reminders")) return Response.json({ data: { overdue: [], due_today: [] } });
     const data = input.endsWith("/work-views") ? [{ id }] : [];
     return Response.json({ data });
   });
@@ -44,6 +45,9 @@ it.each([
     "http://pas.test" + expected,
     "http://pas.test/api/work-items/reminders",
   ]);
+  // FND-185: the API lists what is shared with the person's roles, so it is told them.
+  for (const [, init] of fetch.mock.calls)
+    expect(new Headers(init?.headers).get("x-on-behalf-of-roles")).toBe("role=staff");
 });
 
 it("refuses an unknown work queue before taking an item", async () => {

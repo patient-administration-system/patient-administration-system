@@ -180,7 +180,7 @@
           "name": "Can I read the portal in Welsh or another language?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Use the language menu. The web portal includes 52 locales across 25 languages, including English, Welsh, and right-to-left Arabic and Urdu. Changing the menu language changes the interface. Letters and reminders use the wording prepared for that message. The project records the non-English translations as drafts awaiting fluent review. Web languages and review status"
+            "text": "Use the language menu. The web portal includes 52 locales across 21 languages, including English, Welsh, and right-to-left Arabic and Urdu. Changing the menu language changes the interface. Letters and reminders use the wording prepared for that message. The project records the non-English translations as drafts awaiting fluent review. Web languages and review status"
           }
         },
         {

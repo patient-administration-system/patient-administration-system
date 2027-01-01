@@ -758,7 +758,7 @@ async fn scheduling_cancelling_ihe_series_and_group_sessions_edge_cases() {
     assert!(
         state
             .scheduling
-            .book_proposal(other.id, future, &ctx)
+            .book_proposal(other.id, None, future, &ctx)
             .await
             .is_err()
     );

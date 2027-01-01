@@ -249,7 +249,7 @@ impl InterpreterService {
             .map(|k| {
                 k.parse().map_err(|_| {
                     Error::validation(format!(
-                        "interpreter kind must be one of {}, not {k:?}",
+                        "interpreter kind must be one of {}",
                         InterpreterKind::NAMES.join(", ")
                     ))
                 })
@@ -452,5 +452,32 @@ impl InterpreterService {
         )
         .await?;
         txn.commit().await.map_err(Error::Database)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The refusal names the kinds there are, and not what was sent (NFR-33).
+    #[tokio::test]
+    async fn an_unknown_kind_of_interpreter_is_refused_before_the_database_is_asked() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let why = InterpreterService::new(pool)
+            .set_need(
+                Uuid::new_v4(),
+                Some("MarkerOlwen"),
+                None,
+                "Clerk A",
+                &UserContext::system(),
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(why, Error::Validation(_)), "{why}");
+        assert!(why.to_string().contains("spoken"), "{why}");
+        assert!(!why.to_string().contains("MarkerOlwen"), "{why}");
     }
 }

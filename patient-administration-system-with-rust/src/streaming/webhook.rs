@@ -30,7 +30,6 @@
 //! | `X-PAS-Event-Id`     | yes          | UUID of the event                           |
 //! | `X-PAS-Event-Type`   | yes          | e.g. `EncounterAdmitted`                    |
 //! | `X-PAS-Signature-V1` | when secret set | `t=<unix seconds>,v1=<lowercase hex>`: HMAC-SHA256, keyed by the secret, over the timestamp, a dot and the raw body (TSC-13). Receivers MUST verify it in constant time, refuse a timestamp more than five minutes from their clock, and drop an `X-PAS-Event-Id` already seen. [`WebhookEventPublisher::verify_timed`] does the first two. |
-//! | `X-PAS-Signature`    | when secret set | `sha256=<lowercase hex>` of HMAC-SHA256 over the raw body only. Deprecated: it does not cover the time, so a captured delivery can be replayed. Sent beside the V1 header for one release, then removed. |
 //!
 //! No bearer / static auth header is sent; HMAC is the only auth mode in
 //! v0.14. Use `PAS_WEBHOOK_SECRET` to enable it.
@@ -73,7 +72,7 @@ impl WebhookEventPublisher {
     /// * `url` — full URL the publisher will POST to. Empty string is
     ///   rejected (callers should branch on this in `main.rs`).
     /// * `secret` — optional HMAC-SHA256 secret. When `Some`, every
-    ///   request carries an `X-PAS-Signature: sha256=<hex>` header.
+    ///   request carries an `X-PAS-Signature-V1` header ([`Self::sign_timed`]).
     /// * `timeout` — request timeout. The dispatcher polls every 2 s so
     ///   we want this strictly shorter than the poll interval to keep
     ///   the loop responsive.
@@ -96,30 +95,9 @@ impl WebhookEventPublisher {
         })
     }
 
-    /// Compute `sha256=<lowercase hex>` HMAC of `body` under `secret`.
-    /// Public for unit-testing receivers in-tree.
-    pub fn sign(secret: &[u8], body: &[u8]) -> String {
-        // Hmac::new_from_slice never panics for any key length; we accept
-        // any non-empty secret. (Constant-time verification on the receive
-        // side is the receiver's responsibility.)
-        let Ok(mut mac) = HmacSha256::new_from_slice(secret) else {
-            // Not reachable (HMAC-SHA256 takes a key of any length). An empty signature fails every receiver's
-            // check, which is the safe way to be wrong.
-            return String::new();
-        };
-        mac.update(body);
-        let result = mac.finalize().into_bytes();
-        let mut out = String::new();
-        out.push_str("sha256=");
-        for byte in result {
-            out.push_str(&format!("{byte:02x}"));
-        }
-        out
-    }
-
     /// `t=<unix seconds>,v1=<lowercase hex>`: HMAC-SHA256 under `secret` of the timestamp, a dot and the body
     /// (TSC-13), sent as `X-PAS-Signature-V1`. Signing the time with the body lets a receiver refuse a captured
-    /// delivery that is replayed later, which the body-only `X-PAS-Signature` cannot.
+    /// delivery that is replayed later.
     pub fn sign_timed(secret: &[u8], unix_seconds: i64, body: &[u8]) -> String {
         let Ok(mut mac) = HmacSha256::new_from_slice(secret) else {
             // Not reachable (HMAC-SHA256 takes a key of any length); an empty value fails every check.
@@ -207,13 +185,10 @@ impl EventPublisher for WebhookEventPublisher {
             .header("x-pas-event-id", event.id.to_string())
             .header("x-pas-event-type", &event.event_type);
         if let Some(secret) = &self.secret {
-            // Both forms for one release, so a receiver can move to the timed one before the other goes (TSC-13).
-            req = req
-                .header("x-pas-signature", Self::sign(secret, &body))
-                .header(
-                    "x-pas-signature-v1",
-                    Self::sign_timed(secret, jiff::Timestamp::now().as_second(), &body),
-                );
+            req = req.header(
+                "x-pas-signature-v1",
+                Self::sign_timed(secret, jiff::Timestamp::now().as_second(), &body),
+            );
         }
         let resp = req
             .body(body)
@@ -326,26 +301,6 @@ mod tests {
         buf.windows(4).position(|w| w == b"\r\n\r\n")
     }
 
-    #[test]
-    fn test_sign_produces_expected_hmac_sha256_hex() {
-        // Reference vector: empty body, key "key" — HMAC-SHA256("key", "") =
-        // 5d5d139563c95b5967b9bd9a8c9b233a9dedb45072794cd232dc1b74832607d0
-        let sig = WebhookEventPublisher::sign(b"key", b"");
-        assert_eq!(
-            sig,
-            "sha256=5d5d139563c95b5967b9bd9a8c9b233a9dedb45072794cd232dc1b74832607d0"
-        );
-    }
-
-    #[test]
-    fn test_sign_changes_with_body() {
-        let a = WebhookEventPublisher::sign(b"secret", b"{}");
-        let b = WebhookEventPublisher::sign(b"secret", b"{\"x\":1}");
-        assert_ne!(a, b);
-        assert!(a.starts_with("sha256="));
-        assert_eq!(a.len(), 7 + 64);
-    }
-
     /// TSC-13: the timed signature verifies, and a changed timestamp, body or secret, a stale time, or a
     /// malformed header does not.
     #[test]
@@ -404,15 +359,11 @@ mod tests {
                 "{bad}"
             );
         }
-        // The body-only form differs, so a receiver cannot mistake one for the other.
-        assert_ne!(header, WebhookEventPublisher::sign(secret, body));
-    }
-
-    #[test]
-    fn test_sign_changes_with_secret() {
-        let a = WebhookEventPublisher::sign(b"secret-A", b"body");
-        let b = WebhookEventPublisher::sign(b"secret-B", b"body");
-        assert_ne!(a, b);
+        // Checked against another implementation: printf '1800000000.{"id":1}' | openssl dgst -sha256 -hmac secret
+        assert_eq!(
+            header,
+            "t=1800000000,v1=13f5f3ceb661492ea4336cee7f302a6e4270648ee00192c9d783c5e2b1fba7be"
+        );
     }
 
     #[test]
@@ -465,12 +416,17 @@ mod tests {
             headers.get("x-pas-event-type").map(String::as_str),
             Some("EncounterAdmitted")
         );
-        // Signature header is present and matches the body.
-        let expected_sig = WebhookEventPublisher::sign(b"shared-secret", &body);
-        assert_eq!(
-            headers.get("x-pas-signature").map(String::as_str),
-            Some(expected_sig.as_str())
-        );
+        // The timed signature is there and matches the body; the one without the time is gone (FND-168).
+        let now = jiff::Timestamp::now().as_second();
+        let sig = &headers["x-pas-signature-v1"];
+        assert!(WebhookEventPublisher::verify_timed(
+            b"shared-secret",
+            sig,
+            &body,
+            now,
+            60
+        ));
+        assert!(!headers.contains_key("x-pas-signature"));
     }
 
     #[tokio::test]

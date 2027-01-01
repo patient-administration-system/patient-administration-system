@@ -10,12 +10,12 @@
 //!   `assigner` and, for an OID, `system`; additional identifiers
 //!   are not mapped (only the first repetition is read).
 //! - **PID-5** (Patient Name): `family^given^middle^suffix^prefix`; of several (`~`) the legal one (type `L`), or else
-//!   the first.
+//!   one with no type. A customary (`D`) or maiden (`M`) one is kept beside it (FR-283, FR-293).
 //! - **PID-7** (Date of Birth): `YYYYMMDD` → `birth_date` (ISO 8601).
 //! - **PID-8** (Sex): `M`/`F`/`O`/`U` → `male` / `female` / `other` /
 //!   `unknown` (the upstream's lowercase convention).
-//! - **PID-11** (Address): `line1^line2^city^state^zip^country` ; of several
-//!   the home address (type `H`), or else the first.
+//! - **PID-11** (Address): `line1^line2^city^state^zip^country` ; of several the home address (type `H`), or else a
+//!   permanent, unmarked, mailing or legal one. A bad, old, temporary or office address is not read (FR-293).
 //! - **PID-13** (Phone): `(area)number` → telecom entry with
 //!   `system = "phone"`.
 //!
@@ -123,22 +123,83 @@ fn telephone(field: &str) -> Option<Value> {
     Some(point)
 }
 
-/// One value of a field that may repeat (`~`): the first whose type (component 7 of a name or an address) is `kind`, or
-/// else the first that says anything (FND-25).
-fn repetition<'a>(field: &'a str, kind: &str) -> &'a str {
-    let said = || {
-        field
-            .split('~')
-            .filter(|r| !r.trim_matches(['^', ' ']).is_empty())
-    };
-    said()
-        .find(|r| {
-            r.split('^')
-                .nth(6)
-                .is_some_and(|k| k.trim().eq_ignore_ascii_case(kind))
-        })
-        .or_else(|| said().next())
-        .unwrap_or("")
+/// The values of a field that may repeat (`~`), those that say something (FND-25).
+fn repetitions(field: &str) -> impl Iterator<Item = &str> {
+    field
+        .split('~')
+        .filter(|r| !r.trim_matches(['^', ' ']).is_empty())
+}
+
+/// A component of a repetition, counted from one.
+fn part(repetition: &str, n: usize) -> String {
+    let at = n.checked_sub(1);
+    said(
+        at.and_then(|at| repetition.split('^').nth(at))
+            .unwrap_or(""),
+    )
+}
+
+/// The type of a name or an address: its seventh component, in capitals, empty when it has none.
+fn type_of(repetition: &str) -> String {
+    part(repetition, 7).to_ascii_uppercase()
+}
+
+/// The repetition whose type comes first in `types`; of two alike, the first.
+fn by_type<'a>(field: &'a str, types: &[&str], fits: impl Fn(&str) -> bool) -> Option<&'a str> {
+    let rank = |r: &str| types.iter().position(|t| *t == type_of(r));
+    repetitions(field)
+        .filter(|r| rank(r).is_some() && fits(r))
+        .min_by_key(|r| rank(r))
+}
+
+/// The types of a name a person is recorded under: legal, or not said.
+const NAME_TYPES: [&str; 3] = ["L", "", "U"];
+/// The types of an address a letter may go to, the best first: home, permanent, not said, mailing, legal.
+const ADDRESS_TYPES: [&str; 5] = ["H", "P", "", "M", "L"];
+
+/// Whether the last day an address is good for (component 14, or the end of the range in component 12) has gone by.
+fn has_ended(address: &str) -> bool {
+    let range = address.split('^').nth(11).unwrap_or("");
+    let ends = [
+        part(address, 14),
+        said(range.split_once('&').map_or("", |(_, end)| end)),
+    ];
+    let today = crate::communication::contact_points::today();
+    ends.iter()
+        .filter_map(|e| iso_birth_date(e)?.parse::<jiff::civil::Date>().ok())
+        .any(|end| end < today)
+}
+
+/// The names in PID-5.
+pub(crate) struct Names {
+    /// The one they are recorded under; empty when the message gives none.
+    pub recorded: Map<String, Value>,
+    /// The one they go by (FR-283).
+    pub usual: Option<Value>,
+    pub maiden: Option<Value>,
+}
+
+/// Read PID-5. Only a legal name, or one of no type, is the one they are recorded under now. With `any`, for a person not
+/// yet known, another stands in for it, as they must have one.
+pub(crate) fn names_of(pid: &Segment, any: bool) -> Names {
+    let field = pid.raw(5);
+    let recorded = by_type(&field, &NAME_TYPES, |_| true)
+        .or_else(|| repetitions(&field).next().filter(|_| any))
+        .unwrap_or("");
+    let name = name_object(recorded);
+    let maiden = repetitions(&field)
+        .filter(|r| *r != recorded && type_of(r) == "M")
+        .map(name_object)
+        .find(|n| n.contains_key("family"))
+        .map(|mut n| {
+            n.insert("use_type".to_string(), json!("maiden"));
+            Value::Object(n)
+        });
+    Names {
+        usual: usual_name(&field, recorded, &name),
+        recorded: name,
+        maiden,
+    }
 }
 
 /// PID-7 as `YYYY-MM-DD`, when it holds a whole date.
@@ -245,14 +306,13 @@ pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
     }
 
     // PID-5: name.
-    let names = pid.raw(5);
-    let name_raw = repetition(&names, "L");
-    let name = name_object(name_raw);
-    if let Some(usual) = usual_name(&names, name_raw, &name) {
-        fields.insert("additional_names".to_string(), json!([usual]));
+    let names = names_of(pid, true);
+    let others: Vec<Value> = names.usual.into_iter().chain(names.maiden).collect();
+    if !others.is_empty() {
+        fields.insert("additional_names".to_string(), Value::Array(others));
     }
-    if !name.is_empty() {
-        fields.insert("name".to_string(), Value::Object(name));
+    if !names.recorded.is_empty() {
+        fields.insert("name".to_string(), Value::Object(names.recorded));
     }
 
     // PID-7: birth_date (YYYYMMDD → YYYY-MM-DD).
@@ -267,8 +327,7 @@ pub fn pid_to_person_create(pid: &Segment) -> PersonCreate {
 
     // PID-11: address (single).
     let addresses = pid.raw(11);
-    let addr_raw = repetition(&addresses, "H");
-    if !addr_raw.is_empty() {
+    if let Some(addr_raw) = by_type(&addresses, &ADDRESS_TYPES, |a| !has_ended(a)) {
         let mut parts = addr_raw.split('^');
         let line1 = said(parts.next().unwrap_or(""));
         let line2 = said(parts.next().unwrap_or(""));
@@ -493,7 +552,7 @@ fn parse_datetime_in(
     local: impl FnOnce() -> Option<jiff::tz::TimeZone>,
 ) -> Option<jiff::Timestamp> {
     use jiff::civil::{Date, DateTime, Time};
-    if raw.is_empty() || !raw.is_ascii() {
+    if !raw.is_ascii() {
         return None;
     }
     let (s, offset) = match raw.find(['+', '-']) {
@@ -764,7 +823,8 @@ pub fn parse_mfe_stf(mfe: &Segment, stf: &Segment) -> crate::Result<StaffItem> {
         .find(|value| !value.is_empty())
         .ok_or_else(|| crate::Error::validation("MFE-4 or STF-1 (staff id) is required"))?;
     let names = stf.raw(3);
-    let mut parts = repetition(&names, "L").split('^');
+    let name = by_type(&names, &["L"], |_| true).or_else(|| repetitions(&names).next());
+    let mut parts = name.unwrap_or("").split('^');
     let family = said(parts.next().unwrap_or(""));
     let given = said(parts.next().unwrap_or(""));
     let middle_raw = said(parts.next().unwrap_or(""));
@@ -1001,6 +1061,7 @@ mod tests {
             ("Jones^Ann^^^^^M~Smith^Ann^^^^^L", "Smith"),
             ("~Smith^Ann", "Smith"),
             ("^^~Smith^Ann^^^^^M", "Smith"),
+            ("Roe^Ann^^^^^M~Doe^Ann", "Doe"),
         ] {
             let fields = person(name, "");
             assert_eq!(fields["name"]["family"], family, "{name}");
@@ -1009,10 +1070,12 @@ mod tests {
         for (address, line) in [
             ("1 Mill Lane^^Town~2 High St^^City", "1 Mill Lane"),
             ("1 Mill Lane^^Town^^^^B~2 High St^^City^^^^H", "2 High St"),
+            ("1 Mill Lane^^Town^^^^BA~2 High St^^City", "2 High St"),
         ] {
             let fields = person("Jones^Ann", address);
             assert_eq!(fields["addresses"][0]["line1"], line, "{address}");
         }
+        assert!(!person("Jones^Ann", "1 Mill Lane^^Town^^^^BA").contains_key("addresses"));
         assert!(!person("~", "~").contains_key("name"));
     }
 
@@ -1400,7 +1463,13 @@ mod tests {
             "Doe^Jane^Marie~Doe^^^^^^D",
             "Doe^Marie^^^^^D",
         ] {
-            assert!(!read(name).contains_key("additional_names"), "{name}");
+            let others = read(name).remove("additional_names").unwrap_or(json!([]));
+            let called = others
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|n| n["use_type"] == "usual");
+            assert!(!called, "{name}");
         }
     }
 
@@ -1501,6 +1570,29 @@ mod tests {
             "-00+1", "+00-1", "--100", "-+100", "+0x00",
         ] {
             assert_eq!(read(&format!("202701010000{suffix}")), None, "{suffix}");
+        }
+    }
+
+    #[test]
+    fn no_time_is_read_from_an_empty_field_or_other_digits() {
+        for raw in ["", " ", "+0100", "２０２７０１０１", "2027010１"] {
+            assert_eq!(parse_hl7_datetime(raw), None, "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn the_service_is_the_code_of_ais_3_or_else_its_text() {
+        for (ais, want) in [
+            ("AIS|1|A|PHYSIO^Physiotherapy^L", Some("PHYSIO")),
+            ("AIS|1|A| ^ Physiotherapy ^L", Some("Physiotherapy")),
+            ("AIS|1|A|^^L", None),
+            ("AIL|1|A|PHYSIO", None),
+        ] {
+            let m = crate::hl7v2::parse_message(&format!(
+                "MSH|^~\\&|S|F|R|F|20261117||SIU^S12|X|P|2.5\r{ais}\r"
+            ))
+            .unwrap();
+            assert_eq!(scheduled_service(&m).as_deref(), want, "{ais}");
         }
     }
 

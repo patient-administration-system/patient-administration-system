@@ -832,6 +832,8 @@ const OTHER_ANSWERS: &[(&str, u16)] = &[
     ("/api/write-back/batch", 200),
     ("/api/letters/generate", 404),
     ("/api/letters/preview", 404),
+    // With nobody to tell of it no offer is made, and the database is not asked (FR-298).
+    ("/api/slot-releases/{id}/offer", 200),
 ];
 
 #[tokio::test]
@@ -871,7 +873,7 @@ async fn mutation_routes_return_safe_error_responses_when_database_is_closed() {
             Some(body.as_str())
         };
         let (status, text) = send(&app, method.clone(), &path, body_opt, if_match).await;
-        let expected = OTHER_ANSWERS.iter().find(|(r, _)| *r == path);
+        let expected = OTHER_ANSWERS.iter().find(|(r, _)| fits(r, &path));
         if status.as_u16() != expected.map_or(500, |(_, status)| *status) {
             wrong.push(format!("{method} {path}: {status} {text:.160}"));
         }

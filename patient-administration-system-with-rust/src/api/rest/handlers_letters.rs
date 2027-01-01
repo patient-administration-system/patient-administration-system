@@ -82,9 +82,7 @@ pub async fn create_template(
                 Ok(l) => l,
                 Err(e) => return error_to_response(e),
             };
-        if let Err(e) =
-            templates::check_complete(&body.name, &locales, &templates::required_locales())
-        {
+        if let Err(e) = templates::check_complete(&locales, &templates::required_locales()) {
             return error_to_response(e);
         }
     }
@@ -154,9 +152,7 @@ pub async fn update_template(
     // After this edit the group must still be empty of active variants or have every required language.
     match templates::active_locales_after(&state.db, &body.name, Some(&body)).await {
         Ok(locales) => {
-            if let Err(e) =
-                templates::check_complete(&body.name, &locales, &templates::required_locales())
-            {
+            if let Err(e) = templates::check_complete(&locales, &templates::required_locales()) {
                 return error_to_response(e);
             }
         }
@@ -168,6 +164,13 @@ pub async fn update_template(
         let txn = state.db.begin_txn().await?;
         LetterRepository::lock_template_if_current(&txn, id, expected).await?;
         let t = LetterRepository::update_template(&txn, &body).await?;
+        // WhatsApp's provider approved the words, so other words need its approval again (FR-142).
+        if before.as_ref().is_ok_and(|b| {
+            b.as_ref()
+                .is_none_or(|b| b.body_tera != t.body_tera || b.subject != t.subject)
+        }) {
+            crate::communication::whatsapp::end_approval(&txn, t.id, &ctx).await?;
+        }
         AuditLogRepository::log(
             &txn,
             "letter_template",
@@ -263,7 +266,9 @@ pub async fn list_patient_letters(
         Some(c) => match crate::db::repositories::letter::delivery_channel_from_str(c) {
             Ok(c) => Some(c),
             Err(_) => {
-                return error_to_response(Error::validation(format!("unknown channel: {c}")));
+                return error_to_response(Error::validation(
+                    "channel is not one of the delivery channels",
+                ));
             }
         },
     };
@@ -513,14 +518,14 @@ pub async fn create_group(
     if seen.is_empty() {
         return error_to_response(Error::validation("variants must not be empty"));
     }
-    if let Err(e) = templates::check_complete(&name, &seen, &required) {
+    if let Err(e) = templates::check_complete(&seen, &required) {
         return error_to_response(e);
     }
     match LetterRepository::list_active_by_name(&state.db, &name).await {
         Ok(existing) if !existing.is_empty() => {
-            return error_to_response(Error::conflict(format!(
-                "an active template named {name:?} already exists; edit its variants instead"
-            )));
+            return error_to_response(Error::conflict(
+                "an active template of that name already exists; edit its variants instead",
+            ));
         }
         Ok(_) => {}
         Err(e) => return error_to_response(e),

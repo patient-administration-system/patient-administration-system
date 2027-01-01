@@ -21,20 +21,39 @@ use crate::models::communication::DeliveryChannel;
 use crate::models::consent::{Consent, ConsentType};
 use crate::{Error, Result};
 
-/// Active, unexpired, unrevoked consents of `kind` for `person_id`.
+/// Whether `refusal` is a consent the patient took back after they gave `consent`, for the same thing. Two records of one
+/// person may say different things once they are merged, and the later word counts (FND-157). For marketing the purpose
+/// does not matter: no means no more of it.
+fn overrides(refusal: &Consent, consent: &Consent) -> bool {
+    let Some(day) = refusal.revoked_date else {
+        return false;
+    };
+    refusal.consent_type == consent.consent_type
+        && (refusal.consent_type == ConsentType::Marketing || refusal.purpose == consent.purpose)
+        && (day, refusal.updated_at) > (consent.granted_date, consent.created_at)
+}
+
+/// Active, unexpired, unrevoked consents of `kind` for `person_id`, that they have not taken back since.
 pub async fn active_consents<C: Conn>(
     conn: &C,
     person_id: Uuid,
     kind: ConsentType,
 ) -> Result<Vec<Consent>> {
+    Ok(standing(
+        &ConsentRepository::list_for_patient(conn, person_id).await?,
+        kind,
+    ))
+}
+
+fn standing(all: &[Consent], kind: ConsentType) -> Vec<Consent> {
     let today = Timestamp::now()
         .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .date();
-    Ok(ConsentRepository::list_for_patient(conn, person_id)
-        .await?
-        .into_iter()
+    all.iter()
         .filter(|c| c.consent_type == kind && c.revoked_date.is_none() && c.is_active(today))
-        .collect())
+        .filter(|c| !all.iter().any(|r| overrides(r, c)))
+        .cloned()
+        .collect()
 }
 
 /// Is there an active, unexpired, unrevoked consent of this type for the patient?
@@ -61,9 +80,14 @@ pub async fn require_marketing_allowed<C: Conn>(
     channel: DeliveryChannel,
 ) -> Result<()> {
     let policy = MarketingConsentPolicy::from_env()?;
-    let active = active_consents(conn, person_id, ConsentType::Marketing).await?;
+    let all = ConsentRepository::list_for_patient(conn, person_id).await?;
+    let active = standing(&all, ConsentType::Marketing);
     let refs: Vec<&Consent> = active.iter().collect();
+    let withdrawn = active.is_empty()
+        && all
+            .iter()
+            .any(|c| c.consent_type == ConsentType::Marketing && c.revoked_date.is_some());
     policy
-        .allows_marketing(channel, &refs)
+        .allows_marketing(channel, &refs, withdrawn)
         .map_err(Error::forbidden)
 }

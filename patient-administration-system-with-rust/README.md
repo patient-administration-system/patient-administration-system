@@ -30,7 +30,7 @@ The PAS owns the administrative *who, when, where, what visit type, what bed, wh
 
 ### Prerequisites
 
-- Rust 1.101.0, the version pinned in `rust-toolchain.toml`. The crates declare `rust-version = "1.99"` (two releases behind, the oldest Axa 0.20 builds with) and build with it
+- Rust 1.101.0, the version pinned in `rust-toolchain.toml`. The crates declare `rust-version = "1.99"` (two releases behind, the oldest Axa 0.31 builds with) and build with it
 - PostgreSQL 19+
 - Podman (optional, recommended for local Postgres)
 
@@ -535,7 +535,7 @@ Configuration is loaded from environment variables (or `.env`).
 | `HL7V2_OUTBOUND_PEER`| `host:port` of a downstream MLLP receiver for [outbound ADT and SIU messages](AGENTS/interchange.md#outbound-mapping) | -            | No       |
 | `PAS_OUTBOX_MAX_RETRIES`| Per-event retry budget for the outbox dispatcher. After this many consecutive failed publishes, the row is moved to `outbox_dead_letters`. Set to `0` to disable dead-lettering. | `10` | No |
 | `PAS_WEBHOOK_URL`    | v0.14 — outbox webhook destination URL. When set, `WebhookEventPublisher` POSTs every `DomainEvent` as JSON. Combines with `HL7V2_OUTBOUND_PEER` via `CompositePublisher` fan-out when both are set. | unset (disabled) | No |
-| `PAS_WEBHOOK_SECRET` | v0.14 — HMAC-SHA256 secret for the webhook. When set, every POST carries `X-PAS-Signature: sha256=<hex>` over the raw body. | unset | No |
+| `PAS_WEBHOOK_SECRET` | v0.14 — HMAC-SHA256 secret for the webhook. When set, every POST carries `X-PAS-Signature-V1: t=<unix seconds>,v1=<hex>` over the time, a dot and the raw body. | unset | No |
 | `PAS_WEBHOOK_TIMEOUT_SECS` | v0.14 — webhook request timeout in seconds. Keep strictly shorter than the dispatcher 2 s poll for responsive retries. | `10` | No |
 
 When the server is running, the **complete OpenAPI spec** (every REST + FHIR + HL7 v2 endpoint — patients, ADT, scheduling, billing, communication, audit, consent, interchange, FHIR Bundles, HL7 v2) is served at `/api-docs/openapi.json` with Swagger UI at `/swagger-ui`. The server renders ward occupancy, RTT breaches and the unpublished outbox count at `/dashboard`. With per-user authentication, only administrators and authorised trusted services see the recent audit panel (FR-286). The page works without JavaScript. HTMX refreshes each visible panel every 10 seconds. Markup uses [Lily Design System](https://github.com/LilyDesignSystem/lily) headless HTML class names (`header`, `footer`, `panel`, `data-table*`, `badge`, `alert`, `code`).

@@ -373,7 +373,8 @@ fn bench_hl7_dedupe(c: &mut Criterion) {
         });
     });
     let resent = inbound(-1);
-    rt.block_on(guarded(&st.db, &resent, async { accept(&resent) }));
+    let ack = accept(&resent);
+    rt.block_on(guarded(&st.db, &resent, async { ack }));
     group.bench_function("resent_message", |b| {
         b.to_async(&rt).iter(|| async {
             black_box(

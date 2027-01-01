@@ -11,7 +11,8 @@
 //! - **Not finished:** a claim is still `processing`, because a copy is being processed now, or one stopped
 //!   part-way (a crash, a lost database connection) after its change may have been committed. It is refused
 //!   with an AE and logged, and a person must check: processing it could admit twice, which is worse than a
-//!   message that waits (fail closed).
+//!   message that waits (fail closed). A sender that hangs up does not leave one: the work goes on in a task of
+//!   its own, and the resend gets its answer (FND-154).
 //! - **AE or AR:** the claim is removed, because nothing was changed, so a corrected resend is processed.
 //!
 //! Only a hash of MSH-10 is kept: some senders build it from a patient identifier. A message with no MSH-10
@@ -19,6 +20,7 @@
 //! removed by [`purge`]; a resend after that is processed again.
 
 use sha2::{Digest, Sha256};
+use tracing::Instrument;
 
 use super::ack::{AckCode, Inbound};
 use crate::Result;
@@ -180,15 +182,39 @@ pub async fn purge(db: &Pool) -> Result<u64> {
 }
 
 /// Process `inbound` at most once: claim it, run `process` (which returns the ACK it built) when the claim is
-/// new, and record the answer. `process` is not run for a replay or an unfinished copy.
+/// new, and record the answer. `process` is not run for a replay or an unfinished copy. All of it runs in a task of its
+/// own, so a caller that goes away does not stop it half way (FND-154).
 pub async fn guarded<F>(db: &Pool, inbound: &Inbound, process: F) -> String
+where
+    F: std::future::Future<Output = String> + Send + 'static,
+{
+    crate::metrics::hl7_received();
+    let in_hand = crate::in_hand::begin();
+    let (db, message) = (db.clone(), inbound.clone());
+    let work = async move {
+        let _in_hand = in_hand;
+        match Key::of(&message) {
+            Some(key) => once(&db, &message, key, process).await,
+            None => process.await,
+        }
+    };
+    match tokio::spawn(work.instrument(tracing::Span::current())).await {
+        Ok(ack) => ack,
+        Err(e) => {
+            tracing::error!(target: "pas::hl7v2::dedupe", "a message did not finish: {e}");
+            super::ack::ack_to(
+                inbound,
+                AckCode::AppError,
+                Some("internal error; the message did not finish"),
+            )
+        }
+    }
+}
+
+async fn once<F>(db: &Pool, inbound: &Inbound, key: Key, process: F) -> String
 where
     F: std::future::Future<Output = String>,
 {
-    crate::metrics::hl7_received();
-    let Some(key) = Key::of(inbound) else {
-        return process.await;
-    };
     match claim(db, &key).await {
         Ok(Claim::New) => {}
         Ok(Claim::Replay(code, text)) => {
@@ -279,6 +305,10 @@ mod tests {
         let no_key = Inbound::default();
         let out = guarded(&pool, &no_key, async { "DIRECT_ACK".to_string() }).await;
         assert_eq!(out, "DIRECT_ACK");
+        // A fault in the program is answered too: the sender must not take silence for success.
+        let ack = guarded(&pool, &no_key, async { panic!("a fault") }).await;
+        assert!(ack.contains("MSA|AE|"), "{ack}");
+        assert!(!ack.contains("a fault"), "{ack}");
 
         // With a control id on a closed pool, claim fails and returns AE without running `process`.
         let with_key = Inbound {

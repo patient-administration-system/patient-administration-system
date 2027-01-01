@@ -10,7 +10,7 @@ exclude_re = [
     # The key ends in the position in the list, so two keys are never equal and `<` and `<=` always agree.
     "contact_points.rs:117:41: replace < with <= in choose",
     # `QuietHours::parse` refuses a window whose ends are equal, so `start < end` and `start <= end` always agree.
-    "consent.rs:143:23: replace < with <= in QuietHours::contains",
+    "consent.rs:150:23: replace < with <= in QuietHours::contains",
     # `Inbound::unknown` is `Self::default()`, so the mutant that returns `Default::default()` is the same code;
     # the name stays because ten call sites read better for it.
     # `recalculate_all` compares the number of appointments read with its limit only to decide whether to log a
@@ -25,5 +25,5 @@ exclude_re = [
     # A patient's own route and a search are recorded as such whether or not the body was looked into as well.
     "read_audit.rs:355:37: replace && with \\|\\| in read_audit_middleware",
     # Only decides whether start-up logs that the shared token is accepted beside per-user ones; who gets in is decided above.
-    "user_auth.rs:214:29: replace && with \\|\\| in UserAuth::build",
+    "user_auth.rs:238:29: replace && with \\|\\| in UserAuth::build",
 ]

@@ -59,7 +59,7 @@ pub async fn outcomes(
         match Dim::parse(name) {
             Some(d) => dims.push(d),
             None => {
-                return error_to_response(Error::validation(format!("unknown dimension {name}")))
+                return error_to_response(Error::validation("group_by names an unknown dimension"))
                     .into_response();
             }
         }
@@ -136,7 +136,7 @@ pub async fn refill_rates(
         match crate::analytics::RefillDim::parse(name) {
             Some(d) => dims.push(d),
             None => {
-                return error_to_response(Error::validation(format!("unknown dimension {name}")))
+                return error_to_response(Error::validation("group_by names an unknown dimension"))
                     .into_response();
             }
         }

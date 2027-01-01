@@ -207,8 +207,7 @@ pub fn with_request_telemetry(app: axum::Router) -> axum::Router {
         let request_id = req
             .headers()
             .get(REQUEST_ID_HEADER)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("-");
+            .map_or("-", |v| v.to_str().unwrap_or("(not text)"));
         tracing::info_span!(
             "http",
             method = %req.method(),

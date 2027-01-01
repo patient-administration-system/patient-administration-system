@@ -32,13 +32,11 @@ pub type Fail = Box<dyn std::error::Error + Send + Sync>;
 const CYCLE_OWNERS: usize = 50;
 
 fn run_offset(run_id: &str) -> i64 {
-    i64::from(
-        run_id
-            .get(..4)
-            .and_then(|prefix| u32::from_str_radix(prefix, 16).ok())
-            .unwrap_or(0)
-            % 2000,
-    )
+    // RCA-DECL-1: a run id is made here and begins with hex digits; one that does not only shares its days with others.
+    let start = run_id
+        .get(..4)
+        .map_or(0, |prefix| u32::from_str_radix(prefix, 16).unwrap_or(0));
+    i64::from(start % 2000)
 }
 
 #[expect(

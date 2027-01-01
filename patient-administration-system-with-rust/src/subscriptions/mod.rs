@@ -12,8 +12,8 @@
 //!
 //! What is sent: an R5 `subscription-notification` Bundle with a `SubscriptionStatus` and, for an
 //! appointment event, the reference to the appointment (`id-only`: no patient data in the message). The
-//! `X-PAS-Signature` header is `sha256=` plus the HMAC-SHA256 of the body, keyed by the environment variable
-//! the subscription names (`PAS_SUB_SECRET_...`); a subscription naming a variable that is not set is not
+//! `X-PAS-Signature-V1` header is the HMAC-SHA256 of the time and the body, keyed by the environment variable the
+//! subscription names (`PAS_SUB_SECRET_...`); a subscription naming a variable that is not set is not
 //! sent to rather than sent unsigned. Redirects are not followed. The endpoint must be `https`, or `http` on
 //! the machine itself.
 //!
@@ -453,19 +453,14 @@ impl SubscriptionService {
                 .ok_or_else(|| {
                     format!("the signing secret {name} is not set; not sent unsigned")
                 })?;
-            req = req
-                .header(
-                    "x-pas-signature",
-                    WebhookEventPublisher::sign(secret.as_bytes(), &bytes),
-                )
-                .header(
-                    "x-pas-signature-v1",
-                    WebhookEventPublisher::sign_timed(
-                        secret.as_bytes(),
-                        jiff::Timestamp::now().as_second(),
-                        &bytes,
-                    ),
-                );
+            req = req.header(
+                "x-pas-signature-v1",
+                WebhookEventPublisher::sign_timed(
+                    secret.as_bytes(),
+                    jiff::Timestamp::now().as_second(),
+                    &bytes,
+                ),
+            );
         }
         let resp = req
             .body(bytes)

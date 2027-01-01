@@ -9,18 +9,20 @@ use serde_json::{Map, Value};
 use crate::communication::contact_points;
 use crate::communication::names::{self, PersonName};
 use crate::hl7v2::person_match::{MessageId, could_be_issued_by};
-use crate::hl7v2::pid_translation::pid_to_person_create;
+use crate::hl7v2::pid_translation::{names_of, pid_to_person_create};
 use crate::hl7v2::{Segment, SegmentRead};
 use crate::upstream::PersonCreate;
 
 /// `current` with what the PID gives laid over it.
 pub fn over(mut current: Map<String, Value>, pid: &Segment) -> PersonCreate {
     let mut given = pid_to_person_create(pid).fields;
-    lay_names(
-        &mut current,
-        given.remove("name"),
-        first_of(given.remove("additional_names")),
-    );
+    let names = names_of(pid, false);
+    lay_names(&mut current, names.recorded, names.usual);
+    if let Some(maiden) = names.maiden {
+        change_list(&mut current, "additional_names", |held| {
+            lay_maiden(held, maiden);
+        });
+    }
     if let Some(value) = given.remove("birth_date") {
         current.insert("birth_date".to_string(), value);
     }
@@ -31,11 +33,7 @@ pub fn over(mut current: Map<String, Value>, pid: &Segment) -> PersonCreate {
         current.insert("gender".to_string(), sex);
     }
     if let Some(address) = first_of(given.remove("addresses")) {
-        // Letters go to the first address, which is the one PID-11 gives. Any others are kept.
-        change_list(&mut current, "addresses", |held| match held.first_mut() {
-            Some(first) => *first = address,
-            None => held.push(address),
-        });
+        change_list(&mut current, "addresses", |held| lay_address(held, address));
     }
     if let Some(phone) = first_of(given.remove("telecom")) {
         change_list(&mut current, "telecom", |held| lay_phone(held, phone));
@@ -68,6 +66,50 @@ fn change_list(record: &mut Map<String, Value>, key: &str, change: impl FnOnce(&
     record.insert(key.to_string(), Value::Array(items));
 }
 
+/// The address takes the place of the home address, or of one that does not say what it is, and goes by its label. With
+/// neither held it comes first, where letters go. Any others are kept (FR-293).
+fn lay_address(held: &mut Vec<Value>, mut address: Value) {
+    let today = contact_points::today();
+    let unmarked = |a: &Value| {
+        let label = |key: &str| a.get(key).is_some_and(|v| !v.is_null());
+        !label("use") && !label("use_type")
+    };
+    let at = held
+        .iter()
+        .position(|a| contact_points::marked(a, "home") && contact_points::usable(a, today))
+        .or_else(|| {
+            held.iter()
+                .position(|a| unmarked(a) && contact_points::usable(a, today))
+        });
+    let Some(old) = at.and_then(|at| held.get_mut(at)) else {
+        held.insert(0, address);
+        return;
+    };
+    for key in ["use", "use_type"] {
+        if let (Some(label), Some(new)) = (old.get(key), address.as_object_mut()) {
+            new.insert(key.to_string(), label.clone());
+        }
+    }
+    *old = address;
+}
+
+/// One maiden name is held: the one the message gives, unless its family name is there already.
+fn lay_maiden(held: &mut Vec<Value>, maiden: Value) {
+    let family = |n: &Value| {
+        let family = n.get("family").and_then(Value::as_str);
+        family.map(|f| f.trim().to_lowercase())
+    };
+    let is_maiden = |n: &Value| contact_points::marked(n, "maiden");
+    if held
+        .iter()
+        .any(|n| is_maiden(n) && family(n) == family(&maiden))
+    {
+        return;
+    }
+    held.retain(|n| !is_maiden(n));
+    held.push(maiden);
+}
+
 /// Whether `sent` is some of the given names held and not all: the first without the middle ones, a middle name alone, an
 /// initial in place of a name, or the name the person goes by. In some regions people give their middle name, so a sender may know them only by that.
 fn says_less(sent: &PersonName, held: &PersonName) -> bool {
@@ -96,14 +138,19 @@ fn says_less(sent: &PersonName, held: &PersonName) -> bool {
 }
 
 /// The name the person is recorded under, and the one they go by (FR-283). A sender that holds only some of the given
-/// names does not take away the others, nor one that does not say what they are called take that away. Other names are kept.
-fn lay_names(record: &mut Map<String, Value>, name: Option<Value>, said_usual: Option<Value>) {
+/// names does not take away the others, nor one that does not say what they are called take that away. A part the message
+/// does not give, such as a title, is kept (FR-293). Other names are kept.
+fn lay_names(
+    record: &mut Map<String, Value>,
+    mut name: Map<String, Value>,
+    said_usual: Option<Value>,
+) {
     let today = contact_points::today();
     let before = names::read(record, today);
     let mut usual = said_usual
         .clone()
         .or_else(|| names::usual(record, today).cloned());
-    if let Some(Value::Object(mut name)) = name {
+    if !name.is_empty() {
         let after = names::read(
             &Map::from_iter([("name".to_string(), Value::Object(name.clone()))]),
             today,
@@ -112,7 +159,9 @@ fn lay_names(record: &mut Map<String, Value>, name: Option<Value>, said_usual: O
         let less = says_less(&after, &before);
         // Only a new family name is news then, and it goes with the given names held.
         let nothing_new = less && (after.family.is_empty() || same(&after.family, &before.family));
-        if !nothing_new {
+        if nothing_new {
+            name.retain(|part, _| part == "prefix" || part == "suffix");
+        } else {
             if less {
                 name.insert("given".to_string(), names::all_given(record, today).into());
             }
@@ -124,7 +173,20 @@ fn lay_names(record: &mut Map<String, Value>, name: Option<Value>, said_usual: O
             {
                 held.insert("family".to_string(), Value::String(after.family.clone()));
             }
-            record.insert("name".to_string(), Value::Object(name));
+        }
+        // RCA-DECL-1: with no name held in parts there is nothing to keep, and the message's is the whole of it.
+        let mut kept = names::main(record, today)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or(Map::new());
+        if name
+            .iter()
+            .any(|(part, value)| kept.get(part) != Some(value))
+        {
+            // The name as one piece of text was made from the parts as they were.
+            kept.remove("text");
+            kept.extend(name);
+            record.insert("name".to_string(), Value::Object(kept));
         }
     }
     if let Some(usual) = usual {
@@ -248,6 +310,114 @@ mod tests {
         let quotes = r#"PID|1||123^^^HOSP||""||""|""|||""||"""#;
         assert_eq!(lay(held.clone(), quotes), held);
         assert_eq!(lay(held.clone(), "PID|1||123^^^HOSP|||||U"), held);
+    }
+
+    /// FND-152: letters go to the first address, so one that is bad, old, temporary or an office must not become it.
+    #[test]
+    fn only_an_address_where_they_live_takes_the_place_of_the_one_held() {
+        let held = json!({ "addresses": [
+            { "use": "home", "line1": "1 High Street", "city": "Cardiff" },
+            { "use": "temp", "line1": "2 Spa Street" }
+        ] });
+        let pid = |address: &str| format!("PID|1||7^^^NORTH||||||||{address}");
+        for kind in ["BA", "BDL", "N", "O", "C", "F", "RH", "B"] {
+            let after = lay(held.clone(), &pid(&format!("9 Wrong Road^^Town^^^^{kind}")));
+            assert_eq!(after["addresses"], held["addresses"], "{kind}");
+        }
+        // Its last day has gone by.
+        let ended = "9 Old Road^^Town^^^^H^^^^^^^20200101";
+        assert_eq!(
+            lay(held.clone(), &pid(ended))["addresses"],
+            held["addresses"]
+        );
+        for (sent, why) in [
+            ("3 New Lane^^Cardiff^^^^H", "home"),
+            ("3 New Lane^^Cardiff^^^^P", "permanent"),
+            ("3 New Lane^^Cardiff^^^^M", "mailing"),
+            ("3 New Lane^^Cardiff", "unmarked"),
+            (
+                "9 Wrong Road^^Town^^^^BA~3 New Lane^^Cardiff",
+                "after a bad one",
+            ),
+            (
+                "3 New Lane^^Cardiff^^^^H^^^^^^^29991231",
+                "its last day is to come",
+            ),
+        ] {
+            let after = lay(held.clone(), &pid(sent));
+            assert_eq!(
+                after["addresses"][0],
+                json!({ "use": "home", "line1": "3 New Lane", "city": "Cardiff" }),
+                "{why}"
+            );
+            assert_eq!(after["addresses"][1], held["addresses"][1], "{why}");
+        }
+        // The home address is replaced where it is, and one marked old stays as history behind the new one.
+        let after = lay(
+            json!({ "addresses": [{ "use": "temp", "line1": "2 Spa Street" }, { "use": "home", "line1": "1 High Street" }] }),
+            &pid("3 New Lane"),
+        );
+        assert_eq!(
+            after["addresses"][1],
+            json!({ "use": "home", "line1": "3 New Lane" })
+        );
+        let after = lay(
+            json!({ "addresses": [{ "use": "old", "line1": "1 High Street" }] }),
+            &pid("3 New Lane"),
+        );
+        assert_eq!(
+            after["addresses"],
+            json!([{ "line1": "3 New Lane" }, { "use": "old", "line1": "1 High Street" }])
+        );
+    }
+
+    /// FND-153: the message says nothing of the title, and a maiden or customary name is not the current one.
+    #[test]
+    fn a_new_name_keeps_the_parts_it_does_not_give() {
+        let held = json!({
+            "name": { "use_type": "official", "family": "Smith", "given": ["Ann"], "prefix": ["Dr"], "suffix": ["OBE"], "text": "Dr Ann Smith OBE" },
+        });
+        let after = lay(held.clone(), "PID|1||7^^^NORTH||Jones^Ann");
+        assert_eq!(
+            after["name"],
+            json!({ "use_type": "official", "family": "Jones", "given": ["Ann"], "prefix": ["Dr"], "suffix": ["OBE"] })
+        );
+        // A title it does give is taken, also when nothing else is new.
+        let after = lay(held.clone(), "PID|1||7^^^NORTH||Smith^Ann^^^Prof");
+        assert_eq!(after["name"]["prefix"], json!(["Prof"]));
+        assert_eq!(after["name"]["suffix"], json!(["OBE"]));
+    }
+
+    #[test]
+    fn a_maiden_or_customary_name_does_not_become_the_current_one() {
+        let held = json!({ "name": { "family": "Doe", "given": ["Jane"] } });
+        for sent in ["Roe^Jane^^^^^M~Doe^Jane", "Roe^Jane^^^^^M"] {
+            let after = lay(held.clone(), &format!("PID|1||7^^^NORTH||{sent}"));
+            assert_eq!(after["name"], held["name"], "{sent}");
+            assert_eq!(
+                after["additional_names"],
+                json!([{ "use_type": "maiden", "family": "Roe", "given": ["Jane"] }]),
+                "{sent}"
+            );
+            // Sent again, it is there once.
+            let again = lay(after.clone(), &format!("PID|1||7^^^NORTH||{sent}"));
+            assert_eq!(again, after, "{sent}");
+        }
+        for sent in ["Roe^Janie^^^^^D~Doe^Jane", "Roe^Janie^^^^^D"] {
+            let after = lay(held.clone(), &format!("PID|1||7^^^NORTH||{sent}"));
+            assert_eq!(after["name"], held["name"], "{sent}");
+            assert_eq!(
+                after["additional_names"][0]["given"],
+                json!(["Janie"]),
+                "{sent}"
+            );
+        }
+        // An alias, a nickname or a partner's name says nothing of the name they are recorded under.
+        for kind in ["A", "N", "P", "S"] {
+            let after = lay(held.clone(), &format!("PID|1||7^^^NORTH||Zed^Q^^^^^{kind}"));
+            assert_eq!(after["name"], held["name"], "{kind}");
+            assert!(after.get("additional_names").is_none(), "{kind}");
+        }
     }
 
     #[test]

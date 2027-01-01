@@ -844,6 +844,21 @@ async fn a_booking_made_elsewhere_is_followed_by_the_senders_own_id() {
     let which = send("S15", "schedule-cancel", "N/A^NORTH", "", "").await;
     assert!(which.contains("SCH-1 or SCH-2 is required"), "{which:?}");
 
-    let long = book(&"9".repeat(201), "20271211093000").await;
-    assert!(long.contains("SCH-1 is too long"), "{long:?}");
+    // The longest id and issuer that are kept, and one character more of each.
+    for (id, issuer, kept) in [
+        (200, 5, true),
+        (201, 5, false),
+        (5, 500, true),
+        (5, 501, false),
+    ] {
+        let named = format!("{}^{}", "9".repeat(id), "N".repeat(issuer));
+        let start = format!("202712{}093000", 14 + (id + issuer) % 7);
+        let long = book(&named, &start).await;
+        assert_eq!(
+            long.contains("SCH-1 is too long"),
+            !kept,
+            "{id} {issuer}: {long:?}"
+        );
+        assert_eq!(code(&long), if kept { "AA" } else { "AE" }, "{long:?}");
+    }
 }

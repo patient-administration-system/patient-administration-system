@@ -413,4 +413,26 @@ mod tests {
     fn test_compute_weeks_empty() {
         assert_eq!(compute_active_weeks(&[], jiff::Timestamp::now()), 0);
     }
+
+    #[tokio::test]
+    async fn a_clock_that_runs_is_not_started_again_by_a_transition() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://pas:pas@localhost:5432/pas")
+            .expect("lazy pool");
+        pool.close().await;
+        let publisher = Arc::new(crate::streaming::InMemoryEventPublisher::new());
+        let id = Uuid::new_v4();
+        let why = RttService::new(pool, publisher)
+            .transition(
+                id,
+                None,
+                RTTClockEvent::started(id),
+                "started",
+                "RTTClockStarted",
+                &UserContext::system(),
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(why, Error::Internal(_)), "{why}");
+    }
 }

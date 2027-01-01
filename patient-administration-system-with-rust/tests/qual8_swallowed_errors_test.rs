@@ -48,10 +48,7 @@ fn audit_outbox_and_event_results_are_never_discarded() {
     let mut offenders = Vec::new();
     for path in files {
         let text = std::fs::read_to_string(&path).expect("read");
-        let prod = text
-            .find("#[cfg(test)]")
-            .map_or(text.as_str(), |i| &text[..i]);
-        for stmt in statements_after_let_underscore(prod) {
+        for stmt in statements_after_let_underscore(&crate::common::production(&text)) {
             let discarded = [
                 "AuditLogRepository::log",
                 "OutboxRepository::publish",

@@ -2,6 +2,7 @@
   import type { PageData } from "./$types";
   import { i18n, t } from "#lib/i18n.svelte.js";
   import { historyWhat, historyWhy } from "#lib/code-labels.js";
+  import { actorShown } from "#lib/views.js";
   import ListCut from "#lib/ListCut.svelte";
 
   let { data }: { data: PageData } = $props();
@@ -45,7 +46,7 @@
           <tr>
             <td>{when(r.at)}</td>
             <td>{historyWhat(t, r)}</td>
-            <td>{r.by ?? ""}</td>
+            <td>{actorShown(r.by)}</td>
             <td>{historyWhy(t, r)}</td>
           </tr>
         {/each}

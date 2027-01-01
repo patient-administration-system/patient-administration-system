@@ -56,9 +56,8 @@ fn every_setting_the_server_reads_is_in_the_operations_documents() {
     let mut used = BTreeSet::new();
     for f in &files {
         let text = std::fs::read_to_string(f).unwrap();
-        // Unit tests below a file's first `#[cfg(test)]` may name made-up switches.
-        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
-        used.extend(switches(code));
+        // Unit tests may name made-up switches.
+        used.extend(switches(&crate::common::production(&text)));
     }
     assert!(
         used.len() > 40,

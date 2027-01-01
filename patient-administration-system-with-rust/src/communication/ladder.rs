@@ -129,9 +129,7 @@ impl LadderService {
     }
     /// The public address of the page that serves reply links (the UI), without a trailing slash.
     pub fn with_link_base(mut self, base: Option<String>) -> Self {
-        self.link_base = base
-            .map(|b| b.trim_end_matches('/').to_string())
-            .filter(|b| !b.is_empty());
+        self.link_base = crate::link_token::base(base);
         self
     }
     pub fn with_quiet_hours(mut self, q: Option<super::consent::QuietHours>) -> Self {

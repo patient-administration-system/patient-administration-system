@@ -245,6 +245,25 @@ describe("roles at a refresh", () => {
     expect(stored?.user.roles).toEqual(["patient"]);
   });
 
+  // FND-183: the provider may take each refresh token only once, so the new one is kept whatever happens next.
+  it("keep the new refresh token when the provider's keys cannot be read", async () => {
+    resetOidcCaches();
+    const s = mem.createSession({ ...NEW, expiresInSeconds: 0 });
+    let up = false;
+    const sent: string[] = [];
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === META.jwks_uri) return up ? Response.json({ keys: [JWK] }) : new Response("", { status: 503 });
+      sent.push(new URLSearchParams(String(init?.body)).get("refresh_token")!);
+      return Response.json({ access_token: "at2", refresh_token: `rt${sent.length + 1}`, id_token: idToken({}) });
+    }) as unknown as typeof fetch;
+    const deps = { fetchFn: f, cfg: CFG, meta: META, now: () => clock.t };
+    await expect(accessTokenFor(store, s, deps)).rejects.toBeTruthy();
+    expect(mem.get(s.id)?.refreshToken).toBe("rt2");
+    up = true;
+    await expect(accessTokenFor(store, s, deps)).resolves.toBe("at2");
+    expect(sent).toEqual(["rt", "rt2"]);
+  });
+
   it("end the session when the answer is about somebody else, or is not signed by the provider", async () => {
     const good = idToken({});
     for (const bad of [idToken({ sub: "kc-2" }), good.slice(0, -8) + "AAAAAAAA", "not a token"]) {

@@ -30,6 +30,20 @@ export function actingAs(fetchFn: typeof fetch, actor: string | null | undefined
   };
 }
 
+/** The header that tells the API the person's roles, so that it can list the views shared with one of them (FND-185). */
+export const ON_BEHALF_OF_ROLES = "x-on-behalf-of-roles";
+
+/** `fetch`, also telling the API which roles the person has. The API gives nobody more for it than shared views. */
+export function actingWithRoles(fetchFn: typeof fetch, roles: readonly string[]): typeof fetch {
+  if (roles.length === 0) return fetchFn;
+  const said = new URLSearchParams(roles.map((role) => ["role", role])).toString();
+  return (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set(ON_BEHALF_OF_ROLES, said);
+    return fetchFn(input, { ...init, headers });
+  };
+}
+
 /** The header that names the role of the person the BFF acts for, when that role limits what the API may give. */
 export const ON_BEHALF_OF_ROLE = "x-on-behalf-of-role";
 

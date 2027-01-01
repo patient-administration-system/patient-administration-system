@@ -390,3 +390,31 @@ async fn the_questions_of_a_scan_have_an_index() {
         assert!(plan.join(" ").contains(index), "{plan:?}");
     }
 }
+
+/// FND-236: person-service did not answer. That is not a patient without a telephone.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_patient_who_could_not_be_looked_up_is_not_one_with_no_channel() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    // Nothing listens there.
+    let down = patient_administration_system::upstream::HttpPersonClient::new(
+        "http://127.0.0.1:1".into(),
+        std::time::Duration::from_secs(2),
+        None,
+    )
+    .unwrap();
+    let state = state.with_person_client(Arc::new(down)).with_sender(
+        DeliveryChannel::WhatsApp,
+        Arc::new(LogMessageSender {
+            channel: "whatsapp",
+        }),
+    );
+    let appt = book(&state.db, Uuid::new_v4(), 1).await;
+    let report = ReminderService::new(state.db.clone(), state.communication.clone())
+        .run_once(Timestamp::now(), SignedDuration::from_hours(2))
+        .await
+        .unwrap();
+    assert!(report.lookup_failed >= 1, "{report:?}");
+    assert_eq!(report.skipped_no_channel, 0, "{report:?}");
+    assert_eq!(letters_for(&state.db, appt.id).await, 0);
+}

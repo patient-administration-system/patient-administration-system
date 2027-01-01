@@ -42,8 +42,9 @@ const acts: { token: string; action: string }[] = [];
 // person's subject is Keycloak's, unknown until the first call, so the overdue call is given to the first caller.
 const FIRST_CALLER = "first-caller";
 type MockWork = Pick<S["WorkItem"], "id" | "kind" | "queue" | "priority" | "due_at" | "status" | "owner">;
-// Saved views of the work queue (TSC-7). The one made by "Team lead" is shared with a role the mock treats every
-// caller as having, so a person can use a view they did not make but not change it.
+// Saved views of the work queue (TSC-7). The one made by "Team lead" is shared with staff. As in the
+// API, a person sees a view shared with one of the roles the UI names in `X-On-Behalf-Of-Roles` (FND-185), so they
+// can use a view they did not make but not change it.
 const workViews: S["WorkView"][] = [
   {
     id: "ffffffff-0000-4000-8000-000000000001",
@@ -54,7 +55,7 @@ const workViews: S["WorkView"][] = [
     priority: null,
     overdue: true,
     kind: null,
-    shared_with_role: "booking",
+    shared_with_role: "staff",
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   },
@@ -777,6 +778,9 @@ export const mockApi = http
     if (url.pathname.startsWith("/api/work-")) {
       const me = String(req.headers["x-on-behalf-of"] ?? "");
       for (const w of work) if (w.owner === FIRST_CALLER && me) w.owner = me;
+      const roles = new URLSearchParams(String(req.headers["x-on-behalf-of-roles"] ?? "")).getAll("role");
+      const sees = (v: S["WorkView"]) =>
+        v.created_by === me || (!!v.shared_with_role && roles.includes(v.shared_with_role));
       const problem = (status: number, code: string, detail: string) => {
         res.statusCode = status;
         return res.end(JSON.stringify({ type: "about:blank", code, detail }));
@@ -826,11 +830,11 @@ export const mockApi = http
           acts.push({ token: v.id, action: `work-view-save:${me}:${name}` });
           return res.end(envelope(v));
         }
-        return res.end(envelope(workViews.filter((v) => v.created_by === me || v.shared_with_role)));
+        return res.end(envelope(workViews.filter(sees)));
       }
       const wv = /^\/api\/work-views\/([0-9a-f-]+)(\/items|\/share)?$/.exec(url.pathname);
       if (wv) {
-        const v = workViews.find((x) => x.id === wv[1] && (x.created_by === me || x.shared_with_role));
+        const v = workViews.find((x) => x.id === wv[1] && sees(x));
         if (!v) return problem(404, "not_found", "no such view");
         if (wv[2] === "/items") {
           const owner = v.owner === "me" || v.owner === "none" ? v.owner : null;

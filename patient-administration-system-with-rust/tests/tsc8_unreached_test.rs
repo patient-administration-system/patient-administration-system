@@ -350,3 +350,36 @@ async fn a_returned_paper_letter_is_recorded_once_and_makes_the_patient_unreache
         "a person is asked to phone"
     );
 }
+
+/// FND-235: reached by the follow-up call of a later missed visit, and still on the list for an earlier call.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_later_follow_up_call_that_reached_the_patient_closes_the_item() {
+    let db = db().await;
+    let svc = WorkQueueService::new(db.clone());
+    for (outcome, left) in [
+        ("no_answer", "open"),
+        ("wrong_number", "open"),
+        ("reached_will_attend", "closed"),
+        ("declined_help", "closed"),
+    ] {
+        let person = Uuid::new_v4();
+        let call = unanswered_call(&db, person, 5).await;
+        svc.sync(Timestamp::now()).await.unwrap();
+        assert_eq!(item(&db, call).await.expect("an item").1, "open");
+        run(
+            &db,
+            "INSERT INTO follow_up_tasks (id, appointment_id, person_id, service_type, due_at, outcome, closed_by, closed_at) \
+             VALUES ($1, $2, $3, 'svc', now(), $4, 'Sam', now() - interval '1 hour')",
+            vec![
+                Uuid::new_v4().into(),
+                Uuid::new_v4().into(),
+                person.into(),
+                outcome.into(),
+            ],
+        )
+        .await;
+        svc.sync(Timestamp::now()).await.unwrap();
+        assert_eq!(item(&db, call).await.unwrap().1, left, "{outcome}");
+    }
+}

@@ -312,11 +312,12 @@ async fn what_was_done_is_not_done_again_when_its_answer_could_not_be_kept() {
         control_id: "1".into(),
         ..Inbound::unknown()
     };
-    let done = AtomicUsize::new(0);
+    let done = std::sync::Arc::new(AtomicUsize::new(0));
     let send = async || {
-        let work = async {
+        let (done, message) = (done.clone(), inbound.clone());
+        let work = async move {
             done.fetch_add(1, Ordering::SeqCst);
-            ack_to(&inbound, AckCode::Accept, Some("done"))
+            ack_to(&message, AckCode::Accept, Some("done"))
         };
         dedupe::guarded(&s.db, &inbound, work).await
     };

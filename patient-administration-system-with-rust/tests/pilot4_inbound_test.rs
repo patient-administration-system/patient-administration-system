@@ -524,3 +524,45 @@ async fn the_http_endpoint_takes_a_text_and_the_staff_list_is_readable() {
         serde_json::from_slice(&to_bytes(r.into_body(), 1 << 20).await.unwrap()).unwrap();
     assert!(handled.data.unwrap().handled);
 }
+
+/// FND-160: YES to the text about the old time is not a promise to come at the new one.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_reply_to_the_text_about_the_old_time_is_asked_about_the_new_one() {
+    let s = state().await;
+    let confirmed = async |id: Uuid| {
+        let a = AppointmentRepository::find_by_id(&s.db, id)
+            .await
+            .unwrap()
+            .unwrap();
+        a.confirmed_at.is_some()
+    };
+    let say = async |num: &str, body: &str| {
+        s.inbound
+            .handle(text(num, body), &UserContext::system())
+            .await
+            .unwrap()
+    };
+    let num = fresh_number();
+    let p = patient(&s, &num, None).await;
+    let a = appointment(&s, p, 5, true).await;
+    s.db.run(Stmt::new(
+        "UPDATE appointments SET moved_at = now() + interval '1 second' WHERE id = $1",
+        [a.id.into()],
+    ))
+    .await
+    .unwrap();
+    for word in ["Yes", "No"] {
+        let out = say(&num, word).await;
+        assert_eq!(out.outcome, "asked", "{word}");
+        assert!(
+            out.reply_text.unwrap().contains("1 "),
+            "it gives the new time"
+        );
+        assert!(!confirmed(a.id).await);
+        assert_eq!(status_of(&s, a.id).await, AppointmentStatus::Booked);
+    }
+    assert_eq!(say(&num, "Yes").await.outcome, "asked");
+    assert_eq!(say(&num, "1").await.outcome, "applied");
+    assert!(confirmed(a.id).await);
+}

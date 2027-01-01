@@ -15,11 +15,6 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The production part of a source file: everything before its test module.
-fn production_part(text: &str) -> &str {
-    text.find("#[cfg(test)]").map_or(text, |i| &text[..i])
-}
-
 fn sources() -> Vec<(PathBuf, String)> {
     // The server's sources and the domain crate's (whose `config/env.rs` is the registry itself).
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -49,7 +44,7 @@ fn sources() -> Vec<(PathBuf, String)> {
 fn nothing_outside_config_reads_the_environment() {
     let mut offenders = Vec::new();
     for (path, text) in sources() {
-        let prod = production_part(&text);
+        let prod = crate::common::production(&text);
         for pat in ["env::var(", "env::var_os(", "env::vars("] {
             if prod.contains(pat) {
                 offenders.push(format!("{} uses {pat}", path.display()));
@@ -67,10 +62,10 @@ fn nothing_outside_config_reads_the_environment() {
 fn every_accessor_name_is_registered_with_the_right_kind() {
     let mut checked = 0;
     for (path, text) in sources() {
-        let prod = production_part(&text);
+        let prod = crate::common::production(&text);
         for (accessor, want) in [("flag", "Flag"), ("int", "Int"), ("float", "Float")] {
             let needle = format!("env::{accessor}(");
-            let mut rest = prod;
+            let mut rest = prod.as_str();
             while let Some(at) = rest.find(&needle) {
                 let after = rest[at + needle.len()..].trim_start();
                 rest = &rest[at + needle.len()..];

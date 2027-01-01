@@ -551,3 +551,36 @@ async fn a_change_its_audit_row_and_its_event_commit_together_or_not_at_all() {
         StatusCode::OK
     );
 }
+
+/// FND-161: the visit could then not be cancelled, moved or marked as missed, and the clinician looked free.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_slot_with_a_patient_in_it_is_not_deleted() {
+    let s = common::build_state(&common::database_url().unwrap()).await;
+    let schedule = common::new_schedule_for(&s.db, &format!("svc-{}", Uuid::new_v4()))
+        .await
+        .id;
+    let slot = common::free_slot(&s.db, schedule, 9).await;
+    let visit = s
+        .scheduling
+        .book_slot(slot.id, Uuid::new_v4(), &UserContext::system())
+        .await
+        .unwrap();
+    let uri = format!("/fhir/Slot/{}", slot.id);
+    assert_eq!(
+        send(&s, "DELETE", &uri, serde_json::json!({})).await,
+        StatusCode::CONFLICT
+    );
+    s.scheduling
+        .cancel(
+            visit.id,
+            patient_administration_system::models::appointment::CancellationReason::PatientRequest,
+            &UserContext::system(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        send(&s, "DELETE", &uri, serde_json::json!({})).await,
+        StatusCode::NO_CONTENT
+    );
+}

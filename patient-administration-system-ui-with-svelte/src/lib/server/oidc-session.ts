@@ -301,6 +301,11 @@ async function refreshOnce(
     }
     try {
       const t = await refreshTokens(deps.fetchFn, deps.meta, deps.cfg, current.refreshToken);
+      if (t.refresh_token) {
+        // Kept before anything else can go wrong: the provider may take each one only once (FND-183).
+        current.refreshToken = t.refresh_token;
+        await store.save(current);
+      }
       const user = t.id_token ? await userFrom(t.id_token, current, deps) : current.user;
       Object.assign(current, {
         accessToken: t.access_token,

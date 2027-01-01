@@ -12,6 +12,18 @@ pub fn new_token() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
+/// The public address links start with, without a trailing slash, or `None` when `given` holds none.
+pub fn base(given: Option<String>) -> Option<String> {
+    given
+        .map(|b| b.trim().trim_end_matches('/').to_string())
+        .filter(|b| !b.is_empty())
+}
+
+/// `PAS_LINK_BASE_URL`, as [`base`] reads it.
+pub fn base_address() -> Option<String> {
+    base(crate::config::env::text("PAS_LINK_BASE_URL"))
+}
+
 /// The stored form of a token: SHA-256, lowercase hex.
 pub fn hash(token: &str) -> String {
     Sha256::digest(token.as_bytes())

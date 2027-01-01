@@ -24,6 +24,7 @@ const {
   identityProofed,
   isCursor,
   letterTemplates,
+  messagingPause,
   nextCursor,
   noshowFor,
   offerLinkAct,
@@ -221,6 +222,25 @@ describe("pasArray()", () => {
     for (const body of [JSON.stringify({ data: { not: "a list" } }), JSON.stringify({ data: null }), "not json"]) {
       const { fetch } = fake(200, body);
       await expect(pasArray(fetch, "/api/x"), body).rejects.toMatchObject({ status: 502 });
+    }
+  });
+});
+
+// FND-244: each was read by a page that then broke, or, for the pause, said that messages were going out.
+describe("a record without what its page reads", () => {
+  it.each([
+    ["the messaging pause", messagingPause],
+    ["a reply link", (f: typeof fetch) => replyLinkInfo(f, "t")],
+    ["an offer link", (f: typeof fetch) => offerLinkInfo(f, "t")],
+    ["the suspicion profile", suspicionProfile],
+    ["the enquiry", (f: typeof fetch) => patientEnquiry(f, "p")],
+    ["the ward overview", (f: typeof fetch) => wardOverview(f, "w")],
+    ["the work reminders", workReminders],
+    ["the saved views", workViews],
+  ])("is a broken answer (502): %s", async (_, read) => {
+    for (const data of ["surprise", null, {}]) {
+      const { fetch } = fake(200, JSON.stringify({ success: true, data }));
+      await expect(read(fetch), JSON.stringify(data)).rejects.toMatchObject({ status: 502 });
     }
   });
 });
@@ -428,7 +448,21 @@ describe("facilitiesWithWards()", () => {
 
 describe("typed PAS route wrappers", () => {
   it("encode path and query values and use the declared action method", async () => {
-    const { fetch, calls } = fake(200, JSON.stringify({ data: [] }));
+    // What each record endpoint must hold, in one body; the others are lists.
+    const record = {
+      state: "open",
+      conditions: [],
+      ...{ appointments: [], waitlist_entries: [], rtt_pathways: [], referrals: [] },
+      ...{ suspected_conditions: [], admissions: [], letters: [] },
+      ...{ beds: [], occupancy: { occupied: 0 } },
+      ...{ overdue: [], due_today: [] },
+    };
+    const calls: Call[] = [];
+    const fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(url), init: init ?? {} });
+      const one = /-links\/[^/]+$|suspicion-profile$|enquiry$|overview$|reminders$/.test(String(url));
+      return Response.json({ data: one ? record : [] });
+    }) as typeof globalThis.fetch;
     await patientAppointments(fetch, "person/1", "past", "page_6");
     await letterTemplates(fetch);
     await waitlist(fetch);

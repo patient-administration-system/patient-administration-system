@@ -519,3 +519,36 @@ async fn a_ride_is_only_for_a_visit_in_person() {
     let ride = w.s.transport.booking_for(b.id).await.unwrap().unwrap();
     assert_eq!(ride.status, "booked");
 }
+
+/// FND-162: the system that booked a visit could no longer move or cancel it once it was rebooked here.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_rebooked_visit_keeps_the_senders_id_the_series_the_reason_and_the_clinician() {
+    use patient_administration_system::db::repositories::placer_id::{
+        PlacerId, PlacerIdRepository,
+    };
+    let w = world().await;
+    let a = w.book(5).await;
+    let id = PlacerId {
+        issuer: format!("EMR-{}", a.id),
+        value: "V1".into(),
+    };
+    PlacerIdRepository::keep(&w.s.db, &id, a.id).await.unwrap();
+    let clinician = Uuid::new_v4();
+    w.run(
+        "UPDATE appointments SET reason = 'Knee', worker_id = $2, place = 'Room 4', clinician_name = 'Dr A' WHERE id = $1",
+        vec![a.id.into(), clinician.into()],
+    )
+    .await;
+    let to = w.slot(8).await;
+    let (old, moved) = w.s.scheduling.rebook(a.id, to, &sys()).await.unwrap();
+    assert_eq!(old.status, AppointmentStatus::Cancelled);
+    assert_eq!(
+        PlacerIdRepository::find(&w.s.db, &id).await.unwrap(),
+        Some(moved.id)
+    );
+    assert_eq!(moved.reason.as_deref(), Some("Knee"));
+    assert_eq!(moved.worker_id, Some(clinician));
+    // Where it is and with whom, as the other system wrote it, was said of the old time.
+    assert_eq!((moved.place, moved.clinician_name), (None, None));
+}

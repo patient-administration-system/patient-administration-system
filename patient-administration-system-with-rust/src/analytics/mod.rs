@@ -22,8 +22,9 @@ use crate::{Error, Result};
 
 mod budget;
 mod demographics;
-mod dims;
+pub(crate) mod dims;
 mod reports;
+pub use demographics::deprivation_bands;
 use dims::Sql;
 pub use patient_administration_system_domain::analytics::*;
 

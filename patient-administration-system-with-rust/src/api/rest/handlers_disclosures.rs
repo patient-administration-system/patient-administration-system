@@ -12,13 +12,14 @@ use crate::api::rest::handlers::{HandlerResult, error_to_response, ok};
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct DisclosureQuery {
-    /// At most 1000; default 200. The newest sends are listed.
+    /// At most 500; default 200. The newest sends are listed, and `truncated` says whether there are older ones.
     pub limit: Option<i64>,
 }
 
 /// `GET /api/patients/{id}/disclosures`: what left this service about the person and to whom, newest first:
 /// events sent by the outbox and to subscribers, messages by carrier, postal print batches and transport
-/// bookings, each with its recipients, time and kind and no content (`disclosures`). A read of the patient's
+/// bookings, each with its recipients, time and kind and no content (`disclosures`). A message that was sent and then
+/// bounced has `bounced`. A read of the patient's
 /// record, so audited as one.
 #[utoipa::path(
     get,
@@ -37,7 +38,7 @@ pub async fn list(
     Path(person): Path<Uuid>,
     Query(q): Query<DisclosureQuery>,
 ) -> HandlerResult {
-    let limit = match in_range("limit", q.limit.unwrap_or(200), 1, 1000) {
+    let limit = match in_range("limit", q.limit.unwrap_or(200), 1, 500) {
         Ok(n) => n,
         Err(e) => return error_to_response(e),
     };

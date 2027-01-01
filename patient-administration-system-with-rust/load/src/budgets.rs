@@ -111,6 +111,21 @@ mod tests {
         .unwrap_or_else(|e| panic!("{e}"))
     }
 
+    /// FND-226: the weekly job's budgets are the ordinary ones, with more time and nothing else.
+    #[test]
+    fn the_runner_budgets_only_allow_more_time() {
+        let ours = Budgets::parse(include_str!("../budgets.json")).unwrap();
+        let runner = Budgets::parse(include_str!("../budgets-runner.json")).unwrap();
+        assert!(ours.ops.keys().eq(runner.ops.keys()));
+        assert_eq!(ours.min_samples, runner.min_samples);
+        for op in ours.ops.keys().map(String::as_str).chain(["another"]) {
+            let (a, b) = (ours.for_op(op), runner.for_op(op));
+            assert_eq!(a.max_error_rate, b.max_error_rate, "{op}");
+            assert!(b.p95_ms >= a.p95_ms && b.p99_ms >= a.p99_ms, "{op}");
+            assert!(b.p95_ms <= 4.0 * a.p95_ms, "{op} is no longer a tripwire");
+        }
+    }
+
     #[test]
     fn an_op_uses_its_own_budget_or_the_default() {
         let b = budgets();

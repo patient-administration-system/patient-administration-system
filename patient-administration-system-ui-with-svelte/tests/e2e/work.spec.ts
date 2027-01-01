@@ -63,10 +63,12 @@ test("a view someone else shared can be used but not changed", async ({ page }) 
   const shared = page.locator('li[data-view="ffffffff-0000-4000-8000-000000000001"]');
   // Names are wrapped in Unicode isolates (FSI and PDI) so a right-to-left name cannot reorder the sentence.
   await expect(shared).toContainText(/made by .?Team lead.?\)/);
-  await expect(shared).toContainText(/shared with .?booking.?\)/);
+  await expect(shared).toContainText(/shared with .?staff.?\)/);
   await shared.getByRole("link", { name: "Booking team: overdue" }).click();
   await expect(page.locator("table[data-work] caption")).toHaveText("Booking team: overdue");
   await expect(page.locator('tr[data-item="eeeeeeee-0000-4000-8000-000000000001"]')).toBeVisible();
+  // FND-184: the saved view is the one marked as current, not "Mine".
+  await expect(page.locator('main [aria-current="page"]')).toHaveText("Booking team: overdue");
   await expect(page.getByRole("button", { name: "Delete this view" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
   expect(serious(await axe(page))).toEqual([]);

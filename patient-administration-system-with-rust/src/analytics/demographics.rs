@@ -117,15 +117,16 @@ impl AnalyticsService {
         }
         let txn = self.db.begin_txn().await?;
         txn
-            .run(Stmt::new("INSERT INTO person_demographics (person_id, age_band, deprivation_quintile, source) VALUES ($1,$2,$3,$4) \
-                 ON CONFLICT (person_id) DO UPDATE SET age_band = $2, deprivation_quintile = $3, source = $4, updated_at = now(), retry_after = NULL, \
-                   bands_since = CASE WHEN (person_demographics.age_band, person_demographics.deprivation_quintile) IS DISTINCT FROM ($2, $3) \
+            .run(Stmt::new("INSERT INTO person_demographics (person_id, age_band, deprivation_quintile, source, deprivation_scale) VALUES ($1,$2,$3,$4,$5) \
+                 ON CONFLICT (person_id) DO UPDATE SET age_band = $2, deprivation_quintile = $3, source = $4, deprivation_scale = $5, updated_at = now(), retry_after = NULL, \
+                   bands_since = CASE WHEN (person_demographics.age_band, person_demographics.deprivation_quintile, person_demographics.deprivation_scale) IS DISTINCT FROM ($2, $3, $5) \
                      THEN now() ELSE person_demographics.bands_since END",
                 [
                     person_id.into(),
                     age_band.map(String::from).into(),
                     quintile.into(),
                     source.trim().into(),
+                    quintile.map(|_| max_band).into(),
                 ],
             ))
             .await
@@ -173,7 +174,7 @@ impl AnalyticsService {
         let txn = self.db.begin_txn().await?;
         for chunk in rows.chunks(1000) {
             let mut sql = String::from(
-                "INSERT INTO deprivation_lookup (country, postcode, quintile, dataset, loaded_by) VALUES ",
+                "INSERT INTO deprivation_lookup (country, postcode, quintile, dataset, loaded_by, scale) VALUES ",
             );
             let mut values: Vec<Param> = Vec::new();
             for (i, (country, pc, q)) in chunk.iter().enumerate() {
@@ -183,15 +184,16 @@ impl AnalyticsService {
                 let b = values.len();
                 #[expect(
                     clippy::arithmetic_side_effects,
-                    reason = "RCA-EXC-2: `b` is the length of a parameter list built from one chunk of rows, five per row, far below usize::MAX"
+                    reason = "RCA-EXC-2: `b` is the length of a parameter list built from one chunk of rows, six per row, far below usize::MAX"
                 )]
                 sql.push_str(&format!(
-                    "(${},${},${},${},${})",
+                    "(${},${},${},${},${},${})",
                     b + 1,
                     b + 2,
                     b + 3,
                     b + 4,
-                    b + 5
+                    b + 5,
+                    b + 6
                 ));
                 values.extend([
                     country.clone().into(),
@@ -199,9 +201,10 @@ impl AnalyticsService {
                     (*q).into(),
                     dataset.into(),
                     by.into(),
+                    max_band.into(),
                 ]);
             }
-            sql.push_str(" ON CONFLICT (country, postcode) DO UPDATE SET quintile = EXCLUDED.quintile, dataset = EXCLUDED.dataset, loaded_by = EXCLUDED.loaded_by, loaded_at = now()");
+            sql.push_str(" ON CONFLICT (country, postcode) DO UPDATE SET quintile = EXCLUDED.quintile, scale = EXCLUDED.scale, dataset = EXCLUDED.dataset, loaded_by = EXCLUDED.loaded_by, loaded_at = now()");
             txn.run(Stmt::new(sql, values)).await?;
         }
         AuditLogRepository::log(
@@ -235,15 +238,18 @@ impl AnalyticsService {
         ctx: &UserContext,
     ) -> Result<(u64, u64)> {
         let limit = in_range("limit", limit, 1, 5000)?;
+        // A band out of another number of bands is read again at once, and only a table loaded for this number is used.
+        let bands = deprivation_bands()?;
         let ids = self
             .db
             .all(Stmt::new(
                 "SELECT a.person_id FROM appointments a \
                  LEFT JOIN person_demographics d ON d.person_id = a.person_id \
                  WHERE a.deleted_at IS NULL AND (d.person_id IS NULL OR d.retry_after <= now() OR \
-                    (d.retry_after IS NULL AND d.updated_at < now() - interval '90 days')) \
+                    (d.retry_after IS NULL AND (d.updated_at < now() - interval '90 days' OR \
+                       (d.deprivation_quintile IS NOT NULL AND d.deprivation_scale IS DISTINCT FROM $2)))) \
                  GROUP BY a.person_id ORDER BY max(a.updated_at) DESC, a.person_id LIMIT $1",
-                [limit.into()],
+                [limit.into(), bands.into()],
             ))
             .await?;
         let mut n: u64 = 0;
@@ -255,8 +261,9 @@ impl AnalyticsService {
                 self.db.run(Stmt::new("INSERT INTO person_demographics (person_id, source, retry_after) \
                      VALUES ($1, 'refresh:unavailable', now() + interval '48 hours') \
                      ON CONFLICT (person_id) DO UPDATE SET retry_after = EXCLUDED.retry_after \
-                     WHERE person_demographics.updated_at < now() - interval '90 days' OR person_demographics.retry_after IS NOT NULL",
-                     [id.into()])).await?;
+                     WHERE person_demographics.updated_at < now() - interval '90 days' OR person_demographics.retry_after IS NOT NULL OR \
+                       (person_demographics.deprivation_quintile IS NOT NULL AND person_demographics.deprivation_scale IS DISTINCT FROM $2)",
+                     [id.into(), bands.into()])).await?;
                 failed += 1;
                 continue;
             };
@@ -283,8 +290,8 @@ impl AnalyticsService {
                     let matches = self
                         .db
                         .all(Stmt::new(
-                            "SELECT country, quintile, dataset FROM deprivation_lookup WHERE postcode = $1",
-                            [area.postcode.into()],
+                            "SELECT country, quintile, dataset FROM deprivation_lookup WHERE postcode = $1 AND scale = $2",
+                            [area.postcode.into(), bands.into()],
                         ))
                         .await?;
                     let mut rows: Vec<(String, Option<i16>, Option<String>)> = Vec::new();

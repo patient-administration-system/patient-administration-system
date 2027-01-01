@@ -21,6 +21,7 @@ LLVM then gives those lines a count of 0 although they ran.
 
 from __future__ import annotations
 
+import math
 import re
 import subprocess
 import sys
@@ -227,6 +228,8 @@ def self_test() -> None:
         assert subprocess.run([*script, "--floor", "72.7"], capture_output=True).returncode == 0
         low = subprocess.run([*script, "--floor", "72.8"], capture_output=True, text=True)
         assert low.returncode == 1 and "| **total** |" in low.stdout and "below the floor" in low.stdout, low
+    said = room({"server": (990, 1000), "domain": (995, 1000)}, 99.0)
+    assert "0.25 points above" in said and " 5 more lines" in said, said
     print("coverage-summary self-test passed")
 
 
@@ -237,6 +240,14 @@ def below(totals: dict[str, tuple[int, int]], floor: float) -> str | None:
     if found and 100.0 * hit / found >= floor:
         return None
     return f"Line coverage is {100.0 * hit / found if found else 0:.2f}%, below the floor of {floor}%."
+
+
+def room(totals: dict[str, tuple[int, int]], floor: float) -> str:
+    """How far a passing total is above `floor`, in points and in lines, so that a floor about to fail is seen (FND-192)."""
+    hit = sum(h for h, _ in totals.values())
+    found = sum(f for _, f in totals.values())
+    spare = hit - math.ceil(floor * found / 100.0)
+    return f"Line coverage is {100.0 * hit / found - floor:.2f} points above the floor of {floor}%: {spare} more lines may go without a test."
 
 
 def main(argv: list[str]) -> int:
@@ -259,6 +270,7 @@ def main(argv: list[str]) -> int:
         if why:
             sys.stdout.write(f"\n**{why}** `just coverage-missing` lists the lines no test runs.\n")
             return 1
+        sys.stdout.write(f"\n{room(totals, float(args[2]))}\n")
     return 0
 
 

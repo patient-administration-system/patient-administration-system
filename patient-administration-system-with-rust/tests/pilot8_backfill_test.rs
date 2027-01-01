@@ -392,7 +392,10 @@ async fn the_offer_is_messaged_with_a_link_and_an_opted_out_patient_is_not() {
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn a_release_makes_an_offer_by_itself_only_when_switched_on() {
+    // SAFETY: as below. The state reads it when it is built.
+    unsafe { std::env::set_var("PAS_LINK_BASE_URL", "https://pas.test") };
     let w = world(2).await;
+    unsafe { std::env::remove_var("PAS_LINK_BASE_URL") };
     w.join_standby().await;
     let (release, _, _) = w.release().await;
     assert!(
@@ -486,34 +489,49 @@ async fn quiet_hours_hold_an_offer_text_by_the_clinic_clock_whatever_the_time_of
     let clock = FixedClock::at(at(22));
     w.svc.set_clock(clock.clone());
 
-    w.svc
-        .offer_next(release)
-        .await
-        .unwrap()
-        .expect("an offer at 22:00");
+    // Nobody can be told now, so nobody's turn is used (FND-223).
+    assert!(!w.svc.offer_and_notify(release).await.unwrap());
+    w.svc.tick(clock.now()).await.unwrap();
+    assert!(w.statuses(release).await.is_empty(), "no offer at 22:00");
     assert!(
         w.sent.lock().unwrap().is_empty(),
         "no text at 22:00 clinic time"
     );
 
-    // The offer runs out unsent and the next patient is offered at noon: that one is texted.
-    // Expired by the fixed clock's reckoning, not the database's `now()`, which is the wall clock.
     clock.set(at(12));
-    w.s.db
-        .run(Stmt::new(
-            "UPDATE slot_offers SET expires_at = $2 WHERE release_id = $1 AND status = 'open'",
-            [
-                release.into(),
-                (clock.now() - SignedDuration::from_mins(1)).into(),
-            ],
-        ))
-        .await
-        .unwrap();
     w.svc.tick(clock.now()).await.unwrap();
     let sent = w.sent.lock().unwrap().clone();
     unsafe { std::env::set_var("PAS_QUIET_HOURS", "off") };
     assert_eq!(sent.len(), 1, "one text at noon: {sent:?}");
-    assert_eq!(sent[0].0, w.people[1].1, "to the second patient on standby");
+    assert_eq!(sent[0].0, w.people[0].1, "to the first patient on standby");
+}
+
+/// FND-223: with no address for the link, or no carrier, the offer was made, told to nobody and ran out.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn no_offer_is_made_when_nobody_can_be_told() {
+    let mut w = world(1).await;
+    w.join_standby().await;
+    let (release, _slot, _) = w.release().await;
+    let same = || {
+        BackfillService::new(
+            w.s.db.clone(),
+            w.s.standby.clone(),
+            w.s.communication.clone(),
+        )
+    };
+    let no_address = same().with_link_base(None);
+    assert!(!no_address.offer_and_notify(release).await.unwrap());
+    let silent = common::build_state(&common::database_url().unwrap()).await;
+    let no_carrier = same()
+        .with_link_base(Some("https://pas.test".into()))
+        .with_communication(silent.communication.clone());
+    assert!(!no_carrier.offer_and_notify(release).await.unwrap());
+    assert!(w.statuses(release).await.is_empty(), "the turn is not used");
+    w.svc = same().with_link_base(Some("https://pas.test/".into()));
+    assert!(w.svc.offer_and_notify(release).await.unwrap());
+    let sent = w.sent.lock().unwrap().clone();
+    assert!(sent[0].1.contains("https://pas.test/o/"), "{sent:?}");
 }
 
 /// TSC-2: a release whose slot has started by the time its offer runs out is offered to no one else. The
@@ -594,4 +612,27 @@ async fn a_slot_freed_during_a_pause_is_offered_after_it_and_one_error_does_not_
     assert_eq!(w.statuses(second).await, ["open"]);
     w.svc.tick(Timestamp::now()).await.unwrap();
     assert_eq!(w.statuses(paused).await, ["open"]);
+}
+
+/// FND-173: whoever accepted was refused, and had had their turn.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_freed_slot_that_is_held_for_somebody_is_offered_when_the_hold_ends() {
+    let w = world(1).await;
+    w.join_standby().await;
+    let (release, slot, _) = w.release().await;
+    let hold = Uuid::new_v4();
+    w.s.db
+        .run(Stmt::new(
+            "INSERT INTO slot_proposals (id, slot_id, person_id, status, held_at, expires_at) \
+             VALUES ($1, $2, $3, 'held', now(), now() + interval '10 minutes')",
+            [hold.into(), slot.into(), Uuid::new_v4().into()],
+        ))
+        .await
+        .unwrap();
+    assert!(w.svc.offer_next(release).await.unwrap().is_none());
+    let sql = "UPDATE slot_proposals SET expires_at = now() - interval '1 second' WHERE id = $1";
+    w.s.db.run(Stmt::new(sql, [hold.into()])).await.unwrap();
+    let (offer, _) = w.svc.offer_next(release).await.unwrap().expect("an offer");
+    assert_eq!(offer.person_id, w.people[0].0);
 }

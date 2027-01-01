@@ -1253,6 +1253,22 @@ mod tests {
     }
 
     #[test]
+    fn a_type_code_is_two_to_five_capitals_or_digits() {
+        for (s, is) in [
+            ("MR", true),
+            ("NH", true),
+            ("PI123", true),
+            ("M", false),
+            ("NATION", false),
+            ("mr", false),
+            ("M-R", false),
+            ("", false),
+        ] {
+            assert_eq!(is_type_code(s), is, "{s:?}");
+        }
+    }
+
+    #[test]
     fn family_only_pid_and_build_sch_without_referral_encode_cleanly() {
         use crate::hl7v2::SegmentRead;
         let family_only = crate::upstream::Person {

@@ -187,7 +187,7 @@ fn check_entry(entry: &Value, auth: Option<&RequestAuth>) -> Result<Write, Refus
     }
     if url != kind {
         return Err(bad(format!(
-            "entry.request.url {url:?} must be {kind:?}, the type of the resource"
+            "entry.request.url must be {kind:?}, the type of the resource"
         )));
     }
     if request.get("ifNoneExist").is_some() {
@@ -234,9 +234,7 @@ fn resolve(body: &mut Value, pointer: &str, refs: &HashMap<String, String>) -> R
         return Ok(());
     };
     let target = refs.get(text).ok_or_else(|| {
-        Error::validation(format!(
-            "no entry that can be referred to has fullUrl {text}"
-        ))
+        Error::validation("a reference in the Bundle names a fullUrl that no entry has")
     })?;
     *reference = Value::String(target.clone());
     Ok(())

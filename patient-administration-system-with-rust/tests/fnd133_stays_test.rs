@@ -622,7 +622,7 @@ async fn a_message_sent_late_describes_the_appointment_as_it_was() {
     assert!(!has_copy(&s, again.id).await);
 }
 
-/// The event after it went to the dead letters and was replayed from there, under its new id.
+/// The event after it went to the dead letters and was replayed from there.
 async fn given_up_and_replayed(s: &AppState, event: &DomainEvent) -> DomainEvent {
     OutboxRepository::move_to_dead_letter(&s.db, event.id, "test")
         .await

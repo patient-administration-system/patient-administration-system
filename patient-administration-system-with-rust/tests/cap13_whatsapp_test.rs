@@ -295,3 +295,53 @@ async fn the_http_endpoints_record_and_withdraw() {
     );
     assert_eq!(call("DELETE", t, None).await, StatusCode::OK);
 }
+
+/// FND-178 (FR-142): the provider approved the words, so other words are not approved.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored --test-threads=1`"]
+async fn new_words_need_a_new_approval_and_the_same_words_do_not() {
+    let (s, person, template, sent) = world().await;
+    // SAFETY: single-threaded (see the header).
+    unsafe { std::env::set_var("PAS_WHATSAPP_REQUIRE_OPTIN", "true") };
+    s.whatsapp
+        .record_optin(person, "in_person", "Clerk A", &sys())
+        .await
+        .unwrap();
+    s.whatsapp
+        .approve_template(template, "hello_en", "Clerk A", &sys())
+        .await
+        .unwrap();
+    let app = patient_administration_system::api::rest::router(s.clone());
+    let edit = async |body: &str| {
+        let t = LetterRepository::find_template_by_id(&s.db, template)
+            .await
+            .unwrap()
+            .unwrap();
+        let version = format!("\"{}\"", t.updated_at);
+        let mut t = serde_json::to_value(t).unwrap();
+        t["body_tera"] = serde_json::json!(body);
+        t["active"] = serde_json::json!(false);
+        let req = Request::put(format!("/api/letter-templates/{template}"))
+            .header("content-type", "application/json")
+            .header("if-match", version)
+            .body(Body::from(t.to_string()))
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+    };
+    let live = async || {
+        let sql = "SELECT count(*) AS n FROM whatsapp_template_approvals WHERE template_id = $1 AND revoked_at IS NULL";
+        use patient_administration_system::db::sql::{Conn, Stmt};
+        s.db.count(Stmt::new(sql, [template.into()])).await.unwrap()
+    };
+    edit("Hello.").await;
+    assert_eq!(live().await, 1, "the same words");
+    edit("Hello, bring your card number.").await;
+    assert_eq!(live().await, 0);
+    let ended = common::audit_count(&s.db, template, "whatsapp_approval_revoked").await;
+    assert_eq!(ended, 1);
+    assert!(send(&s, person, template).await.is_err());
+    assert!(sent.lock().unwrap().is_empty());
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("PAS_WHATSAPP_REQUIRE_OPTIN") };
+}

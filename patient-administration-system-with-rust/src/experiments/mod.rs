@@ -125,7 +125,7 @@ impl ExperimentService {
                 || !crate::communication::templates::missing(&required, &locales).is_empty()
             {
                 return Err(Error::validation(format!(
-                    "variant group {group:?} is missing or lacks an active version in every required language ({})",
+                    "a variant group is missing or lacks an active version in every required language ({})",
                     required.join(", ")
                 )));
             }
@@ -250,7 +250,7 @@ impl ExperimentService {
         let k = k.unwrap_or(0).max(AnalyticsService::minimum_k()?);
         let rows = self
             .db
-            .all(Stmt::new("SELECT x.variant, COALESCE(d.deprivation_quintile::text, 'unknown') AS q, \
+            .all(Stmt::new("SELECT x.variant, CASE WHEN d.deprivation_scale = $2 THEN d.deprivation_quintile::text ELSE 'unknown' END AS q, \
                         COALESCE(cp.preferred_language, 'unknown') AS lang, count(*)::bigint AS n, \
                         count(*) FILTER (WHERE a.confirmed_at IS NOT NULL OR a.status IN ('arrived','fulfilled'))::bigint AS confirmed, \
                         count(*) FILTER (WHERE a.status IN ('arrived','fulfilled'))::bigint AS attended, \
@@ -259,7 +259,7 @@ impl ExperimentService {
                  LEFT JOIN person_demographics d ON d.person_id = a.person_id \
                  LEFT JOIN patient_communication_profiles cp ON cp.person_id = a.person_id \
                  WHERE x.experiment_id = $1 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3",
-                [id.into()],
+                [id.into(), crate::analytics::deprivation_bands()?.into()],
             ))
 .await?;
         let mut data = Vec::new();

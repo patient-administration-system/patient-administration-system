@@ -492,6 +492,7 @@ const NOT_A_LIST: &[(&str, &str)] = &[
         "a name the experiment gives",
     ),
     ("messaging_pause.reason", "words a person wrote"),
+    ("noshow_live_periods.service_type", "a service's name"),
     ("noshow_rollout.service_type", "a service's name"),
     ("outbox_dead_letters.event_type", "an event's name"),
     ("outbox_events.event_type", "an event's name"),

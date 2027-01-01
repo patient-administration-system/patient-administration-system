@@ -277,3 +277,106 @@ async fn what_is_held_by_number_by_appointment_and_by_letter_is_in_the_export() 
     let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(body["data"]["counts"]["message_optouts"], 2);
 }
+
+/// FND-177: what was done to an admission, a proxy, a hold, an adjustment and an episode of patient-initiated follow-up
+/// is audited under that record, not under the person, and was missing from the export.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn the_export_holds_the_audit_of_each_of_the_persons_records() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let db = &state.db;
+    let (me, other) = (Uuid::new_v4(), Uuid::new_v4());
+    let mut mine = Vec::new();
+    for person in [me, other] {
+        let encounter = Uuid::new_v4();
+        for (kind, sql, second) in [
+            (
+                "encounter",
+                "INSERT INTO encounters (id, person_id, class, status, period_start, created_at, updated_at) \
+                 VALUES ($1, $2, 'inpatient', 'in_progress', now(), now(), now())",
+                person,
+            ),
+            (
+                "admission",
+                "INSERT INTO admissions (id, encounter_id, bed_id, admitted_at, created_at, updated_at) \
+                 SELECT $1, $2, id, now(), now(), now() FROM beds LIMIT 1",
+                encounter,
+            ),
+            (
+                "proxy_authority",
+                "INSERT INTO proxy_authorities (id, person_id, proxy_person_id, relationship, basis, scopes, recorded_by, \
+                 recorded_at, expires_at) VALUES ($1, $2, gen_random_uuid(), 'carer', 'patient_consent', \
+                 ARRAY['receive'], 'test', now(), now() + interval '1 day')",
+                person,
+            ),
+            (
+                "record_hold",
+                "INSERT INTO record_holds (id, person_id, reason, placed_by, placed_at) \
+                 VALUES ($1, $2, 'a claim', 'test', now())",
+                person,
+            ),
+            (
+                "reasonable_adjustment",
+                "INSERT INTO reasonable_adjustments (id, person_id, category, code, recorded_by, recorded_at) \
+                 VALUES ($1, $2, 'physical_access', 'step_free', 'test', now())",
+                person,
+            ),
+            (
+                "pifu_episode",
+                "INSERT INTO pifu_episodes (id, person_id, service_type, conditions, opened_by, opened_at, expires_at) \
+                 VALUES ($1, $2, 'eye', 'pain that does not settle', 'test', now(), now() + interval '1 day')",
+                person,
+            ),
+        ] {
+            let id = if kind == "encounter" {
+                encounter
+            } else {
+                Uuid::new_v4()
+            };
+            let made = db.run(Stmt::new(sql, [id.into(), second.into()])).await;
+            assert_eq!(made.expect(kind).rows_affected(), 1, "{kind}");
+            db.run(Stmt::new(
+                "INSERT INTO audit_log (id, at, entity_type, entity_id, action) VALUES (gen_random_uuid(), now(), $1, $2, 'test')",
+                [kind.into(), id.into()],
+            ))
+            .await
+            .expect("audit");
+            if person == me {
+                mine.push(id.to_string());
+            }
+        }
+    }
+    let export = patient_administration_system::subject_access::export(db, me, Vec::new())
+        .await
+        .unwrap();
+    let mut audited: Vec<String> = export["tables"]["audit_log"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["entity_id"].as_str().unwrap().to_string())
+        .collect();
+    audited.sort();
+    mine.sort();
+    assert_eq!(audited, mine);
+}
+
+/// A table that has an `id` can have audit rows about its rows, so it may not be listed as having none (FND-177).
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_table_listed_as_having_no_id_has_none() {
+    use patient_administration_system::subject_access::NO_ID;
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let with_id = state.db.all(Stmt::new(
+        "SELECT table_name::text AS t FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'id'",
+        [],
+    ));
+    let with_id = with_id.await.unwrap();
+    for row in with_id {
+        let table: String = row.col("t").unwrap();
+        // The log itself: a row about a row of the log would be about nothing of the person's.
+        assert!(
+            table == "audit_log" || !NO_ID.contains(&table.as_str()),
+            "{table} has an id: what is done to its rows must be in the export"
+        );
+    }
+}

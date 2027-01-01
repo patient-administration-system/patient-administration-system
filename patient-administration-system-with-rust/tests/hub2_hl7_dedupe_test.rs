@@ -298,3 +298,44 @@ async fn a_key_is_kept_for_a_week_and_then_removed() {
     assert!(removed >= 1);
     assert_eq!(dedupe::purge(&w.s.db).await.unwrap(), 0);
 }
+
+/// FND-154: a sender that hangs up while its message is worked on. The work is finished all the same, so the message sent
+/// again is answered with what was done, and not refused for days.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_message_whose_sender_hung_up_is_finished_and_answered_when_sent_again() {
+    use patient_administration_system::db::sql::Transact;
+    let w = world().await;
+    let msg = a01(&w, "HUNG-UP");
+    // Somebody holds the bed, so the admission waits.
+    let holds = w.s.db.begin_txn().await.unwrap();
+    holds
+        .run(Stmt::new(
+            "SELECT 1 FROM beds WHERE code = $1 FOR UPDATE",
+            [w.bed_code.clone().into()],
+        ))
+        .await
+        .unwrap();
+    let wait = std::time::Duration::from_millis(1500);
+    let gone = tokio::time::timeout(wait, post(&w, "/api/hl7/v2/admit", &msg)).await;
+    assert!(gone.is_err(), "the sender left before the answer");
+    assert_eq!(
+        key_state(&w, "HUNG-UP").await.as_deref(),
+        Some("processing")
+    );
+    holds.commit().await.unwrap();
+
+    for _ in 0..100 {
+        if key_state(&w, "HUNG-UP").await.as_deref() == Some("done") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let ack = post(&w, "/api/hl7/v2/admit", &msg).await;
+    assert_eq!(
+        msas(&ack),
+        [("AA".to_string(), "HUNG-UP".to_string())],
+        "{ack}"
+    );
+    assert_eq!(admissions(&w).await, 1);
+}

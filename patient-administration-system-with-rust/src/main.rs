@@ -121,12 +121,36 @@ async fn run(
     // internal REST router before HTTP auth and HTTP rate limiting wrap the external router.
     let mllp_app = router(state.clone());
     let app = build_app(cfg, state).await?;
-    start_mllp(cfg, &mllp_app)?;
-    serve(cfg, app, shutdown).await?;
-    // Let a job that is mid-run finish (a half-sent reminder step is the worst case) before the process exits.
-    jobs.stop(std::time::Duration::from_secs(30)).await;
+    // Everything is told to stop at the same moment and has the same time for it, so that one caller who is slow, or
+    // who never finishes a request, does not keep the jobs starting new runs (FND-156).
+    let (tell, stopping) = tokio::sync::watch::channel(false);
+    let asked = async move {
+        shutdown.await;
+        // Nobody listening any more means that everything has ended already.
+        let _ = tell.send(true);
+    };
+    start_mllp(cfg, &mllp_app, stopping.clone())?;
+    let mut stop = stopping.clone();
+    tokio::try_join!(serve(cfg, app, asked, stopping), async move {
+        patient_administration_system::in_hand::told(&mut stop).await;
+        // Let a job that is mid-run finish (a half-sent reminder step is the worst case) before the process exits,
+        // and then a message or keyed request that has begun.
+        let rest = async {
+            jobs.stop(STOP_WITHIN).await;
+            patient_administration_system::in_hand::finished().await;
+        };
+        if tokio::time::timeout(STOP_WITHIN, rest).await.is_err() {
+            tracing::warn!("a message or request that had begun was cut off");
+        }
+        Ok(())
+    })?;
     Ok(())
 }
+
+/// How long a server that was asked to stop has for all it is doing (NFR-51).
+const STOP_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
+/// How long the callers it is answering have, out of that.
+const CALLERS_WITHIN: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// The clients for `person-service` and `worker-service`, each optional.
 fn upstream_clients(cfg: &Config) -> Result<(Option<PersonClient>, Option<WorkerClient>)> {
@@ -196,8 +220,8 @@ fn upstream_clients(cfg: &Config) -> Result<(Option<PersonClient>, Option<Worker
     Ok((person_client, worker_client))
 }
 
-/// The SMS provider named by `PAS_SMS_PROVIDER` (v0.8). Unknown values fall back to `NoopSmsProvider` so a
-/// typo cannot enable auto-send against a live patient list.
+/// The SMS provider named by `PAS_SMS_PROVIDER` (v0.8). An unknown name is refused at start-up
+/// (`config::env::validate`); one that got here would send nothing.
 fn sms_provider(
     cfg: &Config,
 ) -> Arc<dyn patient_administration_system::communication::SmsProvider> {
@@ -301,8 +325,8 @@ fn build_state(
     if let Some(url) = patient_administration_system::config::env::text("PAS_PORTAL_URL") {
         state = state.with_portal_base_url(url.trim());
     }
-    // Per-channel senders. "log" enables log-only dispatch; anything else
-    // leaves the channel disabled so a typo cannot message real patients.
+    // Per-channel senders. "log" enables log-only dispatch. Any other name than "none" was refused at start-up
+    // (`config::env::validate`).
     for (var, channel, label) in [
         (
             "PAS_EMAIL_PROVIDER",
@@ -320,7 +344,9 @@ fn build_state(
             "whatsapp",
         ),
     ] {
-        if patient_administration_system::config::env::text(var).as_deref() == Some("log") {
+        if patient_administration_system::config::env::text(var)
+            .is_some_and(|name| name.trim().eq_ignore_ascii_case("log"))
+        {
             tracing::info!("{label} provider: log-only dispatch enabled");
             state = state.with_sender(
                 channel,
@@ -548,6 +574,12 @@ fn spawn_backfill(jobs: &mut Jobs, state: &AppState) -> Result<()> {
     // Backfill offers (PILOT-8): PAS_BACKFILL_OFFERS=true offers a released slot to the next patient on
     // standby, and every minute expires offers that ran out and moves on to the next patient.
     if patient_administration_system::backfill::enabled()? {
+        if patient_administration_system::link_token::base_address().is_none() {
+            return Err(Error::config(
+                "PAS_BACKFILL_OFFERS is on and PAS_LINK_BASE_URL is not set: an offer is a link, so nobody could \
+                 be told of one",
+            ));
+        }
         let backfill = state.backfill.clone();
         let clock = state.clock.clone();
         jobs.spawn("backfill", std::time::Duration::from_secs(60), move || {
@@ -744,7 +776,11 @@ async fn build_app(cfg: &Config, state: AppState) -> Result<axum::Router> {
 }
 
 /// The optional MLLP TCP listener for HL7 v2 messages; it posts each frame to `app`.
-fn start_mllp(cfg: &Config, app: &axum::Router) -> Result<()> {
+fn start_mllp(
+    cfg: &Config,
+    app: &axum::Router,
+    stop: tokio::sync::watch::Receiver<bool>,
+) -> Result<()> {
     // Optional MLLP TCP listener for HL7 v2 ADT messages. Its TLS settings are read first, so a certificate
     // without a key (or a file that does not load) stops the server here instead of listening in plain text.
     let options = patient_administration_system::hl7v2::listener::MllpOptions::from_env()?;
@@ -757,7 +793,8 @@ fn start_mllp(cfg: &Config, app: &axum::Router) -> Result<()> {
         )?;
         tracing::info!("HL7 v2 MLLP listener requested on {bind}");
         let server = patient_administration_system::hl7v2::MllpServer::new(app.clone())
-            .with_options(options);
+            .with_options(options)
+            .with_stop(stop);
         let bind_for_task = bind.clone();
         tokio::spawn(async move {
             if let Err(e) = server.serve(&bind_for_task).await {
@@ -803,11 +840,13 @@ fn fhir_base_urls() -> Vec<&'static str> {
     unset
 }
 
-/// Bind and serve until `shutdown` resolves.
+/// Bind and serve until `shutdown` resolves, and then until the requests under way are answered, for at most
+/// [`CALLERS_WITHIN`] after `stopping` says so.
 async fn serve(
     cfg: &Config,
     app: axum::Router,
     shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+    mut stopping: tokio::sync::watch::Receiver<bool>,
 ) -> Result<()> {
     let addr: SocketAddr = format!("{}:{}", cfg.server_host, cfg.server_port)
         .parse()
@@ -819,14 +858,24 @@ async fn serve(
     // so the rate-limit middleware can extract the peer IP via
     // `ConnectInfo<SocketAddr>`. Without it, every request looks like it
     // came from no IP and all clients share one bucket.
-    axum::serve(
+    let serving = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(shutdown)
-    .await
-    .map_err(|e| Error::internal(format!("serve: {e}")))?;
-    Ok(())
+    .with_graceful_shutdown(shutdown);
+    let too_long = async {
+        patient_administration_system::in_hand::told(&mut stopping).await;
+        tokio::time::sleep(CALLERS_WITHIN).await;
+    };
+    tokio::select! {
+        ended = std::future::IntoFuture::into_future(serving) => {
+            ended.map_err(|e| Error::internal(format!("serve: {e}")))
+        }
+        () = too_long => {
+            tracing::warn!("requests not finished within {CALLERS_WITHIN:?} were cut off");
+            Ok(())
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1094,7 +1143,7 @@ mod tests {
             ("PAS_PORTAL_URL", " https://portal.example "),
             ("PAS_EMAIL_PROVIDER", "log"),
             ("PAS_APPLE_MESSAGES_PROVIDER", "log"),
-            ("PAS_WHATSAPP_PROVIDER", "other"),
+            ("PAS_WHATSAPP_PROVIDER", "none"),
         ]);
         let db = pool().await;
         let mut cfg = config();
@@ -1202,6 +1251,7 @@ mod tests {
                     ("PAS_TOLERANCE_CHECK_MINUTES", "1"),
                     ("PAS_NOSHOW_SCORE", "true"),
                     ("PAS_BACKFILL_OFFERS", "true"),
+                    ("PAS_LINK_BASE_URL", "https://pas.test"),
                     ("PAS_REMINDER_LADDER", "true"),
                     ("PAS_REMINDERS_ENABLED", "true"),
                 ],
@@ -1230,7 +1280,12 @@ mod tests {
         // Invalid bind in start_mllp spawns the task which logs an error on bind failure.
         let mut bad_mllp = config();
         bad_mllp.hl7v2_mllp_bind = Some("127.0.0.1:no-port".into());
-        start_mllp(&bad_mllp, &axum::Router::new()).expect("start_mllp spawns");
+        start_mllp(
+            &bad_mllp,
+            &axum::Router::new(),
+            tokio::sync::watch::channel(false).1,
+        )
+        .expect("start_mllp spawns");
         tokio::time::sleep(std::time::Duration::from_millis(30)).await;
     }
 
@@ -1246,6 +1301,7 @@ mod tests {
             vec![
                 ("PAS_TOLERANCE_CHECK_MINUTES", "1"),
                 ("PAS_BACKFILL_OFFERS", "true"),
+                ("PAS_LINK_BASE_URL", "https://pas.test"),
                 ("PAS_REMINDER_LADDER", "true"),
             ],
             vec![
@@ -1271,6 +1327,18 @@ mod tests {
         let _env = Env::set(&[("PAS_TOLERANCE_CHECK_MINUTES", "18446744073709551615")]);
         let mut jobs = Jobs::new(db.clone());
         assert!(spawn_tolerance(&mut jobs, &state).is_err());
+    }
+
+    /// An offer is a link: with no address for it nobody could be told, so the server says so at once (FR-298).
+    #[tokio::test]
+    async fn offers_without_an_address_for_their_link_stop_the_start() {
+        let db = closed_pool().await;
+        let state = build_state(&db, sms_provider(&config()), None, None);
+        let _env = Env::set(&[("PAS_BACKFILL_OFFERS", "true"), ("PAS_LINK_BASE_URL", "")]);
+        let mut jobs = Jobs::new(db);
+        let why = spawn_backfill(&mut jobs, &state).unwrap_err().to_string();
+        assert!(why.contains("PAS_LINK_BASE_URL"), "{why}");
+        assert!(jobs.names().is_empty());
     }
 
     #[tokio::test]
@@ -1341,17 +1409,19 @@ mod tests {
         let address = free.local_addr().unwrap();
         drop(free);
         cfg.hl7v2_mllp_bind = None;
-        start_mllp(&cfg, &app).unwrap();
+        start_mllp(&cfg, &app, tokio::sync::watch::channel(false).1).unwrap();
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         assert!(tokio::net::TcpStream::connect(address).await.is_err());
 
         // Open to the network with no check of who sends: the server does not start (NFR-53).
         cfg.hl7v2_mllp_bind = Some("0.0.0.0:0".into());
-        let refused = start_mllp(&cfg, &app).unwrap_err().to_string();
+        let refused = start_mllp(&cfg, &app, tokio::sync::watch::channel(false).1)
+            .unwrap_err()
+            .to_string();
         assert!(refused.contains("from anyone"), "{refused}");
 
         cfg.hl7v2_mllp_bind = Some(address.to_string());
-        start_mllp(&cfg, &app).unwrap();
+        start_mllp(&cfg, &app, tokio::sync::watch::channel(false).1).unwrap();
         let mut tries = 0;
         while tokio::net::TcpStream::connect(address).await.is_err() {
             tries += 1;
@@ -1364,11 +1434,29 @@ mod tests {
     async fn serving_refuses_a_bad_or_taken_address() {
         let mut cfg = config();
         cfg.server_host = "not an address".into();
-        assert!(serve(&cfg, axum::Router::new(), async {}).await.is_err());
+        assert!(
+            serve(
+                &cfg,
+                axum::Router::new(),
+                async {},
+                tokio::sync::watch::channel(false).1
+            )
+            .await
+            .is_err()
+        );
         let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         cfg.server_host = "127.0.0.1".into();
         cfg.server_port = taken.local_addr().unwrap().port();
-        assert!(serve(&cfg, axum::Router::new(), async {}).await.is_err());
+        assert!(
+            serve(
+                &cfg,
+                axum::Router::new(),
+                async {},
+                tokio::sync::watch::channel(false).1
+            )
+            .await
+            .is_err()
+        );
     }
 
     #[tokio::test]

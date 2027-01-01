@@ -309,12 +309,16 @@ pub async fn schedule_reschedule(
         txn.commit()
             .await
             .map_err(|e| S13Fail::Err(crate::Error::Database(e)))?;
-        Ok(!conflicts.is_empty())
+        let moved = saved.start_datetime != existing.start_datetime;
+        Ok((!conflicts.is_empty(), moved))
     }
     .await;
     match res {
-        Ok(overlaps) => {
-            state.scheduling.cancel_ride(filler).await;
+        Ok((overlaps, moved)) => {
+            // Sent again, or with another clinician only, it leaves the ride for the same time (FND-174).
+            if moved {
+                state.scheduling.cancel_ride(filler).await;
+            }
             let note = if overlaps { OVERLAPS } else { "" };
             aa(
                 &r.inbound,

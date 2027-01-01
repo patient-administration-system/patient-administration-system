@@ -54,6 +54,11 @@ fn recorded<'a>(names: &[&'a Value], today: Date) -> Option<&'a Value> {
         .copied()
 }
 
+/// The entry a person is recorded under, as the record holds it.
+pub fn main(record: &Map<String, Value>, today: Date) -> Option<&Value> {
+    recorded(&own_names(record), today)
+}
+
 /// The name marked `usual` that a person goes by, when it is not the one they are recorded under. One marked `old`,
 /// or outside its `period`, is not theirs any more.
 pub fn usual(record: &Map<String, Value>, today: Date) -> Option<&Value> {

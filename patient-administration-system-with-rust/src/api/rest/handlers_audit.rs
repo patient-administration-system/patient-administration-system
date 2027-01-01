@@ -285,7 +285,7 @@ fn actor_window(
 }
 
 /// `GET /api/patients/:id/audit/local` — PAS-local audit rows whose
-/// `entity_id == person_id`. Useful to inspect just the PAS-owned
+/// `entity_id` is the person, or a record merged into theirs. Useful to inspect just the PAS-owned
 /// actions taken against the person (admit, charge, letter, etc.). The
 /// proxy variant `/api/patients/:id/audit` (in `upstream_proxy`) hits
 /// the upstream service for demographic-mutation audit.
@@ -310,7 +310,11 @@ pub async fn list_local_for_person(
         Err(e) => return error_to_response(e),
     };
     let fetch = page.rows();
-    match AuditLogRepository::list_for_entity(&state.db, "patient", person_id, fetch).await {
+    let listed = async {
+        let ids = crate::retired_ids::all_of(&state.db, person_id).await?;
+        AuditLogRepository::list_for_entities(&state.db, "patient", ids, fetch).await
+    };
+    match listed.await {
         Ok(rows) => crate::api::rest::handlers::ok_cursor_page(&page, rows),
         Err(e) => error_to_response(e),
     }
@@ -327,11 +331,44 @@ pub struct BalpQuery {
     pub entity_id: Option<Uuid>,
     /// At most 500; default 100.
     pub limit: Option<i64>,
+    /// Where the last page ended: follow the Bundle's `next` link, which holds it, rather than making one.
+    pub after: Option<String>,
+}
+
+/// The place in the export after one row: when it was written, and its id.
+fn balp_place(after: &str) -> Option<(jiff::Timestamp, Uuid)> {
+    let (at, id) = after.split_once('_')?;
+    Some((at.parse().ok()?, id.parse().ok()?))
+}
+
+/// The address of the page of the export that follows `last`. It holds the window, so a `to` that was left out does not
+/// move between two pages.
+fn balp_next(
+    q: &BalpQuery,
+    window: (jiff::Timestamp, jiff::Timestamp),
+    limit: i64,
+    last: &crate::db::entities::audit_log::Model,
+) -> crate::Result<String> {
+    let mut asked = vec![
+        ("from", window.0.to_string()),
+        ("to", window.1.to_string()),
+        ("limit", limit.to_string()),
+        ("after", format!("{}_{}", last.at, last.id)),
+    ];
+    asked.extend(q.entity_type.clone().map(|t| ("entity_type", t)));
+    asked.extend(q.entity_id.map(|id| ("entity_id", id.to_string())));
+    let url = reqwest::Url::parse_with_params("http://pas/api/audit/balp", asked)
+        .map_err(|_| crate::Error::internal("the address of the next page was not made"))?;
+    Ok(match url.query() {
+        Some(query) => format!("{}?{query}", url.path()),
+        None => url.path().to_string(),
+    })
 }
 
 /// `GET /api/audit/balp`: audit rows in a window as FHIR **R4** `AuditEvent`s in the shape of IHE Basic Audit
 /// Log Patterns, oldest first, as a searchset Bundle. An event names a BALP profile only when it meets that
-/// profile's structural constraints (`audit_export::violations`). The export is itself audited.
+/// profile's structural constraints (`audit_export::violations`). `total` counts the whole window, and the Bundle has a
+/// `next` link when there are more than `limit`. The export is itself audited, each page of it.
 #[utoipa::path(
     get,
     path = "/api/audit/balp",
@@ -375,7 +412,17 @@ pub async fn export_balp(
         Ok(n) => n,
         Err(e) => return error_to_response(e).into_response(),
     };
-    let mut sql = "SELECT * FROM audit_log WHERE at >= $1 AND at < $2".to_string();
+    let after = match q.after.as_deref().map(balp_place) {
+        None => None,
+        Some(Some(place)) => Some(place),
+        Some(None) => {
+            return error_to_response(crate::Error::validation(
+                "after is not a place in this export: follow the next link",
+            ))
+            .into_response();
+        }
+    };
+    let mut sql = " FROM audit_log WHERE at >= $1 AND at < $2".to_string();
     let mut params: Vec<crate::db::sql::Param> = vec![from.into(), to.into()];
     if let Some(t) = &q.entity_type {
         params.push(t.as_str().into());
@@ -385,8 +432,25 @@ pub async fn export_balp(
         params.push(id.into());
         sql.push_str(&format!(" AND entity_id = ${}", params.len()));
     }
-    params.push(limit.into());
-    sql.push_str(&format!(" ORDER BY at, id LIMIT ${}", params.len()));
+    let total = match state
+        .db
+        .count(crate::db::sql::Stmt::new(
+            format!("SELECT count(*) AS n{sql}"),
+            params.clone(),
+        ))
+        .await
+    {
+        Ok(n) => n,
+        Err(e) => return error_to_response(e).into_response(),
+    };
+    if let Some((at, id)) = after {
+        params.push(at.into());
+        sql.push_str(&format!(" AND (at, id) > (${}", params.len()));
+        params.push(id.into());
+        sql.push_str(&format!(", ${})", params.len()));
+    }
+    params.push(crate::paging::ask_for(limit).into());
+    let sql = format!("SELECT *{sql} ORDER BY at, id LIMIT ${}", params.len());
     let rows = match state
         .db
         .all_as::<audit_log::Model>(crate::db::sql::Stmt::new(sql, params))
@@ -394,6 +458,14 @@ pub async fn export_balp(
     {
         Ok(r) => r,
         Err(e) => return error_to_response(e).into_response(),
+    };
+    let (rows, cut) = crate::paging::cut(rows, limit);
+    let next = match rows.last().filter(|_| cut.truncated) {
+        Some(last) => match balp_next(&q, (from, to), limit, last) {
+            Ok(url) => Some(url),
+            Err(e) => return error_to_response(e).into_response(),
+        },
+        None => None,
     };
     let server = crate::config::env::text("HOSTNAME");
     let entries: Vec<serde_json::Value> = rows
@@ -421,12 +493,16 @@ pub async fn export_balp(
     {
         return error_to_response(e).into_response();
     }
-    let body = serde_json::json!({
+    let mut body = serde_json::json!({
         "resourceType": "Bundle",
         "type": "searchset",
-        "total": entries.len(),
+        "total": total,
         "entry": entries,
     });
+    if let Some(url) = next {
+        let link = serde_json::json!([{ "relation": "next", "url": url }]);
+        patient_administration_system_domain::jsonx::set(&mut body, "link", link);
+    }
     (
         [(
             axum::http::header::CONTENT_TYPE,

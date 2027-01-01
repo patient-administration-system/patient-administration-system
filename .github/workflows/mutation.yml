@@ -3,7 +3,8 @@
 # (NFR-11), and all that reads, sends and answers HL7 v2.
 # cargo-mutants changes the code one small way at a time and runs the tests that should notice; a mutant
 # that survives is a change to the rule that no test catches. The survivors are listed on the run page and
-# the full output is kept as an artefact. A survivor fails the job.
+# the full output is kept as an artefact. Any survivor fails the job, in every module (FND-225); a change that cannot
+# alter behaviour is listed, with its reason, in .cargo/mutants.toml.
 name: Mutation
 
 on:
@@ -32,159 +33,129 @@ jobs:
             shard: "0/2"
             file: "**/communication/consent.rs"
             tests: "pilot7_consent_test cas10_letter_only_test tsc11_message_kinds_test"
-            must_be_clean: true
           - module: consent
             shard: "1/2"
             file: "**/communication/consent.rs"
             tests: "pilot7_consent_test cas10_letter_only_test tsc11_message_kinds_test"
-            must_be_clean: true
           - module: support
             file: "**/support/mod.rs"
             tests: "cap10_support_test"
-            must_be_clean: true
           # The whole no-show module (scoring, call list, go-live, reviews, fairness audit): about 128 mutants, so four
           # shards. Clean locally on 2026-12-13 after the survivors were tested, so a new survivor now fails the run.
           - module: noshow
             shard: "0/4"
             file: "**/noshow/*.rs"
             tests: "cas5_noshow_test qual48_limits_test"
-            must_be_clean: true
           - module: noshow
             shard: "1/4"
             file: "**/noshow/*.rs"
             tests: "cas5_noshow_test qual48_limits_test"
-            must_be_clean: true
           - module: noshow
             shard: "2/4"
             file: "**/noshow/*.rs"
             tests: "cas5_noshow_test qual48_limits_test"
-            must_be_clean: true
           - module: noshow
             shard: "3/4"
             file: "**/noshow/*.rs"
             tests: "cas5_noshow_test qual48_limits_test"
-            must_be_clean: true
           # The whole analytics module (the feed, its per-caller daily query budget, the bands, the dimensions and the
           # reports): about 100 mutants against every test file that exercises it, so four shards. Clean on 2026-12-14.
           - module: analytics
             shard: "0/4"
             file: "**/analytics/*.rs"
             tests: "cap11_analytics_test cap11_feed_test pilot10_refill_test cas5_noshow_test cas7_experiments_test coverage_gaps_test coverage_wave4_db_test"
-            must_be_clean: true
           - module: analytics
             shard: "1/4"
             file: "**/analytics/*.rs"
             tests: "cap11_analytics_test cap11_feed_test pilot10_refill_test cas5_noshow_test cas7_experiments_test coverage_gaps_test coverage_wave4_db_test"
-            must_be_clean: true
           - module: analytics
             shard: "2/4"
             file: "**/analytics/*.rs"
             tests: "cap11_analytics_test cap11_feed_test pilot10_refill_test cas5_noshow_test cas7_experiments_test coverage_gaps_test coverage_wave4_db_test"
-            must_be_clean: true
           - module: analytics
             shard: "3/4"
             file: "**/analytics/*.rs"
             tests: "cap11_analytics_test cap11_feed_test pilot10_refill_test cas5_noshow_test cas7_experiments_test coverage_gaps_test coverage_wave4_db_test"
-            must_be_clean: true
           # Booking a slot: free, owner not double-booked, group capacity, holds, waiting-list links. Clean on 2026-12-14.
           - module: booking
             file: "**/scheduling/booking.rs"
             tests: "core3_resources_test cap5_rebook_test cap5_sms_rebook_test new10_ihe_scheduling_test coverage_wave4_db_test new18_group_sessions_test core4_attendance_test perf2_calendar_paging_test core2_waitlist_test fnd7_moves_test fnd12_lost_updates_test fnd15_links_kept_test"
-            must_be_clean: true
           # Cancelling and moving an appointment, and putting the patient back on the waiting list. Clean on 2026-12-18.
           - module: cancelling
             file: "**/scheduling/cancelling.rs"
             tests: "core2_waitlist_test cap1_outcomes_test cap2_writeback_test cap3_standby_test cap5_rebook_test cap6_history_test cap15_transport_test pilot8_backfill_test ofh10_versions_test fnd7_moves_test fnd12_lost_updates_test fnd15_links_kept_test"
-            must_be_clean: true
           # Check-in, rooms, barriers, no-shows and completion. Clean on 2026-12-18.
           - module: attendance
             file: "**/scheduling/attendance.rs"
             tests: "core4_attendance_test core2_waitlist_test cap1_outcomes_test cap3_standby_test cap6_history_test cap7_follow_up_test ofh10_versions_test ofh1_concurrency_test fnd7_moves_test fnd12_lost_updates_test fnd15_links_kept_test"
-            must_be_clean: true
           # The booking and cancelling events, and what is wired into the service (no-show score, transport). Clean on
           # 2026-12-18.
           - module: scheduling-events
             file: "**/scheduling/events.rs"
             tests: "cas5_noshow_test pilot8_backfill_test cap15_transport_test core4_attendance_test cap2_writeback_test cap5_rebook_test cap6_history_test fnd7_moves_test fnd12_lost_updates_test fnd15_links_kept_test"
-            must_be_clean: true
           - module: scheduling-wiring
             file: "**/scheduling/mod.rs"
             tests: "cas5_noshow_test pilot8_backfill_test cap15_transport_test core4_attendance_test cap2_writeback_test cap5_rebook_test cap6_history_test fnd7_moves_test fnd12_lost_updates_test fnd15_links_kept_test"
-            must_be_clean: true
           # An appointment that another system moves, with its slot. Clean on 2026-12-24.
           - module: moving
             file: "**/scheduling/moving.rs"
             tests: "fnd7_moves_test fnd107_one_at_a_time_test new18_group_sessions_test cap5_rebook_test core2_waitlist_test cap3_standby_test hub_hl7_schedule_master_test tsc10_absences_test"
-            must_be_clean: true
           # Who may call the API: tokens, the policy, integrations, carriers, and what is for the administrator only.
           # About 180 mutants, so six shards. Clean on 2026-12-24.
           - module: user-auth
             shard: "0/6"
             file: "**/rest/user_auth.rs"
             tests: "user_auth_test token_issuer_test"
-            must_be_clean: true
           - module: user-auth
             shard: "1/6"
             file: "**/rest/user_auth.rs"
             tests: "user_auth_test token_issuer_test"
-            must_be_clean: true
           - module: user-auth
             shard: "2/6"
             file: "**/rest/user_auth.rs"
             tests: "user_auth_test token_issuer_test"
-            must_be_clean: true
           - module: user-auth
             shard: "3/6"
             file: "**/rest/user_auth.rs"
             tests: "user_auth_test token_issuer_test"
-            must_be_clean: true
           - module: user-auth
             shard: "4/6"
             file: "**/rest/user_auth.rs"
             tests: "user_auth_test token_issuer_test"
-            must_be_clean: true
           - module: user-auth
             shard: "5/6"
             file: "**/rest/user_auth.rs"
             tests: "user_auth_test token_issuer_test"
-            must_be_clean: true
           # Who read whose record (NEW-9, OFH-2). About 85 mutants, so three shards. Clean on 2026-12-24.
           - module: read-audit
             shard: "0/3"
             file: "**/rest/read_audit.rs"
             tests: "new9_read_audit_test fnd28_audit_or_nothing_test"
-            must_be_clean: true
           - module: read-audit
             shard: "1/3"
             file: "**/rest/read_audit.rs"
             tests: "new9_read_audit_test fnd28_audit_or_nothing_test"
-            must_be_clean: true
           - module: read-audit
             shard: "2/3"
             file: "**/rest/read_audit.rs"
             tests: "new9_read_audit_test fnd28_audit_or_nothing_test"
-            must_be_clean: true
           # IHE $find, $hold and $book: when a proposal and a hold end. Clean on 2026-12-18.
           - module: ihe-scheduling
             file: "**/scheduling/ihe.rs"
             tests: "new10_ihe_scheduling_test"
-            must_be_clean: true
           # Recurring appointments. Clean on 2026-12-18.
           - module: series
             file: "**/scheduling/series.rs"
             tests: "core3_resources_test ofh10_versions_test nfr23_bounded_patient_reads_test coverage_99_db_test coverage_wave4_db_test"
-            must_be_clean: true
           # Whose message it is, and what an update may change on the record (FR-257, FR-260). Clean on 2026-12-18.
           - module: hl7-person-match
             file: "**/hl7v2/person_match.rs"
             tests: "hub_hl7_changes_test"
-            must_be_clean: true
           - module: hl7-person-update
             file: "**/hl7v2/person_update.rs"
             tests: "hub_hl7_changes_test"
-            must_be_clean: true
           # The rest of the server's HL7 v2 (FND-126 to FND-128 were here): what a message is read as, what is sent, the
-          # connection, and the endpoints. Not yet run on GitHub, so survivors are listed and do not fail the job.
+          # connection, and the endpoints.
           - module: hl7-read
             shard: "0/4"
             file: "**/hl7v2/pid_translation.rs"
@@ -245,7 +216,6 @@ jobs:
           - module: identity
             file: "**/identity/mod.rs"
             tests: "dtac9_identity_test coverage_wave4_db_test endpoint_smoke_test closed_pool_error_paths_test"
-            must_be_clean: true
           # The whole domain crate: every rule that needs no database, with its unit tests only. It is taken whole, not file
           # by file, so a new rule is in it from the day it is written: the lists that were here had missed the no-show
           # score (QUAL-18). About 1,540 mutants, so eight shards.
@@ -254,56 +224,47 @@ jobs:
             package: patient-administration-system-domain
             file: "**/domain/src/**/*.rs"
             tests: ""
-            must_be_clean: true
           - module: domain
             shard: "1/8"
             package: patient-administration-system-domain
             file: "**/domain/src/**/*.rs"
             tests: ""
-            must_be_clean: true
           - module: domain
             shard: "2/8"
             package: patient-administration-system-domain
             file: "**/domain/src/**/*.rs"
             tests: ""
-            must_be_clean: true
           - module: domain
             shard: "3/8"
             package: patient-administration-system-domain
             file: "**/domain/src/**/*.rs"
             tests: ""
-            must_be_clean: true
           - module: domain
             shard: "4/8"
             package: patient-administration-system-domain
             file: "**/domain/src/**/*.rs"
             tests: ""
-            must_be_clean: true
           - module: domain
             shard: "5/8"
             package: patient-administration-system-domain
             file: "**/domain/src/**/*.rs"
             tests: ""
-            must_be_clean: true
           - module: domain
             shard: "6/8"
             package: patient-administration-system-domain
             file: "**/domain/src/**/*.rs"
             tests: ""
-            must_be_clean: true
           - module: domain
             shard: "7/8"
             package: patient-administration-system-domain
             file: "**/domain/src/**/*.rs"
             tests: ""
-            must_be_clean: true
           # The whole HL7 v2 crate, for the same reason: messages, batches, acknowledgements, escaping and the log redactor.
           # Clean on 2026-12-24.
           - module: hl7v2
             package: patient-administration-system-hl7v2
             file: "**/hl7v2/src/*.rs"
             tests: ""
-            must_be_clean: true
     env:
       DATABASE_URL: postgres://pas:pas_dev_password@127.0.0.1:5432/pas
     steps:
@@ -343,7 +304,6 @@ jobs:
       - name: Report
         env:
           MODULE: ${{ matrix.module }}
-          MUST_BE_CLEAN: ${{ matrix.must_be_clean }}
           SHARD: ${{ matrix.shard }}
         run: |
           out=mutants.out
@@ -360,7 +320,7 @@ jobs:
             # rather than fails is worth knowing about.
             if [ "$timeout" -gt 0 ]; then echo 'Timed out:'; echo '```'; cat "$out/timeout.txt"; echo '```'; fi
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$MUST_BE_CLEAN" = true ] && [ "$missed" -gt 0 ]; then
+          if [ "$missed" -gt 0 ]; then
             echo "$missed mutant(s) survived in $MODULE" >&2
             exit 1
           fi

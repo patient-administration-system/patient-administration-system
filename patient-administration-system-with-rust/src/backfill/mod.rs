@@ -14,6 +14,8 @@
 //!   and the link works once.
 //! - **Consent first.** The offer goes through the same choke point as every message: opt-outs and quiet
 //!   hours apply. If a patient cannot be messaged, the offer simply runs out and the next patient is tried.
+//!   When nobody could be told (messages are paused, it is a quiet hour, there is no address for the link or no
+//!   carrier), no offer is made, because it would cost the patient their turn (FND-223); the slot waits.
 //!   Nothing is sent unless `PAS_BACKFILL_OFFERS=true`.
 
 use crate::db::row::RowExt;
@@ -33,6 +35,14 @@ use crate::standby::{CandidateFilter, StandbyService};
 use crate::{Error, Result};
 
 pub const TEMPLATE_NAME: &str = "slot_offer";
+
+/// How an offer can be sent, the first choice first.
+const CHANNELS: [DeliveryChannel; 4] = [
+    DeliveryChannel::Sms,
+    DeliveryChannel::WhatsApp,
+    DeliveryChannel::AppleMessages,
+    DeliveryChannel::Email,
+];
 
 fn ttl() -> Result<SignedDuration> {
     Ok(SignedDuration::from_mins(env::int("PAS_OFFER_MINUTES")?))
@@ -185,12 +195,12 @@ impl BackfillService {
             clock: std::sync::RwLock::new(crate::clock::system()),
             standby,
             communication,
-            link_base: env::text("PAS_LINK_BASE_URL"),
+            link_base: crate::link_token::base_address(),
         }
     }
 
     pub fn with_link_base(mut self, base: Option<String>) -> Self {
-        self.link_base = base;
+        self.link_base = crate::link_token::base(base);
         self
     }
 
@@ -264,7 +274,9 @@ impl BackfillService {
             .db
             .one(Stmt::new(
                 "SELECT r.slot_id, r.status, r.start_datetime, \
-                   EXISTS (SELECT 1 FROM slots s WHERE s.id = r.slot_id AND s.status = 'free') AS bookable \
+                   EXISTS (SELECT 1 FROM slots s WHERE s.id = r.slot_id AND s.status = 'free') \
+                     AND NOT EXISTS (SELECT 1 FROM slot_proposals p WHERE p.slot_id = r.slot_id AND p.status = 'held' \
+                       AND p.expires_at > now()) AS bookable \
                  FROM slot_releases r WHERE r.id = $1",
                 [release_id.into()],
             ))
@@ -274,7 +286,8 @@ impl BackfillService {
         let start: Timestamp = rel.col("start_datetime")?;
         let slot_id: Uuid = rel.col("slot_id")?;
         let now = self.now();
-        // Closed since it was freed, because the clinician or room is away: nobody is offered it (FR-267).
+        // Closed since it was freed, because the clinician or room is away, nobody is offered it (FR-267). While it is held
+        // for somebody, whoever accepted would be refused and have had their turn; it is offered if the hold ends (FND-173).
         if status != crate::standby::ReleaseStatus::Open
             || start <= now
             || !rel.col::<bool>("bookable")?
@@ -383,12 +396,7 @@ impl BackfillService {
                 crate::communication::templates::link_language(&template.locale)
             ),
         });
-        for channel in [
-            DeliveryChannel::Sms,
-            DeliveryChannel::WhatsApp,
-            DeliveryChannel::AppleMessages,
-            DeliveryChannel::Email,
-        ] {
+        for channel in CHANNELS {
             if !template.channels.contains(&channel) || !self.communication.channel_ready(channel) {
                 continue;
             }
@@ -431,11 +439,34 @@ impl BackfillService {
         Ok(false)
     }
 
+    /// Why nobody could be told of an offer now, or `None`.
+    fn nobody_can_be_told(&self) -> Result<Option<String>> {
+        // No offer is made that could not say when the slot is (NFR-41).
+        let zone = match messages::timezone() {
+            Ok(zone) => zone,
+            Err(e) => return Ok(Some(e.to_string())),
+        };
+        if self.link_base.is_none() {
+            return Ok(Some("PAS_LINK_BASE_URL is not set".into()));
+        }
+        if !CHANNELS
+            .iter()
+            .any(|c| self.communication.channel_ready(*c))
+        {
+            return Ok(Some("no carrier for messages is set up".into()));
+        }
+        // An offer lasts minutes. In a quiet hour a text is held back, and an email is not read in time.
+        if consent::QuietHours::from_env()?.is_some_and(|q| q.contains(self.now(), zone)) {
+            return Ok(Some("it is a quiet hour".into()));
+        }
+        Ok(None)
+    }
+
     /// Offer and notify. Used by the release hook and the scheduler.
     pub async fn offer_and_notify(&self, release_id: Uuid) -> Result<bool> {
-        // No offer is made that could not say when the slot is (NFR-41); the release stays open.
-        if let Err(e) = messages::timezone() {
-            tracing::warn!(target: "pas::backfill", "no offer made: {e}");
+        // The release stays open, and is offered when somebody can be told.
+        if let Some(why) = self.nobody_can_be_told()? {
+            tracing::info!(target: "pas::backfill", "no offer made: {why}");
             return Ok(false);
         }
         match self.offer_next(release_id).await? {

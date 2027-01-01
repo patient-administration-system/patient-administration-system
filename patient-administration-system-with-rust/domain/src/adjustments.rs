@@ -170,9 +170,9 @@ impl<'a> NewAdjustment<'a> {
         )?;
         let code = self.code.trim();
         let Some((category, _)) = lookup(code) else {
-            return Err(Error::validation(format!(
-                "adjustment code {code:?} is not in the catalogue (GET /api/reasonable-adjustments/codes)"
-            )));
+            return Err(Error::validation(
+                "code is not in the catalogue (GET /api/reasonable-adjustments/codes)",
+            ));
         };
         let note = self.note.map(str::trim).filter(|n| !n.is_empty());
         if let Some(n) = note

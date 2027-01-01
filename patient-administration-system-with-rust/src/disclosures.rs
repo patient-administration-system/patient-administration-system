@@ -140,12 +140,18 @@ fn entry(path: &str, recipients: Value, at: Value, kind: Value, reference: Value
 
 /// The newest `limit` sends about `person` across every path, newest first.
 pub async fn list<C: Conn>(conn: &C, person: Uuid, limit: i64) -> Result<Value> {
+    // One more than asked for of each, to know whether there are more.
+    // RCA-DECL-1: the caller has checked that `limit` is at most 500, so this is not the fallback.
+    let (most, limit) = (limit, limit.checked_add(1).unwrap_or(limit));
     let mut out: Vec<(jiff::Timestamp, Value)> = Vec::new();
     for r in conn
         .all(Stmt::new(
-            "SELECT at, context FROM audit_log WHERE entity_type = 'patient' AND entity_id = $1 AND action = 'disclose' \
+            "SELECT at, context FROM audit_log WHERE entity_type = 'patient' AND entity_id = ANY($1) AND action = 'disclose' \
              ORDER BY at DESC LIMIT $2",
-            [person.into(), limit.into()],
+            [
+                crate::retired_ids::all_of(conn, person).await?.into(),
+                limit.into(),
+            ],
         ))
         .await?
     {
@@ -163,9 +169,10 @@ pub async fn list<C: Conn>(conn: &C, person: Uuid, limit: i64) -> Result<Value> 
     for r in conn
         .all(Stmt::new(
             "SELECT g.id, g.channel, g.sent_at, \
+               EXISTS (SELECT 1 FROM message_receipts b WHERE b.letter_id = g.id AND b.event = 'bounced') AS bounced, \
                (SELECT m.carrier FROM message_receipts m WHERE m.letter_id = g.id ORDER BY m.occurred_at, m.id LIMIT 1) AS carrier \
              FROM generated_letters g \
-             WHERE g.person_id = $1 AND g.status = 'sent' AND g.sent_at IS NOT NULL AND g.channel NOT IN ('print', 'portal') \
+             WHERE g.person_id = $1 AND g.status IN ('sent', 'failed') AND g.sent_at IS NOT NULL AND g.channel NOT IN ('print', 'portal') \
              ORDER BY g.sent_at DESC LIMIT $2",
             [person.into(), limit.into()],
         ))
@@ -177,7 +184,12 @@ pub async fn list<C: Conn>(conn: &C, person: Uuid, limit: i64) -> Result<Value> 
         let carrier: Option<String> = r.col("carrier")?;
         // Before a receipt arrives, the carrier is known only as the channel's.
         let to = carrier.unwrap_or_else(|| format!("{channel} carrier"));
-        out.push((at, entry("message", json!([to]), json!(at), json!(channel), json!(id))));
+        let mut said = entry("message", json!([to]), json!(at), json!(channel), json!(id));
+        // It left, so it is listed; it did not arrive (FND-175).
+        if r.col::<bool>("bounced")? {
+            patient_administration_system_domain::jsonx::set(&mut said, "bounced", json!(true));
+        }
+        out.push((at, said));
     }
     for r in conn
         .all(Stmt::new(
@@ -223,11 +235,15 @@ pub async fn list<C: Conn>(conn: &C, person: Uuid, limit: i64) -> Result<Value> 
     }
     out.sort_by_key(|a| std::cmp::Reverse(a.0));
     // A limit too large for usize keeps everything, which the per-path limits already bound.
-    out.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    let most = usize::try_from(most).unwrap_or(usize::MAX);
+    let truncated = out.len() > most;
+    out.truncate(most);
     let out: Vec<Value> = out.into_iter().map(|(_, v)| v).collect();
     Ok(json!({
         "person_id": person,
         "disclosures": out,
+        // Older ones are not shown: ask for more, or for the whole record (the subject access export).
+        "truncated": truncated,
         "not_listed": [{
             "path": "analytics",
             "reason": "the analytics feed holds age bands, deprivation quintiles and counts, never a person or a record id",

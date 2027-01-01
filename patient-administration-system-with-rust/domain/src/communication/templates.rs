@@ -34,9 +34,9 @@ pub fn validate_locale(l: &str) -> Result<()> {
     if ok {
         Ok(())
     } else {
-        Err(Error::validation(format!(
-            "locale {l:?} is not a language code like en-001 or cy-001"
-        )))
+        Err(Error::validation(
+            "locale must be a language code like en-001 or cy-001",
+        ))
     }
 }
 
@@ -91,7 +91,7 @@ pub fn choose<'a>(
 }
 
 /// A group is acceptable when it has no active variants at all, or every required locale is covered.
-pub fn check_complete(name: &str, active_locales: &[String], required: &[String]) -> Result<()> {
+pub fn check_complete(active_locales: &[String], required: &[String]) -> Result<()> {
     if active_locales.is_empty() {
         return Ok(());
     }
@@ -100,7 +100,7 @@ pub fn check_complete(name: &str, active_locales: &[String], required: &[String]
         Ok(())
     } else {
         Err(Error::validation(format!(
-            "template {name:?} would be active without a {} version; every active template needs {} \
+            "the template would be active without a {} version; every active template needs {} \
              (create them together with POST /api/letter-template-groups, or keep it inactive until the set is complete)",
             gaps.join(" and "),
             required.join(" and ")
@@ -167,19 +167,16 @@ mod tests {
     #[test]
     fn test_a_group_is_complete_when_every_required_locale_is_active() {
         let r = req();
-        assert!(
-            check_complete("n", &[], &r).is_ok(),
-            "an inactive group is fine"
-        );
-        assert!(check_complete("n", &["en-001".into(), "cy-001".into()], &r).is_ok());
-        let e = check_complete("n", &["en-001".into()], &r)
+        assert!(check_complete(&[], &r).is_ok(), "an inactive group is fine");
+        assert!(check_complete(&["en-001".into(), "cy-001".into()], &r).is_ok());
+        let e = check_complete(&["en-001".into()], &r)
             .unwrap_err()
             .to_string();
         assert!(
             e.contains("cy-001") && e.contains("letter-template-groups"),
             "{e}"
         );
-        assert!(check_complete("n", &["cy-001".into()], &r).is_err());
+        assert!(check_complete(&["cy-001".into()], &r).is_err());
         assert_eq!(missing(&r, &["en-001".into()]), vec!["cy-001".to_string()]);
     }
 

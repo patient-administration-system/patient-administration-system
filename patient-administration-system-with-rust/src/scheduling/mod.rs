@@ -38,15 +38,18 @@ pub mod ihe;
 mod moving;
 
 /// How a new booking relates to a waiting-list entry (CORE-2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum EntryLink {
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum EntryLink<'a> {
     /// Not from a waiting list.
     None,
+    /// Not from a waiting list; the booker says what the visit is for.
+    Reason(&'a str),
     /// Booking *from* this entry: it must exist, belong to the patient and be waiting.
     Explicit(Uuid),
-    /// A rebook carrying the old appointment's entry forward. Lenient: if the entry has moved on
-    /// (removed, treated) the new appointment is simply not linked to a live entry.
-    Inherit(Uuid),
+    /// A rebook of this appointment. Its entry, series, reason and clinician go with it, but not where it was or what
+    /// another system called the clinician, which were said of the old time (FND-162). Lenient: if the entry has moved
+    /// on (removed, treated) the new appointment is simply not linked to a live entry.
+    Moved(&'a Appointment),
 }
 
 /// What the caller knows about a cancellation (CAP-1).

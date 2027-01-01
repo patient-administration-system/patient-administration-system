@@ -254,6 +254,25 @@ async fn marketing_policy_variants_are_enforced_per_configuration() {
         "{err}"
     );
 
+    // Whoever gave consent and took it back has objected, by post as well (FND-224).
+    let days_ago = |n| {
+        let today = Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC);
+        today.date() - patient_administration_system::time::days(n)
+    };
+    let mut given = Consent::new(p, ConsentType::Marketing, days_ago(9));
+    given.revoked_date = Some(days_ago(5));
+    ConsentRepository::create(&s.db, &given).await.unwrap();
+    let by_post = DeliveryChannel::Print;
+    let err = s
+        .communication
+        .generate_letter(template, p, None, by_post, marketing.clone(), &sys())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, patient_administration_system::Error::Forbidden(_)),
+        "{err}"
+    );
+
     // 2. documented_time_bounded_opt_in: bare consent is refused; method + expiry_date succeeds.
     // SAFETY: single-threaded DB test.
     unsafe { std::env::set_var(MARKETING_POLICY_ENV, "documented_time_bounded_opt_in") };

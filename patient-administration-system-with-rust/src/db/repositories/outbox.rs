@@ -313,12 +313,13 @@ impl DeadLetterRepository {
     /// having deleted the DLQ row. The new row has `retry_count = 0` and
     /// `last_error = NULL` so the dispatcher gets a clean slate.
     ///
-    /// Returns the new outbox row id. `Error::NotFound` if the DLQ id is
+    /// It goes out under the id it had, which a receiver that has it already knows it by: with several receivers, some may
+    /// (FND-176). Returns that id. `Error::NotFound` if the DLQ id is
     /// already gone. The caller should pass a `DatabaseTransaction`.
     ///
     /// The dead letter is taken with `DELETE … RETURNING` before anything is written, so two replays of it at
     /// once cannot both send it: the second waits on the row's lock, finds it gone, and is a `NotFound`. A
-    /// read and a later delete let both through, each queueing the event again under a new id (OFH-11).
+    /// read and a later delete let both through, each queueing the event again (OFH-11).
     pub async fn replay<C: Conn>(conn: &C, id: Uuid) -> Result<Uuid> {
         let dl = conn
             .one_as::<outbox_dead_letter::Model>(Stmt::new(
@@ -327,9 +328,8 @@ impl DeadLetterRepository {
             ))
             .await?
             .ok_or_else(|| Error::not_found(format!("outbox_dead_letter {id}")))?;
-        let new_id = Uuid::new_v4();
         let am = outbox_event::Model {
-            id: new_id,
+            id: dl.original_id,
             event_type: dl.event_type.clone(),
             payload: dl.payload.clone(),
             published: false,
@@ -347,7 +347,7 @@ impl DeadLetterRepository {
             [dl.created_at.into()],
         ))
         .await?;
-        Ok(new_id)
+        Ok(dl.original_id)
     }
 }
 

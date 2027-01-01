@@ -41,6 +41,16 @@ impl PlacerIdRepository {
         Ok(n > 0)
     }
 
+    /// The ids of an appointment that was moved to another slot now name the one made in its place.
+    pub async fn follow<C: Conn>(conn: &C, old: Uuid, new: Uuid) -> Result<()> {
+        conn.run(Stmt::new(
+            "UPDATE appointment_placer_ids SET appointment_id = $2 WHERE appointment_id = $1",
+            [old.into(), new.into()],
+        ))
+        .await?;
+        Ok(())
+    }
+
     /// Keep the id for a new appointment. An id whose earlier appointment was cancelled may be used again.
     ///
     /// # Errors

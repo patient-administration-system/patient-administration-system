@@ -78,6 +78,12 @@ pub trait EventPublisher: Send + Sync {
     fn recipients(&self, _event_type: &str) -> Vec<String> {
         Vec::new()
     }
+
+    /// Who has this event although [`Self::publish`] failed: with more than one receiver, one may take what another
+    /// refuses. For the disclosure log, when the event is given up.
+    fn reached(&self, _event: uuid::Uuid, _event_type: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// A publisher that keeps nothing (audit PA-05, PA-11). Two uses:
@@ -233,15 +239,25 @@ impl EventPublisher for CompositePublisher {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .has((id, i))
         };
+        // Each child is tried, whatever another says (FND-220).
+        let (mut refused, mut later) = (None, None);
         for (i, child) in self.children.iter().enumerate() {
             if done(i) {
                 continue;
             }
-            child.publish(event.clone()).await?;
-            self.delivered
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .add((id, i));
+            match child.publish(event.clone()).await {
+                Ok(()) => self
+                    .delivered
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .add((id, i)),
+                Err(e @ crate::Error::DeliveryRejected(_)) => refused = refused.or(Some(e)),
+                Err(e) => later = later.or(Some(e)),
+            }
+        }
+        // While one may still take it, it is tried again; only then is a refusal the answer.
+        if let Some(e) = later.or(refused) {
+            return Err(e);
         }
         // Every child has it: nothing more to remember for this event.
         self.delivered
@@ -249,6 +265,18 @@ impl EventPublisher for CompositePublisher {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .forget(id, self.children.len());
         Ok(())
+    }
+
+    fn reached(&self, event: uuid::Uuid, event_type: &str) -> Vec<String> {
+        let delivered = self
+            .delivered
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let children = self.children.iter().enumerate();
+        children
+            .filter(|(i, _)| delivered.has((event, *i)))
+            .flat_map(|(_, child)| child.recipients(event_type))
+            .collect()
     }
 
     fn recipients(&self, event_type: &str) -> Vec<String> {
@@ -308,6 +336,26 @@ mod tests {
             ["in-memory test publisher"]
         );
         assert!(DiscardingPublisher.recipients("PatientCreated").is_empty());
+    }
+
+    /// With two receivers, one may take what the other refuses, and the disclosure log must name the one that has it
+    /// (FND-220).
+    #[tokio::test]
+    async fn a_fan_out_that_failed_names_the_receivers_that_took_the_event() {
+        let taken = Arc::new(InMemoryEventPublisher::default());
+        let both = CompositePublisher::new(vec![Arc::new(FluvioEventPublisher), taken.clone()]);
+        let event = DomainEvent::new("PatientCreated", json!({}));
+        assert!(both.reached(event.id, "PatientCreated").is_empty());
+        both.publish(event.clone()).await.unwrap_err();
+        assert_eq!(taken.events().await.len(), 1);
+        assert_eq!(
+            both.reached(event.id, "PatientCreated"),
+            ["in-memory test publisher"]
+        );
+        assert!(
+            both.reached(uuid::Uuid::new_v4(), "PatientCreated")
+                .is_empty()
+        );
     }
 
     /// The record of deliveries has a limit: the oldest is forgotten, and may then be sent again.
@@ -397,6 +445,46 @@ mod tests {
         assert_eq!(a_events[0].id, b_events[0].id);
     }
 
+    /// FND-220: the first refused every event, and the second got none of them.
+    #[tokio::test]
+    async fn the_other_children_get_what_one_refuses() {
+        struct Refusing(crate::Error);
+        #[async_trait]
+        impl EventPublisher for Refusing {
+            async fn publish(&self, _event: DomainEvent) -> Result<()> {
+                Err(match &self.0 {
+                    crate::Error::DeliveryRejected(m) => crate::Error::DeliveryRejected(m.clone()),
+                    _ => crate::Error::Streaming("later".into()),
+                })
+            }
+        }
+        let healthy = Arc::new(InMemoryEventPublisher::new());
+        let no = || crate::Error::DeliveryRejected("404".into());
+        let later = || crate::Error::Streaming("later".into());
+        let composite = CompositePublisher::new(vec![Arc::new(Refusing(no())), healthy.clone()]);
+        for _ in 0..5 {
+            let event = DomainEvent::new("AppointmentBooked", json!({}));
+            let answer = composite.publish(event).await;
+            assert!(
+                matches!(answer, Err(crate::Error::DeliveryRejected(_))),
+                "{answer:?}"
+            );
+        }
+        assert_eq!(healthy.events().await.len(), 5);
+        // One refuses for good and another only for now: it is tried again, not given up.
+        for children in [[no(), later()], [later(), no()]] {
+            let children = children.map(|e| Arc::new(Refusing(e)) as Arc<dyn EventPublisher>);
+            let composite = CompositePublisher::new(children.to_vec());
+            let answer = composite
+                .publish(DomainEvent::new("AppointmentBooked", json!({})))
+                .await;
+            assert!(
+                matches!(answer, Err(crate::Error::Streaming(_))),
+                "{answer:?}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn test_composite_propagates_first_child_failure() {
         let healthy = Arc::new(InMemoryEventPublisher::new());
@@ -414,11 +502,10 @@ mod tests {
             crate::Error::Streaming(msg) => assert!(msg.contains("boom"), "msg: {msg}"),
             other => panic!("expected Streaming, got {other:?}"),
         }
-        // The healthy child was never reached (children run sequentially).
-        let healthy_events = healthy.events().await;
-        assert!(
-            healthy_events.is_empty(),
-            "first-failure-wins must short-circuit"
+        assert_eq!(
+            healthy.events().await.len(),
+            1,
+            "the other has it all the same"
         );
     }
 

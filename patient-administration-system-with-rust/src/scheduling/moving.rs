@@ -56,6 +56,7 @@ impl SchedulingService {
         start: Timestamp,
         end: Timestamp,
     ) -> Result<Uuid> {
+        SlotRepository::lock_for_move(txn, old_id, None, Some((start, end))).await?;
         let old = SlotRepository::select_for_update(txn, old_id)
             .await?
             .ok_or_else(|| Error::not_found(format!("slot {old_id}")))?;

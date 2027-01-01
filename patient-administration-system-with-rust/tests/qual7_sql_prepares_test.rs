@@ -69,9 +69,7 @@ fn static_statements() -> (Vec<(PathBuf, usize, String)>, usize) {
     let (mut found, mut dynamic) = (Vec::new(), 0);
     for path in files {
         let text = std::fs::read_to_string(&path).expect("read");
-        let prod = text
-            .find("#[cfg(test)]")
-            .map_or(text.as_str(), |i| &text[..i]);
+        let prod = crate::common::production(&text);
         for needle in ["Stmt::new(", "Stmt::text("] {
             let mut from = 0;
             while let Some(at) = prod[from..].find(needle) {

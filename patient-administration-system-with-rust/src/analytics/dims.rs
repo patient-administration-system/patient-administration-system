@@ -3,17 +3,26 @@
 use super::{Dim, RefillDim};
 
 pub(super) trait Sql {
-    /// The expression for this dimension: a fixed string per variant, never built from input.
-    fn sql(self) -> &'static str;
+    /// The expression for this dimension: a fixed string per variant, never built from input. `bands` is how many area
+    /// bands there are now ([`super::deprivation_bands`]).
+    fn sql(self, bands: i16) -> String;
+}
+
+/// The area band of `d`, a row of `person_demographics`, or `unknown` when it is out of another number of bands than
+/// `bands`, as after `PAS_DEPRIVATION_BANDS` was changed (FND-234).
+pub(crate) fn area_band(bands: i16) -> String {
+    format!(
+        "COALESCE(CASE WHEN d.deprivation_scale = {bands} THEN d.deprivation_quintile::text END, 'unknown')"
+    )
 }
 
 impl Sql for Dim {
-    fn sql(self) -> &'static str {
+    fn sql(self, bands: i16) -> String {
         match self {
+            Self::DeprivationQuintile => return area_band(bands),
             Self::Specialty => "COALESCE(sc.service_type, 'unknown')",
             Self::Language => "COALESCE(cp.preferred_language, 'unknown')",
             Self::AgeBand => "COALESCE(d.age_band, 'unknown')",
-            Self::DeprivationQuintile => "COALESCE(d.deprivation_quintile::text, 'unknown')",
             Self::TimeOfDay => {
                 "CASE WHEN extract(hour FROM a.start_datetime AT TIME ZONE $3::text) < 12 THEN 'morning' \
                       WHEN extract(hour FROM a.start_datetime AT TIME ZONE $3::text) < 17 THEN 'afternoon' \
@@ -25,14 +34,16 @@ impl Sql for Dim {
                       WHEN a.status = 'no_show' THEN 'silent_miss' ELSE 'not_released' END"
             }
         }
+        .to_string()
     }
 }
 
 impl Sql for RefillDim {
     /// `r` is the release, `cp` the communication
     /// profile and `d` the demographic bands of the patient who gave the slot up.
-    fn sql(self) -> &'static str {
+    fn sql(self, bands: i16) -> String {
         match self {
+            Self::DeprivationQuintile => return area_band(bands),
             Self::NoticeBand => {
                 "CASE WHEN r.notice_days IS NULL THEN 'silent_miss' WHEN r.notice_days = 0 THEN '0_days' \
                       WHEN r.notice_days < 3 THEN '1_2_days' WHEN r.notice_days < 7 THEN '3_6_days' ELSE '7_plus_days' END"
@@ -41,8 +52,8 @@ impl Sql for RefillDim {
             Self::Specialty => "COALESCE(r.service_type, 'unknown')",
             Self::Language => "COALESCE(cp.preferred_language, 'unknown')",
             Self::AgeBand => "COALESCE(d.age_band, 'unknown')",
-            Self::DeprivationQuintile => "COALESCE(d.deprivation_quintile::text, 'unknown')",
         }
+        .to_string()
     }
 }
 
@@ -61,7 +72,7 @@ mod tests {
             "outcome",
             "notice",
         ] {
-            assert!(!Dim::parse(name).unwrap().sql().is_empty(), "{name}");
+            assert!(!Dim::parse(name).unwrap().sql(5).is_empty(), "{name}");
         }
         for name in [
             "notice_band",
@@ -71,7 +82,7 @@ mod tests {
             "age_band",
             "deprivation_quintile",
         ] {
-            assert!(!RefillDim::parse(name).unwrap().sql().is_empty(), "{name}");
+            assert!(!RefillDim::parse(name).unwrap().sql(5).is_empty(), "{name}");
         }
     }
 }

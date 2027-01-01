@@ -83,14 +83,15 @@ if [[ -n "${RESTORE_DRILL_TAMPER:-}" ]]; then
   changed=""
   while IFS="|" read -r t col; do
     [[ -n "$t" ]] || continue
-    n="$(psql_in "$scratch" "with u as (update \"$t\" set \"$col\" = NULL where ctid = (select ctid from \"$t\" where \"$col\" is not null limit 1) returning 1) select count(*) from u")"
+    # Reads nothing from the list it is in. A table that refuses the change (the audit log does) is passed over.
+    n="$(psql_in "$scratch" "with u as (update \"$t\" set \"$col\" = NULL where ctid = (select ctid from \"$t\" where \"$col\" is not null limit 1) returning 1) select count(*) from u" </dev/null 2>/dev/null)" || continue
     if [[ "$n" == 1 ]]; then changed="$t.$col"; break; fi
   done < <(psql_in "$scratch" "select table_name, column_name from information_schema.columns where table_schema='public' and is_nullable='YES' order by table_name, ordinal_position")
   if [[ -n "$changed" ]]; then
     echo "tampered with one value ($changed) in the restored copy" >&2
   else
     victim="$(psql_in "$scratch" "select tablename from pg_tables where schemaname='public' order by 1" | while read -r t; do
-      [[ "$(psql_in "$scratch" "select exists (select 1 from \"$t\")")" == t ]] && { echo "$t"; break; }; done)"
+      [[ "$(psql_in "$scratch" "select exists (select 1 from \"$t\")" </dev/null)" == t ]] && { echo "$t"; break; }; done)"
     [[ -n "$victim" ]] || fail "nothing to tamper with: every table is empty"
     psql_in "$scratch" "delete from \"$victim\" where ctid = (select ctid from \"$victim\" limit 1)" >/dev/null
     echo "tampered with one row of $victim in the restored copy" >&2

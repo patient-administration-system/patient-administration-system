@@ -148,7 +148,7 @@ pub async fn tick_with_limit(
                     row.event_type,
                 );
                 let why = format!("rejected: {why}");
-                dead_letter(db, row.id, why).await?;
+                dead_letter(db, publisher.as_ref(), &row, why).await?;
             }
             Err(e) => {
                 let retry_after = match &e {
@@ -178,7 +178,7 @@ pub async fn tick_with_limit(
                         max_retries,
                         new_count,
                     );
-                    dead_letter(db, row.id, err_str).await?;
+                    dead_letter(db, publisher.as_ref(), &row, err_str).await?;
                 } else {
                     tracing::warn!(
                         "outbox publish failed for id={} (retry {}/{}), next try in {:?}: {err_str}",
@@ -194,9 +194,21 @@ pub async fn tick_with_limit(
     Ok(delivered)
 }
 
-async fn dead_letter(db: &Pool, id: uuid::Uuid, why: String) -> Result<()> {
+/// Give an event up. A receiver that took it has it all the same, which the patient is told of (FR-239).
+async fn dead_letter(
+    db: &Pool,
+    publisher: &dyn EventPublisher,
+    row: &crate::db::entities::outbox_event::Model,
+    why: String,
+) -> Result<()> {
+    let reached = publisher.reached(row.id, &row.event_type);
+    let (id, event_type, payload) = (row.id, row.event_type.clone(), row.payload.clone());
     db.in_txn::<_, ()>(|txn| {
-        Box::pin(async move { OutboxRepository::move_to_dead_letter(txn, id, &why).await })
+        Box::pin(async move {
+            OutboxRepository::move_to_dead_letter(txn, id, &why).await?;
+            crate::disclosures::record(txn, &payload, "event", &event_type, &reached, id).await?;
+            Ok(())
+        })
     })
     .await
 }

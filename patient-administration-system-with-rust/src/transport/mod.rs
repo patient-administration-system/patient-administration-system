@@ -93,8 +93,8 @@ impl TransportClient for LoggingTransportClient {
 }
 
 /// The client `PAS_TRANSPORT_PROVIDER` names (PA-01): `demo` is the [`LoggingTransportClient`], which makes
-/// rides up for a demonstration; unset, empty or `none` is no provider. Any other name is no provider too, with
-/// a warning, so a typo can never make rides look booked. Each choice is logged at start-up.
+/// rides up for a demonstration; unset, empty or `none` is no provider. Any other name was refused at
+/// start-up; one that got here is no provider too, so a typo can never make rides look booked. Each choice is logged at start-up.
 pub fn client_named(name: Option<&str>) -> Option<Arc<dyn TransportClient>> {
     match name.map(|n| n.trim().to_lowercase()).as_deref() {
         Some("demo") => {
@@ -284,8 +284,8 @@ impl TransportService {
     }
 
     pub async fn withdraw_eligible(&self, person: Uuid, ctx: &UserContext) -> Result<()> {
-        self.delete_row(
-            "transport_eligibility",
+        self.take_back(
+            "DELETE FROM transport_eligibility WHERE person_id = $1",
             "transport_eligibility_withdrawn",
             person,
             ctx,
@@ -310,7 +310,7 @@ impl TransportService {
                 Box::pin(async move {
                     txn.run(Stmt::new(
                         "INSERT INTO transport_consents (person_id, recorded_by, basis) VALUES ($1,$2,$3) \
-                         ON CONFLICT (person_id) DO UPDATE SET recorded_by = $2, basis = $3, recorded_at = now()",
+                         ON CONFLICT (person_id) DO UPDATE SET recorded_by = $2, basis = $3, recorded_at = now(), withdrawn_at = NULL",
                         [person.into(), by.clone().into(), basis.clone().into()],
                     ))
                     .await?;
@@ -330,8 +330,9 @@ impl TransportService {
     }
 
     pub async fn withdraw_consent(&self, person: Uuid, ctx: &UserContext) -> Result<()> {
-        self.delete_row(
-            "transport_consents",
+        // The row stays, so that a merge with an older record of theirs knows of the withdrawal (FND-157).
+        self.take_back(
+            "UPDATE transport_consents SET withdrawn_at = now() WHERE person_id = $1 AND withdrawn_at IS NULL",
             "transport_consent_withdrawn",
             person,
             ctx,
@@ -339,9 +340,9 @@ impl TransportService {
         .await
     }
 
-    async fn delete_row(
+    async fn take_back(
         &self,
-        table: &'static str,
+        how: &'static str,
         action: &'static str,
         person: Uuid,
         ctx: &UserContext,
@@ -350,12 +351,7 @@ impl TransportService {
         self.db
             .in_txn::<_, ()>(|txn| {
                 Box::pin(async move {
-                    let r = txn
-                        .run(Stmt::new(
-                            format!("DELETE FROM {table} WHERE person_id = $1"),
-                            [person.into()],
-                        ))
-                        .await?;
+                    let r = txn.run(Stmt::new(how, [person.into()])).await?;
                     if r.rows_affected() == 0 {
                         return Err(Error::not_found("nothing recorded for that patient"));
                     }
@@ -365,11 +361,13 @@ impl TransportService {
             .await
     }
 
-    async fn exists(&self, table: &str, person: Uuid) -> Result<bool> {
+    /// Whether staff say the patient is eligible, and the patient agrees, now.
+    async fn agreed(&self, person: Uuid) -> Result<bool> {
         Ok(self
             .db
             .one(Stmt::new(
-                format!("SELECT 1 AS ok FROM {table} WHERE person_id = $1"),
+                "SELECT 1 AS ok FROM transport_eligibility e JOIN transport_consents c ON c.person_id = e.person_id \
+                 WHERE e.person_id = $1 AND c.withdrawn_at IS NULL",
                 [person.into()],
             ))
             .await?
@@ -643,9 +641,7 @@ impl TransportService {
         {
             return Ok(());
         }
-        if !self.exists("transport_eligibility", appt.person_id).await?
-            || !self.exists("transport_consents", appt.person_id).await?
-        {
+        if !self.agreed(appt.person_id).await? {
             return Ok(());
         }
         if let Some(b) = self.booking_for(appointment_id).await?
@@ -830,8 +826,7 @@ impl TransportService {
             return Ok(());
         };
         let person = appt.person_id;
-        let agreed = self.exists("transport_eligibility", person).await?
-            && self.exists("transport_consents", person).await?;
+        let agreed = self.agreed(person).await?;
         match (&self.client, &self.person_client) {
             (Some(client), Some(people)) if agreed => {
                 self.ask(id, &appt, client.as_ref(), people.as_ref()).await
@@ -850,7 +845,7 @@ impl TransportService {
             .all(Stmt::new(
                 "SELECT a.id FROM appointments a \
                  JOIN transport_eligibility e ON e.person_id = a.person_id \
-                 JOIN transport_consents c ON c.person_id = a.person_id \
+                 JOIN transport_consents c ON c.person_id = a.person_id AND c.withdrawn_at IS NULL \
                  WHERE a.status = 'booked' AND a.confirmed_at IS NOT NULL AND a.deleted_at IS NULL \
                    AND a.start_datetime > now() AND a.modality = 'in_person' \
                    AND NOT EXISTS (SELECT 1 FROM transport_bookings b WHERE b.appointment_id = a.id \

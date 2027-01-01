@@ -48,24 +48,48 @@ const fn through(table: &'static str, rows: &'static str) -> Source {
 
 const OF_SUBJECT: &str = "t.subject = ANY($2) OR t.subject LIKE ANY($3)";
 
-/// The rows of `audit_log` about the person or about a record of theirs.
-const AUDIT_OF_PERSON: &str = "t.entity_id = $1 \
-    OR t.entity_id IN (SELECT id FROM appointments WHERE person_id = $1) \
-    OR t.entity_id IN (SELECT id FROM encounters WHERE person_id = $1) \
-    OR t.entity_id IN (SELECT id FROM referrals WHERE person_id = $1) \
-    OR t.entity_id IN (SELECT id FROM waitlist_entries WHERE person_id = $1) \
-    OR t.entity_id IN (SELECT id FROM rtt_pathways WHERE person_id = $1) \
-    OR t.entity_id IN (SELECT id FROM generated_letters WHERE person_id = $1) \
-    OR t.entity_id IN (SELECT id FROM accounts WHERE person_id = $1) \
-    OR t.entity_id IN (SELECT id FROM coverages WHERE person_id = $1) \
-    OR t.entity_id IN (SELECT id FROM consents WHERE person_id = $1) \
-    OR t.entity_id IN (SELECT id FROM support_flags WHERE person_id = $1) \
-    OR t.entity_id IN (SELECT id FROM standby_entries WHERE person_id = $1) \
-    OR t.entity_id IN (SELECT id FROM inbound_texts WHERE person_id = $1) \
-    OR t.entity_id IN (SELECT id FROM slot_offers WHERE person_id = $1)";
+/// Sources whose rows have no `id`, so nothing in the audit log is about one: what is done to such a row is audited under
+/// the person.
+pub const NO_ID: &[&str] = &[
+    "person_retired_ids",
+    "person_demographics",
+    "patient_communication_profiles",
+    "whatsapp_optins",
+    "message_kind_refusals",
+    "noshow_assessments",
+    "appointment_placer_ids",
+    "message_experiment_assignments",
+    "transport_eligibility",
+    "transport_consents",
+    "print_batch_letters",
+    "reply_tokens",
+    AUDIT,
+];
+
+const AUDIT: &str = "audit_log";
+
+/// The rows of `audit_log` about the person, under any number they have had, or about a record of theirs that is in the
+/// export (FND-177).
+fn audit_of_person() -> String {
+    let records: String = SOURCES
+        .iter()
+        .filter(|s| !NO_ID.contains(&s.table))
+        .map(|s| {
+            format!(
+                " UNION ALL SELECT t.id FROM {} t WHERE {}",
+                table_of(s),
+                s.rows
+            )
+        })
+        .collect();
+    format!(
+        "t.entity_id IN (SELECT $1::uuid UNION ALL SELECT t.retired_id FROM person_retired_ids t WHERE t.person_id = $1{records})"
+    )
+}
 
 /// Every table the export reads, in the order the answer lists them.
 pub const SOURCES: &[Source] = &[
+    by_person("person_retired_ids"),
     by_person("person_demographics"),
     by_person("patient_communication_profiles"),
     by_person("consents"),
@@ -189,7 +213,8 @@ pub const SOURCES: &[Source] = &[
     by_person("work_items"),
     by_person("record_holds"),
     by_person("retention_dispositions"),
-    through("audit_log", AUDIT_OF_PERSON),
+    // Which rows: [`audit_of_person`].
+    through(AUDIT, ""),
 ];
 
 /// Tables that name a person but are not in the export, and why. A table goes here only by decision.
@@ -241,7 +266,11 @@ pub fn statement(source: &Source, person: Uuid, addresses: &[String]) -> Stmt {
             "SELECT coalesce(jsonb_agg({row} ORDER BY to_jsonb(t)->>'created_at', to_jsonb(t)->>'id'), '[]'::jsonb) AS rows \
              FROM {table} t WHERE {rows}",
             table = table_of(source),
-            rows = source.rows,
+            rows = if source.table == AUDIT {
+                audit_of_person()
+            } else {
+                source.rows.to_string()
+            },
         ),
         [person.into(), subjects.into(), endings.into()],
     )

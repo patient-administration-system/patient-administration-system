@@ -111,7 +111,9 @@ const UNREACHED: &str = "WITH facts AS ( \
         AND NOT EXISTS (SELECT 1 FROM message_receipts rr JOIN generated_letters ll ON ll.id = rr.letter_id \
                          WHERE ll.person_id = f.person_id AND rr.event = 'replied' AND rr.occurred_at > f.since) \
         AND NOT EXISTS (SELECT 1 FROM staff_call_tasks c WHERE c.person_id = f.person_id \
-                         AND c.call_outcome = 'reached' AND c.handled_at > f.since)";
+                         AND c.call_outcome = 'reached' AND c.handled_at > f.since) \
+        AND NOT EXISTS (SELECT 1 FROM follow_up_tasks u WHERE u.person_id = f.person_id \
+                         AND u.outcome NOT IN ('no_answer','wrong_number') AND u.closed_at > f.since)";
 
 const SELECT: &str = "SELECT id, kind, source_id, person_id, subject_kind, subject_id, queue, priority, due_at, \
      status, owner, opened_at, claimed_at, closed_at FROM work_items";

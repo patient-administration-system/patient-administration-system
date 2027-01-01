@@ -41,6 +41,8 @@ pub struct ReminderReport {
     pub sent: usize,
     pub skipped_already_reminded: usize,
     pub skipped_no_channel: usize,
+    /// Nobody could say how to reach them, as person-service did not answer; tried again on a later scan.
+    pub lookup_failed: usize,
     /// Held back because it is quiet hours; they are sent on a later scan, not dropped.
     pub deferred_quiet_hours: usize,
     /// Left unsent because the patient has opted out of every channel that could reach them.
@@ -241,6 +243,7 @@ impl ReminderService {
                 Tried::Deferred => report.deferred_quiet_hours += 1,
                 Tried::OptedOut => report.skipped_opted_out += 1,
                 Tried::NoChannel => report.skipped_no_channel += 1,
+                Tried::LookupFailed => report.lookup_failed += 1,
             }
         }
         Ok(report)
@@ -323,8 +326,9 @@ impl ReminderService {
                 Ok(Some(addr)) => addr,
                 Ok(None) => continue,
                 Err(e) => {
+                    // Not "no channel": they may well have a telephone (FND-236). A later scan tries again.
                     tracing::warn!(target: "pas::reminders", appointment_id = %a.id, "recipient lookup failed: {e}");
-                    break;
+                    return Ok(Tried::LookupFailed);
                 }
             };
             if super::consent::is_opted_out(&self.db, a.person_id, *channel, Some(&address)).await?
@@ -404,6 +408,7 @@ enum Tried {
     Deferred,
     OptedOut,
     NoChannel,
+    LookupFailed,
 }
 
 #[cfg(test)]

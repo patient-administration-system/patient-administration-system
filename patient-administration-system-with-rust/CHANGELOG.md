@@ -9,11 +9,33 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Breaking:** `ADT^A23` no longer deletes a person. It changes nothing and gets an AE. A sender that relied on it must use `DELETE /api/patients/{id}` for a patient record, or A11 to cancel a stay (FR-290, FND-150).
 - **Breaking:** the server does not start with `HL7V2_MLLP_BIND` on an address other than loopback unless senders are asked for a certificate (`PAS_HL7_TLS_CLIENT_CA_FILE`) or `PAS_HL7_ALLOW_UNVERIFIED_SENDERS=true` is set (NFR-53, FND-229).
 - **Changed permission:** all of `/api/admin/*`, the outbox lists included, and `/fhir/Subscription` need `access=admin` or a service token. A read-only token could read the outbox lists, and through FHIR the addresses of subscribers (FND-165, FND-167). If such a token may have leaked, treat any secret kept in a subscriber's address as known, and change it.
+- **Breaking:** `X-PAS-Signature` is no longer sent with webhooks and subscription notifications, as announced: it does not cover the time, so a captured delivery could be sent again. Receivers must check `X-PAS-Signature-V1` (NFR-56, FND-168).
+- **Breaking:** the server does not start with `PAS_BACKFILL_OFFERS=true` and no `PAS_LINK_BASE_URL`. No standby offer is made while nobody can be told of it; it used up the patient's turn (FR-298, FND-223). A trailing slash in `PAS_LINK_BASE_URL` no longer breaks offer links (FND-237).
+- **Breaking:** the server does not start when a provider's name is not known (`PAS_SMS_PROVIDER`, `PAS_EMAIL_PROVIDER`, `PAS_WHATSAPP_PROVIDER`, `PAS_APPLE_MESSAGES_PROVIDER`, `PAS_TRANSPORT_PROVIDER`), when `PAS_DEFAULT_COUNTRY_CODE` is not 1 to 3 digits (`+44` is refused), or when `RUST_LOG` cannot be read. Each was ignored, and its channel was off without anyone knowing (NFR-20, FND-188, FND-239).
+- **Breaking:** `GET /api/patients/{id}/disclosures` refuses a `limit` over 500 (it took 1,000), and says `truncated` when there is more. A message that bounced stays in the list, marked (FR-239, FND-175, FND-238).
+- **After the upgrade:** a deprivation lookup loaded with a number of bands other than `PAS_DEPRIVATION_BANDS` is not used until it is loaded again (migration 114, FR-303, FND-234).
+- With two outbound receivers, one that refuses an event no longer keeps it from the other (NFR-32, FND-220). A dead letter is replayed under the id it had (FND-176).
+- An HL7 message whose sender hangs up is finished, and gets its answer when it is sent again. It was refused until someone looked (NFR-31, FND-154).
+- A server asked to stop ends within 30 seconds also when a caller never finishes a request, and jobs start no new run meanwhile (NFR-51, FND-156).
+- An `ADT^A08` or `A31` no longer replaces the home address with a bad, old or temporary one, loses a title, or makes a maiden name the current one (FR-293, FND-152, FND-153).
+- After a merge: a consent that was withdrawn stays withdrawn, one authority is left for each proxy, and the disclosure log, the subject access export and the local audit list hold both histories. The export has the audit rows of every record in it (migration 113; FR-294, FR-295; FND-157, FND-158, FND-159, FND-177).
+- A patient who has taken back their consent to marketing gets none by post either (FND-224).
+- YES to a text about the old time of a moved appointment no longer confirms the new one; the patient is asked (FR-296, FND-160).
+- A slot with a patient in it is not deleted by FHIR (FND-161). A visit rebooked here keeps the sender's id, its series, reason and clinician (FR-297, FND-162).
 - `pas --healthcheck` now fails only when the database does. It has two more forms, `live` and `strict`; use `live` for a liveness probe (NFR-54, FND-218).
 - `GET /api/admin/metrics` answers `200` when the database is down, with `pas_database_up 0`. New gauges and alerts: `pas_database_up`, `pas_person_merges_unfinished`, and one on `up == 0` (FND-219, FND-221).
 - An `ADT^A40` that was interrupted is finished by sending it again. The PAS had waited for a field that person-service does not send (FR-291, FND-221).
 - A failed `accept()` no longer stops the HL7 listener until a restart (FND-155).
 - The no-show fairness audit keeps past visits in their group after a refresh, and gives the share with no known quintile (migration 112, FR-292, FND-222).
+- An HL7 message about a patient who may be among more people than one search gives gets an AE, and makes no second record (FR-299, FND-170).
+- A move and an absence no longer lock slots in opposite orders, a removal from the waiting list is not undone by a cancellation at the same moment, and one visit cancelled while others are scored no longer ends the scoring (FR-300, FND-171, FND-172, FND-232).
+- A freed slot on hold is not offered until the hold ends (FR-96, FND-173), and an HL7 change that keeps the start keeps the ride (FR-301, FND-174).
+- Changing a template's words ends its WhatsApp approval (FR-142, FND-178). `$book` keeps its `comment` (FR-191, FND-181).
+- `GET /api/audit/balp` gives the true total and a `next` link (FND-180). A merge moves the holder of an insurance policy (FR-304, FND-179).
+- A refused request no longer quotes what was sent (NFR-33, FND-182).
+- `X-On-Behalf-Of-Roles` from a trusted service gives the roles of the person it acts for, which decide the shared work-queue views they see (FR-302, FND-185).
+- The no-show evaluation measures a clinic on the weeks it was live; a follow-up call that reached the patient closes the older item; a patient who could not be looked up is not counted as having no channel (FR-303, FND-233, FND-235, FND-236).
+- Tests that read the sources no longer stop at the first `#[cfg(test)]` (FND-243), the two tests that need an input are in a target of their own (`needs_input`, FND-242), and the weekly mutation job fails on any survivor (FND-225). `list_breaches`, which always returned nothing, is gone (FND-241).
 - A patient with an open admission is not deleted, by REST or FHIR (FR-287, FND-149).
 - A message about a stay or a booking whose patient number is not known gets an AE and no longer creates a person (FR-288, FND-151).
 - An appointment moved while the reminder job runs keeps every reminder for its new time (FR-265, FND-148).

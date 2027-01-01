@@ -100,7 +100,7 @@ async fn a_proposed_slot_and_an_ordinary_booking_of_it_do_not_block_each_other()
             no_deadlock(round, &a, &b);
             assert!(b.is_ok(), "round {round}: a hold of one's own is no bar");
         } else {
-            let book = s.scheduling.book_proposal(proposal, now, &ctx);
+            let book = s.scheduling.book_proposal(proposal, None, now, &ctx);
             let (a, b) = tokio::join!(book, booking);
             no_deadlock(round, &a, &b);
             assert!(a.is_ok() != b.is_ok(), "round {round}: booked once");
@@ -262,4 +262,83 @@ async fn an_interpreter_who_was_booked_is_listed_until_somebody_cancels_them() {
         .collect();
     assert_eq!(refs.len(), 2);
     assert!(refs.contains(&"INT-3".to_string()));
+}
+
+/// Somebody else's lock on a row of `table`, until the transaction ends.
+async fn locked(
+    s: &AppState,
+    table: &str,
+    id: Uuid,
+) -> patient_administration_system::db::sql::Txn {
+    use patient_administration_system::db::sql::Transact;
+    let txn = s.db.begin_txn().await.unwrap();
+    let sql = format!("SELECT id FROM {table} WHERE id = $1 FOR UPDATE");
+    txn.run(Stmt::new(sql, [id.into()])).await.unwrap();
+    txn
+}
+
+/// FND-171: an absence locks slots by id. A move that locked the later id first and waited for the earlier one, while
+/// the absence held the earlier and waited for the later, was ended by the database.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_move_locks_its_slots_by_id_as_an_absence_does() {
+    let s = state().await;
+    let schedule = common::new_schedule(&s.db).await.id;
+    let (a, b) = (
+        common::free_slot(&s.db, schedule, 30).await,
+        common::free_slot(&s.db, schedule, 40).await,
+    );
+    // The appointment is in the slot with the lower id, and moves to the one with the higher.
+    let (low, high) = if a.id < b.id { (a, b) } else { (b, a) };
+    let appt = s.scheduling.book_slot(low.id, Uuid::new_v4(), &sys()).await;
+    let appt = appt.unwrap();
+    let held = locked(&s, "slots", low.id).await;
+    let moving = {
+        let s = s.clone();
+        tokio::spawn(async move { s.scheduling.rebook(appt.id, high.id, &sys()).await })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    let sql = "SELECT id FROM slots WHERE id = $1 FOR UPDATE NOWAIT";
+    let free = s.db.run(Stmt::new(sql, [high.id.into()])).await;
+    assert!(
+        free.is_ok(),
+        "it waits for the lower id holding nothing: {free:?}"
+    );
+    held.commit().await.unwrap();
+    moving.await.unwrap().unwrap();
+}
+
+/// FND-172: a cancellation that read the entry before somebody removed it wrote it back as waiting.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_removal_from_the_waiting_list_survives_a_cancellation_at_the_same_moment() {
+    use patient_administration_system::db::repositories::waitlist::WaitlistRepository;
+    use patient_administration_system::models::waitlist::{
+        Priority, WaitlistEntry, WaitlistStatus,
+    };
+    let s = state().await;
+    let service = format!("svc-{}", Uuid::new_v4());
+    let schedule = common::new_schedule_for(&s.db, &service).await.id;
+    let entry = WaitlistEntry::new(Uuid::new_v4(), &service, Priority::Routine);
+    let entry = WaitlistRepository::create_entry(&s.db, &entry)
+        .await
+        .unwrap();
+    let slot = common::free_slot(&s.db, schedule, 9).await.id;
+    let appt = s.scheduling.book_for_entry(entry.id, slot, &sys()).await;
+    let appt = appt.unwrap();
+    let held = locked(&s, "waitlist_entries", entry.id).await;
+    let cancelling = {
+        let s = s.clone();
+        tokio::spawn(async move {
+            let reason = CancellationReason::PatientRequest;
+            s.scheduling.cancel(appt.id, reason, &sys()).await
+        })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    let sql = "UPDATE waitlist_entries SET status = 'removed', updated_at = now() WHERE id = $1";
+    held.run(Stmt::new(sql, [entry.id.into()])).await.unwrap();
+    held.commit().await.unwrap();
+    cancelling.await.unwrap().unwrap();
+    let now = WaitlistRepository::find_entry_by_id(&s.db, entry.id).await;
+    assert_eq!(now.unwrap().unwrap().status, WaitlistStatus::Removed);
 }

@@ -4,7 +4,7 @@
 # reports. A shared runner's timings vary from week to week, so the benchmarks are evidence, not a gate.
 # `load` starts a release server with the rate limit and the loop guard (TSC-12) off, runs `pas-load` (the smoke profile, then the load
 # profile's steady phase and a spike) and FAILS when a correctness check fails (a slot booked twice, a
-# booking with no audit row or outbox event, a 429) or a budget in load/budgets.json is broken. The reports
+# booking with no audit row or outbox event, a 429) or a budget in load/budgets-runner.json is broken. The reports
 # are kept as artefacts either way.
 name: Performance
 
@@ -67,6 +67,8 @@ jobs:
     name: Load test
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    env:
+      BUDGETS: patient-administration-system-with-rust/load/budgets-runner.json
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,7 +87,7 @@ jobs:
           PAS_OCI_CACHE: ${{ runner.temp }}/pas-oci
       - run: just migrate
       - name: Smoke
-        run: scripts/load-test.sh --profile smoke --report target/load-smoke.json
+        run: scripts/load-test.sh --budgets "$BUDGETS" --profile smoke --report target/load-smoke.json
       - name: Second profile
         env:
           PROFILE: ${{ inputs.profile || 'load' }}
@@ -94,10 +96,11 @@ jobs:
           case "$PROFILE" in load|stress|spike|soak) ;; *) echo "unknown profile $PROFILE" >&2; exit 2 ;; esac
           extra=()
           if [ -n "$DURATION" ]; then extra=(--duration "$DURATION"); fi
-          scripts/load-test.sh --profile "$PROFILE" "${extra[@]}" --report "target/load-$PROFILE.json"
+          scripts/load-test.sh --budgets "$BUDGETS" --profile "$PROFILE" "${extra[@]}" --report "target/load-$PROFILE.json"
       - name: Spike
-        if: ${{ github.event_name == 'schedule' }}
-        run: scripts/load-test.sh --profile spike --report target/load-spike.json
+        # Also after a budget was broken: whether the server recovers is a separate question.
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        run: scripts/load-test.sh --budgets "$BUDGETS" --profile spike --report target/load-spike.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

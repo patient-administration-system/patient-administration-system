@@ -175,10 +175,18 @@ describe("OIDC settings", () => {
       idleSeconds: 30 * 60,
       endProviderSession: false,
     });
-    const o = (
-      await withEnv({ OIDC_SESSION_HOURS: "-1", OIDC_IDLE_MINUTES: "abc", OIDC_END_SESSION: "true" })
-    ).config.oidcOptions();
+    const o = (await withEnv({ OIDC_SESSION_HOURS: " ", OIDC_END_SESSION: "true" })).config.oidcOptions();
     expect([o.sessionSeconds, o.idleSeconds, o.endProviderSession]).toEqual([8 * 3600, 30 * 60, true]);
+    // FND-239: a mistake is named, not replaced by a number nobody chose.
+    for (const [name, value] of [
+      ["OIDC_SESSION_HOURS", "-1"],
+      ["OIDC_SESSION_HOURS", "0"],
+      ["OIDC_SESSION_HOURS", "8h"],
+      ["OIDC_IDLE_MINUTES", "abc"],
+    ] as const) {
+      const { config } = await withEnv({ [name]: value });
+      expect(() => config.oidcOptions(), `${name}=${value}`).toThrow(name);
+    }
     const z = (await withEnv({ OIDC_SESSION_HOURS: "0.5", OIDC_IDLE_MINUTES: "0" })).config.oidcOptions();
     expect([z.sessionSeconds, z.idleSeconds]).toEqual([1800, 0]);
   });

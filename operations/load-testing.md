@@ -55,7 +55,7 @@ Latency is the time to the last byte of the body, at the client, in milliseconds
 
 ### Budgets
 
-`patient-administration-system-with-rust/load/budgets.json`: a p95, a p99 and an error rate per operation, with a default. Latency is not judged on fewer than 100 calls in a phase. **They are provisional.** They were set on a developer laptop (Apple silicon, the podman PostgreSQL 18, other work running), with room for a shared CI runner, as a tripwire for a change that makes something several times slower. Change one only with a line in the log below saying why. Before go-live they must be replaced by figures from the expected demand and the production hardware (see "Sizing").
+`patient-administration-system-with-rust/load/budgets.json`: a p95, a p99 and an error rate per operation, with a default. Latency is not judged on fewer than 100 calls in a phase. **They are provisional.** They were set on a developer laptop (Apple silicon, the podman PostgreSQL 18, other work running), with room for a shared CI runner, as a tripwire for a change that makes something several times slower. Change one only with a line in the log below saying why. The weekly job on GitHub's shared runner uses `budgets-runner.json` instead (`BUDGETS` in `.github/workflows/performance.yml`): each latency is the one in `budgets.json`, or twice the slowest steady phase of the four full runs of 22 November to 27 December 2026 where that is more, because that machine is slower and shared (FND-226). Before go-live they must be replaced by figures from the expected demand and the production hardware (see "Sizing").
 
 ## What the first runs found
 

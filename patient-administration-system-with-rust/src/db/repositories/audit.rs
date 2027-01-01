@@ -147,8 +147,28 @@ impl AuditLogRepository {
         entity_id: Uuid,
         rows: impl Into<crate::paging::Rows>,
     ) -> Result<Vec<audit_log::Model>> {
+        Self::list_for_entities(conn, entity_type, vec![entity_id], rows).await
+    }
+
+    /// Audit rows for an entity that has had several ids ([`crate::retired_ids`]), newest first.
+    pub async fn list_for_entities<C: Conn>(
+        conn: &C,
+        entity_type: &str,
+        ids: Vec<Uuid>,
+        rows: impl Into<crate::paging::Rows>,
+    ) -> Result<Vec<audit_log::Model>> {
         let rows = rows.into();
-        conn.all_as::<audit_log::Model>(Stmt::new("SELECT * FROM audit_log WHERE entity_type = $1 AND entity_id = $2 ORDER BY at DESC, id DESC LIMIT $3 OFFSET $4", [entity_type.into(), entity_id.into(), rows.limit()?.into(), rows.offset()?.into()])).await
+        conn.all_as::<audit_log::Model>(Stmt::new(
+            "SELECT * FROM audit_log WHERE entity_type = $1 AND entity_id = ANY($2) \
+             ORDER BY at DESC, id DESC LIMIT $3 OFFSET $4",
+            [
+                entity_type.into(),
+                ids.into(),
+                rows.limit()?.into(),
+                rows.offset()?.into(),
+            ],
+        ))
+        .await
     }
 }
 

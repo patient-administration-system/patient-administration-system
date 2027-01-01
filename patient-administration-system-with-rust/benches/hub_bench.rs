@@ -266,7 +266,13 @@ fn bench_outbound(c: &mut Criterion) {
         let body = vec![b'x'; size];
         group.throughput(Throughput::Bytes(size as u64));
         group.bench_with_input(BenchmarkId::new("sign", size), &body, |b, body| {
-            b.iter(|| WebhookEventPublisher::sign(black_box(&secret), black_box(body)));
+            b.iter(|| {
+                WebhookEventPublisher::sign_timed(
+                    black_box(&secret),
+                    1_800_000_000,
+                    black_box(body),
+                )
+            });
         });
     }
     group.throughput(Throughput::Elements(1));

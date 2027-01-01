@@ -295,7 +295,7 @@ pub fn validate(input: &ProfileInput, default_cc: Option<&str>) -> Result<Valida
     for n in &input.accessibility_needs {
         if !ACCESSIBILITY_NEEDS.contains(&n.as_str()) {
             return Err(Error::validation(format!(
-                "accessibility need {n:?} is not one of {}",
+                "each accessibility need must be one of {}",
                 ACCESSIBILITY_NEEDS.join(", ")
             )));
         }

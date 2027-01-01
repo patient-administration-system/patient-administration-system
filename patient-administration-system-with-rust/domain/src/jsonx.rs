@@ -35,9 +35,53 @@ pub fn snapshot<T: serde::Serialize>(value: &T) -> Value {
     }
 }
 
+/// What is wrong with a JSON document, without anything it holds (NFR-33): `serde_json`'s own message quotes the value.
+pub fn fault(e: &serde_json::Error) -> String {
+    let said = e.to_string();
+    // The name of a missing field is this program's, and so is what it expected.
+    let reason = if said.starts_with("missing field `") {
+        said.split(" at line ").next().map(ToString::to_string)
+    } else {
+        said.rsplit_once(", expected ").map(|(_, rest)| {
+            let wanted = rest.split(" at line ").next().unwrap_or(rest);
+            format!(
+                "expected {}",
+                wanted.split(" but ").next().unwrap_or(wanted)
+            )
+        })
+    };
+    let reason = reason.unwrap_or_else(|| "not in the form asked for".to_string());
+    if e.line() == 0 {
+        reason
+    } else {
+        format!("{reason} at line {} column {}", e.line(), e.column())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fault_says_what_was_wanted_and_never_what_was_sent() {
+        #[derive(Debug, serde::Deserialize)]
+        #[expect(dead_code, reason = "read only by the parser")]
+        struct Asked {
+            count: u8,
+            day: Option<jiff::civil::Date>,
+        }
+        let fault = |s: &str| super::fault(&serde_json::from_str::<Asked>(s).unwrap_err());
+        assert_eq!(fault("{}"), "missing field `count` at line 1 column 2");
+        let wrong = fault(r#"{"count":"Jane Doe, expected nobody"}"#);
+        assert!(wrong.starts_with("expected u8 at line 1"), "{wrong}");
+        for sent in [
+            r#"{"count":1,"day":"Jane"}"#,
+            r#"{"count":"Jane"}"#,
+            r#"{"count":1,"Jane"}"#,
+        ] {
+            assert!(!fault(sent).contains("Jane"), "{}", fault(sent));
+        }
+    }
     use serde_json::json;
 
     #[test]

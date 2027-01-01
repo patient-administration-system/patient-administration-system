@@ -91,7 +91,7 @@ Tell the booking team what you need when arranging the visit. Staff can record a
 
 ### Can I read the portal in Welsh or another language?
 
-Use the language menu. The web portal includes 52 locales across 25 languages, including English, Welsh, and right-to-left Arabic and Urdu. Changing the menu language changes the interface. Letters and reminders use the wording prepared for that message. The project records the non-English translations as drafts awaiting fluent review. [Web languages and review status](../../spec/locales.md)
+Use the language menu. The web portal includes 52 locales across 21 languages, including English, Welsh, and right-to-left Arabic and Urdu. Changing the menu language changes the interface. Letters and reminders use the wording prepared for that message. The project records the non-English translations as drafts awaiting fluent review. [Web languages and review status](../../spec/locales.md)
 
 ### If I confirm my appointment, is transport booked too?
 

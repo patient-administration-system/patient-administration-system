@@ -56,7 +56,7 @@ Behind a TLS-terminating proxy, have it send `X-Forwarded-Proto: https`; see `co
 
 ## What it has
 
-20 page routes: public (`/signin`, `/signout`, `/privacy`, `/r/[token]`, `/o/[token]`), patient (`/my/appointments`, `/my/messages`), staff (`/home`, `/appointments`, `/waitlist`, `/schedule`, `/patients`, `/enquiry`, `/wards`, `/suspicions`, `/work`, `/tolerances`, `/waits`, `/history`), aggregates-only (`/inspector`), and administrator (`/admin/reminders`). 52 locales across 25 languages (4 RTL: `ar-001`, `ar-dz`, `ar-eg`, `ur-001`), light and dark themes (`NFR-30`), and Schema.org `SoftwareApplication` JSON-LD on every HTML page (`FR-261`).
+20 page routes: public (`/signin`, `/signout`, `/privacy`, `/r/[token]`, `/o/[token]`), patient (`/my/appointments`, `/my/messages`), staff (`/home`, `/appointments`, `/waitlist`, `/schedule`, `/patients`, `/enquiry`, `/wards`, `/suspicions`, `/work`, `/tolerances`, `/waits`, `/history`), aggregates-only (`/inspector`), and administrator (`/admin/reminders`). 52 locales across 21 languages (4 RTL: `ar-001`, `ar-dz`, `ar-eg`, `ur-001`), light and dark themes (`NFR-30`), and Schema.org `SoftwareApplication` JSON-LD on every HTML page (`FR-261`).
 
 ## Not done yet
 

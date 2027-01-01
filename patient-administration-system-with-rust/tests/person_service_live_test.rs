@@ -1,8 +1,8 @@
 //! The PAS against a running person-service (WPAS-26, NAME-2, FND-144). See also identity_interop_test
 //! for the FHIR routes and worker-service.
 //!
-//! `PERSON_SERVICE_LIVE_URL=http://localhost:5180 cargo test --test main person_service_live -- --ignored`. It makes and
-//! merges two people there, so give it a service made for testing. Without the variable it checks nothing and says so.
+//! `PERSON_SERVICE_LIVE_URL=http://localhost:5180 cargo test --test needs_input person_service_live -- --ignored`. It makes
+//! and merges two people there, so give it a service made for testing. Without the variable it fails.
 
 use std::time::Duration;
 
@@ -39,10 +39,9 @@ fn word() -> String {
 #[tokio::test]
 #[ignore = "needs a running person-service"]
 async fn a_person_is_made_found_by_their_middle_name_changed_and_merged() {
-    let Ok(url) = std::env::var("PERSON_SERVICE_LIVE_URL") else {
-        eprintln!("NOT CHECKED: PERSON_SERVICE_LIVE_URL is not set");
-        return;
-    };
+    let url = std::env::var("PERSON_SERVICE_LIVE_URL").expect(
+        "PERSON_SERVICE_LIVE_URL is required: the address of a person-service made for testing",
+    );
     let client = HttpPersonClient::new(url, Duration::from_secs(10), None).unwrap();
     let ctx = UserContext::default();
     let (family, first, middle) = (word(), word(), word());

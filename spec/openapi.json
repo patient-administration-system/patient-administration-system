@@ -26953,6 +26953,15 @@
               "format": "int64",
               "type": "integer"
             }
+          },
+          {
+            "description": "Where the last page ended: follow the Bundle's `next` link, which holds it, rather than making one.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -26976,7 +26985,7 @@
             "bearer": []
           }
         ],
-        "summary": "`GET /api/audit/balp`: audit rows in a window as FHIR **R4** `AuditEvent`s in the shape of IHE Basic Audit\nLog Patterns, oldest first, as a searchset Bundle. An event names a BALP profile only when it meets that\nprofile's structural constraints (`audit_export::violations`). The export is itself audited.",
+        "summary": "`GET /api/audit/balp`: audit rows in a window as FHIR **R4** `AuditEvent`s in the shape of IHE Basic Audit\nLog Patterns, oldest first, as a searchset Bundle. An event names a BALP profile only when it meets that\nprofile's structural constraints (`audit_export::violations`). `total` counts the whole window, and the Bundle has a\n`next` link when there are more than `limit`. The export is itself audited, each page of it.",
         "tags": [
           "Audit"
         ]
@@ -32344,7 +32353,7 @@
             "bearer": []
           }
         ],
-        "summary": "`GET /api/patients/:id/audit/local` — PAS-local audit rows whose\n`entity_id == person_id`. Useful to inspect just the PAS-owned\nactions taken against the person (admit, charge, letter, etc.). The\nproxy variant `/api/patients/:id/audit` (in `upstream_proxy`) hits\nthe upstream service for demographic-mutation audit.",
+        "summary": "`GET /api/patients/:id/audit/local` — PAS-local audit rows whose\n`entity_id` is the person, or a record merged into theirs. Useful to inspect just the PAS-owned\nactions taken against the person (admit, charge, letter, etc.). The\nproxy variant `/api/patients/:id/audit` (in `upstream_proxy`) hits\nthe upstream service for demographic-mutation audit.",
         "tags": [
           "Patients"
         ]
@@ -32902,7 +32911,7 @@
             }
           },
           {
-            "description": "At most 1000; default 200. The newest sends are listed.",
+            "description": "At most 500; default 200. The newest sends are listed, and `truncated` says whether there are older ones.",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -42270,6 +42279,9 @@
         "responses": {
           "200": {
             "description": "FHIR resource, Bundle or OperationOutcome"
+          },
+          "409": {
+            "description": "The slot has an appointment in it that is not cancelled; an OperationOutcome"
           },
           "4XX": {
             "description": "Error; an OperationOutcome"

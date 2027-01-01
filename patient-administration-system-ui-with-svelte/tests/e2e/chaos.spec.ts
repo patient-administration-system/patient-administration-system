@@ -48,6 +48,22 @@ async function setChaos(request: import("@playwright/test").APIRequestContext, m
   await request.get(`${MOCK_URL}/__chaos?mode=${mode}&seed=${seed}`);
 }
 
+/** The page about the fault, with its status, and not the page's own heading over nothing (FND-244). */
+async function expectErrorPage(
+  page: import("@playwright/test").Page,
+  res: { status(): number } | null,
+  what: string,
+  status: 403 | 502 = 502,
+) {
+  const said = {
+    403: "You do not have access to this page.",
+    502: "A service this page depends on is not available.",
+  };
+  expect(res?.status(), what).toBe(status);
+  await expect(page.getByRole("heading", { level: 1 }), what).toHaveText(`Error ${status}`);
+  await expect(page.getByText(said[status]), what).toBeVisible();
+}
+
 test.afterEach(async ({ request }) => {
   await setChaos(request, "off");
 });
@@ -63,9 +79,8 @@ for (const mode of MODES) {
       const res = await page.goto(`/en-001${path}`, { timeout: 20_000 });
       const html = await page.content();
       for (const leak of LEAKS) expect(html, `${path} (${mode}) leaks "${leak}"`).not.toContain(leak);
-      // Either a page with its heading (the fault did not matter here) or the error page: never blank.
-      await expect(page.getByRole("heading", { level: 1 }), `${path} (${mode}) has no heading`).toBeVisible();
-      expect(res?.status() ?? 0, `${path} (${mode})`).toBeLessThan(600);
+      // Every one of these pages asks the API for what it shows.
+      await expectErrorPage(page, res, `${path} (${mode})`);
       await setChaos(request, "off");
     }
     // Recovered: the pages work again as soon as the API does.
@@ -98,10 +113,11 @@ test("a patient's pages fail cleanly too", async ({ page, request }) => {
   for (const mode of MODES) {
     await setChaos(request, mode);
     for (const path of PATIENT_PAGES) {
-      await page.goto(`/en-001${path}`, { timeout: 20_000 });
+      const res = await page.goto(`/en-001${path}`, { timeout: 20_000 });
       const html = await page.content();
       for (const leak of LEAKS) expect(html, `${path} (${mode}) leaks "${leak}"`).not.toContain(leak);
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      // The first question is whether staff have checked who this is, and a fault in that is a no (FR-124).
+      await expectErrorPage(page, res, `${path} (${mode})`, 403);
     }
   }
 });
@@ -111,10 +127,10 @@ test("the anonymous-figures page fails cleanly too", async ({ page, request }) =
   for (const mode of MODES) {
     await setChaos(request, mode);
     for (const path of INSPECTOR_PAGES) {
-      await page.goto(`/en-001${path}`, { timeout: 20_000 });
+      const res = await page.goto(`/en-001${path}`, { timeout: 20_000 });
       const html = await page.content();
       for (const leak of LEAKS) expect(html, `${path} (${mode}) leaks "${leak}"`).not.toContain(leak);
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expectErrorPage(page, res, `${path} (${mode})`);
     }
   }
 });

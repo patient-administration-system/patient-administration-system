@@ -7,7 +7,7 @@
 //!
 //! Supported: `$find` with `start`, `end`, `practitioner`, `location-reference` (a room or bed) and
 //! `patient-reference` (required, one patient), `_count`; `$hold` and `$book` with `appointment-reference`
-//! (the id of a proposal from `$find`), and `comment`. Any other parameter is refused by name rather than
+//! (the id of a proposal from `$find`); `$book` keeps `comment` as the appointment's reason. Any other parameter is refused by name rather than
 //! ignored. **Not built:** modify and cancel through `$book` (`appointment-resource`), a patient who does
 //! not exist yet (`patient-resource`), group appointments, specialty, visit type, organization, reason,
 //! referral, timing and insurance filters, ITI-118, and paging.
@@ -84,6 +84,9 @@ fn failure(e: &Error) -> Response {
     }
 }
 
+/// The longest `comment` of `$book`.
+const MAX_COMMENT: usize = 500;
+
 /// The parameters of a `Parameters` resource, by name.
 struct Params(Vec<(String, Value)>);
 
@@ -136,6 +139,23 @@ impl Params {
             return Err(Error::validation(format!("{name} may be given once")));
         }
         Ok(all.first().copied())
+    }
+
+    /// What the booker says about the visit, kept as the appointment's reason (FND-181).
+    fn comment(&self) -> Result<Option<&str>> {
+        let Some(v) = self.one("comment")? else {
+            return Ok(None);
+        };
+        let said = v["valueString"]
+            .as_str()
+            .ok_or_else(|| Error::validation("comment must be a string"))?
+            .trim();
+        if said.chars().count() > MAX_COMMENT || said.chars().any(|c| c.is_control() && c != '\n') {
+            return Err(Error::validation(format!(
+                "comment must be at most {MAX_COMMENT} characters with no control characters"
+            )));
+        }
+        Ok((!said.is_empty()).then_some(said))
     }
 
     fn time(&self, name: &str) -> Result<Option<Timestamp>> {
@@ -353,9 +373,10 @@ pub async fn book(
         let p = Params::parse(&body)?;
         p.only(&["appointment-reference", "comment"])?;
         let id = proposal_id(&p)?;
+        let comment = p.comment()?;
         state
             .scheduling
-            .book_proposal(id, state.clock.now(), &request_audit_ctx(&headers))
+            .book_proposal(id, comment, state.clock.now(), &request_audit_ctx(&headers))
             .await
     };
     match run.await {

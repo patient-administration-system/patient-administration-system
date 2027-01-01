@@ -42,6 +42,19 @@ pub fn validate() -> Result<()> {
     if let Err(e) = crate::calendar::WorkingCalendar::from_env() {
         problems.push(e.to_string());
     }
+    problems.extend(misnamed_providers());
+    if let Some(code) = text("PAS_DEFAULT_COUNTRY_CODE")
+        && !is_country_code(code.trim())
+    {
+        problems.push(format!(
+            "PAS_DEFAULT_COUNTRY_CODE={code:?} must be 1 to 3 digits, such as 44, with no + and no leading 0"
+        ));
+    }
+    if let Some(filter) = text("RUST_LOG")
+        && let Err(e) = tracing_subscriber::EnvFilter::try_new(&filter)
+    {
+        problems.push(format!("RUST_LOG={filter:?} is not a log filter: {e}"));
+    }
     if let Some(steps) = text("PAS_REMINDER_STEPS")
         && let Err(e) = crate::communication::ladder::parse_steps(&steps)
     {
@@ -60,6 +73,34 @@ pub fn validate() -> Result<()> {
             problems.join("; ")
         )))
     }
+}
+
+/// Each setting that names who carries a message or a ride, and the names it may have besides `none`.
+const PROVIDERS: [(&str, &str); 5] = [
+    ("PAS_SMS_PROVIDER", "log"),
+    ("PAS_EMAIL_PROVIDER", "log"),
+    ("PAS_APPLE_MESSAGES_PROVIDER", "log"),
+    ("PAS_WHATSAPP_PROVIDER", "log"),
+    ("PAS_TRANSPORT_PROVIDER", "demo"),
+];
+
+/// A misspelt provider would turn its channel off, and patients would not hear from it (FND-188).
+fn misnamed_providers() -> Vec<String> {
+    PROVIDERS
+        .iter()
+        .filter_map(|(name, known)| {
+            let given = text(name)?;
+            let said = given.trim().to_lowercase();
+            (!["", "none", known].contains(&said.as_str()))
+                .then(|| format!("{name}={given:?} must be {known} or none"))
+        })
+        .collect()
+}
+
+fn is_country_code(code: &str) -> bool {
+    (1..=3).contains(&code.len())
+        && code.chars().all(|c| c.is_ascii_digit())
+        && !code.starts_with('0')
 }
 
 #[cfg(test)]
@@ -81,8 +122,15 @@ mod tests {
                 "nonexistent-marketing-policy",
             ),
             ("PAS_TRIAGE_TARGETS", "{not-json"),
-            ("PAS_WORKING_DAYS", "not-a-day"),
+            ("PAS_NON_WORKING_DAYS", "not-a-day"),
             ("PAS_REMINDER_STEPS", "broken-step-format"),
+            ("PAS_SMS_PROVIDER", "twillio"),
+            ("PAS_EMAIL_PROVIDER", "smtp"),
+            ("PAS_APPLE_MESSAGES_PROVIDER", "on"),
+            ("PAS_WHATSAPP_PROVIDER", "true"),
+            ("PAS_TRANSPORT_PROVIDER", "log"),
+            ("PAS_DEFAULT_COUNTRY_CODE", "+44"),
+            ("RUST_LOG", "info,=="),
         ];
         let saved: Vec<(&str, Option<String>)> = vars
             .iter()
@@ -108,6 +156,13 @@ mod tests {
         assert!(err.contains("PAS_FHIR_R4_PROFILE"), "{err}");
         assert!(err.contains("PAS_MARKETING_POLICY"), "{err}");
         assert!(err.contains("PAS_REMINDER_STEPS"), "{err}");
+        assert!(err.contains("PAS_NON_WORKING_DAYS"), "{err}");
+        // FND-188, FND-239: each was ignored, and what it was for went without.
+        for (name, _) in PROVIDERS {
+            assert!(err.contains(name), "{name}: {err}");
+        }
+        assert!(err.contains("PAS_DEFAULT_COUNTRY_CODE"), "{err}");
+        assert!(err.contains("RUST_LOG"), "{err}");
     }
 
     #[test]

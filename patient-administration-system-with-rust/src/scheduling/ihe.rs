@@ -244,10 +244,11 @@ impl SchedulingService {
     pub async fn book_proposal(
         &self,
         id: Uuid,
+        comment: Option<&str>,
         now: Timestamp,
         ctx: &UserContext,
     ) -> Result<(Proposal, Appointment)> {
-        let ctx = ctx.clone();
+        let (ctx, comment) = (ctx.clone(), comment.map(ToString::to_string));
         let appt = self
             .db
             .in_txn::<_, Appointment>(|txn| {
@@ -264,7 +265,8 @@ impl SchedulingService {
                         ProposalStatus::Proposed if expires_at <= now => return Err(gone()),
                         _ => {}
                     }
-                    let appt = Self::book_inner(txn, slot_id, person_id, EntryLink::None, &ctx).await?;
+                    let link = comment.as_deref().map_or(EntryLink::None, EntryLink::Reason);
+                    let appt = Self::book_inner(txn, slot_id, person_id, link, &ctx).await?;
                     txn.run(Stmt::new("UPDATE slot_proposals SET status = 'booked', appointment_id = $2 WHERE id = $1",
                         [id.into(), appt.id.into()],
                     ))

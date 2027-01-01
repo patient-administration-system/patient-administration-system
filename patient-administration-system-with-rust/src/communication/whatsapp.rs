@@ -170,27 +170,40 @@ impl WhatsAppService {
 
     pub async fn revoke_template(&self, template: Uuid, ctx: &UserContext) -> Result<()> {
         let txn = self.db.begin_txn().await?;
-        let r = txn
-            .run(Stmt::new("UPDATE whatsapp_template_approvals SET revoked_at = now() WHERE template_id = $1 AND revoked_at IS NULL",
-                [template.into()],
-            ))
-.await?;
-        if r.rows_affected() == 0 {
+        if !end_approval(&txn, template, ctx).await? {
             return Err(Error::not_found(
                 "no live WhatsApp approval for that template",
             ));
         }
-        AuditLogRepository::log(
-            &txn,
-            "letter_template",
-            template,
-            "whatsapp_approval_revoked",
-            None,
-            None,
-            ctx,
-        )
-        .await?;
         txn.commit().await?;
         Ok(())
     }
+}
+
+/// End a template's approval, audited; false when it has none in force.
+pub(crate) async fn end_approval<C: Conn>(
+    conn: &C,
+    template: Uuid,
+    ctx: &UserContext,
+) -> Result<bool> {
+    let ended = conn
+        .run(Stmt::new(
+            "UPDATE whatsapp_template_approvals SET revoked_at = now() WHERE template_id = $1 AND revoked_at IS NULL",
+            [template.into()],
+        ))
+        .await?;
+    if ended.rows_affected() == 0 {
+        return Ok(false);
+    }
+    AuditLogRepository::log(
+        conn,
+        "letter_template",
+        template,
+        "whatsapp_approval_revoked",
+        None,
+        None,
+        ctx,
+    )
+    .await?;
+    Ok(true)
 }

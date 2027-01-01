@@ -1063,7 +1063,8 @@ export interface paths {
     /**
      * `GET /api/audit/balp`: audit rows in a window as FHIR **R4** `AuditEvent`s in the shape of IHE Basic Audit
      *     Log Patterns, oldest first, as a searchset Bundle. An event names a BALP profile only when it meets that
-     *     profile's structural constraints (`audit_export::violations`). The export is itself audited.
+     *     profile's structural constraints (`audit_export::violations`). `total` counts the whole window, and the Bundle has a
+     *     `next` link when there are more than `limit`. The export is itself audited, each page of it.
      */
     get: operations["get_api_audit_balp"];
     put?: never;
@@ -3162,7 +3163,7 @@ export interface paths {
     };
     /**
      * `GET /api/patients/:id/audit/local` — PAS-local audit rows whose
-     *     `entity_id == person_id`. Useful to inspect just the PAS-owned
+     *     `entity_id` is the person, or a record merged into theirs. Useful to inspect just the PAS-owned
      *     actions taken against the person (admit, charge, letter, etc.). The
      *     proxy variant `/api/patients/:id/audit` (in `upstream_proxy`) hits
      *     the upstream service for demographic-mutation audit.
@@ -17374,6 +17375,8 @@ export interface operations {
         entity_id?: string;
         /** @description At most 500; default 100. */
         limit?: number;
+        /** @description Where the last page ended: follow the Bundle's `next` link, which holds it, rather than making one. */
+        after?: string;
       };
       header?: never;
       path?: never;
@@ -22577,7 +22580,7 @@ export interface operations {
   get_api_patients__id__disclosures: {
     parameters: {
       query?: {
-        /** @description At most 1000; default 200. The newest sends are listed. */
+        /** @description At most 500; default 200. The newest sends are listed, and `truncated` says whether there are older ones. */
         limit?: number;
       };
       header?: never;
@@ -30299,6 +30302,13 @@ export interface operations {
     responses: {
       /** @description FHIR resource, Bundle or OperationOutcome */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The slot has an appointment in it that is not cancelled; an OperationOutcome */
+      409: {
         headers: {
           [name: string]: unknown;
         };

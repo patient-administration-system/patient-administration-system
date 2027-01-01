@@ -113,23 +113,6 @@ impl WaitlistRepository {
             .await?;
         rows.into_iter().map(from_model).collect()
     }
-
-    /// Returns all waitlist entries whose corresponding RTT pathways are
-    /// in breach. Implementation note: v0.1 delegates the RTT computation
-    /// to `RTTRepository::is_pathway_breaching` once available; here we
-    /// just return the empty list as a v0.1 placeholder. Real
-    /// implementation joins waitlist_entries → rtt_pathways → events.
-    pub async fn list_breaches<C: Conn>(
-        _conn: &C,
-        _now: jiff::Timestamp,
-        _threshold_weeks: u32,
-    ) -> Result<Vec<WaitlistEntry>> {
-        // Joining across waitlist_entries → rtt_pathways → rtt_clock_events
-        // requires a multi-step query; the higher-level `waitlist` service
-        // (Layer 3) composes the two repos. The repository alone returns
-        // empty.
-        Ok(Vec::new())
-    }
 }
 
 // --- conversion helpers ---

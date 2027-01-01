@@ -151,14 +151,19 @@ pub async fn idempotency_middleware(
     }
     // In a task of its own: a caller who stops waiting (a timeout, a closed page) must not stop the work half way and
     // leave its key "still running" for a day. The answer is kept, and the same request sent again gets it (FND-96).
+    let in_hand = crate::in_hand::begin();
+    let run = run_and_keep(
+        state.db.clone(),
+        caller.clone(),
+        key_hash.clone(),
+        next,
+        Request::from_parts(parts, Body::from(bytes)),
+    );
     let work = tokio::spawn(
-        run_and_keep(
-            state.db.clone(),
-            caller.clone(),
-            key_hash.clone(),
-            next,
-            Request::from_parts(parts, Body::from(bytes)),
-        )
+        async move {
+            let _in_hand = in_hand;
+            run.await
+        }
         .instrument(tracing::Span::current()),
     );
     match work.await {

@@ -61,9 +61,9 @@ pub async fn get_appointment(State(state): State<AppState>, Path(id): Path<Uuid>
 /// One bound of `_lastUpdated`: `ge`, `gt`, `lt` or `le` and an instant (or a date, its midnight UTC).
 fn last_updated_bound(v: &str) -> Result<(&str, jiff::Timestamp), Error> {
     let bad = || {
-        Error::validation(format!(
-            "_lastUpdated {v:?}: give ge, gt, lt or le and an instant, such as ge2026-11-01T00:00:00Z"
-        ))
+        Error::validation(
+            "_lastUpdated: give ge, gt, lt or le and an instant, such as ge2026-11-01T00:00:00Z",
+        )
     };
     let (prefix, rest) = (v.get(..2).ok_or_else(bad)?, v.get(2..).ok_or_else(bad)?);
     if !matches!(prefix, "ge" | "gt" | "lt" | "le") {

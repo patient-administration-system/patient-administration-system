@@ -45,7 +45,7 @@ impl NoShowService {
         let rows = self
             .db
             .all(Stmt::new("SELECT a.status, a.start_datetime, a.created_at, d.age_band, \
-                   COALESCE(d.deprivation_quintile::text, 'unknown') AS q, COALESCE(cp.preferred_language, 'unknown') AS lang, \
+                   CASE WHEN d.deprivation_scale = $3 THEN d.deprivation_quintile::text ELSE 'unknown' END AS q, COALESCE(cp.preferred_language, 'unknown') AS lang, \
                    (SELECT count(*) FROM appointments p WHERE p.person_id = a.person_id AND p.id <> a.id AND p.deleted_at IS NULL \
                       AND p.start_datetime < a.start_datetime AND p.status = 'no_show')::bigint AS missed, \
                    (SELECT count(*) FROM appointments p WHERE p.person_id = a.person_id AND p.id <> a.id AND p.deleted_at IS NULL \
@@ -55,7 +55,11 @@ impl NoShowService {
                  WHERE a.deleted_at IS NULL AND a.status IN ('fulfilled','arrived','no_show') \
                    AND a.start_datetime > now() - make_interval(days => $1::int) AND a.start_datetime < now() \
                  ORDER BY a.start_datetime DESC LIMIT $2",
-                [days_bound.into(), crate::paging::ask_for(most).into()],
+                [
+                    days_bound.into(),
+                    crate::paging::ask_for(most).into(),
+                    crate::analytics::deprivation_bands()?.into(),
+                ],
             ))
 .await?;
         let (rows, cut) = crate::paging::cut(rows, most);

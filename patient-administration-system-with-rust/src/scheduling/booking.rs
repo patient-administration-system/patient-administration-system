@@ -74,7 +74,7 @@ impl SchedulingService {
         txn: &crate::db::sql::Txn,
         slot_id: Uuid,
         person_id: Uuid,
-        link: EntryLink,
+        link: EntryLink<'_>,
         ctx: &UserContext,
     ) -> Result<Appointment> {
         AppointmentRepository::lock_patient(txn, person_id).await?;
@@ -136,8 +136,16 @@ impl SchedulingService {
         }
         let mut appt = Appointment::new(person_id, slot.start_datetime, slot.end_datetime);
         appt.slot_id = Some(slot.id);
-        if let EntryLink::Explicit(e) | EntryLink::Inherit(e) = link {
-            appt.from_waitlist_entry_id = Some(e);
+        match link {
+            EntryLink::None => {}
+            EntryLink::Reason(r) => appt.reason = Some(r.to_string()),
+            EntryLink::Explicit(e) => appt.from_waitlist_entry_id = Some(e),
+            EntryLink::Moved(old) => {
+                appt.from_waitlist_entry_id = old.from_waitlist_entry_id;
+                appt.series_id = old.series_id;
+                appt.reason.clone_from(&old.reason);
+                appt.worker_id = old.worker_id;
+            }
         }
         appt.status = appt.status.try_transition_to(AppointmentStatus::Booked)?;
         let appt = AppointmentRepository::create(txn, &appt).await?;

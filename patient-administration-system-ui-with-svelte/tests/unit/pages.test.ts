@@ -38,31 +38,108 @@ const pages = import.meta.glob<{ default: Component }>("../../src/routes/**/+pag
 const loaders = import.meta.glob<{ load: (event: unknown) => unknown }>("../../src/routes/**/+page.server.ts");
 const personId = "00000000-0000-0000-0000-000000000000";
 const token = "a".repeat(64);
+// Each page with its reader, its heading, and what it says of the fixture (FND-190): whose record, when and how much.
 const cases = [
-  ["home", "staff", "Home"],
-  ["patients?q=Ada", "staff", "Patients"],
-  ["history?appointment=44444444-4444-4444-4444-444444444444", "staff", "Appointment and message history"],
-  ["history?patient=" + personId, "staff", "Appointment and message history"],
-  ["history", "staff", "Appointment and message history"],
-  ["appointments", "staff", "Appointments"],
-  ["schedule", "staff", "Schedule: next four weeks"],
-  ["enquiry?patient=" + personId, "staff", "Patient enquiry"],
-  ["wards", "staff", "Ward overview"],
-  ["wards?ward=" + personId, "staff", "Ward overview"],
-  ["suspicions", "staff", "Suspected conditions"],
-  ["waitlist", "staff", "Waitlist"],
-  ["waits", "staff", "Long waits: still needed?"],
-  ["work?view=all", "staff", "Work queue"],
-  ["tolerances", "admin", "Tolerances: red, amber, green"],
-  ["admin/reminders", "admin", "Reminder templates"],
-  ["inspector", "aggregates-only", "Anonymous figures"],
-  ["inspector?report=refills", "aggregates-only", "Anonymous figures"],
-  ["my/appointments", "patient", "My appointments"],
-  ["my/messages", "patient", "My messages"],
-  ["privacy", "", "Privacy"],
-  ["signin", "", "Sign in"],
-  ["o/[token]", "", "An appointment has become free"],
-  ["r/[token]", "", "Your appointment"],
+  ["home", "staff", "Home", ["Rides to arrange by hand: 2.", "14 Jul 2027, 9:30 am: no transport provider is set up"]],
+  ["patients?q=Ada", "staff", "Patients", ["Ada Lovelace1815-12-1000000000-0000-0000-0000-000000000000"]],
+  [
+    "history?appointment=44444444-4444-4444-4444-444444444444",
+    "staff",
+    "Appointment and message history",
+    ["Bookedclerk", "The patient cancelled (Refused)Passed to staff"],
+  ],
+  [
+    "history?patient=" + personId,
+    "staff",
+    "Appointment and message history",
+    ["Text from the patient: wants another timePassed to staff"],
+  ],
+  ["history", "staff", "Appointment and message history", ["Patient id"]],
+  [
+    "appointments",
+    "staff",
+    "Appointments",
+    ["09:00 Knee review Booked", "17:00 Eye test – Did not attend Did not attend"],
+  ],
+  ["schedule", "staff", "Schedule: next four weeks", ["09:00 Knee review", "16:00 Hip review – Cancelled"]],
+  [
+    "enquiry?patient=" + personId,
+    "staff",
+    "Patient enquiry",
+    ["Appointments 1 Oct 2026: Did not attend", "1 Oct 2026: general, Returned with advice"],
+  ],
+  ["wards", "staff", "Ward overview", ["General Hospital Ward 7"]],
+  [
+    "wards?ward=" + personId,
+    "staff",
+    "Ward overview",
+    [
+      "1 of 2 beds occupied",
+      "R1B1Occupied00000000-0000-0000-0000-0000000000001 Oct 2026, 1:00 am3",
+      "R1B2AvailableEmpty",
+    ],
+  ],
+  [
+    "suspicions",
+    "staff",
+    "Suspected conditions",
+    ["CancerLung2 Jan 202670✕ Past 62 days", "Obstructive sleep apnoea–1 Feb 202640– No target set"],
+  ],
+  ["waitlist", "staff", "Waitlist", ["general Patient 00000000 Urgent"]],
+  ["waits", "staff", "Long waits: still needed?", ["00000000-0000-0000-0000-000000000000orthopaedics31Never"]],
+  [
+    "work?view=all",
+    "staff",
+    "Work queue",
+    ["1 overdue and 0 due by", "Ring the patient about their appointmentBookingNormal", "OverdueYou"],
+  ],
+  [
+    "tolerances",
+    "admin",
+    "Tolerances: red, amber, green",
+    ["19 weeks18 weeks2 weeks8 weeks120", "cardiologyAppointments missed without notice✕ Red21%8%2%6%80"],
+  ],
+  [
+    "admin/reminders",
+    "admin",
+    "Reminder templates",
+    [
+      "appointment_reminder (en-001) Subject Appointment reminder Message Hello {{ patient.name.given }} Channels WhatsAppSMS",
+    ],
+  ],
+  [
+    "inspector",
+    "aggregates-only",
+    "Anonymous figures",
+    ["1,234 appointments in the period. 2 groups withheld.", "Completed1,100Did not attendWithheldCancelledWithheld"],
+  ],
+  [
+    "inspector?report=refills",
+    "aggregates-only",
+    "Anonymous figures",
+    ["Overall refill rate: 60%.", "Same day20015075%25%3 to 6 daysWithheld"],
+  ],
+  [
+    "my/appointments",
+    "patient",
+    "My appointments",
+    ["2030-01-1510:00–10:30Eye clinicBooked", "2026-11-0309:30–10:00Knee reviewBooked"],
+  ],
+  [
+    "my/messages",
+    "patient",
+    "My messages",
+    ["Your appointment letter 16 Jul 2026 Dewch â'ch rhestr o feddyginiaethau. Diolch."],
+  ],
+  ["privacy", "", "Privacy", ["kept in a cookie named locale for a year"]],
+  ["signin", "", "Sign in", ["Sign-in is not configured on this server"]],
+  [
+    "o/[token]",
+    "",
+    "An appointment has become free",
+    ["An appointment is free on Thursday, 5 November 2026 at 2:00 pm."],
+  ],
+  ["r/[token]", "", "Your appointment", ["Your appointment is on Tuesday, 3 November 2026 at 9:30 am."]],
 ] as const;
 
 // Tests which change a loader result use the generated types for that route.
@@ -86,14 +163,22 @@ async function pageFor<P extends string>(path: P, role = "staff") {
   const component = await pages[route + "/+page.svelte"]!();
   return { component: component.default, data: data as Result<P> };
 }
+/** The text of a page on one line, without the marks that keep right-to-left names in place. */
+const shown = (e: Element | null | undefined) =>
+  (e?.textContent ?? "")
+    .replace(/[\u{2066}-\u{2069}]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
 it.each(cases)(
   "%s renders its own response for %s",
-  async (path, role, title) => {
+  async (path, role, title, says) => {
     const { component, data } = await pageFor(path, role);
     const result = render(component, { props: { data, form: null } });
     expect(result.getByRole("heading", { level: 1 }).textContent).toBe(title);
     expect(result.container.textContent).not.toContain("Invalid Date");
     expect(result.container.textContent).not.toContain("undefined");
+    for (const text of says) expect(shown(result.container)).toContain(text);
   },
   45000,
 );
@@ -251,11 +336,11 @@ it.each([
 });
 
 it.each(["wards?ward=bad", "history?patient=bad", "enquiry?patient=bad"])(
-  "%s warns about a malformed identifier",
+  "%s says that a malformed identifier is not one",
   async (path) => {
     const { component, data } = await pageFor(path);
     const view = render(component, { props: { data } });
-    expect(view.getByRole("alert").textContent).toBeTruthy();
+    expect(shown(view.getByRole("alert"))).toBe("That is not a valid id.");
   },
 );
 
@@ -298,10 +383,42 @@ it("offers management controls on a shared view owned by the reader", async () =
     data: { ...data, savedViews: [], items: [], reminders: { overdue: [], due_today: [] } },
     form: { messageKey: "work.error" },
   });
-  expect(view.getByTestId("saved-none").textContent).toBeTruthy();
-  expect(view.getByTestId("reminders-none").textContent).toBeTruthy();
-  expect(view.getByTestId("work-none").textContent).toContain("Nothing to show");
-  expect(view.getByRole("alert").textContent).toBeTruthy();
+  expect(shown(view.getByTestId("saved-none"))).toBe("No saved views yet. Save what is shown to come back to it.");
+  expect(shown(view.getByTestId("reminders-none"))).toBe("Nothing of yours is due today.");
+  expect(shown(view.getByTestId("work-none"))).toBe("Nothing to show here.");
+  expect(shown(view.getByRole("alert"))).toBe("That could not be done. Try again.");
+});
+
+// FND-184: a saved view is the one shown, before and after an action.
+it("marks no built-in view as current beside a saved one, and keeps it in every form's address", async () => {
+  const { component, data } = await pageFor("work?view=all&queue=booking");
+  const plain = render(component, { props: { data: { ...data, saved: null }, form: null } });
+  const actions = (c: Element) =>
+    [...c.querySelectorAll("form[method=POST]")].map((f) => f.getAttribute("action")!.replace(/&\/\w+$/, ""));
+  expect(plain.container.querySelectorAll("main [aria-current], [aria-current]").length).toBeGreaterThan(0);
+  expect(actions(plain.container).length).toBeGreaterThan(1);
+  for (const at of actions(plain.container)) {
+    expect(new URLSearchParams(at).get("view")).toBe("all");
+    expect(new URLSearchParams(at).get("queue")).toBe("booking");
+  }
+  plain.unmount();
+  const saved = { ...data.savedViews[0], created_by: data.me };
+  const view = render(component, { props: { data: { ...data, saved, savedViews: [saved] }, form: null } });
+  const current = [...view.container.querySelectorAll("[aria-current]")].map((e) => e.textContent);
+  expect(current).toHaveLength(1);
+  expect(current[0]).toContain(saved.name);
+  // All but the one that deletes the view, after which there is none to show.
+  const kept = actions(view.container).filter((a) => a !== "?/deleteView");
+  expect(new Set(kept)).toEqual(new Set([`?saved=${saved.id}`]));
+});
+
+// FND-186: the person, not the service that spoke for them.
+it("shows who made a change by name in the history", async () => {
+  const { component, data } = await pageFor("history?patient=" + personId);
+  const row = { ...(data.rows as object[])[0], by: "svc:pas-ui for Alex Jones" };
+  const view = render(component, { props: { data: { ...data, rows: [row] } } });
+  expect(view.container.textContent).toContain("Alex Jones");
+  expect(view.container.textContent).not.toContain("svc:");
 });
 
 it("an acknowledged alert names the administrator and can no longer be acknowledged", async () => {
@@ -315,18 +432,18 @@ it("an acknowledged alert names the administrator and can no longer be acknowled
     form: { messageKey: "tol.alerts.error" },
   });
   expect(view.container.textContent).toContain("No open alerts");
-  expect(view.getByRole("alert").textContent).toBeTruthy();
+  expect(shown(view.getByRole("alert"))).toBe("The alert could not be acknowledged.");
 });
 
 it("a wait check reports success or refusal and shows the previous check", async () => {
   const { component, data } = await pageFor("waits");
   const due = [{ ...data.due[0], last_check_at: "2026-01-01T12:00:00Z" }];
   const view = render(component, { props: { data: { ...data, due }, form: { asked: true } } });
-  expect(view.getByRole("status").textContent).toBeTruthy();
-  expect(view.container.querySelector("tbody")?.textContent).toContain("2026");
+  expect(shown(view.getByRole("status"))).toBe("Recorded that you asked.");
+  expect(shown(view.container.querySelector("tbody"))).toContain("orthopaedics311 Jan 2026");
   await view.rerender({ data: { ...data, due: [] }, form: { messageKey: "waits.error" } });
   expect(view.container.textContent).toContain("Nobody is due");
-  expect(view.getByRole("alert").textContent).toBeTruthy();
+  expect(shown(view.getByRole("alert"))).toBe("That could not be recorded.");
 });
 
 it("preserves the older messages cursor in the patient link", async () => {
@@ -340,7 +457,7 @@ it("offers sign-in with a local return path", async () => {
   const { component, data } = await pageFor("signin?return=/work&error=idle", "");
   const view = render(component, { props: { data: { ...data, enabled: true } } });
   expect(view.getByRole("link").getAttribute("href")).toBe("/signin/oidc?return=%2Fwork");
-  expect(view.getByRole("alert").textContent).toBeTruthy();
+  expect(shown(view.getByRole("alert"))).toBe("You were signed out because you were away for a while.");
 });
 
 it("distinguishes a pause from a failure to read it", async () => {

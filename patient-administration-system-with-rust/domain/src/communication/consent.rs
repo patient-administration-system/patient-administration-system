@@ -22,7 +22,8 @@ pub enum MarketingConsentPolicy {
     ExplicitOptIn,
     /// All marketing messages are refused on every channel, even if a `Marketing` consent exists.
     Prohibited,
-    /// Electronic channels require an active `Marketing` consent; addressed postal `Print` does not.
+    /// Electronic channels require an active `Marketing` consent; addressed postal `Print` does not, unless the patient
+    /// has taken theirs back.
     ElectronicOptInPostalAllowed,
     /// Every marketing message requires an active `Marketing` consent with a non-empty `method`
     /// and a finite `expiry_date`.
@@ -62,11 +63,13 @@ impl MarketingConsentPolicy {
     }
 
     /// Check whether a marketing message on `channel` is permitted given the patient's active
-    /// `Marketing` consents (already filtered to active, unexpired, unrevoked rows).
+    /// `Marketing` consents (already filtered to active, unexpired, unrevoked rows). `withdrawn` says that they gave one and
+    /// took it back, which is an objection to marketing by any channel (FND-224).
     pub fn allows_marketing(
         self,
         channel: DeliveryChannel,
         active_marketing_consents: &[&Consent],
+        withdrawn: bool,
     ) -> std::result::Result<(), &'static str> {
         match self {
             Self::Prohibited => Err("marketing messages are prohibited by policy"),
@@ -78,8 +81,12 @@ impl MarketingConsentPolicy {
                 }
             }
             Self::ElectronicOptInPostalAllowed => {
-                if channel == DeliveryChannel::Print || !active_marketing_consents.is_empty() {
+                if !active_marketing_consents.is_empty()
+                    || (channel == DeliveryChannel::Print && !withdrawn)
+                {
                     Ok(())
+                } else if withdrawn {
+                    Err("the patient has withdrawn their consent to marketing")
                 } else {
                     Err("the patient has not given an active Marketing consent")
                 }
@@ -358,41 +365,75 @@ mod tests {
 
         // ExplicitOptIn (default): needs any active marketing consent on every channel.
         let p = MarketingConsentPolicy::ExplicitOptIn;
-        assert!(p.allows_marketing(DeliveryChannel::Print, &[]).is_err());
-        assert!(p.allows_marketing(DeliveryChannel::Sms, &[]).is_err());
-        assert!(p.allows_marketing(DeliveryChannel::Print, &[&bare]).is_ok());
-        assert!(p.allows_marketing(DeliveryChannel::Sms, &[&bare]).is_ok());
+        assert!(
+            p.allows_marketing(DeliveryChannel::Print, &[], false)
+                .is_err()
+        );
+        assert!(
+            p.allows_marketing(DeliveryChannel::Sms, &[], false)
+                .is_err()
+        );
+        assert!(
+            p.allows_marketing(DeliveryChannel::Print, &[&bare], false)
+                .is_ok()
+        );
+        assert!(
+            p.allows_marketing(DeliveryChannel::Sms, &[&bare], false)
+                .is_ok()
+        );
 
         // Prohibited: refuses marketing even with documented consent.
         let p = MarketingConsentPolicy::Prohibited;
         assert!(
-            p.allows_marketing(DeliveryChannel::Print, &[&documented])
+            p.allows_marketing(DeliveryChannel::Print, &[&documented], false)
                 .is_err()
         );
         assert!(
-            p.allows_marketing(DeliveryChannel::Sms, &[&documented])
+            p.allows_marketing(DeliveryChannel::Sms, &[&documented], false)
                 .is_err()
         );
 
         // ElectronicOptInPostalAllowed: allows Print without consent, requires consent on electronic channels.
         let p = MarketingConsentPolicy::ElectronicOptInPostalAllowed;
-        assert!(p.allows_marketing(DeliveryChannel::Print, &[]).is_ok());
-        assert!(p.allows_marketing(DeliveryChannel::Sms, &[]).is_err());
-        assert!(p.allows_marketing(DeliveryChannel::Email, &[]).is_err());
-        assert!(p.allows_marketing(DeliveryChannel::Sms, &[&bare]).is_ok());
+        assert!(
+            p.allows_marketing(DeliveryChannel::Print, &[], false)
+                .is_ok()
+        );
+        assert!(
+            p.allows_marketing(DeliveryChannel::Sms, &[], false)
+                .is_err()
+        );
+        assert!(
+            p.allows_marketing(DeliveryChannel::Email, &[], false)
+                .is_err()
+        );
+        assert!(
+            p.allows_marketing(DeliveryChannel::Sms, &[&bare], false)
+                .is_ok()
+        );
+
+        // One who has said no to marketing is not sent it by post either (FND-224).
+        assert!(
+            p.allows_marketing(DeliveryChannel::Print, &[], true)
+                .is_err()
+        );
+        assert!(
+            p.allows_marketing(DeliveryChannel::Print, &[&bare], false)
+                .is_ok()
+        );
 
         // DocumentedTimeBoundedOptIn: requires both non-empty method and finite expiry_date.
         let p = MarketingConsentPolicy::DocumentedTimeBoundedOptIn;
         assert!(
-            p.allows_marketing(DeliveryChannel::Print, &[&bare])
+            p.allows_marketing(DeliveryChannel::Print, &[&bare], false)
                 .is_err()
         );
         assert!(
-            p.allows_marketing(DeliveryChannel::Print, &[&method_only])
+            p.allows_marketing(DeliveryChannel::Print, &[&method_only], false)
                 .is_err()
         );
         assert!(
-            p.allows_marketing(DeliveryChannel::Print, &[&documented])
+            p.allows_marketing(DeliveryChannel::Print, &[&documented], false)
                 .is_ok()
         );
     }

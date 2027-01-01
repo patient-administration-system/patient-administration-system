@@ -819,6 +819,25 @@ async fn every_column_that_names_a_person_or_a_worker_is_handled_by_a_merge() {
         include_str!("../src/api/rest/upstream_proxy/webhooks.rs"),
         include_str!("../src/contact/merge.rs")
     );
+    // The merge's own note of which two records it joins, the list of retired ids it writes, and an encounter.
+    const ELSEWHERE: [&str; 5] = [
+        "person_merges_under_way.source_id",
+        "person_merges_under_way.target_id",
+        "person_retired_ids.retired_id",
+        "person_retired_ids.person_id",
+        "triage_assessments.encounter_id",
+    ];
+    // The inventory says which columns name somebody, whatever they are called (FND-179).
+    let inventory = include_str!("../../governance/personal-data-inventory.csv");
+    let named_there: Vec<String> = inventory
+        .lines()
+        .filter_map(|l| {
+            let mut cells = l.split(',');
+            let (table, column, kind) = (cells.next()?, cells.next()?, cells.next()?);
+            (kind == "identifier" && column.ends_with("_id")).then(|| format!("{table}.{column}"))
+        })
+        .collect();
+    assert!(named_there.contains(&"coverages.subscriber_id".to_string()));
     let s = common::build_state(&common::database_url().unwrap()).await;
     let rows = s
         .db
@@ -847,4 +866,251 @@ async fn every_column_that_names_a_person_or_a_worker_is_handled_by_a_merge() {
             "{table}.{column}: say in webhooks.rs what a merge does with it"
         );
     }
+    for named in named_there {
+        let (table, column) = named.split_once('.').unwrap();
+        if ELSEWHERE.contains(&named.as_str()) {
+            continue;
+        }
+        let moved =
+            merge.contains(&format!("\"{table}\"")) || merge.contains(&format!("UPDATE {table} "));
+        assert!(
+            moved && merge.contains(column),
+            "{named} names somebody: say in webhooks.rs what a merge does with it"
+        );
+    }
+}
+
+/// FND-157: withdrawing deleted the row, so the retired record's older consent was moved across and stood again.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_withdrawn_consent_stays_withdrawn_after_a_merge() {
+    use patient_administration_system::db::repositories::audit::UserContext;
+    let _env_guard = ENV_LOCK.lock().await;
+    let ctx = UserContext::system();
+    let standing = "SELECT count(*) AS n FROM transport_consents WHERE person_id = $1 AND withdrawn_at IS NULL";
+    for (withdraws_new, consents_again) in [(true, false), (false, false), (true, true)] {
+        let p = Pair::new().await;
+        let t = &p.s.transport;
+        for person in [p.old, p.new] {
+            t.record_consent(person, "Nurse B", "asked", &ctx)
+                .await
+                .unwrap();
+        }
+        let who = if withdraws_new { p.new } else { p.old };
+        t.withdraw_consent(who, &ctx).await.unwrap();
+        assert!(t.withdraw_consent(who, &ctx).await.is_err(), "once");
+        if consents_again {
+            t.record_consent(who, "Nurse B", "asked again", &ctx)
+                .await
+                .unwrap();
+        }
+        p.by_webhook().await;
+        assert_eq!(
+            p.count(standing, vec![p.new.into()]).await,
+            u64::from(consents_again),
+            "{withdraws_new} {consents_again}"
+        );
+    }
+}
+
+/// FND-157, for marketing: the later decision is the one that counts, on whichever record it was made.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn an_older_consent_to_marketing_does_not_outlive_a_later_refusal() {
+    use patient_administration_system::models::consent::ConsentType;
+    use patient_administration_system::privacy::consent::has_consent;
+    let _env_guard = ENV_LOCK.lock().await;
+    let p = Pair::new().await;
+    let consent = "INSERT INTO consents (id, person_id, consent_type, status, granted_date, revoked_date, created_at, updated_at) \
+                   VALUES (gen_random_uuid(), $1, 'marketing', $2, $3::date, $4::date, now(), now())";
+    p.run(
+        consent,
+        vec![
+            p.old.into(),
+            "active".into(),
+            day(2026, 1, 5).into(),
+            None::<jiff::civil::Date>.into(),
+        ],
+    )
+    .await;
+    p.run(
+        consent,
+        vec![
+            p.new.into(),
+            "revoked".into(),
+            day(2026, 1, 1).into(),
+            Some(day(2026, 3, 1)).into(),
+        ],
+    )
+    .await;
+    assert!(
+        has_consent(&p.s.db, p.old, ConsentType::Marketing)
+            .await
+            .unwrap()
+    );
+    p.by_webhook().await;
+    assert!(
+        !has_consent(&p.s.db, p.new, ConsentType::Marketing)
+            .await
+            .unwrap()
+    );
+    // Asked again since, they said yes.
+    p.run(
+        consent,
+        vec![
+            p.new.into(),
+            "active".into(),
+            day(2026, 4, 1).into(),
+            None::<jiff::civil::Date>.into(),
+        ],
+    )
+    .await;
+    assert!(
+        has_consent(&p.s.db, p.new, ConsentType::Marketing)
+            .await
+            .unwrap()
+    );
+}
+
+fn day(y: i16, m: i8, d: i8) -> jiff::civil::Date {
+    jiff::civil::date(y, m, d)
+}
+
+/// FND-158: both records named the same daughter, and both grants stood after the merge. Staff ended one.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_merge_leaves_one_grant_for_each_proxy_and_ending_it_leaves_none() {
+    use patient_administration_system::db::repositories::audit::UserContext;
+    use patient_administration_system::proxy::{NewAuthority, ProxyService};
+    let proxies = |p: &Pair| ProxyService::new(p.s.db.clone());
+    let _env_guard = ENV_LOCK.lock().await;
+    let (ctx, now) = (UserContext::system(), jiff::Timestamp::now());
+    let grant = async |p: &Pair, patient: Uuid, proxy: Uuid, scopes: &[&str], days: i64| {
+        let scopes: Vec<String> = scopes.iter().map(|s| s.to_string()).collect();
+        let new = NewAuthority {
+            proxy_person_id: proxy,
+            relationship: "daughter",
+            basis: "patient_consent",
+            scopes: &scopes,
+            recorded_by: "Reception",
+            expires_at: now + patient_administration_system::time::try_days(days).unwrap(),
+        };
+        proxies(p).grant(patient, &new, now, &ctx).await.unwrap()
+    };
+    // The patient's own records are merged; then a proxy's.
+    for of_patient in [true, false] {
+        let p = Pair::new().await;
+        let other = Uuid::new_v4();
+        let pair = |id: Uuid| if of_patient { (id, other) } else { (other, id) };
+        let (a, b) = (pair(p.old), pair(p.new));
+        grant(&p, a.0, a.1, &["receive", "cancel"], 20).await;
+        grant(&p, b.0, b.1, &["receive", "rebook"], 40).await;
+        p.by_webhook().await;
+        let live = proxies(&p).for_patient(b.0, false, now, 10).await.unwrap();
+        let live: Vec<_> = live.iter().filter(|x| x.proxy_person_id == b.1).collect();
+        assert_eq!(live.len(), 1, "{of_patient}");
+        assert_eq!(live[0].scopes, ["receive"], "what both allowed");
+        assert!(live[0].expires_at < now + patient_administration_system::time::days(21));
+        proxies(&p)
+            .revoke(live[0].id, "Reception", now, &ctx)
+            .await
+            .unwrap();
+        assert!(
+            proxies(&p)
+                .authorise(b.0, b.1, "receive", now)
+                .await
+                .is_err()
+        );
+        let said = "SELECT count(*) AS n FROM audit_log WHERE action = 'end_duplicate_on_merge' AND entity_type = 'proxy_authority' \
+                    AND entity_id IN (SELECT id FROM proxy_authorities WHERE person_id = $1)";
+        assert_eq!(p.count(said, vec![b.0.into()]).await, 1);
+    }
+    // They allowed nothing in common: none is left.
+    let p = Pair::new().await;
+    let other = Uuid::new_v4();
+    grant(&p, p.old, other, &["cancel"], 20).await;
+    grant(&p, p.new, other, &["rebook"], 20).await;
+    p.by_webhook().await;
+    assert!(
+        proxies(&p)
+            .for_patient(p.new, false, now, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// FND-159, FND-177: the audit log is never rewritten, so what was done under a retired number is found by that number.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn after_a_merge_the_disclosures_the_export_and_the_audit_view_hold_both_histories() {
+    use patient_administration_system::db::repositories::audit::{AuditLogRepository, UserContext};
+    use patient_administration_system::{disclosures, subject_access};
+    let _env_guard = ENV_LOCK.lock().await;
+    let (first, p) = (Uuid::new_v4(), Pair::new().await);
+    let sent = async |person: Uuid, kind: &str| {
+        let payload = serde_json::json!({ "person_id": person });
+        let to = ["https://partner.test".to_string()];
+        assert!(
+            disclosures::record(&p.s.db, &payload, "event", kind, &to, Uuid::new_v4())
+                .await
+                .unwrap()
+        );
+        AuditLogRepository::log(
+            &p.s.db,
+            "patient",
+            person,
+            &format!("read-{kind}"),
+            None,
+            None,
+            &UserContext::system(),
+        )
+        .await
+        .unwrap();
+    };
+    sent(first, "First").await;
+    sent(p.old, "Second").await;
+    sent(p.new, "Third").await;
+    // Two merges, one after the other.
+    webhook(&p.s, "person", first, p.old).await;
+    webhook(&p.s, "person", p.old, p.new).await;
+
+    let log = disclosures::list(&p.s.db, p.new, 50)
+        .await
+        .unwrap()
+        .to_string();
+    let export = subject_access::export(&p.s.db, p.new, vec![])
+        .await
+        .unwrap()["tables"]
+        .to_string();
+    let app = patient_administration_system::api::rest::router(p.s.clone());
+    let uri = format!("/api/patients/{}/audit/local?limit=50", p.new);
+    let view = app
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let view = body_json(view).await.to_string();
+    for kind in ["First", "Second", "Third"] {
+        assert!(log.contains(kind), "disclosures: {kind}");
+        assert!(export.contains(&format!("read-{kind}")), "export: {kind}");
+        assert!(view.contains(&format!("read-{kind}")), "audit view: {kind}");
+    }
+}
+
+/// FND-179: a parent whose record was merged was still named, by the old id, as the holder of a child's policy.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_merged_policy_holder_is_named_by_the_new_id() {
+    let _env_guard = ENV_LOCK.lock().await;
+    let p = Pair::new().await;
+    let child = Uuid::new_v4();
+    p.run(
+        "INSERT INTO coverages (id, person_id, subscriber_id, status, kind, payor_name, policy_number, relationship, start_date) \
+         VALUES (gen_random_uuid(), $1, $2, 'active', 'insurance', 'Payor', 'P-9', 'child', '2026-01-01')",
+        vec![child.into(), p.old.into()],
+    )
+    .await;
+    p.by_webhook().await;
+    let sql = "SELECT count(*) AS n FROM coverages WHERE person_id = $1 AND subscriber_id = $2";
+    assert_eq!(p.count(sql, vec![child.into(), p.new.into()]).await, 1);
 }

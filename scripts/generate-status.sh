@@ -12,7 +12,8 @@ RUST=patient-administration-system-with-rust
 FRONT=patient-administration-system-frontend
 UI=patient-administration-system-ui-with-svelte
 
-count() { grep -rE "$1" "${@:2}" 2>/dev/null | wc -l | tr -d ' '; }
+# `tests/needs_input.rs` holds two files that an ordinary run leaves out (FND-242), so they are not in the counts.
+count() { grep -rE --exclude=person_service_live_test.rs --exclude=fhir_samples_dump_test.rs "$1" "${@:2}" 2>/dev/null | wc -l | tr -d ' '; }
 files() { find "$@" 2>/dev/null | wc -l | tr -d ' '; }
 
 rust_sources=("$RUST/src" "$RUST/tests" "$RUST/domain/src" "$RUST/hl7v2/src" "$RUST/migrations/src" "$RUST/migrations/tests" "$FRONT/src" "$FRONT/tests")

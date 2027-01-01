@@ -170,8 +170,8 @@ async fn a_change_reaches_each_subscriber_once_and_only_the_right_topic() {
         format!("Appointment/{appt}")
     );
     assert_eq!(
-        sig,
-        Some(WebhookEventPublisher::sign(b"s3cret", body.as_bytes()))
+        sig, None,
+        "the signature without the time is gone (FND-168)"
     );
     assert_eq!(
         seen_b.lock().unwrap()[0].1,

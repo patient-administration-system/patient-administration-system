@@ -276,7 +276,7 @@ async fn a_proposal_and_a_hold_end_at_their_moment_and_a_booked_one_is_never_hel
     let late = t0 + min(60);
     let held = svc.hold_proposal(for_a[0].id, late, min(10), &sys).await;
     assert!(matches!(held, Err(Error::NotFound(_))), "{held:?}");
-    let booked = svc.book_proposal(for_a[0].id, late, &sys).await;
+    let booked = svc.book_proposal(for_a[0].id, None, late, &sys).await;
     assert!(matches!(booked, Err(Error::NotFound(_))), "{booked:?}");
 
     // A hold that is running is returned as it is, and not made longer; one that has run out starts again.
@@ -301,7 +301,10 @@ async fn a_proposal_and_a_hold_end_at_their_moment_and_a_booked_one_is_never_hel
     assert_eq!(other.status, ProposalStatus::Held);
 
     // Booked, then cancelled: the slot is free again, and the old proposal still cannot be used.
-    let (p, appt) = svc.book_proposal(for_a[1].id, t0, &sys).await.unwrap();
+    let (p, appt) = svc
+        .book_proposal(for_a[1].id, None, t0, &sys)
+        .await
+        .unwrap();
     assert_eq!(p.status, ProposalStatus::Booked);
     assert_eq!(p.appointment_id, Some(appt.id));
     svc.cancel(appt.id, CancellationReason::PatientRequest, &sys)
@@ -309,7 +312,7 @@ async fn a_proposal_and_a_hold_end_at_their_moment_and_a_booked_one_is_never_hel
         .unwrap();
     let held = hold(for_a[1].id, t0).await;
     assert!(matches!(held, Err(Error::NotFound(_))), "{held:?}");
-    let booked = svc.book_proposal(for_a[1].id, t0, &sys).await;
+    let booked = svc.book_proposal(for_a[1].id, None, t0, &sys).await;
     assert!(matches!(booked, Err(Error::Conflict(_))), "{booked:?}");
 
     // A patient who has another appointment at that time cannot hold the slot.
@@ -319,4 +322,52 @@ async fn a_proposal_and_a_hold_end_at_their_moment_and_a_booked_one_is_never_hel
     svc.book_slot(clash.id, b, &sys).await.unwrap();
     let held = hold(for_b[1].id, t0).await;
     assert!(matches!(held, Err(Error::Conflict(_))), "{held:?}");
+}
+
+/// FND-181 (FR-191): what the booker says is kept, not taken and dropped.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn the_comment_of_a_booking_is_the_reason_of_the_visit() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let app = fhir_router(state.clone());
+    let sched = common::new_schedule(&state.db).await;
+    let ScheduleOwner::Practitioner(doctor) = sched.owner else {
+        panic!("a practitioner schedule");
+    };
+    let start = at(30, 9);
+    let slot = Slot::new(sched.id, start, start + SignedDuration::from_mins(15));
+    SlotRepository::create(&state.db, &slot).await.unwrap();
+    let person = Uuid::new_v4();
+    let (_, found) = post(&app, "$find", find_body(person, doctor, (29, 32))).await;
+    let mut body = reference(&ids(&found)[0]);
+    let comment = |v: Value| json!({"name": "comment", "valueString": v});
+    for bad in [json!("x".repeat(501)), json!("a\u{7}b"), json!(7)] {
+        let mut refused = body.clone();
+        refused["parameter"]
+            .as_array_mut()
+            .unwrap()
+            .push(comment(bad));
+        assert_eq!(
+            post(&app, "$book", refused).await.0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    body["parameter"]
+        .as_array_mut()
+        .unwrap()
+        .push(comment(json!(" Needs the ground floor ")));
+    let (status, booked) = post(&app, "$book", body).await;
+    assert_eq!(status, StatusCode::OK, "{booked}");
+    let id = booked["entry"][0]["resource"]["id"].as_str().unwrap();
+    let row = state
+        .db
+        .one(Stmt::new(
+            "SELECT reason FROM appointments WHERE id = $1",
+            [id.parse::<Uuid>().unwrap().into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    let reason: Option<String> = row.col("reason").unwrap();
+    assert_eq!(reason.as_deref(), Some("Needs the ground floor"));
 }

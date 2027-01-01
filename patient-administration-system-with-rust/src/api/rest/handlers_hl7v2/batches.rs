@@ -26,10 +26,9 @@ pub(super) async fn dispatch_inner_to_ack_body(
     let inbound = Inbound::of(msg);
     macro_rules! call {
         ($handler:ident) => {{
-            crate::hl7v2::dedupe::guarded(&state.db, &inbound, async {
-                let resp = $handler(State(state.clone()), headers.clone(), body.clone())
-                    .await
-                    .into_response();
+            let (to, with, body) = (state.clone(), headers.clone(), body.clone());
+            crate::hl7v2::dedupe::guarded(&state.db, &inbound, async move {
+                let resp = $handler(State(to), with, body).await.into_response();
                 let (_, body_box) = resp.into_parts();
                 // An answer that cannot be read is logged and is a blank ACK for that message (RCA-IN-6).
                 let bytes = match axum::body::to_bytes(body_box, 1024 * 1024).await {

@@ -17,6 +17,7 @@ import {
   type WorkQueue,
 } from "#lib/server/pas.js";
 import { fromPas, pageFromPas, pasFailure, signedInFetch } from "#lib/server/route.js";
+import { actingWithRoles } from "#lib/acting-as.js";
 import { requireClinicTimeZone } from "#lib/server/config.js";
 import { isUuid } from "#lib/access.js";
 
@@ -42,7 +43,7 @@ export const load: PageServerLoad = async ({ locals, fetch, url }) => {
   const queue = isQueue(askedQueue) ? askedQueue : null;
   const askedView = url.searchParams.get("view");
   const view: View = isView(askedView) ? askedView : "mine";
-  const f = signedInFetch(fetch, locals);
+  const f = actingWithRoles(signedInFetch(fetch, locals), session.user.roles);
   const savedViews = await fromPas(workViews(f));
   const askedSaved = url.searchParams.get("saved");
   const saved = savedViews.find((v) => v.id === askedSaved) ?? null;

@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::watch;
 use tower::ServiceExt;
 
 use crate::hl7v2::mllp::Frame;
@@ -199,6 +200,17 @@ pub fn tls_server_config(
 const ACCEPT_WAIT_FIRST: Duration = Duration::from_millis(100);
 const ACCEPT_WAIT_MOST: Duration = Duration::from_secs(5);
 
+/// The next connection, or `None` when `quiet` is given and that long has gone by with nobody calling.
+async fn next_of(
+    listener: &mut impl Accept,
+    quiet: Option<Duration>,
+) -> Option<std::io::Result<(TcpStream, std::net::SocketAddr)>> {
+    match quiet {
+        None => Some(listener.next().await),
+        Some(quiet) => tokio::time::timeout(quiet, listener.next()).await.ok(),
+    }
+}
+
 /// Where connections come from: the socket, or a test that makes it fail.
 trait Accept: Send {
     fn next(
@@ -218,6 +230,8 @@ impl Accept for TcpListener {
 pub struct MllpServer {
     router: Router,
     options: MllpOptions,
+    /// Says when to stop.
+    stop: watch::Receiver<bool>,
 }
 
 impl MllpServer {
@@ -225,7 +239,15 @@ impl MllpServer {
         Self {
             router,
             options: MllpOptions::default(),
+            stop: watch::channel(false).1,
         }
+    }
+
+    /// The same server, which ends when `stop` says so: it takes no new connection, answers the message in hand on each
+    /// open one ([`crate::in_hand`]) and closes it (NFR-51).
+    pub fn with_stop(mut self, stop: watch::Receiver<bool>) -> Self {
+        self.stop = stop;
+        self
     }
 
     /// The same server with `options` (TLS, idle timeout, connection cap).
@@ -234,8 +256,8 @@ impl MllpServer {
         self
     }
 
-    /// Bind and accept connections forever. Returns only when the address cannot be bound: a connection that fails is
-    /// logged and dropped, and so is a failed accept.
+    /// Bind and accept connections until told to stop. An error is returned only when the address cannot be bound: a
+    /// connection that fails is logged and dropped, and so is a failed accept.
     pub async fn serve(self, bind: &str) -> Result<()> {
         let listener = TcpListener::bind(bind).await.map_err(|e| {
             set_state(STOPPED);
@@ -250,7 +272,7 @@ impl MllpServer {
         self.accept_from(listener).await
     }
 
-    /// Accept for ever. An accept fails when the process has no file descriptor left, or the sender has already gone.
+    /// Accept until told to stop. An accept fails when the process has no file descriptor left, or the sender has already gone.
     /// Neither lasts, so it is tried again, and health says `stopped` until it works (FND-155).
     async fn accept_from(self, mut listener: impl Accept) -> Result<()> {
         set_state(ACCEPTING);
@@ -264,12 +286,18 @@ impl MllpServer {
             .clone()
             .map(tokio_rustls::TlsAcceptor::from);
         let idle = self.options.idle;
+        let mut stop = self.stop.clone();
         loop {
-            let next = if wait.is_none() {
-                listener.next().await
-            } else if let Ok(next) = tokio::time::timeout(ACCEPT_WAIT_MOST, listener.next()).await {
-                next
-            } else {
+            let next = tokio::select! {
+                biased;
+                () = crate::in_hand::told(&mut stop) => {
+                    set_state(STOPPED);
+                    tracing::info!(target: "pas::hl7v2::mllp", "MLLP listener stopped");
+                    return Ok(());
+                }
+                next = next_of(&mut listener, wait.map(|_: Duration| ACCEPT_WAIT_MOST)) => next,
+            };
+            let Some(next) = next else {
                 // Nobody called, and nothing failed either: it is waiting as it should.
                 wait = None;
                 set_state(ACCEPTING);
@@ -309,16 +337,17 @@ impl MllpServer {
             tracing::debug!(target: "pas::hl7v2::mllp", "new MLLP connection from {peer}");
             let router = self.router.clone();
             let acceptor = acceptor.clone();
+            let stop = self.stop.clone();
             tokio::spawn(async move {
                 let _slot = slot;
                 let result = match acceptor {
-                    None => handle_connection(sock, router, idle).await,
+                    None => handle_connection(sock, router, idle, stop).await,
                     Some(acceptor) => match tokio::time::timeout(idle, acceptor.accept(sock)).await
                     {
                         Ok(Ok(tls)) => {
                             let group = tls.get_ref().1.negotiated_key_exchange_group();
                             crate::metrics::mllp_tls_handshake(group.map(|g| g.name()));
-                            handle_connection(tls, router, idle).await
+                            handle_connection(tls, router, idle, stop).await
                         }
                         Ok(Err(e)) => Err(Error::Streaming(format!("TLS handshake: {e}"))),
                         Err(_) => Err(Error::Streaming("TLS handshake timed out".into())),
@@ -340,8 +369,14 @@ const MAX_ANSWER_BYTES: usize = 4 * 1024 * 1024;
 
 /// Read frames from one connection until it closes, goes idle for `idle`, or sends something that is not
 /// MLLP; for each frame, dispatch and write the ACK back as a fresh MLLP frame. An oversize frame is answered
-/// with an AE and the connection closed, as the stream cannot be read past it.
-async fn handle_connection<S>(stream: S, router: Router, idle: Duration) -> Result<()>
+/// with an AE and the connection closed, as the stream cannot be read past it. Told to stop, it reads no more: a message
+/// that had not all arrived was not taken, and has no answer, so its sender sends it again.
+async fn handle_connection<S>(
+    stream: S,
+    router: Router,
+    idle: Duration,
+    mut stop: watch::Receiver<bool>,
+) -> Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
@@ -350,7 +385,12 @@ where
     // 1 MiB message took long enough on a busy server to run into the idle timeout.
     let mut rd = tokio::io::BufReader::with_capacity(64 * 1024, rd);
     loop {
-        let frame = match tokio::time::timeout(idle, mllp::read_frame_checked(&mut rd)).await {
+        let read = tokio::select! {
+            biased;
+            () = crate::in_hand::told(&mut stop) => return Ok(()),
+            read = tokio::time::timeout(idle, mllp::read_frame_checked(&mut rd)) => read,
+        };
+        let frame = match read {
             Err(_) => {
                 tracing::debug!(target: "pas::hl7v2::mllp", "idle for {idle:?}; closed");
                 return Ok(());
@@ -359,6 +399,7 @@ where
         };
         match frame {
             Frame::Message(f) => {
+                let _in_hand = crate::in_hand::begin();
                 let ack = dispatch_frame(&router, &f).await;
                 mllp::write_frame(&mut wr, ack.as_bytes()).await?;
             }
@@ -747,6 +788,65 @@ mod tests {
         server.abort();
     }
 
+    /// After a failure it listens for a while to see whether accepts work again; then it waits for a caller as before.
+    #[tokio::test]
+    async fn once_accepts_work_again_the_listener_waits_without_a_limit() {
+        struct FailsOnce(Arc<std::sync::atomic::AtomicUsize>);
+        impl Accept for FailsOnce {
+            async fn next(&mut self) -> std::io::Result<(TcpStream, std::net::SocketAddr)> {
+                match self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+                    0 => Err(std::io::Error::other("too many open files")),
+                    _ => std::future::pending().await,
+                }
+            }
+        }
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let server = MllpServer::new(Router::new()).accept_from(FailsOnce(asked.clone()));
+        let longer = ACCEPT_WAIT_MOST + ACCEPT_WAIT_FIRST + Duration::from_secs(1);
+        assert!(tokio::time::timeout(longer, server).await.is_err());
+        // The one that failed, the one with a limit, and the one that waits.
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 3);
+    }
+
+    /// FND-156: told to stop, it takes nobody new, answers the message in hand and closes the lines that are open.
+    #[tokio::test]
+    async fn told_to_stop_it_answers_what_it_has_and_takes_no_more() {
+        let slow = Router::new().fallback(|| async {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            "MSH|^~\\&|PAS\rMSA|AA|M1\r"
+        });
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (say, stop) = watch::channel(false);
+        let server = tokio::spawn(
+            MllpServer::new(slow)
+                .with_stop(stop)
+                .serve_listener(listener),
+        );
+        let mut busy = TcpStream::connect(addr).await.unwrap();
+        let mut quiet = TcpStream::connect(addr).await.unwrap();
+        mllp::write_frame(&mut busy, b"MSH|^~\\&|S|F|R|F|20261117||ADT^A08|M1|P|2.5\r")
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        say.send(true).unwrap();
+        let soon = Duration::from_secs(5);
+        assert!(
+            tokio::time::timeout(soon, server)
+                .await
+                .unwrap()
+                .unwrap()
+                .is_ok()
+        );
+        let answer = tokio::time::timeout(soon, mllp::read_frame(&mut busy)).await;
+        let answer = String::from_utf8(answer.unwrap().unwrap().unwrap()).unwrap();
+        assert!(answer.contains("MSA|AA|M1"), "{answer}");
+        let closed = tokio::time::timeout(soon, mllp::read_frame(&mut quiet)).await;
+        assert!(closed.unwrap().unwrap().is_none());
+        crate::in_hand::finished().await;
+        assert!(TcpStream::connect(addr).await.is_err());
+    }
+
     /// NFR-53: only the operator can know that the network says who sends.
     #[test]
     fn a_listener_open_to_the_network_must_know_its_senders() {
@@ -985,6 +1085,7 @@ mod tests {
             server,
             axum::Router::new(),
             Duration::from_secs(20),
+            watch::channel(false).1,
         ));
         let (mut rd, mut wr) = tokio::io::split(client);
         wr.write_all(&[mllp::SB]).await.unwrap();
@@ -1053,6 +1154,7 @@ mod tests {
             server,
             ok_router.clone(),
             Duration::from_secs(2),
+            watch::channel(false).1,
         ));
         let msg = b"MSH|^~\\&|SEND|FAC|PAS|HOSP|20261130120000||ADT^A01|M1|P|2.5\rPID|1||12345";
         mllp::write_frame(&mut client, msg).await.unwrap();
@@ -1067,6 +1169,7 @@ mod tests {
             server,
             ok_router.clone(),
             Duration::from_secs(2),
+            watch::channel(false).1,
         ));
         use tokio::io::AsyncWriteExt;
         client.write_all(b"GET / HTTP/1.1\r\n\r\n").await.unwrap();
@@ -1075,9 +1178,14 @@ mod tests {
 
         // 3. Idle timeout closes cleanly.
         let (_client, server) = tokio::io::duplex(4096);
-        handle_connection(server, ok_router.clone(), Duration::from_millis(15))
-            .await
-            .unwrap();
+        handle_connection(
+            server,
+            ok_router.clone(),
+            Duration::from_millis(15),
+            watch::channel(false).1,
+        )
+        .await
+        .unwrap();
 
         // 4. Oversize frame returns an AE ACK and drains gently.
         let (mut client, server) = tokio::io::duplex(128 * 1024);
@@ -1085,6 +1193,7 @@ mod tests {
             server,
             ok_router.clone(),
             Duration::from_secs(2),
+            watch::channel(false).1,
         ));
         let writer = tokio::spawn(async move {
             let mut big = vec![mllp::SB];
@@ -1136,7 +1245,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn serve_binds_and_tls_handshake_timeout_closes_cleanly() {
+    async fn a_peer_that_never_starts_its_tls_handshake_is_disconnected() {
         let _ = tracing_subscriber::fmt()
             .with_max_level(tracing::Level::DEBUG)
             .with_writer(std::io::sink)
@@ -1163,8 +1272,14 @@ mod tests {
                 .with_options(opts)
                 .serve_listener(listener),
         );
-        let _silent_peer = tokio::net::TcpStream::connect(addr).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(120)).await;
+        // It says nothing, and the listener closes the connection, which gives its place to another (FND-227).
+        let mut silent = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let mut byte = [0_u8; 1];
+        let closed = tokio::io::AsyncReadExt::read(&mut silent, &mut byte);
+        let read = tokio::time::timeout(Duration::from_secs(5), closed)
+            .await
+            .expect("still connected after the timeout");
+        assert!(matches!(read, Ok(0) | Err(_)), "{read:?}");
         tls_srv.abort();
     }
 }

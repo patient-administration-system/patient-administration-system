@@ -429,7 +429,7 @@ fn the_work_queue_never_writes_to_a_patients_records_or_to_its_sources() {
         "/src/work_queue/mod.rs"
     ))
     .unwrap();
-    let code = src.split("#[cfg(test)]").next().unwrap().to_lowercase();
+    let code = common::production(&src).to_lowercase();
     for table in [
         "appointments",
         "referrals",

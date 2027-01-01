@@ -105,19 +105,28 @@ impl PersonClient for StubPersonClient {
         }
     }
 
-    async fn search(&self, _query: &str, limit: u32, _ctx: &UserContext) -> Result<Vec<Person>> {
-        // The stub does not implement full-text matching. It returns up to
-        // `limit` arbitrary rows. Tests that care about query semantics
-        // assert against the real `person-service`.
+    async fn search(&self, query: &str, limit: u32, _ctx: &UserContext) -> Result<Vec<Person>> {
+        // The stub does not implement full-text matching. It returns up to `limit` rows, those that hold the words
+        // first, as the real service ranks them. Tests that care about query semantics assert against the real
+        // `person-service`.
+        // It has a syntax: outside a quoted phrase, some characters are operators, and an identifier with one is refused.
+        if !query.starts_with('"') && query.contains([':', '(', ')', '[', ']', '^']) {
+            return Err(Error::validation("the search is not in its syntax"));
+        }
+        let words = query.trim_matches('"').to_lowercase();
         let rows = self
             .rows
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        Ok(rows
-            .values()
-            .take(usize::try_from(limit).unwrap_or(usize::MAX))
-            .cloned()
-            .collect())
+        let mut found: Vec<Person> = rows.values().cloned().collect();
+        found.sort_by_key(|p| {
+            let held = serde_json::Value::Object(p.data.clone())
+                .to_string()
+                .to_lowercase();
+            !held.contains(&words)
+        });
+        found.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+        Ok(found)
     }
 
     async fn match_persons(

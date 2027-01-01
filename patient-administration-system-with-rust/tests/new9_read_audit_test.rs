@@ -550,3 +550,47 @@ async fn people_inside_an_answer_are_audited_too() {
         assert!(rows[0]["returned"].as_u64().unwrap() >= 1);
     }
 }
+
+/// FND-180: the export gave its own length as the total, and no way to the rest.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn the_audit_export_gives_the_true_total_and_a_way_to_the_rest() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let app = router(state.clone());
+    let id = Uuid::new_v4();
+    // Three at the same instant, so the order between them is by id.
+    state
+        .db
+        .run(Stmt::new(
+            "INSERT INTO audit_log (id, entity_type, entity_id, action, at) \
+             SELECT gen_random_uuid(), 'bed & bay', $1, 'read', now() - make_interval(secs => greatest(n, 3)) \
+             FROM generate_series(1, 5) n",
+            [id.into()],
+        ))
+        .await
+        .unwrap();
+    let get = async |uri: &str| {
+        let req = Request::get(uri).body(Body::empty()).unwrap();
+        let (status, _, body) = call(&app, req).await;
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        (status, body)
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    let mut next = Some(format!(
+        "/api/audit/balp?entity_type=bed%20%26%20bay&entity_id={id}&limit=2"
+    ));
+    let mut pages = 0;
+    while let Some(uri) = next {
+        let (status, page) = get(&uri).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(page["total"], 5, "{page}");
+        for e in page["entry"].as_array().unwrap() {
+            assert!(seen.insert(e["resource"]["id"].to_string()), "twice: {e}");
+        }
+        next = page["link"][0]["url"].as_str().map(String::from);
+        pages += 1;
+    }
+    assert_eq!((pages, seen.len()), (3, 5));
+    let (status, _) = get("/api/audit/balp?after=made-up").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

@@ -27,9 +27,7 @@ impl PatientWindow {
             None | Some("") => Ok(Self::All),
             Some("upcoming") => Ok(Self::Upcoming),
             Some("past") => Ok(Self::Past),
-            Some(other) => Err(Error::validation(format!(
-                "when must be upcoming or past, not {other:?}"
-            ))),
+            Some(_) => Err(Error::validation("when must be upcoming or past")),
         }
     }
 }

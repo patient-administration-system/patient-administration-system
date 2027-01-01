@@ -1291,13 +1291,13 @@ async fn ihe_proposals_contention_overlap_booked_and_subscriptions_delivery_edge
     // 2. Book proposal #1, then book again -> already booked (line 289).
     let _ = state
         .scheduling
-        .book_proposal(pr1[0].id, now, &ctx)
+        .book_proposal(pr1[0].id, None, now, &ctx)
         .await
         .unwrap();
     assert!(
         state
             .scheduling
-            .book_proposal(pr1[0].id, now, &ctx)
+            .book_proposal(pr1[0].id, None, now, &ctx)
             .await
             .is_err()
     );
@@ -4164,7 +4164,7 @@ async fn wave12_adt_cancel_no_ba_transport_ihe_expired_book_and_delete_errors() 
     assert!(
         state
             .scheduling
-            .book_proposal(props[0].id, now + SignedDuration::from_hours(2), &ctx)
+            .book_proposal(props[0].id, None, now + SignedDuration::from_hours(2), &ctx)
             .await
             .is_err()
     );

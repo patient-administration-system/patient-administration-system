@@ -1707,7 +1707,10 @@ async fn run(url: &str, all_refuse: bool) -> Vec<String> {
     let state = common::build_state(url)
         .await
         .with_person_client(stub)
-        .with_worker_client(Arc::new(StubWorkerClient::new()));
+        .with_worker_client(Arc::new(StubWorkerClient::new()))
+        .with_sms_provider(Arc::new(
+            patient_administration_system::communication::LogSmsProvider,
+        ));
     db.batch(TRIGGERS).await.unwrap();
     let doc = serde_json::to_value(
         <patient_administration_system::api::openapi::ApiDoc as utoipa::OpenApi>::openapi(),
@@ -1804,6 +1807,9 @@ async fn walk(all_refuse: bool) {
         ("PERSON_SERVICE_WEBHOOK_SECRET", secret),
         ("WORKER_SERVICE_WEBHOOK_SECRET", secret),
         ("PAS_NOSHOW_SCORE", "true"),
+        // Without these, and a carrier, no offer of a freed slot is made (FR-298), whatever the hour.
+        ("PAS_LINK_BASE_URL", "https://pas.test"),
+        ("PAS_QUIET_HOURS", "off"),
     ]
     .map(|(name, value)| {
         let was = common::RestoreEnv::new(name);

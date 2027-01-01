@@ -294,3 +294,39 @@ impl Drop for RestoreEnv {
         }
     }
 }
+
+/// `source` without the items marked `#[cfg(test)]`, for the tests that read the server's own code. Their lines are
+/// left empty, so that line numbers hold, and what follows them is still read (FND-243). rustfmt writes the sources, so
+/// an item that opens a block ends at the first closing brace with the indentation of its attribute.
+pub fn production(source: &str) -> String {
+    let mut out = Vec::new();
+    let mut lines = source.lines();
+    while let Some(line) = lines.next() {
+        if line.trim() != "#[cfg(test)]" {
+            out.push(line);
+            continue;
+        }
+        let closes = format!("{}}}", &line[..line.len() - line.trim_start().len()]);
+        out.push("");
+        let mut opened = false;
+        for item in lines.by_ref() {
+            out.push("");
+            if opened && item.starts_with(&closes) || !opened && item.ends_with([';', '}']) {
+                break;
+            }
+            opened |= item.ends_with('{');
+        }
+    }
+    out.join("\n")
+}
+
+#[test]
+fn only_the_marked_items_are_left_out() {
+    let source = "a\n#[cfg(test)]\nuse x::{a, b};\nb\n    #[cfg(test)]\n    #[derive(Debug)]\n    fn t(\n        x: u8,\n    ) {\n        y(|| {\n        });\n    }\nc\n#[cfg(test)]\nmod tests {\n    fn u() {\n    }\n}\n#[cfg(test)]\nconst Z: S = S {};\nd";
+    let read = production(source);
+    assert_eq!(
+        read.split_whitespace().collect::<Vec<_>>(),
+        ["a", "b", "c", "d"]
+    );
+    assert_eq!(read.lines().count(), source.lines().count());
+}

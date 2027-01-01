@@ -37,10 +37,11 @@ impl AnalyticsService {
             Some(t) => t,
             None => crate::time::minus(to, crate::time::days(90))?,
         };
+        let bands = super::deprivation_bands()?;
         let select: Vec<String> = group_by
             .iter()
             .enumerate()
-            .map(|(i, d)| format!("{} AS d{i}", d.sql()))
+            .map(|(i, d)| format!("{} AS d{i}", d.sql(bands)))
             .collect();
         let group: Vec<String> = (1..=group_by.len()).map(|i| i.to_string()).collect();
         let sql = format!(
@@ -141,10 +142,11 @@ impl AnalyticsService {
         };
         let tz = crate::time::zone_name(&crate::inbound::messages::timezone()?);
 
+        let bands = super::deprivation_bands()?;
         let select: Vec<String> = group_by
             .iter()
             .enumerate()
-            .map(|(i, d)| format!("{} AS d{i}", d.sql()))
+            .map(|(i, d)| format!("{} AS d{i}", d.sql(bands)))
             .collect();
         let group: Vec<String> = (1..=group_by.len()).map(|i| i.to_string()).collect();
         let sql = format!(

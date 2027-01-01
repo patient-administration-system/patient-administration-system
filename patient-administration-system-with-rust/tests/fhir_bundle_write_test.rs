@@ -188,7 +188,7 @@ async fn a_transaction_with_one_refused_entry_writes_nothing_and_names_it() {
         "{text}"
     );
     assert!(
-        text.contains("entry[2]") && text.contains("urn:uuid:b"),
+        text.contains("entry[2]: Validation error: a reference in the Bundle names a fullUrl"),
         "{text}"
     );
     assert_eq!(rows(&s).await, before);

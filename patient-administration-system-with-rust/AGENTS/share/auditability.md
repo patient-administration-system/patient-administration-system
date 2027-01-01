@@ -1,6 +1,6 @@
 # Auditability
 
-> **v0.44.0 Option C delta.** Audit of *patient/practitioner CRUD* moves to `person-service` / `worker-service` (those services own the data and the audit). PAS-owned audit (encounter, admission, transfer, discharge, appointment, charge, invoice, payment, letter, consent, coverage) stays here. `GET /api/patients/{id}/audit` becomes a *merged* view: it calls `GET /api/persons/{id}/audit` upstream, fetches PAS-owned audit rows for that `person_id`, and returns the two time-sorted.
+> **v0.44.0 Option C delta.** Audit of *patient/practitioner CRUD* moves to `person-service` / `worker-service` (those services own the data and the audit). PAS-owned audit (encounter, admission, transfer, discharge, appointment, charge, invoice, payment, letter, consent, coverage) stays here. `GET /api/patients/{id}/audit` gives what `person-service` recorded (`GET /api/persons/{id}/audit` there) and nothing of the PAS's own; `GET /api/patients/{id}/audit/local` gives the PAS's rows. The two are not merged.
 
 ## Audit log
 
@@ -13,7 +13,7 @@ Every state-changing API call writes an `audit_log` row in the same transaction 
 
 ## Audit query endpoints
 
-- `GET /api/patients/:id/audit` — per-patient history.
+- `GET /api/patients/{id}/audit` and `GET /api/patients/{id}/audit/local`: what person-service recorded about a person, and what the PAS did.
 - `GET /api/audit/recent?limit=N` — recent activity, capped at 500.
 - `GET /api/audit/entity?entity_type=…&entity_id=…&limit=N` — history for any entity (encounter, charge, consent, etc.).
 - `GET /api/audit/actor?user_id=…` or `?user_ip=…`, with `from` and `to` — what one account or one address did in a window of at most 31 days (FR-247). The query is itself audited.

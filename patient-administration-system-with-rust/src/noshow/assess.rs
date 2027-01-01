@@ -240,11 +240,23 @@ impl NoShowService {
                 "no-show assessment stopped at its limit: later appointments wait for a later run"
             );
         }
-        let mut n: usize = 0;
+        let (mut n, mut passed_over) = (0usize, 0usize);
         for r in ids {
             let id: Uuid = r.col("id")?;
-            self.assess(id).await?;
-            n += 1;
+            match self.assess(id).await {
+                Ok(_) => n += 1,
+                // Cancelled, moved or attended since the list was read: the others still get theirs (FND-232).
+                Err(Error::NotFound(_) | Error::Conflict(_)) => passed_over += 1,
+                Err(e) => return Err(e),
+            }
+        }
+        if passed_over > 0 {
+            // Unless it was the score that was switched off meanwhile, which is no reason to go on.
+            self.require_active().await?;
+            tracing::info!(
+                passed_over,
+                "appointments that changed while they were assessed"
+            );
         }
         self.refresh_call_list().await?;
         Ok(n)

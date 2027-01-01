@@ -74,6 +74,25 @@ impl SlotRepository {
         m.map(from_model).transpose()
     }
 
+    /// Lock the slots of a move, by id, before any of them is read: the one being left, and the new one or those of its
+    /// schedule that overlap the new time. An absence locks them in the same order, so neither waits for the other for
+    /// ever (FND-171).
+    pub async fn lock_for_move<C: Conn>(
+        conn: &C,
+        old: Uuid,
+        new: Option<Uuid>,
+        times: Option<(jiff::Timestamp, jiff::Timestamp)>,
+    ) -> Result<()> {
+        let (start, end) = times.unzip();
+        conn.run(Stmt::new(
+            "SELECT id FROM slots WHERE id = $1 OR id = $2 OR (start_datetime < $4 AND end_datetime > $3 \
+               AND schedule_id = (SELECT schedule_id FROM slots WHERE id = $1)) ORDER BY id FOR UPDATE",
+            [old.into(), new.into(), start.into(), end.into()],
+        ))
+        .await?;
+        Ok(())
+    }
+
     /// The slots of `wanted`'s schedule that overlap it, other than `except`, locked. Use inside a transaction.
     pub async fn overlapping_for_update<C: Conn>(
         conn: &C,

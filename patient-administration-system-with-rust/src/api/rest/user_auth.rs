@@ -66,6 +66,11 @@ const MAX_USER_AGENT: usize = 300;
 /// A trusted service (the UI's backend) names the role of the person it acts for, so the API can hold that
 /// person to the role's limit too (FR-244). It can only narrow what the service may do, never widen it.
 pub const ON_BEHALF_OF_ROLE: &str = "x-on-behalf-of-role";
+/// The roles of the person a trusted service acts for, form-encoded: `role=booking&role=ward-4` (FND-185). They decide
+/// only which shared views of the work queue that person sees; what the caller may do is its own token's.
+pub const ON_BEHALF_OF_ROLES: &str = "x-on-behalf-of-roles";
+/// The most roles read from [`ON_BEHALF_OF_ROLES`].
+const MAX_ROLES: usize = 100;
 const MAX_IDENTITY: usize = 200;
 
 /// Where the settings come from. Pure data, so the rules are testable without the environment.
@@ -122,12 +127,31 @@ pub struct RequestAuth {
 }
 
 impl RequestAuth {
-    /// The roles of a verified token; none for any other caller (TSC-7 shares saved views by role).
-    pub fn roles(&self) -> Vec<String> {
-        match &self.principal {
-            Principal::Verified(claims) => claims.roles.clone(),
-            Principal::Legacy => Vec::new(),
+    /// The roles of the person who asks (TSC-7 shares saved views by role): those of a verified token, or, when it is a
+    /// trusted service's and names the person it acts for, those the service says they have. None for any other caller.
+    pub fn roles(&self, headers: &HeaderMap) -> Vec<String> {
+        let Principal::Verified(claims) = &self.principal else {
+            return Vec::new();
+        };
+        let acts_for = headers
+            .get(ON_BEHALF_OF)
+            .is_some_and(|v| !v.as_bytes().trim_ascii().is_empty());
+        if !(is_service(claims) && acts_for) {
+            return claims.roles.clone();
         }
+        headers
+            .get_all(ON_BEHALF_OF_ROLES)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .filter_map(|v| reqwest::Url::parse(&format!("http://roles/?{v}")).ok())
+            .flat_map(|u| {
+                u.query_pairs()
+                    .filter(|(name, _)| name == "role")
+                    .map(|(_, role)| role.into_owned())
+                    .collect::<Vec<_>>()
+            })
+            .take(MAX_ROLES)
+            .collect()
     }
 
     /// Would this caller be allowed to send this request directly?
@@ -1161,10 +1185,24 @@ mod tests {
         let mut c = claims(&[]);
         c.roles = vec!["booking".into(), "ward-4".into()];
         let person = RequestAuth::for_test(auth.clone(), Principal::Verified(Box::new(c)));
-        assert_eq!(person.roles(), ["booking", "ward-4"]);
+        let mut said = HeaderMap::new();
+        said.insert(ON_BEHALF_OF_ROLES, HeaderValue::from_static("role=admin"));
+        said.insert(ON_BEHALF_OF, HeaderValue::from_static("nurse-7"));
+        assert_eq!(person.roles(&said), ["booking", "ward-4"], "not their word");
         // The shared token does not say who is calling, so it has no role.
-        let shared = RequestAuth::for_test(auth, Principal::Legacy);
-        assert!(shared.roles().is_empty());
+        let shared = RequestAuth::for_test(auth.clone(), Principal::Legacy);
+        assert!(shared.roles(&said).is_empty());
+        // FND-185: the UI's server has a role of its own, and the person it acts for has others.
+        let mut c = claims(&[("svc", "true")]);
+        c.roles = vec!["service".into()];
+        let service = RequestAuth::for_test(auth, Principal::Verified(Box::new(c)));
+        said.insert(
+            ON_BEHALF_OF_ROLES,
+            HeaderValue::from_static("role=booking&role=Bwcio+%C3%A2%2C+1&other=x"),
+        );
+        assert_eq!(service.roles(&said), ["booking", "Bwcio â, 1"]);
+        said.remove(ON_BEHALF_OF);
+        assert_eq!(service.roles(&said), ["service"], "for nobody but itself");
     }
 
     #[test]

@@ -1,6 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { ON_BEHALF_OF, ON_BEHALF_OF_ROLE, actingAs, actingInRole, sanitizeActor } from "#lib/acting-as.js";
+import {
+  ON_BEHALF_OF,
+  ON_BEHALF_OF_ROLE,
+  ON_BEHALF_OF_ROLES,
+  actingAs,
+  actingInRole,
+  actingWithRoles,
+  sanitizeActor,
+} from "#lib/acting-as.js";
 
 describe("sanitizeActor", () => {
   it("keeps a normal subject and drops what could break a header or an audit line", () => {
@@ -48,6 +56,25 @@ describe("actingAs", () => {
     const f = spy() as unknown as typeof fetch;
     expect(actingAs(f, undefined)).toBe(f);
     expect(actingAs(f, "")).toBe(f);
+  });
+});
+
+describe("actingWithRoles (FND-185)", () => {
+  it("names every role, whatever is in its name, and keeps the caller's other headers", async () => {
+    const f = vi.fn(async (_i: RequestInfo | URL, _init?: RequestInit) => new Response("{}"));
+    const roles = ["staff", "ward 4, night", "gwên&role=admin"];
+    await actingWithRoles(actingAs(f as unknown as typeof fetch, "kc-9"), roles)("http://api/x", {
+      headers: { authorization: "Bearer t", [ON_BEHALF_OF_ROLES]: "role=admin" },
+    });
+    const h = new Headers(f.mock.calls[0]![1]!.headers);
+    expect(new URLSearchParams(h.get(ON_BEHALF_OF_ROLES)!).getAll("role")).toEqual(roles);
+    expect(h.get(ON_BEHALF_OF)).toBe("kc-9");
+    expect(h.get("authorization")).toBe("Bearer t");
+  });
+
+  it("says nothing for a person with no role", () => {
+    const f = vi.fn() as unknown as typeof fetch;
+    expect(actingWithRoles(f, [])).toBe(f);
   });
 });
 

@@ -252,3 +252,43 @@ async fn a_person_with_nothing_sent_has_an_empty_log() {
     let (_, rows) = disclosures(&app, Uuid::new_v4()).await;
     assert_eq!(rows, json!([]));
 }
+
+/// FND-175 and FND-238: what left is listed though it did not arrive, and a list that was cut says so.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn a_bounced_message_stays_listed_and_a_cut_list_says_so() {
+    let state = common::build_state(&common::database_url().unwrap()).await;
+    let db = state.db.clone();
+    let app = router(state);
+    let me = Uuid::new_v4();
+    let bounced = letter(&db, me, "sms").await;
+    let never_left = letter(&db, me, "sms").await;
+    for sql in [
+        "UPDATE generated_letters SET status = 'failed' WHERE id = ANY($1)",
+        "UPDATE generated_letters SET sent_at = NULL WHERE id = ANY($1) AND id = ($1::uuid[])[2]",
+        "INSERT INTO message_receipts (id, letter_id, event, carrier, receipt_id, occurred_at) \
+         SELECT gen_random_uuid(), ($1::uuid[])[1], 'bounced', 'acme-sms', gen_random_uuid()::text, now()",
+    ] {
+        db.run(Stmt::new(sql, [vec![bounced, never_left].into()]))
+            .await
+            .unwrap();
+    }
+    let (_, rows) = disclosures(&app, me).await;
+    assert_eq!(rows.as_array().unwrap().len(), 1, "{rows}");
+    assert_eq!(rows[0]["ref"], bounced.to_string());
+    assert_eq!(rows[0]["bounced"], true);
+    letter(&db, me, "email").await;
+    let ask = async |limit: u32| {
+        let uri = format!("/api/patients/{me}/disclosures?limit={limit}");
+        let req = Request::get(uri).body(Body::empty()).unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let body = to_bytes(res.into_body(), 1 << 20).await.unwrap();
+        (status, serde_json::from_slice::<Value>(&body).unwrap())
+    };
+    let (_, cut) = ask(1).await;
+    assert_eq!(cut["data"]["truncated"], true, "{cut}");
+    let (_, whole) = ask(2).await;
+    assert_eq!(whole["data"]["truncated"], false, "{whole}");
+    assert_eq!(ask(501).await.0, StatusCode::BAD_REQUEST, "NFR-23");
+}

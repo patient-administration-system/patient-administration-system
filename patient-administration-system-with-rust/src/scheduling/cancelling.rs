@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::communication::ladder::CallReason;
+use crate::db::repositories::placer_id::PlacerIdRepository;
 use crate::db::row::RowExt;
 use crate::db::sql::{Conn, Stmt, Transact};
 use crate::models::appointment::Modality;
@@ -113,6 +114,13 @@ impl SchedulingService {
                 "that is the slot the appointment is already in",
             ));
         }
+        SlotRepository::lock_for_move(
+            txn,
+            old.slot_id.unwrap_or(new_slot_id),
+            Some(new_slot_id),
+            None,
+        )
+        .await?;
         let slot = SlotRepository::select_for_update(txn, new_slot_id)
             .await?
             .ok_or_else(|| Error::not_found(format!("slot {new_slot_id}")))?;
@@ -167,10 +175,10 @@ impl SchedulingService {
             ctx,
         )
         .await?;
-        let link = old
-            .from_waitlist_entry_id
-            .map_or(EntryLink::None, EntryLink::Inherit);
+        let link = EntryLink::Moved(old);
         let booked = Self::book_inner(txn, new_slot_id, old.person_id, link, ctx).await?;
+        // The system that booked it moves or cancels it by its own id, which now means the new one (FND-162).
+        PlacerIdRepository::follow(txn, old.id, booked.id).await?;
         // The referral is not part of the appointment model, so it is carried over here (FR-214).
         txn.run(Stmt::new(
             "UPDATE appointments SET referral_id = \
@@ -323,8 +331,11 @@ impl SchedulingService {
         let Some(entry_id) = appt.from_waitlist_entry_id else {
             return Ok(());
         };
-        let Some(mut entry) = WaitlistRepository::find_entry_by_id(txn, entry_id).await? else {
-            return Ok(());
+        // Under its lock: the whole row is written back, so a removal at this moment would be undone (FND-172).
+        let mut entry = match WaitlistRepository::lock_entry_if_current(txn, entry_id, None).await {
+            Ok(entry) => entry,
+            Err(Error::NotFound(_)) => return Ok(()),
+            Err(e) => return Err(e),
         };
         let responsible = match to {
             WaitlistStatus::Booked => entry.status == WaitlistStatus::Waiting,

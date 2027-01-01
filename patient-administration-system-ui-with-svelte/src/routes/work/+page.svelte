@@ -9,6 +9,8 @@
       new Date(iso),
     );
   const href = (view: string, queue: string | null) => `?view=${view}${queue ? `&queue=${queue}` : ""}`;
+  // What is shown stays in the address, so it is shown again after an action (FND-184).
+  const shown = $derived(data.saved ? `?saved=${data.saved.id}` : href(data.view, data.queue));
   const owner = (o: string | null | undefined) => (!o ? t("work.owner.none") : o === data.me ? t("work.owner.you") : o);
   const remindersCount = $derived(data.reminders.overdue.length + data.reminders.due_today.length);
 </script>
@@ -45,7 +47,7 @@
 <nav aria-label={t("work.views")}>
   <strong>{t("work.views")}:</strong>
   {#each data.views as v (v)}
-    {#if v === data.view}
+    {#if v === data.view && !data.saved}
       <span aria-current="page">{t(`work.view.${v}`)}</span>
     {:else}
       <a href={href(v, data.queue)}>{t(`work.view.${v}`)}</a>
@@ -54,13 +56,13 @@
 </nav>
 <nav aria-label={t("work.queues")}>
   <strong>{t("work.queues")}:</strong>
-  {#if data.queue === null}
+  {#if data.queue === null && !data.saved}
     <span aria-current="page">{t("work.queue.all")}</span>
   {:else}
     <a href={href(data.view, null)}>{t("work.queue.all")}</a>
   {/if}
   {#each data.queues as q (q)}
-    {#if q === data.queue}
+    {#if q === data.queue && !data.saved}
       <span aria-current="page">{t(`work.queue.${q}`)}</span>
     {:else}
       <a href={href(data.view, q)}>{t(`work.queue.${q}`)}</a>
@@ -88,8 +90,7 @@
     </ul>
   {/if}
   {#if data.saved && data.saved.created_by === data.me}
-    <!-- The view stays in the address, so the page shows it again after the action. -->
-    <form method="POST" action={`?saved=${data.saved.id}&/shareView`}>
+    <form method="POST" action={`${shown}&/shareView`}>
       <input type="hidden" name="saved" value={data.saved.id} />
       <label>
         {t("work.saved.role")}
@@ -98,7 +99,7 @@
       <button class="button" type="submit">{t("work.saved.share")}</button>
     </form>
     {#if data.saved.shared_with_role}
-      <form method="POST" action={`?saved=${data.saved.id}&/unshareView`}>
+      <form method="POST" action={`${shown}&/unshareView`}>
         <input type="hidden" name="saved" value={data.saved.id} />
         <button class="button" type="submit">{t("work.saved.unshare")}</button>
       </form>
@@ -108,7 +109,7 @@
       <button class="button" type="submit">{t("work.saved.delete")}</button>
     </form>
   {:else if !data.saved}
-    <form method="POST" action="?/saveView">
+    <form method="POST" action={`${shown}&/saveView`}>
       <input type="hidden" name="view" value={data.view} />
       <input type="hidden" name="queue" value={data.queue ?? ""} />
       <label>
@@ -120,7 +121,7 @@
   {/if}
 </section>
 
-<form method="POST" action="?/next">
+<form method="POST" action={`${shown}&/next`}>
   <label>
     {t("work.next.queue")}
     <select name="queue">
@@ -167,12 +168,12 @@
           <td>{owner(w.owner)}</td>
           <td>
             {#if w.status === "open"}
-              <form method="POST" action="?/claim">
+              <form method="POST" action={`${shown}&/claim`}>
                 <input type="hidden" name="item" value={w.id} />
                 <button class="button" type="submit">{t("work.claim")}</button>
               </form>
             {:else if w.owner === data.me}
-              <form method="POST" action="?/release">
+              <form method="POST" action={`${shown}&/release`}>
                 <input type="hidden" name="item" value={w.id} />
                 <button class="button" type="submit">{t("work.release")}</button>
               </form>

@@ -164,9 +164,21 @@ async fn find_person(
     {
         (scheme.check)(&id.value)?;
     }
-    let candidates = client.search(&id.value, 20, upstream_ctx).await?;
-    person_match::find(id, birth_date, &candidates)
+    // As one phrase: the search has a syntax of its own, in which a dash or a colon in a number means something.
+    let phrase = format!("\"{}\"", id.value.replace(['"', '\\'], " "));
+    let candidates = client.search(&phrase, CANDIDATES, upstream_ctx).await?;
+    let found = person_match::find(id, birth_date, &candidates)?;
+    if found.is_none() && u32::try_from(candidates.len()).is_ok_and(|n| n >= CANDIDATES) {
+        // There may be more, and theirs among them: a new record could be their second (FND-170).
+        return Err(crate::Error::conflict(
+            "too many people are like PID-3 to say whether this one is known",
+        ));
+    }
+    Ok(found)
 }
+
+/// How many people a search for an identifier asks for.
+const CANDIDATES: u32 = 50;
 
 /// Resolve a PID without creating a record. A merge replay may only use
 /// a survivor that already exists.
@@ -380,6 +392,19 @@ mod tests {
     use axum::response::IntoResponse;
     use std::sync::Arc;
     use uuid::Uuid;
+
+    /// person-service keeps its own audit log, so it is told who asked and from where.
+    #[test]
+    fn person_service_is_told_who_asked() {
+        let to = upstream_ctx(&RepoUserContext {
+            user_id: Some("nurse-7".into()),
+            user_ip: Some("10.0.0.7".into()),
+            user_agent: Some("ward-pc".into()),
+        });
+        assert_eq!(to.user_id.as_deref(), Some("nurse-7"));
+        assert_eq!(to.user_ip.as_deref(), Some("10.0.0.7"));
+        assert_eq!(to.user_agent.as_deref(), Some("ward-pc"));
+    }
 
     async fn closed_state(with_person: bool) -> AppState {
         let pool = sqlx::postgres::PgPoolOptions::new()

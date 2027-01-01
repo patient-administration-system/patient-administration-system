@@ -66,8 +66,7 @@ pub struct Config {
     /// `Pending`); `"log"` (install [`crate::communication::LogSmsProvider`]
     /// — every outbound message is logged at `tracing::info!(target =
     /// "pas::sms")` and the letter is flipped to `Sent`). Read from
-    /// `PAS_SMS_PROVIDER`. Unknown values fall back to `"none"` with a
-    /// startup `warn!`.
+    /// `PAS_SMS_PROVIDER`. An unknown value is refused at start-up.
     pub pas_sms_provider: String,
     /// Requests per client address in each minute (see [`crate::api::rest::rate_limit`]). `0` turns the
     /// limit off, for a load balancer that limits for itself. Default `600`. Read from `PAS_RATE_LIMIT_RPM`.
@@ -86,8 +85,7 @@ pub struct Config {
     pub pas_webhook_url: Option<String>,
     /// Optional HMAC-SHA256 secret for the webhook publisher (v0.14).
     /// When set, every request carries `X-PAS-Signature-V1: t=<unix seconds>,v1=<hex>`, signing the
-    /// timestamp with the raw body (TSC-13), and for one release the older body-only `X-PAS-Signature:
-    /// sha256=<hex>`. Receivers MUST verify V1 in constant time and refuse a stale timestamp. Read from
+    /// timestamp with the raw body (TSC-13). Receivers MUST verify it in constant time and refuse a stale timestamp. Read from
     /// `PAS_WEBHOOK_SECRET`.
     pub pas_webhook_secret: Option<String>,
     /// Webhook request timeout in seconds (v0.14). Keep strictly

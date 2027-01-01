@@ -144,7 +144,12 @@ async fn the_job_fills_age_band_and_quintile_keeps_only_the_bands_and_does_it_on
         // Unique to this run: the lookup is shared, and another test leaves its own rows in it.
         Some(&format!("zy{tag} 9zz")),
     ));
-    for p in [both, age_only, none, unknown_pc] {
+    // Out of ten bands, not the five in use, and person-service does not know them now: asked for once, then left for two
+    // days like any other failure (FND-234).
+    let rescaled = Uuid::new_v4();
+    let sql = "INSERT INTO person_demographics (person_id, deprivation_quintile, deprivation_scale, source) VALUES ($1, 7, 10, 'ETL')";
+    s.db.run(Stmt::new(sql, [rescaled.into()])).await.unwrap();
+    for p in [both, age_only, none, unknown_pc, rescaled] {
         with_appointment(&s, p).await;
     }
     let upstream = patient_administration_system::upstream::UserContext::default();

@@ -333,9 +333,12 @@ mod tests {
     }
 }
 
-/// The verified roles of the caller (none without a verified token).
-fn roles(auth: Option<&axum::Extension<crate::api::rest::user_auth::RequestAuth>>) -> Vec<String> {
-    auth.map(|a| a.roles()).unwrap_or_default()
+/// The roles of the person who asks (none without a verified token).
+fn roles(
+    auth: Option<&axum::Extension<crate::api::rest::user_auth::RequestAuth>>,
+    headers: &HeaderMap,
+) -> Vec<String> {
+    auth.map_or_else(Vec::new, |a| a.roles(headers))
 }
 
 fn signed_in(headers: &HeaderMap) -> Result<String, Error> {
@@ -400,7 +403,7 @@ pub async fn list_views(
         Err(e) => return error_to_response(e),
     };
     match WorkQueueService::new(state.db.clone())
-        .views_for(&who, &roles(auth.as_ref()))
+        .views_for(&who, &roles(auth.as_ref(), &headers))
         .await
     {
         Ok(v) => ok_json(v),
@@ -437,7 +440,7 @@ pub async fn view_items(
         Err(e) => return error_to_response(e),
     };
     match WorkQueueService::new(state.db.clone())
-        .view_items(id, &who, &roles(auth.as_ref()), page.rows())
+        .view_items(id, &who, &roles(auth.as_ref(), &headers), page.rows())
         .await
     {
         Ok(v) => crate::api::rest::handlers::ok_cursor_page(&page, v),

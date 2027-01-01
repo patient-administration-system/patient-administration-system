@@ -71,6 +71,7 @@ async fn reset(s: &AppState) {
         "DELETE FROM staff_call_tasks WHERE reason = 'high_risk'",
         "DELETE FROM noshow_assessments",
         "DELETE FROM noshow_rollout WHERE service_type = 'test-clinic'",
+        "DELETE FROM noshow_live_periods WHERE service_type = 'test-clinic'",
     ] {
         s.db.run(Stmt::text(sql.to_string())).await.unwrap();
     }
@@ -82,6 +83,12 @@ async fn go_live(s: &AppState) {
         "INSERT INTO noshow_rollout (service_type, stage, changed_by, note, live_since) \
          VALUES ('test-clinic','live','test','test',now()) \
          ON CONFLICT (service_type) DO UPDATE SET stage='live', live_since=now()"
+            .to_string(),
+    ))
+    .await
+    .unwrap();
+    s.db.run(Stmt::text(
+        "INSERT INTO noshow_live_periods (service_type, began_at) VALUES ('test-clinic', now()) ON CONFLICT DO NOTHING"
             .to_string(),
     ))
     .await
@@ -1077,7 +1084,7 @@ async fn the_evaluation_reports_calibration_and_before_after_against_clinics_sti
     );
     approve_both(&s).await;
     go_live(&s).await;
-    s.db.run(Stmt::text("UPDATE noshow_rollout SET live_since = now() - interval '20 days' WHERE service_type = 'test-clinic'".to_string(),
+    s.db.run(Stmt::text("UPDATE noshow_live_periods SET began_at = now() - interval '20 days' WHERE service_type = 'test-clinic'".to_string(),
     ))
     .await
     .unwrap();
@@ -1206,6 +1213,9 @@ async fn going_live_checks_the_name_note_and_shadow_days_each_at_its_boundary() 
         .set_stage("test-clinic", "shadow", "Dr A", twenty, &sys())
         .await
         .unwrap();
+    // It was live for a moment, and is not now (FND-233).
+    let ended = "SELECT count(*) AS n FROM noshow_live_periods WHERE service_type = 'test-clinic' AND ended_at >= began_at";
+    assert_eq!(s.db.count(Stmt::text(ended.to_string())).await.unwrap(), 1);
     s.db.run(shadow_days(13)).await.unwrap();
     let e = s
         .noshow
@@ -1506,5 +1516,101 @@ async fn scheduled_assessment_fault_is_a_failed_tick() {
             .unwrap()
             .is_none()
     );
+    reset(&s).await;
+}
+
+/// FND-233: a clinic that was put back to shadow was compared with a group that it was in itself.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored --test-threads=1`"]
+async fn a_clinic_put_back_to_shadow_is_measured_on_the_weeks_it_was_live() {
+    let s = state().await;
+    reset(&s).await;
+    let clinic = format!("svc-{}", Uuid::new_v4());
+    s.db.run(Stmt::new(
+        "INSERT INTO noshow_live_periods (service_type, began_at, ended_at) \
+         VALUES ($1, now() - interval '40 days', now() - interval '20 days')",
+        [clinic.clone().into()],
+    ))
+    .await
+    .unwrap();
+    let schedule = common::new_schedule_for(&s.db, &clinic).await.id;
+    let visits = async |days_ago: i32| {
+        for i in 0..12 {
+            let slot = common::free_slot(&s.db, schedule, 30 + i64::from(days_ago) + i).await;
+            let a = s
+                .scheduling
+                .book_slot(slot.id, Uuid::new_v4(), &sys())
+                .await;
+            s.db.run(Stmt::new(
+                "UPDATE appointments SET status = 'no_show', start_datetime = now() - make_interval(days => $2) WHERE id = $1",
+                [a.unwrap().id.into(), days_ago.into()],
+            ))
+            .await
+            .unwrap();
+        }
+    };
+    let measured = async || {
+        let v = serde_json::to_value(s.noshow.evaluation(180, Some(12)).await.unwrap()).unwrap();
+        let row = v["clinics"].as_array().unwrap().iter();
+        let row = row.clone().find(|c| c["service_type"] == clinic.as_str());
+        let n = |w: &str| row.unwrap()[w]["appointments"].as_i64().unwrap_or(0);
+        (
+            n("before"),
+            n("after"),
+            n("same_period_clinics_still_in_shadow"),
+        )
+    };
+    let (_, _, others) = measured().await;
+    visits(30).await;
+    assert_eq!(measured().await, (0, 12, others), "while it was live");
+    visits(10).await;
+    assert_eq!(measured().await, (0, 12, others), "after it went back");
+    visits(60).await;
+    assert_eq!(measured().await, (12, 12, others), "before it went live");
+    s.db.run(Stmt::new(
+        "DELETE FROM noshow_live_periods WHERE service_type = $1",
+        [clinic.into()],
+    ))
+    .await
+    .unwrap();
+}
+
+/// FND-232: a visit cancelled while the others were being scored ended the pass, and the call list stayed as it was.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored --test-threads=1`"]
+async fn a_visit_cancelled_during_the_scoring_pass_does_not_end_it() {
+    let s = state().await;
+    reset(&s).await;
+    // Booked before the score is on: a booking made while it is on is scored at once.
+    let (first, second, third) = (
+        booked(&s, Uuid::new_v4(), 20).await.id,
+        booked(&s, Uuid::new_v4(), 21).await.id,
+        booked(&s, Uuid::new_v4(), 22).await.id,
+    );
+    set("PAS_NOSHOW_SCORE", "true");
+    approve_both(&s).await;
+    // The moment the first is scored, the second is cancelled.
+    for sql in [
+        format!(
+            "CREATE OR REPLACE FUNCTION fnd232() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+             UPDATE appointments SET status = 'cancelled' WHERE id = '{second}'; RETURN NEW; END $$"
+        ),
+        format!(
+            "CREATE OR REPLACE TRIGGER fnd232 AFTER INSERT ON noshow_assessments FOR EACH ROW \
+             WHEN (NEW.appointment_id = '{first}') EXECUTE FUNCTION fnd232()"
+        ),
+    ] {
+        s.db.run(Stmt::text(sql)).await.unwrap();
+    }
+    let pass = s.noshow.recalculate_all(&sys()).await;
+    s.db.run(Stmt::text("DROP FUNCTION fnd232 CASCADE".to_string()))
+        .await
+        .unwrap();
+    assert!(pass.unwrap() >= 2);
+    let scored = async |id: Uuid| {
+        let sql = "SELECT count(*) AS n FROM noshow_assessments WHERE appointment_id = $1";
+        s.db.count(Stmt::new(sql, [id.into()])).await.unwrap()
+    };
+    assert_eq!((scored(second).await, scored(third).await), (0, 1));
     reset(&s).await;
 }

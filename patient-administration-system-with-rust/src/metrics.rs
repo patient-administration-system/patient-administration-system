@@ -519,6 +519,20 @@ pub async fn render(db: &Pool) -> String {
 mod tests {
     use super::*;
 
+    /// A database that takes the connection and never answers does not take this process's own counters with it.
+    #[tokio::test]
+    async fn a_database_that_hangs_is_reported_as_down() {
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = silent.local_addr().unwrap().port();
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy(&format!("postgres://pas:pas@127.0.0.1:{port}/pas"))
+            .unwrap();
+        let began = std::time::Instant::now();
+        let shown = render(&db).await;
+        assert!(shown.contains("\npas_database_up 0\n"), "{shown}");
+        assert!(began.elapsed() < std::time::Duration::from_secs(8));
+    }
+
     /// The words an operator's alert is written against.
     #[test]
     fn a_job_and_a_key_exchange_are_named_as_the_alerts_expect() {

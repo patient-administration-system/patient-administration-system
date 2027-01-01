@@ -100,6 +100,15 @@ export function oidcConfig(): OidcConfig | null {
   };
 }
 
+/** A length of time a setting gives, or `otherwise` when it is unset. Anything else stops the server, naming it (FND-239). */
+function duration(name: string, raw: string | undefined, otherwise: number, zero: boolean): number {
+  const said = (raw ?? "").trim();
+  if (said === "") return otherwise;
+  const n = /^\d+(\.\d+)?$/.test(said) ? Number(said) : Number.NaN;
+  if (Number.isNaN(n) || (n === 0 && !zero)) throw new Error(`${name} is not a length of time: ${said}`);
+  return n;
+}
+
 /** Deployment options for the OIDC flow that are not part of the protocol. */
 export function oidcOptions(): {
   redirectUri?: string;
@@ -107,12 +116,12 @@ export function oidcOptions(): {
   idleSeconds: number;
   endProviderSession: boolean;
 } {
-  const idleMinutes = Number.parseFloat(env.OIDC_IDLE_MINUTES ?? "");
-  const hours = Number.parseFloat(env.OIDC_SESSION_HOURS ?? "");
+  const idleMinutes = duration("OIDC_IDLE_MINUTES", env.OIDC_IDLE_MINUTES, 30, true);
+  const hours = duration("OIDC_SESSION_HOURS", env.OIDC_SESSION_HOURS, 8, false);
   return {
     redirectUri: (env.OIDC_REDIRECT_URI ?? "").trim() || undefined,
-    sessionSeconds: Math.round((Number.isFinite(hours) && hours > 0 ? hours : 8) * 3600),
-    idleSeconds: Math.round((Number.isFinite(idleMinutes) && idleMinutes >= 0 ? idleMinutes : 30) * 60),
+    sessionSeconds: Math.round(hours * 3600),
+    idleSeconds: Math.round(idleMinutes * 60),
     endProviderSession: (env.OIDC_END_SESSION ?? "").trim() === "true",
   };
 }

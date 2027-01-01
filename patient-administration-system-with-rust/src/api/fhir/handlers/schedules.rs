@@ -13,7 +13,12 @@ pub(super) fn fhir_element<T: serde::de::DeserializeOwned>(
     value: &Value,
     what: &str,
 ) -> Result<T, Error> {
-    serde_json::from_value(value.clone()).map_err(|e| Error::validation(format!("{what}: {e}")))
+    serde_json::from_value(value.clone()).map_err(|e| {
+        Error::validation(format!(
+            "{what}: {}",
+            patient_administration_system_domain::jsonx::fault(&e)
+        ))
+    })
 }
 
 pub(super) fn parse_schedule_owner(body: &Value) -> Result<ScheduleOwner, Error> {
@@ -33,19 +38,19 @@ pub(super) fn parse_schedule_owner(body: &Value) -> Result<ScheduleOwner, Error>
             .as_ref()
             .map(|r| r.0.as_str())
             .ok_or_else(|| Error::validation("Schedule.actor[0].reference is required"))?;
-        let (kind, id_str) = actor_ref
-            .split_once('/')
-            .ok_or_else(|| Error::validation(format!("invalid actor reference {actor_ref:?}")))?;
+        let (kind, id_str) = actor_ref.split_once('/').ok_or_else(|| {
+            Error::validation("Schedule.actor[0].reference must be <kind>/<uuid>")
+        })?;
         let id = Uuid::parse_str(id_str)
-            .map_err(|e| Error::validation(format!("actor id {id_str:?}: {e}")))?;
+            .map_err(|_| Error::validation("Schedule.actor[0].reference must end in a UUID"))?;
         return match kind {
             "Practitioner" => Ok(ScheduleOwner::Practitioner(id)),
             "Location" | "Bed" => Ok(ScheduleOwner::Bed(id)),
             "Room" => Ok(ScheduleOwner::Room(id)),
             "Device" | "Equipment" => Ok(ScheduleOwner::Equipment(id)),
-            other => Err(Error::validation(format!(
-                "Schedule.actor[0].reference kind {other:?} not supported"
-            ))),
+            _ => Err(Error::validation(
+                "Schedule.actor[0].reference must name a Practitioner, Location, Bed, Room, Device or Equipment",
+            )),
         };
     }
     if let Some(owner) = body.get("owner")
@@ -54,15 +59,15 @@ pub(super) fn parse_schedule_owner(body: &Value) -> Result<ScheduleOwner, Error>
             owner.get("id").and_then(|v| v.as_str()),
         )
     {
-        let id = Uuid::parse_str(id_str)
-            .map_err(|e| Error::validation(format!("owner.id {id_str:?}: {e}")))?;
+        let id =
+            Uuid::parse_str(id_str).map_err(|_| Error::validation("owner.id must be a UUID"))?;
         return match kind {
             "Practitioner" => Ok(ScheduleOwner::Practitioner(id)),
             "Bed" => Ok(ScheduleOwner::Bed(id)),
             "Room" => Ok(ScheduleOwner::Room(id)),
-            other => Err(Error::validation(format!(
-                "owner.kind {other:?} not supported"
-            ))),
+            _ => Err(Error::validation(
+                "owner.kind must be Practitioner, Bed or Room",
+            )),
         };
     }
     Err(Error::validation(
@@ -204,10 +209,8 @@ fn reference_id(body: &Value, pointer: &str, kind: &str, what: &str) -> Result<U
     let id = reference
         .strip_prefix(kind)
         .and_then(|rest| rest.strip_prefix('/'))
-        .ok_or_else(|| {
-            Error::validation(format!("{what} must be {kind}/<uuid>, got {reference:?}"))
-        })?;
-    Uuid::parse_str(id).map_err(|e| Error::validation(format!("{what} {id:?}: {e}")))
+        .ok_or_else(|| Error::validation(format!("{what} must be {kind}/<uuid>")))?;
+    Uuid::parse_str(id).map_err(|_| Error::validation(format!("{what} must be {kind}/<uuid>")))
 }
 
 fn fhir_date(body: &Value, pointer: &str, what: &str) -> Result<Option<jiff::civil::Date>, Error> {
@@ -218,7 +221,7 @@ fn fhir_date(body: &Value, pointer: &str, what: &str) -> Result<Option<jiff::civ
     let day = raw.get(..10).unwrap_or(raw);
     day.parse::<jiff::civil::Date>()
         .map(Some)
-        .map_err(|e| Error::validation(format!("{what} {raw:?}: {e}")))
+        .map_err(|_| Error::validation(format!("{what} must be a date such as 2026-11-01")))
 }
 
 /// A new Coverage from an R5 `Coverage`, the reverse of `r5::coverage`.
@@ -239,13 +242,21 @@ pub(super) fn coverage_from(body: &Value) -> Result<Coverage, Error> {
         Some("cancelled") => CoverageStatus::Cancelled,
         Some("draft") => CoverageStatus::Draft,
         Some("entered-in-error") => CoverageStatus::EnteredInError,
-        other => return Err(Error::validation(format!("Coverage.status {other:?}"))),
+        _ => {
+            return Err(Error::validation(
+                "Coverage.status must be active, cancelled, draft or entered-in-error",
+            ));
+        }
     };
     let kind = match text("/kind") {
         Some("insurance") => CoverageKind::Insurance,
         Some("self-pay") => CoverageKind::SelfPay,
         Some("other") => CoverageKind::Other,
-        other => return Err(Error::validation(format!("Coverage.kind {other:?}"))),
+        _ => {
+            return Err(Error::validation(
+                "Coverage.kind must be insurance, self-pay or other",
+            ));
+        }
     };
     let payor = match (text("/insurer/display"), kind) {
         (Some(name), _) => name,
@@ -287,9 +298,7 @@ pub(super) fn coverage_from(body: &Value) -> Result<Coverage, Error> {
 pub(super) fn booking_from(body: &Value) -> Result<(Uuid, Uuid), Error> {
     let status = body.get("status").and_then(Value::as_str);
     if status != Some("booked") {
-        return Err(Error::validation(format!(
-            "Appointment.status must be booked, got {status:?}"
-        )));
+        return Err(Error::validation("Appointment.status must be booked"));
     }
     let slots = body
         .get("slot")
@@ -350,9 +359,9 @@ fn admitted_at(body: &Value) -> Result<Option<jiff::Timestamp>, Error> {
 pub(super) fn admission_from(body: &Value) -> Result<(Uuid, Uuid, When), Error> {
     let status = body.get("status").and_then(Value::as_str);
     if status != Some("in-progress") {
-        return Err(Error::validation(format!(
-            "Encounter.status must be in-progress for an admission, got {status:?}"
-        )));
+        return Err(Error::validation(
+            "Encounter.status must be in-progress for an admission",
+        ));
     }
     let locations = body
         .get("location")
@@ -501,10 +510,10 @@ pub(super) fn parse_slot_status(body: &Value) -> Result<Option<SlotStatus>, Erro
         "free" => SlotStatus::Free,
         "busy" => SlotStatus::Busy,
         "busy-unavailable" | "blocked_out" | "blockedout" => SlotStatus::BlockedOut,
-        other => {
-            return Err(Error::validation(format!(
-                "Slot.status {other:?} not supported (free/busy/busy-unavailable)"
-            )));
+        _ => {
+            return Err(Error::validation(
+                "Slot.status must be free, busy or busy-unavailable",
+            ));
         }
     };
     Ok(Some(mapped))
@@ -516,15 +525,18 @@ pub(super) fn parse_dt(body: &Value, key: &str) -> Result<jiff::Timestamp, Error
         .and_then(|v| v.as_str())
         .ok_or_else(|| Error::validation(format!("Slot.{key} is required")))?;
     // FHIR `instant`: RFC 3339 with a mandatory offset. Or "now" (NFR-42), which FHIR itself does not have.
-    crate::entry_time::parse(raw).map_err(|e| Error::validation(format!("Slot.{key} {raw:?}: {e}")))
+    crate::entry_time::parse(raw).map_err(|_| {
+        Error::validation(format!(
+            "Slot.{key} must be an instant such as 2026-11-01T09:00:00Z"
+        ))
+    })
 }
 
 pub(super) fn parse_schedule_ref(body: &Value) -> Result<Uuid, Error> {
     // FHIR Slot.schedule.reference = "Schedule/<uuid>"; PAS-native
     // accepts top-level "schedule_id".
     if let Some(s) = body.get("schedule_id").and_then(|v| v.as_str()) {
-        return Uuid::parse_str(s)
-            .map_err(|e| Error::validation(format!("schedule_id {s:?}: {e}")));
+        return Uuid::parse_str(s).map_err(|_| Error::validation("schedule_id must be a UUID"));
     }
     let schedule: fhir_r5::types::Reference = body
         .get("schedule")
@@ -535,12 +547,11 @@ pub(super) fn parse_schedule_ref(body: &Value) -> Result<Uuid, Error> {
         .as_ref()
         .map(|r| r.0.as_str())
         .ok_or_else(|| Error::validation("Slot.schedule.reference is required"))?;
-    let id_str = reference.strip_prefix("Schedule/").ok_or_else(|| {
-        Error::validation(format!(
-            "schedule reference must be Schedule/<uuid>, got {reference:?}"
-        ))
-    })?;
-    Uuid::parse_str(id_str).map_err(|e| Error::validation(format!("schedule id {id_str:?}: {e}")))
+    let id_str = reference
+        .strip_prefix("Schedule/")
+        .ok_or_else(|| Error::validation("schedule reference must be Schedule/<uuid>"))?;
+    Uuid::parse_str(id_str)
+        .map_err(|_| Error::validation("schedule reference must be Schedule/<uuid>"))
 }
 
 #[utoipa::path(
@@ -631,6 +642,7 @@ pub async fn update_slot(
     params(("id" = String, Path, description = "Path parameter `id`")),
     responses(
         (status = 200, description = "FHIR resource, Bundle or OperationOutcome"),
+        (status = 409, description = "The slot has an appointment in it that is not cancelled; an OperationOutcome"),
         (status = "4XX", description = "Error; an OperationOutcome"),
         (status = "5XX", description = "Server or upstream error; an OperationOutcome"),
     )
@@ -645,6 +657,12 @@ pub async fn delete_slot(
         let existing = SlotRepository::select_for_update(&txn, id)
             .await?
             .ok_or_else(|| Error::not_found(format!("Slot/{id}")))?;
+        // The visit would be left with no slot: it could not be cancelled or moved, and the clinician would look free.
+        if crate::group_sessions::places(&txn, id).await?.1 > 0 {
+            return Err(Error::conflict(format!(
+                "Slot/{id} has an appointment in it: cancel or move that first"
+            )));
+        }
         SlotRepository::delete(&txn, id).await?;
         let before = Some(audit_value(&existing)?);
         record(&txn, "Slot", id, before, None, &request_audit_ctx(&headers)).await?;

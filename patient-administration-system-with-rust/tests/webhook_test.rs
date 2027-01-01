@@ -100,14 +100,9 @@ async fn webhook_publisher_posts_event_with_hmac_signature() {
         headers.get("x-pas-event-type").map(String::as_str),
         Some(event_type.as_str())
     );
-    let sig = headers
-        .get("x-pas-signature")
-        .expect("signature header must be present when secret is set");
-    let expected = WebhookEventPublisher::sign(b"production-secret", &body);
-    assert_eq!(sig, &expected);
-    assert!(sig.starts_with("sha256="));
-    assert_eq!(sig.len(), 7 + 64);
-    // TSC-13: the timed form is sent beside it, and verifies within five minutes.
+    // FND-168: a signature that does not cover the time lets a captured delivery be sent again.
+    assert!(!headers.contains_key("x-pas-signature"));
+    // TSC-13: the timed form verifies within five minutes.
     let timed = headers
         .get("x-pas-signature-v1")
         .expect("the timed signature is sent when a secret is set");

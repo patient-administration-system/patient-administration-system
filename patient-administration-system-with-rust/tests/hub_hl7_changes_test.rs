@@ -7,6 +7,7 @@ use axum::{
     http::Request,
 };
 use patient_administration_system::api::rest::AppState;
+use patient_administration_system::db::row::RowExt;
 use patient_administration_system::db::sql::{Conn, Stmt};
 use patient_administration_system::hl7v2::{SegmentRead, parse_message};
 use patient_administration_system::upstream::StubPersonClient;
@@ -435,6 +436,79 @@ async fn without_a_person_service_the_endpoints_say_so() {
     }
 }
 
+/// What an answer says, without the ids and the codes that differ from one world to the next.
+fn without_names(w: &World, text: &str) -> String {
+    text.replace(&w.mrn, "MRN")
+        .replace(&w.bed_code, "BED")
+        .split_inclusive([' ', '=', '^'])
+        .map(|word| {
+            let bare = word.trim_end_matches([' ', '=', '^']);
+            if bare.parse::<Uuid>().is_ok() {
+                "ID ".to_string()
+            } else {
+                word.to_string()
+            }
+        })
+        .collect()
+}
+
+/// FND-227: an admission, a move and a discharge in a batch do what each does alone. If the batch took a move for a
+/// discharge, the patient would lose their bed.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_batch_admits_moves_and_discharges() {
+    let w = world().await;
+    let second = another_bed(&w).await;
+    let patient_in = async |bed: &str| {
+        let row = w.s.db.one(Stmt::new(
+            "SELECT count(*) AS n FROM bed_assignments a JOIN beds b ON b.id = a.bed_id WHERE b.code = $1 AND a.released_at IS NULL",
+            [bed.into()],
+        ));
+        row.await.unwrap().unwrap().col::<i64>("n").unwrap()
+    };
+    for (event, bed, first_and_second) in [
+        ("A01", &w.bed_code, (1, 0)),
+        ("A02", &second, (0, 1)),
+        ("A03", &second, (0, 0)),
+    ] {
+        let batch = format!(
+            "BHS|^~\\&|{}|WARDS|PAS|HOSP|20261116120000||||B-{}\r{}BTS|1\r",
+            w.sender,
+            Uuid::new_v4().simple(),
+            in_bed(&w, event, bed)
+        );
+        let ack = post(&w, "/api/hl7/v2/batch", &batch).await;
+        assert_eq!(code(&ack), "AA", "{event}: {ack:?}");
+        let now = (patient_in(&w.bed_code).await, patient_in(&second).await);
+        assert_eq!(now, first_and_second, "{event}");
+    }
+}
+
+/// PV1-2 says whether a registration is an emergency; anything else, or no PV1, is an outpatient.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_registration_is_an_emergency_only_when_pv1_says_so() {
+    for (pv1, class) in [
+        ("PV1|1|E\r", "emergency"),
+        ("PV1|1|O\r", "outpatient"),
+        ("", "outpatient"),
+    ] {
+        let w = world().await;
+        let sent = message(&w, "A04", true, false) + pv1;
+        let ack = post(&w, "/api/hl7/v2/register", &sent).await;
+        assert_eq!(code(&ack), "AA", "{pv1:?}: {ack:?}");
+        let why = parse_message(&ack).unwrap();
+        let why = why.segment("MSA").unwrap().raw(3);
+        let (_, visit) = why.split_once("encounter=").expect("a visit");
+        let made = w.s.db.one(Stmt::new(
+            "SELECT class::text AS class FROM encounters WHERE id = $1",
+            [visit.parse::<Uuid>().unwrap().into()],
+        ));
+        let made = made.await.unwrap().expect("the visit");
+        assert_eq!(made.col::<String>("class").unwrap(), class, "{pv1:?}");
+    }
+}
+
 /// A batch routes each message by its type (MSH-9) to the same handler a lone message would reach, answers
 /// each with its own ACK in order, and refuses a type the PAS does not handle.
 #[tokio::test]
@@ -459,6 +533,8 @@ async fn a_batch_routes_every_supported_type_and_refuses_the_rest() {
         );
     }
     batch += &format!("BTS|{}\r", types.len());
+    // FND-227: the same messages, each sent alone to its own path in another world, must be answered alike.
+    let alone = world().await;
     let ack = post(&w, "/api/hl7/v2/batch", &batch).await;
     let replies = patient_administration_system::hl7v2::parse_batch(&ack).unwrap();
     assert_eq!(
@@ -478,6 +554,19 @@ async fn a_batch_routes_every_supported_type_and_refuses_the_rest() {
             assert!(
                 matches!(msa.raw(1).as_str(), "AA" | "AE"),
                 "{kind}^{event}: {msa:?}"
+            );
+            let path =
+                patient_administration_system::hl7v2::routing::path_for(kind, event).unwrap();
+            let sent = format!(
+                "MSH|^~\\&|{}|WARDS|PAS|HOSP|20261116120000||{kind}^{event}|ID-{kind}-{event}|P|2.5\rPID|1||{}^^^HOSP^MR||Lovelace^Ada||19900115|F\rPV1|1|I|^^{}\r",
+                alone.sender, alone.mrn, alone.bed_code
+            );
+            let lone = parse_message(&post(&alone, path, &sent).await).unwrap();
+            let lone = lone.segment("MSA").unwrap();
+            assert_eq!(
+                (msa.raw(1), without_names(&w, &msa.raw(3))),
+                (lone.raw(1), without_names(&alone, &lone.raw(3))),
+                "{kind}^{event}"
             );
         }
     }

@@ -265,3 +265,103 @@ async fn a_refused_merge_must_not_create_a_survivor() {
         "{accepted}"
     );
 }
+
+/// FND-182 (NFR-33): a refusal names the field and the reason. A value in the wrong field may be somebody's name.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+async fn no_refusal_repeats_what_was_sent() {
+    const SENT: &str = "MarkerOlwen";
+    let s = common::build_state(&common::database_url().unwrap())
+        .await
+        .with_person_client(Arc::new(StubPersonClient::new()))
+        .with_worker_client(Arc::new(StubWorkerClient::new()));
+    let (fhir, api) = (fhir_router(s.clone()), rest::router(s));
+    let id = Uuid::new_v4();
+    let patient = json!({"reference": format!("Patient/{id}")});
+    let schedule = format!("Schedule/{id}");
+    let start = "2027-01-01T09:00:00Z";
+    let slot = |key: &str, v: Value| {
+        let mut b = json!({"schedule": {"reference": schedule}, "start": start, "end": "2027-01-01T09:30:00Z", "status": "free"});
+        b[key] = v;
+        b
+    };
+    let bundle = |mut resource: Value, kind: &str, at: &str, v: Value| {
+        resource["resourceType"] = json!(kind);
+        *resource.pointer_mut(at).unwrap() = v;
+        json!({"resourceType": "Bundle", "type": "transaction", "entry": [
+            {"resource": resource, "request": {"method": "POST", "url": kind}}]})
+    };
+    let cover = json!({"status": "active", "kind": "insurance", "beneficiary": patient,
+        "insurer": {"display": "P"}, "period": {"start": "2026-01-01"}});
+    let booking = json!({"status": "booked", "slot": [{"reference": format!("Slot/{id}")}],
+        "participant": [{"actor": patient}]});
+    let stay = json!({"status": "in-progress", "subject": patient,
+        "class": [{"coding": [{"code": "IMP"}]}],
+        "location": [{"location": {"reference": format!("Location/{id}")}}]});
+    let m = || json!(SENT);
+    let asked = [
+        ("/fhir/Schedule", json!({"actor": [{"reference": SENT}]})),
+        (
+            "/fhir/Schedule",
+            json!({"actor": [{"reference": format!("Practitioner/{SENT}")}]}),
+        ),
+        (
+            "/fhir/Schedule",
+            json!({"actor": [{"reference": format!("{SENT}/{id}")}]}),
+        ),
+        ("/fhir/Schedule", json!({"actor": [SENT]})),
+        (
+            "/fhir/Schedule",
+            json!({"owner": {"kind": "Room", "id": SENT}}),
+        ),
+        ("/fhir/Schedule", json!({"owner": {"kind": SENT, "id": id}})),
+        ("/fhir/Slot", slot("start", m())),
+        ("/fhir/Slot", slot("status", m())),
+        ("/fhir/Slot", slot("schedule", json!({"reference": SENT}))),
+        ("/fhir/Slot", slot("schedule", m())),
+        ("/fhir/Slot", slot("schedule_id", m())),
+        ("/fhir", bundle(cover.clone(), "Coverage", "/status", m())),
+        ("/fhir", bundle(cover.clone(), "Coverage", "/kind", m())),
+        (
+            "/fhir",
+            bundle(cover.clone(), "Coverage", "/period/start", m()),
+        ),
+        (
+            "/fhir",
+            bundle(cover, "Coverage", "/beneficiary/reference", m()),
+        ),
+        (
+            "/fhir",
+            bundle(booking.clone(), "Appointment", "/status", m()),
+        ),
+        (
+            "/fhir",
+            bundle(
+                booking,
+                "Appointment",
+                "/slot/0/reference",
+                json!(format!("urn:uuid:{SENT}")),
+            ),
+        ),
+        ("/fhir", bundle(stay, "Encounter", "/status", m())),
+    ];
+    for (path, body) in asked {
+        let (status, answer) = request(&fhir, "POST", path, body.clone()).await;
+        assert!(status.is_client_error(), "{status} for {body}: {answer}");
+        assert!(!answer.to_string().contains(SENT), "{body}: {answer}");
+    }
+    let since = format!("/fhir/Appointment?_lastUpdated={SENT}");
+    for (app, uri) in [
+        (&fhir, since),
+        (
+            &api,
+            format!("/api/analytics/appointment-outcomes?group_by={SENT}"),
+        ),
+        (&api, format!("/api/patients/{id}/letters?channel={SENT}")),
+        (&api, format!("/api/patients/{id}/appointments?when={SENT}")),
+    ] {
+        let (status, answer) = request(app, "GET", &uri, json!({})).await;
+        assert!(status.is_client_error(), "{status} for {uri}: {answer}");
+        assert!(!answer.to_string().contains(SENT), "{uri}: {answer}");
+    }
+}

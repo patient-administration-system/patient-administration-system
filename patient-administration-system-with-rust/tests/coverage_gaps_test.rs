@@ -149,12 +149,6 @@ async fn the_repository_reads_no_route_uses_still_work() {
         .await
         .unwrap();
     assert!(urgent.iter().any(|e| e.id == entry.id));
-    assert!(
-        WaitlistRepository::list_breaches(&state.db, jiff::Timestamp::now(), 18)
-            .await
-            .unwrap()
-            .is_empty()
-    );
 }
 
 async fn call(

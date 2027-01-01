@@ -116,10 +116,21 @@ impl NoShowService {
             "INSERT INTO noshow_rollout (service_type, stage, changed_by, note, live_since) \
              VALUES ($1,$2,$3,$4, CASE WHEN $2 = 'live' THEN now() END) \
              ON CONFLICT (service_type) DO UPDATE SET stage = $2, changed_by = $3, note = $4, changed_at = now(), \
-               live_since = CASE WHEN $2 = 'live' THEN COALESCE(noshow_rollout.live_since, now()) ELSE noshow_rollout.live_since END",
+               live_since = CASE WHEN $2 = 'live' AND noshow_rollout.stage <> 'live' THEN now() ELSE noshow_rollout.live_since END",
             [svc.into(), stage.as_str().into(), by.into(), note.into()],
         ))
         .await?;
+        // When it was live, each time, for the evaluation (FND-233).
+        let period = match stage {
+            RolloutStage::Live => {
+                "INSERT INTO noshow_live_periods (service_type, began_at) \
+                            SELECT service_type, live_since FROM noshow_rollout WHERE service_type = $1 ON CONFLICT DO NOTHING"
+            }
+            RolloutStage::Shadow => {
+                "UPDATE noshow_live_periods SET ended_at = now() WHERE service_type = $1 AND ended_at IS NULL"
+            }
+        };
+        txn.run(Stmt::new(period, [svc.into()])).await?;
         AuditLogRepository::log_with(
             &txn,
             "noshow_model",
@@ -210,25 +221,29 @@ impl NoShowService {
             })
             .collect::<Result<_>>()?;
 
-        // Per clinic: before and after the go-live moment, and the same after-period at clinics still in shadow.
+        // Per clinic, for the last time it went live: the visits before it that were not live, those while it was, and in the
+        // same weeks those at clinics that were in shadow then.
         let clinic_rows = self
             .db
             .all(Stmt::new("WITH o AS ( \
                    SELECT COALESCE(sc.service_type,'unknown') AS svc, a.start_datetime AS at, (a.status = 'no_show') AS missed \
                    FROM appointments a LEFT JOIN slots sl ON sl.id = a.slot_id LEFT JOIN schedules sc ON sc.id = sl.schedule_id \
                    WHERE a.deleted_at IS NULL AND a.status IN ('fulfilled','arrived','no_show') \
-                     AND a.start_datetime < now() AND a.start_datetime > now() - make_interval(days => $1)) \
-                 SELECT r.service_type AS svc, r.live_since, \
-                   count(*) FILTER (WHERE o.at < r.live_since)::bigint AS before_n, \
-                   count(*) FILTER (WHERE o.at < r.live_since AND o.missed)::bigint AS before_missed, \
-                   count(*) FILTER (WHERE o.at >= r.live_since)::bigint AS after_n, \
-                   count(*) FILTER (WHERE o.at >= r.live_since AND o.missed)::bigint AS after_missed, \
-                   (SELECT count(*) FROM o o2 WHERE o2.at >= r.live_since AND NOT EXISTS \
-                      (SELECT 1 FROM noshow_rollout x WHERE x.service_type = o2.svc AND x.stage = 'live'))::bigint AS shadow_n, \
-                   (SELECT count(*) FROM o o2 WHERE o2.at >= r.live_since AND o2.missed AND NOT EXISTS \
-                      (SELECT 1 FROM noshow_rollout x WHERE x.service_type = o2.svc AND x.stage = 'live'))::bigint AS shadow_missed \
-                 FROM noshow_rollout r LEFT JOIN o ON o.svc = r.service_type \
-                 WHERE r.live_since IS NOT NULL GROUP BY r.service_type, r.live_since ORDER BY r.service_type",
+                     AND a.start_datetime < now() AND a.start_datetime > now() - make_interval(days => $1)), \
+                 s AS (SELECT o.*, EXISTS (SELECT 1 FROM noshow_live_periods x WHERE x.service_type = o.svc \
+                     AND o.at >= x.began_at AND (x.ended_at IS NULL OR o.at < x.ended_at)) AS live FROM o), \
+                 r AS (SELECT DISTINCT ON (service_type) service_type, began_at, COALESCE(ended_at, 'infinity') AS ended_at \
+                       FROM noshow_live_periods ORDER BY service_type, began_at DESC) \
+                 SELECT r.service_type AS svc, r.began_at AS live_since, \
+                   count(*) FILTER (WHERE s.at < r.began_at AND NOT s.live)::bigint AS before_n, \
+                   count(*) FILTER (WHERE s.at < r.began_at AND NOT s.live AND s.missed)::bigint AS before_missed, \
+                   count(*) FILTER (WHERE s.at >= r.began_at AND s.live)::bigint AS after_n, \
+                   count(*) FILTER (WHERE s.at >= r.began_at AND s.live AND s.missed)::bigint AS after_missed, \
+                   (SELECT count(*) FROM s o2 WHERE o2.at >= r.began_at AND o2.at < r.ended_at AND NOT o2.live)::bigint AS shadow_n, \
+                   (SELECT count(*) FROM s o2 WHERE o2.at >= r.began_at AND o2.at < r.ended_at AND NOT o2.live AND o2.missed)::bigint \
+                     AS shadow_missed \
+                 FROM r LEFT JOIN s ON s.svc = r.service_type \
+                 GROUP BY r.service_type, r.began_at, r.ended_at ORDER BY r.service_type",
                 [days.into()],
             ))
 .await?;

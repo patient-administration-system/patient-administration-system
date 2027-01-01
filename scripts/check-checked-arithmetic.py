@@ -8,7 +8,7 @@
   `// RCA-IN-3: absent only` on its line or the line before, or be listed in `scripts/rca-input-baseline.txt`
   (a ratchet: the count per file may fall, never rise).
 
-Production code is every `.rs` file outside a `tests` directory, up to its first `#[cfg(test)]`.
+Production code is every `.rs` file outside a `tests` directory, without the items marked `#[cfg(test)]`.
 Run from the repository root: `python3 scripts/check-checked-arithmetic.py`; `--write-baseline` rewrites the ratchet.
 """
 import re
@@ -35,14 +35,31 @@ ENF7 = [
 ANNOTATION = "RCA-IN-3: absent only"
 
 
+def without_tests(text):
+    """`text` with the lines of each item marked `#[cfg(test)]` left empty. rustfmt writes the sources, so an item that
+    opens a block ends at the first closing brace with the indentation of its attribute (FND-243)."""
+    out, closes, opened = [], None, False
+    for line in text.splitlines():
+        if closes is None:
+            if line.strip() != "#[cfg(test)]":
+                out.append(line)
+                continue
+            closes, opened = line[: len(line) - len(line.lstrip())] + "}", False
+        elif (opened and line.startswith(closes)) or (not opened and line.endswith((";", "}"))):
+            closes = None
+        else:
+            opened = opened or line.endswith("{")
+        out.append("")
+    return "\n".join(out) + "\n"
+
+
 def production_files():
     for path in sorted(ROOT.rglob("*.rs")):
         rel = path.relative_to(ROOT)
         if SKIP_DIRS & set(rel.parts):
             continue
         text = path.read_text()
-        cut = text.find("#[cfg(test)]")
-        yield rel.as_posix(), text if cut < 0 else text[:cut]
+        yield rel.as_posix(), without_tests(text)
 
 
 def line_of(text, offset):

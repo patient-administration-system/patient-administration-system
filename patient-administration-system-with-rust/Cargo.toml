@@ -163,6 +163,12 @@ path = "tests/hub5_no_personal_data_leaks_test.rs"
 name = "hub6_health_test"
 path = "tests/hub6_health_test.rs"
 
+# Left out of an ordinary `cargo test`: each of its tests needs an input and fails without it (FND-242).
+[[test]]
+name = "needs_input"
+path = "tests/needs_input.rs"
+test = false
+
 [[bench]]
 name = "adt_bench"
 harness = false

@@ -187,6 +187,65 @@ async fn end_duplicate_cover(
     Ok(())
 }
 
+/// One person can act for a patient under one authority only, or ending it would leave the other in force (FND-107). Where
+/// both records have one for the same pair, the retired record's ends, and the other allows what both did, until the first
+/// of the two ends. With nothing in common both end, and staff ask again (FND-158).
+async fn join_proxy_grants(
+    txn: &crate::db::sql::Txn,
+    src: Uuid,
+    dst: Uuid,
+    ctx: &crate::db::repositories::audit::UserContext,
+) -> Result<(), Error> {
+    use crate::db::row::RowExt;
+    let pairs = txn
+        .all(crate::db::sql::Stmt::new(
+            "SELECT s.id, t.id AS kept_id, s.scopes, t.scopes AS kept_scopes, LEAST(s.expires_at, t.expires_at) AS until \
+             FROM proxy_authorities s JOIN proxy_authorities t \
+               ON (s.person_id = $2 AND t.person_id = $1 AND t.proxy_person_id = s.proxy_person_id) \
+               OR (s.proxy_person_id = $2 AND t.proxy_person_id = $1 AND t.person_id = s.person_id) \
+             WHERE s.revoked_at IS NULL AND t.revoked_at IS NULL AND s.expires_at > now() AND t.expires_at > now() \
+             ORDER BY s.id, t.id",
+            [dst.into(), src.into()],
+        ))
+        .await?;
+    for row in pairs {
+        let (id, kept): (Uuid, Uuid) = (row.col("id")?, row.col("kept_id")?);
+        let until: jiff::Timestamp = row.col("until")?;
+        let theirs: Vec<String> = row.col("scopes")?;
+        let mut both: Vec<String> = row.col("kept_scopes")?;
+        both.retain(|scope| theirs.contains(scope));
+        let mut ended = vec![id];
+        if both.is_empty() {
+            ended.push(kept);
+        } else {
+            txn.run(crate::db::sql::Stmt::new(
+                "UPDATE proxy_authorities SET scopes = $2, expires_at = $3 WHERE id = $1",
+                [kept.into(), both.clone().into(), until.into()],
+            ))
+            .await?;
+        }
+        txn.run(crate::db::sql::Stmt::new(
+            "UPDATE proxy_authorities SET revoked_at = now(), revoked_by = 'person-merge' \
+             WHERE id = ANY($1) AND revoked_at IS NULL",
+            [ended.clone().into()],
+        ))
+        .await?;
+        crate::db::repositories::audit::AuditLogRepository::log(
+            txn,
+            "proxy_authority",
+            id,
+            "end_duplicate_on_merge",
+            Some(serde_json::json!({ "scopes": theirs })),
+            Some(serde_json::json!({
+                "ended": ended, "same_pair_as": kept, "scopes_left": both, "expires_at": until,
+            })),
+            ctx,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 /// Move what a retired record refused to the surviving one. Where both have a row, the refusal wins: one still in force on
 /// either record is in force afterwards. How many rows moved.
 async fn move_refusals(
@@ -250,6 +309,8 @@ pub(crate) async fn apply_person_merge(
                 [src.into()],
             ))
             .await?;
+            // The audit log keeps the old number: UPDATE person_retired_ids says whose it is now.
+            crate::retired_ids::follow(txn, src, dst).await?;
             let stamped = updated_at_tables(txn).await?;
             let touch = |table: &str| touch(&stamped, table);
             end_duplicate_cover(txn, src, dst, &ctx).await?;
@@ -266,10 +327,25 @@ pub(crate) async fn apply_person_merge(
                     .await?;
                 audit_merge_rows(txn, table, src, dst, r.rows_affected(), &ctx).await?;
             }
+            // Whose policy it is may be another person than the patient, a parent for instance (FND-179).
+            let r = txn
+                .run(crate::db::sql::Stmt::new(
+                    "UPDATE coverages SET subscriber_id = $1, updated_at = now() WHERE subscriber_id = $2",
+                    [dst.into(), src.into()],
+                ))
+                .await?;
+            audit_merge_rows(txn, "coverage_subscribers", src, dst, r.rows_affected(), &ctx).await?;
             // An opt-in to WhatsApp taken back on the retired record after it was given on the other is taken back.
             txn.run(crate::db::sql::Stmt::new(
                 "UPDATE whatsapp_optins t SET withdrawn_at = s.withdrawn_at FROM whatsapp_optins s \
                  WHERE t.person_id = $1 AND s.person_id = $2 AND t.withdrawn_at IS NULL AND s.withdrawn_at > t.opted_in_at",
+                [dst.into(), src.into()],
+            ))
+            .await?;
+            // And so is consent to give their address to the transport provider (FND-157).
+            txn.run(crate::db::sql::Stmt::new(
+                "UPDATE transport_consents t SET withdrawn_at = s.withdrawn_at FROM transport_consents s \
+                 WHERE t.person_id = $1 AND s.person_id = $2 AND t.withdrawn_at IS NULL AND s.withdrawn_at > t.recorded_at",
                 [dst.into(), src.into()],
             ))
             .await?;
@@ -350,6 +426,7 @@ pub(crate) async fn apply_person_merge(
                 [dst.into(), src.into()],
             ))
             .await?;
+            join_proxy_grants(txn, src, dst, &ctx).await?;
             let r1 = txn
                 .run(crate::db::sql::Stmt::new(
                     "UPDATE proxy_authorities SET person_id = $1 WHERE person_id = $2 AND proxy_person_id <> $1",
@@ -530,7 +607,10 @@ pub async fn person_merged_webhook(
     let body: MergeWebhookBody = match serde_json::from_slice(&raw) {
         Ok(b) => b,
         Err(e) => {
-            return error_to_response(Error::validation(format!("malformed webhook body: {e}")));
+            return error_to_response(Error::validation(format!(
+                "malformed webhook body: {}",
+                patient_administration_system_domain::jsonx::fault(&e)
+            )));
         }
     };
     if body.source_id == body.target_id {
@@ -597,7 +677,10 @@ pub async fn worker_merged_webhook(
     let body: MergeWebhookBody = match serde_json::from_slice(&raw) {
         Ok(b) => b,
         Err(e) => {
-            return error_to_response(Error::validation(format!("malformed webhook body: {e}")));
+            return error_to_response(Error::validation(format!(
+                "malformed webhook body: {}",
+                patient_administration_system_domain::jsonx::fault(&e)
+            )));
         }
     };
     if body.source_id == body.target_id {

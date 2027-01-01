@@ -914,3 +914,12 @@ outbox_events,encounter_state,health,"The class, status, start and end of the vi
 outbox_dead_letters,encounter_state,health,"The class, status, start and end of the visit when the event was queued, for the HL7 v2 message made from it",audit
 outbox_events,appointment_state,health,"The clinician, start, end, status and reason of the appointment when the event was queued, for the HL7 v2 message made from it; removed once the event is delivered",audit
 outbox_dead_letters,appointment_state,health,"The clinician, start, end, status and reason of the appointment when the event was queued, for the HL7 v2 message made from it",audit
+person_retired_ids,retired_id,identifier,Link a record to a person held by person-service,record
+person_retired_ids,person_id,identifier,Link a record to a person held by person-service,record
+person_retired_ids,merged_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+transport_consents,withdrawn_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+noshow_live_periods,service_type,none,"Not personal data (structure, status, timestamps, places, templates)",record
+noshow_live_periods,began_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+noshow_live_periods,ended_at,none,"Not personal data (structure, status, timestamps, places, templates)",record
+person_demographics,deprivation_scale,none,"Not personal data (structure, status, timestamps, places, templates)",record
+deprivation_lookup,scale,none,"Not personal data (structure, status, timestamps, places, templates)",record

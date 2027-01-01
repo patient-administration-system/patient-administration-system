@@ -5,6 +5,12 @@
 - A sign-in in progress is kept by the browser that started it, in a `__Host-` cookie, not on the server. One visitor could use up the sign-ins of a whole deployment (NFR-55, FND-166). Sign-ins under way during the upgrade must be started again.
 - Reading the identity provider's metadata and keys ends after eight seconds (FND-163), and the log holds only provider error codes that are known (FND-230).
 
+- **Breaking:** the server does not start when `OIDC_SESSION_HOURS` or `OIDC_IDLE_MINUTES` is not a length of time. It used the default without a word (NFR-20, FND-239).
+- The work queue marks the saved view that is shown, keeps it after an action, and shows the views shared with the person's roles (FR-302, FND-184, FND-185).
+- A fault while reading the provider's keys no longer throws away a refresh token just received, which signed the person out (FND-183).
+- An answer from the API without what a page reads gives the error page. The work queue, ward, enquiry and suspected-conditions pages failed with a `500`, and the reminders page could say that messages were going out when the API had not said so (FR-156, FND-244).
+- The history page names the person who made a change, not the service that passed it on (FND-186).
+
 - The generated API types include the CSV request body for the equity lookup (FR-145).
 
 - Refresh the generated FHIR types for the Patient list limit and Patient and Practitioner responses (FR-285). The UI continues to use the REST routes.

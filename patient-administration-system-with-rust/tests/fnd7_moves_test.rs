@@ -744,3 +744,90 @@ async fn a_move_while_a_reminder_is_being_sent_keeps_that_reminder_for_the_new_t
     assert_eq!(w.steps(appt.id).await, pairs(&[("main", "sent")]));
     assert_eq!(w.new_texts().len(), 1);
 }
+
+/// FND-174: the same visit sent again, or made longer, is still when the ride was booked for.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_message_that_does_not_change_the_start_leaves_the_ride() {
+    let w = world().await;
+    let (t, ctx) = (&w.s.transport, UserContext::system());
+    t.set_eligible(w.person, "Dr A", "criteria met", &ctx)
+        .await
+        .unwrap();
+    t.record_consent(w.person, "Nurse B", "consent", &ctx)
+        .await
+        .unwrap();
+    let start = in_days(20);
+    let appt = w.book(start, 30).await.id;
+    w.confirm(appt).await;
+    let ride = async || t.booking_for(appt).await.unwrap().unwrap().status;
+    assert_eq!(ride().await.as_str(), "booked");
+    let ack = w.move_to(appt, start, "20").await;
+    assert!(ack.contains("MSA|AA"), "{ack}");
+    assert_eq!(w.read(appt).await.end_datetime, start + mins(20));
+    assert_eq!(ride().await.as_str(), "booked");
+    assert!(w.rides.0.lock().unwrap().is_empty());
+    let ack = w.move_to(appt, start + mins(60), "20").await;
+    assert!(ack.contains("MSA|AA"), "{ack}");
+    assert_eq!(ride().await.as_str(), "cancelled");
+}
+
+/// FND-170: one page of people who are like the patient, and the patient not on it, is not nobody.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_patient_who_may_be_among_too_many_is_refused_and_one_who_is_found_is_not() {
+    let mut w = world().await;
+    let people = Arc::new(StubPersonClient::new());
+    w.s = w.s.with_person_client(people.clone());
+    let ack = w.siu("S12", "", "202601050900", "10").await;
+    assert!(ack.contains("MSA|AA"), "somebody new: {ack}");
+    for _ in 0..80 {
+        let mut data = serde_json::Map::new();
+        data.insert("name".into(), serde_json::json!({ "family": "Lovelace" }));
+        people.insert(patient_administration_system::upstream::Person {
+            id: Uuid::new_v4(),
+            data,
+        });
+    }
+    let before = people.len();
+    // The number has a character that means something to the search.
+    let known = w.tag.clone();
+    let ack = w.siu("S12", "", "202601060900", "10").await;
+    assert!(ack.contains("MSA|AA"), "somebody known: {ack}");
+    w.tag = format!("{known}:9");
+    let ack = w.siu("S12", "", "202601070900", "10").await;
+    assert!(
+        ack.contains("MSA|AE") && ack.contains("too many"),
+        "somebody who may be known: {ack}"
+    );
+    assert_eq!(people.len(), before, "nobody was made");
+}
+
+/// FND-171: an absence locks slots by id, so a move does too, whichever of its two is the earlier.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs PostgreSQL"]
+async fn a_move_by_message_waits_for_the_lower_slot_before_it_locks_the_higher() {
+    use patient_administration_system::db::sql::Transact;
+    let w = world().await;
+    let (a, b) = (w.slot(in_days(40), 30).await, w.slot(in_days(41), 30).await);
+    let (low, high) = if a.id < b.id { (a, b) } else { (b, a) };
+    let ctx = UserContext::system();
+    let booked = w.s.scheduling.book_slot(low.id, w.person, &ctx).await;
+    let appt = booked.unwrap().id;
+    let held = w.s.db.begin_txn().await.unwrap();
+    let lock = |id: Uuid, how: &str| {
+        Stmt::new(
+            format!("SELECT id FROM slots WHERE id = $1 FOR UPDATE {how}"),
+            [id.into()],
+        )
+    };
+    held.run(lock(low.id, "")).await.unwrap();
+    let looking = async {
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+        let free = w.s.db.run(lock(high.id, "NOWAIT")).await;
+        held.commit().await.unwrap();
+        assert!(free.is_ok(), "{free:?}");
+    };
+    let (ack, ()) = tokio::join!(w.move_to(appt, high.start_datetime, "30"), looking);
+    assert!(ack.contains("MSA|AA"), "{ack}");
+}

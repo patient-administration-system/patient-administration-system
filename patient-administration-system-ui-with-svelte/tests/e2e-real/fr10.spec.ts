@@ -4,9 +4,10 @@
 // bookings and a waiting-list entry through the API, as the system would make them.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { keycloakLogin } from "../e2e/support/login";
-import { DATABASE_URL } from "../../playwright.real-api.config";
+import { DATABASE_URL, ISSUER_DIR } from "../../playwright.real-api.config";
 
 const API = `http://127.0.0.1:${process.env.REAL_API_PORT ?? 4196}`;
 const tag = `QUAL-20 ${randomUUID().slice(0, 8)}`;
@@ -20,10 +21,13 @@ function sql(statement: string): string {
   }).trim();
 }
 
+/** The UI's own service token, read afresh because the issuer renews it. */
+const serviceToken = (): string => readFileSync(`${ISSUER_DIR}/service.token`, "utf8").trim();
+
 async function api<T>(method: string, path: string, body: unknown): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     method,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", authorization: `Bearer ${serviceToken()}` },
     body: JSON.stringify(body),
   });
   const json = (await res.json()) as { data?: T; detail?: string };

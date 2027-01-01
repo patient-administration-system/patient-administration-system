@@ -52,29 +52,38 @@ cargo test -- --ignored --test-threads=1          # or `just rust-db` (nextest, 
 DATABASE_URL=postgres://… just rust-db            # actually exercise them
 ```
 
-**Integration tests are in `tests/*.rs`, folded into one binary `tests/main.rs` (`autotests = false`), except `hub5_no_personal_data_leaks_test` and `hub6_health_test` which need process-wide state to themselves.** Database tests are `#[ignore]`d and **fail loudly** when run without `DATABASE_URL` (NFR-10); they never skip silently. Run them with `just rust-db` (or `cargo test --workspace -- --ignored --test-threads=1`). The chaos tests (`chaos_api_test.rs`, `chaos_faults_test.rs`) are described in `governance/chaos-testing.md`. All tests share `tests/common/mod.rs`, which exposes `database_url()` and `build_state(url)`. The DB-free files include `user_auth_test.rs` (who may call the API), `rate_limit_test.rs` (the limit per address and the `401` lockout), and `webhook_test.rs` (webhook publisher + composite fan-out, exercised against an in-process `TcpListener`).
+**Integration tests are in `tests/*.rs`, folded into one binary `tests/main.rs` (`autotests = false`), except `hub5_no_personal_data_leaks_test` and `hub6_health_test`, which need process-wide state to themselves, and `needs_input`, whose tests need something an ordinary run cannot give them: a running person-service (`PERSON_SERVICE_LIVE_URL`), or a directory for samples (`PAS_DUMP_DIR`). `cargo test` leaves that one out unless it is named with `--test needs_input`, and it fails without its input.** Database tests are `#[ignore]`d and **fail loudly** when run without `DATABASE_URL` (NFR-10); they never skip silently. Run them with `just rust-db` (or `cargo test --workspace -- --ignored --test-threads=1`). The chaos tests (`chaos_api_test.rs`, `chaos_faults_test.rs`) are described in `governance/chaos-testing.md`. All tests share `tests/common/mod.rs`, which exposes `database_url()` and `build_state(url)`. The DB-free files include `user_auth_test.rs` (who may call the API), `rate_limit_test.rs` (the limit per address and the `401` lockout), and `webhook_test.rs` (webhook publisher + composite fan-out, exercised against an in-process `TcpListener`).
+
+Some of the files, by area; `tests/main.rs` lists them all. The docs job checks that each one named here exists.
 
 | File                              | DB | What's tested                                                                                  |
 | --------------------------------- | -- | ---------------------------------------------------------------------------------------------- |
 | `tests/health_test.rs`            | y  | `/api/health` returns `{ status, database }`                                                   |
 | `tests/user_auth_test.rs`         | n  | Who may call the API: per-user tokens, services, integrations, carriers, and the shared token  |
 | `tests/rate_limit_test.rs`        | n  | The limit and the lockout (5 tests): over the limit → `429` problem + Retry-After; each address its own limit; `/api/health` not counted; no address shares one limit; repeated `401`s lock a client out, successes do not; `0` turns each off |
-| `tests/webhook_test.rs`           | n  | v0.14: `WebhookEventPublisher` end-to-end POST against an in-process `TcpListener` receiver — body shape, `X-PAS-Event-Id` / `X-PAS-Event-Type` / `X-PAS-Signature` headers; `CompositePublisher` fan-out across webhook + in-memory (2 tests) |
-| `tests/patient_crud_test.rs`      | y  | Create → get → search → update → list → masked → soft-delete → audit trail asserts             |
-| `tests/practitioner_test.rs`      | y  | Create → get → list → update → soft-delete (active flip) → list excludes                       |
-| `tests/adt_flow_test.rs`          | y  | Admit → ward-occupancy → transfer → discharge with bed-status assertions at each step          |
-| `tests/scheduling_flow_test.rs`   | y  | Book → check-in → complete with slot status assertion                                          |
-| `tests/waitlist_rtt_flow_test.rs` | y  | Add → start → pause → resume → stop → `GET /api/rtt/:id/weeks-waiting` + list pathways         |
-| `tests/billing_flow_test.rs`      | y  | Open account → re-open conflict → 2 charges → finalize invoice (`200.50`) → partial payments   |
-| `tests/letter_flow_test.rs`       | y  | Template create → generate → fetch → missing-variable 400 → list. v0.8: SMS auto-send with `LogSmsProvider` flips status to `sent` + stamps `sent_at`; patient with no phone leaves the letter `pending` (2 tests) |
-| `tests/consent_flow_test.rs`      | y  | Two consents → list active → revoke one → mixed status                                         |
-| `tests/fhir_write_test.rs`        | y  | Patient + Practitioner + Schedule + Slot CRUD (5 tests): POST → GET → PUT (id preserved) → DELETE; Practitioner DELETE flips `active=false`; Schedule + Slot DELETE hard-delete (v0.21); 404 on PUT/DELETE of unknown id; invalid body → `OperationOutcome` |
+| `tests/webhook_test.rs`           | n  | v0.14: `WebhookEventPublisher` end-to-end POST against an in-process `TcpListener` receiver — body shape, `X-PAS-Event-Id` / `X-PAS-Event-Type` / `X-PAS-Signature-V1` headers; `CompositePublisher` fan-out across webhook + in-memory (2 tests) |
+| `tests/upstream_person_proxy_test.rs` | y  | Patients through person-service: reading, changing and deleting, and what is refused |
+| `tests/upstream_merge_webhook_test.rs` | y  | What a merge moves, table by table, and an unmerge |
+| `tests/fnd3_beds_test.rs` | y  | Admission, transfer, leave and discharge: which bed is whose, also when two times are equal |
+| `tests/wpas4_ward_overview_test.rs` | y  | What the ward overview shows |
+| `tests/core4_attendance_test.rs` | y  | Check-in, completion, no-show, and the events of each |
+| `tests/fnd7_moves_test.rs` | y  | Moving an appointment, from the API, HL7 v2 and FHIR |
+| `tests/fnd107_one_at_a_time_test.rs` | y  | Races: two callers for one slot or one waiting-list entry, and no deadlock |
+| `tests/core2_waitlist_test.rs` | y  | The waiting list and what booking does to it |
+| `tests/ofh12_rtt_clock_test.rs` | y  | The waiting-time clock: which moves are allowed, each with its version |
+| `tests/billing_http_test.rs` | y  | Accounts, charges, invoices and payments |
+| `tests/letters_http_test.rs` | y  | Letters and templates |
+| `tests/dtac7_consent_test.rs` | y  | Recording and withdrawing consent |
+| `tests/fhir_r4_reads_test.rs` | y  | FHIR R4 reads |
+| `tests/admin_outbox_http_test.rs` | y  | The outbox for administrators, metrics with the database down |
+| `tests/ofh11_dead_letter_replay_test.rs` | y  | An event given up on, and sent again |
+| `tests/hub_hl7_changes_test.rs` | y  | HL7 v2: each ADT message, and that a batch does with each what its own endpoint does |
+| `tests/hub_hl7_schedule_master_test.rs` | y  | HL7 v2: SIU and MFN |
+| `tests/hub_hl7_dft_test.rs` | y  | HL7 v2: charges |
+| `tests/hub2_hl7_dedupe_test.rs` | y  | A message sent twice is acted on once |
+| `tests/hub3_mllp_listener_test.rs` | n  | The MLLP listener |
+| `tests/hub_hl7_publisher_test.rs` | y  | Sending HL7 v2: what the peer answers decides between done, retry and dead letter |
 | `tests/fhir_bundle_write_test.rs` | y  | `POST /fhir` (10 tests, FR-202, FR-203): a transaction and its `urn:uuid:` references, audit rows and outbox events; rollback after a failed write, a double booking and an occupied bed; a refused entry writes nothing; a batch answers each entry; what is not a write Bundle |
-| `tests/concurrency_test.rs`       | y  | Two-way races (bed + slot, 2 tests): exactly one 200, one 409 — proves `SELECT … FOR UPDATE`   |
-| `tests/outbox_dispatcher_test.rs` | y  | Happy path: admit writes outbox row → one `dispatcher::tick` → row marked `published=true`. v0.5: failing publisher → `retry_count` rises to budget → row moves to `outbox_dead_letters` → replay puts a fresh row back with `retry_count = 0` → next tick drains it (2 tests) |
-| `tests/hl7v2_test.rs`             | y  | HL7 v2 ADT^A28/A01/A02/A03 + A08/A11/A13/A40 + batch envelope + SIU^S12/S13/S14/S15 + DFT^P03 (13 tests): AA happy paths, AE on malformed payload, AR on parse failure, exact-MRN dedup, A08 demographic merge, A11 cancel-admit drops ward occupancy to 0, A13 cancel-discharge reinstates the original bed, batch endpoint dispatches 3 messages independently with mixed AA/AE inside one BTS envelope; v0.16 — SIU^S12 books an appointment (filler uuid returned in AA, overlap → 409), SIU^S15 cancels (double-cancel → 409, unknown filler → 404, non-UUID → 400, missing SCH-2 → 400); v0.17 — SIU^S13 reschedules with overlap-excluding check (own row safe, sibling conflict → 409), SIU^S14 modifies reason; terminal-status conflict, unknown filler, missing SCH-2, missing SCH-11, wrong-trigger-at-endpoint all covered; v0.18 — ADT^A40 merges source MRN into survivor (re-merge → 409, unknown source → 404, self-merge → 409, missing MRG → 400, wrong type at /merge → 400); v0.19 — DFT^P03 posts a charge (account auto-creation, account reuse on 2nd DFT, PY → 400 unsupported, missing FT1 → 400, bad currency → 400, wrong type → 400); v0.20 — multi-FT1 DFT^P03 posts 3 charges in one transaction (mixed currencies → 400; atomicity asserted: bad 2nd FT1 must not leave 1st persisted) |
-| `tests/hl7v2_mllp_test.rs`        | y  | MLLP TCP listener on ephemeral port: real framed ADT → AA ACK framed; garbage frame → AR       |
-| `tests/hl7v2_outbound_test.rs`    | y  | `Hl7v2MllpPublisher` (2 tests): AA happy path, AE peer leaves outbox row unpublished           |
 | `tests/dashboard_test.rs`         | y  | `GET /dashboard` returns 200 + `text/html` with every Lily panel header                        |
 
 A local Postgres is most easily provided via `podman compose up -d postgres` (see `compose.yml`), then `cargo run --bin pas-migrate -- up` from the workspace root (or from this crate, since the `pas-migrate` binary lives in the sibling migration crate).
@@ -159,6 +168,6 @@ async fn test_something() {
 
 - [architecture.md](architecture.md) — layered design, transactional outbox
 - [models.md](models.md) — model factory methods used in tests
-- [matching.md](matching.md) — concurrency primitives exercised by `concurrency_test.rs`
+- [matching.md](matching.md) — concurrency primitives, exercised by `tests/fnd107_one_at_a_time_test.rs`
 - [restful.md](restful.md) — handler shapes asserted by integration tests
 - [../README.md](../README.md#testing) — public testing summary

@@ -495,3 +495,30 @@ async fn the_http_endpoint_gives_json_and_csv_and_refuses_bad_input() {
         .unwrap();
     assert_eq!(r.status(), StatusCode::BAD_REQUEST);
 }
+
+/// FND-234: a second of five and a second of ten are not the same band.
+#[tokio::test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored --test-threads=1`"]
+async fn an_area_band_out_of_another_number_of_bands_counts_as_unknown() {
+    let w = world().await;
+    let people = w.book(&format!("a{}", short()), 12, 9).await;
+    for (_, p) in &people {
+        w.s.analytics
+            .set_demographics(*p, None, Some(2), "ETL", &sys())
+            .await
+            .unwrap();
+    }
+    let (from, to) = w.window();
+    let band = async || {
+        let by = [Dim::DeprivationQuintile];
+        let r = w.s.analytics.outcomes(&by, Some(from), Some(to), None);
+        r.await.unwrap().cells[0].dims[0].1.clone()
+    };
+    assert_eq!(band().await, "2");
+    // SAFETY: tests that set environment variables run one at a time (`--test-threads=1`).
+    unsafe { std::env::set_var("PAS_DEPRIVATION_BANDS", "10") };
+    let changed = band().await;
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("PAS_DEPRIVATION_BANDS") };
+    assert_eq!(changed, "unknown");
+}

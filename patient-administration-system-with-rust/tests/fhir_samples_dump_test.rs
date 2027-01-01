@@ -1,6 +1,6 @@
 //! Writes real responses of the R4 and R5 routes to files so the official HL7 validator can check them
-//! (`scripts/validate-fhir.sh`). Does nothing unless `PAS_DUMP_DIR` names a directory. Needs PostgreSQL:
-//! `PAS_DUMP_DIR=/some/dir HOSTNAME=pas cargo test --test main fhir_samples_dump_test:: -- --ignored`.
+//! (`scripts/validate-fhir.sh`). `PAS_DUMP_DIR` names the directory. Needs PostgreSQL:
+//! `PAS_DUMP_DIR=/some/dir HOSTNAME=pas cargo test --test needs_input fhir_samples_dump_test:: -- --ignored`.
 
 use crate::common;
 
@@ -29,9 +29,7 @@ fn write(dir: &std::path::Path, name: &str, v: &Value) {
 #[tokio::test]
 #[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
 async fn dump_r4_samples_for_the_validator() {
-    let Ok(dir) = std::env::var("PAS_DUMP_DIR") else {
-        return;
-    };
+    let dir = std::env::var("PAS_DUMP_DIR").expect("PAS_DUMP_DIR is required: where to write");
     let dir = std::path::PathBuf::from(dir);
     std::fs::create_dir_all(&dir).unwrap();
     let state = common::build_state(&common::database_url().unwrap()).await;
@@ -194,9 +192,7 @@ async fn dump_wales_r4_reads_for_the_validator() {
     use patient_administration_system::models::encounter::{Encounter, EncounterClass};
     use patient_administration_system::referrals::NewReferral;
 
-    let Ok(dir) = std::env::var("PAS_DUMP_DIR") else {
-        return;
-    };
+    let dir = std::env::var("PAS_DUMP_DIR").expect("PAS_DUMP_DIR is required: where to write");
     let dir = std::path::PathBuf::from(dir);
     std::fs::create_dir_all(&dir).unwrap();
     let state = common::build_state(&common::database_url().unwrap()).await;
@@ -276,9 +272,7 @@ async fn dump_r5_reads_for_the_validator() {
     use patient_administration_system::db::repositories::encounter::EncounterRepository;
     use patient_administration_system::models::encounter::{Encounter, EncounterClass};
 
-    let Ok(dir) = std::env::var("PAS_DUMP_DIR") else {
-        return;
-    };
+    let dir = std::env::var("PAS_DUMP_DIR").expect("PAS_DUMP_DIR is required: where to write");
     let dir = std::path::PathBuf::from(dir);
     std::fs::create_dir_all(&dir).unwrap();
     let state = common::build_state(&common::database_url().unwrap()).await;
@@ -339,9 +333,7 @@ async fn dump_the_other_r5_reads_for_the_validator() {
     use patient_administration_system::db::repositories::encounter::EncounterRepository;
     use patient_administration_system::models::encounter::{Encounter, EncounterClass};
 
-    let Ok(dir) = std::env::var("PAS_DUMP_DIR") else {
-        return;
-    };
+    let dir = std::env::var("PAS_DUMP_DIR").expect("PAS_DUMP_DIR is required: where to write");
     let dir = std::path::PathBuf::from(dir);
     std::fs::create_dir_all(&dir).unwrap();
     let state = common::build_state(&common::database_url().unwrap()).await;

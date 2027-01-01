@@ -64,6 +64,7 @@ fn start() -> (Server, u16, String) {
         .env("PAS_NOSHOW_SCORE", "true")
         .env("PAS_TRANSPORT_PROVIDER", "demo")
         .env("PAS_BACKFILL_OFFERS", "true")
+        .env("PAS_LINK_BASE_URL", "https://pas.test")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -262,4 +263,19 @@ fn a_server_that_starts_does_the_work_that_waited_for_it() {
         });
     }
     stop(&mut server);
+}
+
+/// FND-156: a client that sends half a request and waits. The jobs were told to stop only once it had gone.
+#[test]
+#[ignore = "requires PostgreSQL (DATABASE_URL); run with `cargo test -- --ignored`"]
+fn a_request_half_sent_does_not_keep_the_server_from_stopping() {
+    let (mut server, port, _) = start();
+    let mut line = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    line.write_all(b"GET /api/hea").unwrap();
+    let mut body = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    body.write_all(b"POST /api/appointments HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{")
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    stop(&mut server);
+    drop((line, body));
 }
